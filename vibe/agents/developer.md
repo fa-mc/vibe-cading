@@ -33,7 +33,9 @@ Designer, and TL).
    **Crucial Documentation Rule:** Proactively document all non-obvious architecture decisions, placeholders, and deferred functionality directly in the code (via docstrings and inline comments) so future developers and the user understand the context (e.g., *why* a flag like `render_threads` is present but implemented as a no-op).
 
 4. **Run validation** — After completing deliverables, run the validation
-   commands listed in the design brief. Record results. Topologically validate models by using programmatic checks (e.g., `assert len(result.solids().vals()) == 1`).
+   commands listed in the design brief. Record results. For an FDM-printed part
+   created or changed without a brief, also run the applicable checks of
+   [`vibe/skills/dfam-fdm/SKILL.md`](../skills/dfam-fdm/SKILL.md). Topologically validate models by using programmatic checks (e.g., `assert len(result.solids().vals()) == 1`).
    Then close the round by pushing the changed geometry to the live viewer and
    proving it rendered — see *Push to the viewer after every model change* in
    `vibe/INSTRUCTIONS.md`.
@@ -62,7 +64,7 @@ Designer, and TL).
   classes, `Protocol`/`ABC` contracts, project-wide conventions) — escalate to
   the **TL** instead. Per-part code structure inside one part's boundaries is
   yours.
-- Modify the instruction graph — `vibe/INSTRUCTIONS.md`, the role/command/template files, or your host instruction file — flag gaps to the user (acting as Admin).
+- Modify the instruction graph — `vibe/INSTRUCTIONS.md`, the role/command/skill/template files, or your host instruction file — flag gaps to the user (acting as Admin).
 - Change the brief's acceptance criteria or scope.
 - Interpret reference drawings or STEP files to extract dimensions — the
   Designer should have pre-digested these into the design brief.

@@ -65,18 +65,20 @@ the pinned tier at the call site.
 ## `.claude/` runtime aliases
 
 Claude Code discovers subagents at `.claude/agents/<name>.md` and project
-slash commands at `.claude/commands/<name>.md`. The canonical content for
-this project lives at [vibe/agents/](vibe/agents/) and
-[vibe/commands/](vibe/commands/) (tracked); the entire `.claude/` tree is
+slash commands at `.claude/commands/<name>.md`, and model-invoked skills at
+`.claude/skills/<name>/SKILL.md`. The canonical content for this project lives
+at [vibe/agents/](vibe/agents/), [vibe/commands/](vibe/commands/) and
+[vibe/skills/](vibe/skills/) (tracked); the entire `.claude/` tree is
 per-clone scratch (git-ignored, except for `.claude/settings.json`).
 
-To populate `.claude/agents/` and `.claude/commands/` with runtime aliases
-that delegate to the canonical content under `vibe/`, run:
+To populate `.claude/agents/`, `.claude/commands/` and `.claude/skills/` with
+runtime aliases that delegate to the canonical content under `vibe/`, run:
 
     vibe_cading/tools/init-claude-runtime.sh
 
 This script is idempotent and safe to re-run. Run it after every fresh clone,
-and again after editing any file under `vibe/agents/` or `vibe/commands/` so
+and again after editing any file under `vibe/agents/`, `vibe/commands/` or
+`vibe/skills/` (a skill's frontmatter) so
 the runtime aliases stay in sync.
 
 ## Workspace Initialization (Claude Code addendum)

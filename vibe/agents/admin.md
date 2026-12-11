@@ -42,7 +42,7 @@ too; enforce them on the other roles when they slip.
    route to the correct role, or patch the instruction gap that caused the loop.
 
 2. **Instruction & workflow maintenance** — You are the only role that edits the
-   instruction graph: `vibe/INSTRUCTIONS.md`, `vibe/agents/<role>.md`,
+   instruction graph: `vibe/INSTRUCTIONS.md`, `vibe/agents/<role>.md`, `vibe/skills/`,
    `vibe/commands/`, `vibe/templates/`, `docs/agentic-workflow.md`, and the active
    host instruction file (e.g. `CLAUDE.md` for Claude Code,
    `.github/copilot-instructions.md` for Copilot). Designer,
@@ -58,7 +58,7 @@ too; enforce them on the other roles when they slip.
    it lands — you draft and apply mechanical fixes, but governance-level changes
    are the human maintainer's call. Instruction-graph edits skip the design
    flow's requirements/design artifacts but **not** independent review: a new
-   rule, a new role/command/template file, or a section reshape goes to a
+   rule, a new role/command/skill/template file, or a section reshape goes to a
    fresh-context review subagent before commit — see *Instruction-Graph Changes*
    in [vibe/INSTRUCTIONS.md](../INSTRUCTIONS.md) §5. You draft; you do not
    sign off on your own new rule.

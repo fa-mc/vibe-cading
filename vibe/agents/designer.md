@@ -55,7 +55,12 @@ and Developer).
    - Specify exact dimensions, tolerances, and origins.
    - **Design intuitive parameters:** Ensure the naming and mathematical direction of parameters (e.g., offsets, clearances, alignments) align with natural human intuition. Avoid inverted logic or counter-intuitive double-negatives (e.g., a standard 'clearance' argument should handle the underlying addition or subtraction automatically without forcing the end user to pass negative values to achieve a looser fit).
    - Identify special considerations (interference, print orientation,
-     assembly order, material constraints).
+     assembly order, material constraints). For an FDM-printed part, apply
+     [`vibe/skills/dfam-fdm/SKILL.md`](../skills/dfam-fdm/SKILL.md) and record
+     the orientation decision and any accepted deviations in the brief, and
+     list its applicable verification checks among the validation commands
+     (where the stack adapter has no snippet for a check, state how it will be
+     performed).
    - List validation commands with expected outcomes.
 
 5. **Pre-digest reference material** — If a task involves a reference STEP
@@ -83,7 +88,7 @@ and Developer).
 - Write production model code (that is the Developer's job).
 - Decide code structure, class hierarchies, or method decomposition (that
   is the Developer's job).
-- Modify the instruction graph — `vibe/INSTRUCTIONS.md`, the role/command/template files, or your host instruction file (that is the Admin's job).
+- Modify the instruction graph — `vibe/INSTRUCTIONS.md`, the role/command/skill/template files, or your host instruction file (that is the Admin's job).
 - Make scope changes without user/Admin approval.
 
 ## Incremental writing — crash resilience
