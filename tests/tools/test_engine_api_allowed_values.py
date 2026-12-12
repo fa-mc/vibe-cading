@@ -129,6 +129,7 @@ _GROUP_A: dict[tuple[str, str, str], list[str]] = {
     ("HexStandoff", "from_size", "size"): ["M2", "M2.5", "M3", "M4", "4-40", "6-32"],
     ("HeatSetInsert", "voron", "size"): ["M3", "M4"],
     ("HeatSetInsert", "ruthex", "size"): ["M2", "M2.5", "M3", "M3_short", "M4", "M5"],
+    ("ArrmaGraniteWingSpacer", "__init__", "screw_size"): ["M2", "M2.5", "M3", "M4", "M5"],
 }
 
 # Group B — head_type (raising if/elif → EQUALITY-by-acceptance)
@@ -183,8 +184,15 @@ _GROUP_F: dict[tuple[str, str, str], list[str]] = {
     ("WheelRim", "__init__", "preset"): _RC_WHEEL_PRESETS,
 }
 
+# Group G — bridge mode (raising _VALID_BRIDGE_MODES authority → EQUALITY)
+_GROUP_G: dict[tuple[str, str, str], list[str]] = {
+    ("ArrmaGraniteWingSpacer", "__init__", "counterbore_bridge"): [
+        "stepped", "membrane", "none",
+    ],
+}
+
 _ALL_EMITTED = {
-    **_GROUP_A, **_GROUP_B, **_GROUP_C, **_GROUP_D, **_GROUP_E, **_GROUP_F,
+    **_GROUP_A, **_GROUP_B, **_GROUP_C, **_GROUP_D, **_GROUP_E, **_GROUP_F, **_GROUP_G,
 }
 
 
@@ -325,6 +333,8 @@ _GROUP_A_AUTHORITY = {
         "vibe_cading.mechanical.nuts.tnut:TNut.DIMENSIONS",
     ("HexStandoff", "from_size", "size"):
         "vibe_cading.mechanical.standoffs:HexStandoff.DIMENSIONS",
+    ("ArrmaGraniteWingSpacer", "__init__", "screw_size"):
+        "vibe_cading.mechanical.screws.metric:METRIC_SIZES",
 }
 
 
@@ -502,6 +512,19 @@ def test_drift_group_f_wheel_preset_equality(site, artifact):
     )
 
 
+# --- Group G: _VALID_BRIDGE_MODES authority → EQUALITY ---
+
+
+@pytest.mark.parametrize("site", sorted(_GROUP_G))
+def test_drift_group_g_bridge_mode_equality(site, artifact):
+    """Group G: declared counterbore_bridge == _VALID_BRIDGE_MODES."""
+    from vibe_cading.rc.arrma_granite_wing_spacer import _VALID_BRIDGE_MODES
+    declared = set(_emitted_params(artifact)[site]["allowed_values"])
+    assert declared == _VALID_BRIDGE_MODES, (
+        f"{site}: Literal {sorted(declared)} != valid modes {sorted(_VALID_BRIDGE_MODES)}"
+    )
+
+
 # --- Cross-check: the declared Literal AST matches the emitted artifact ---
 
 
@@ -521,7 +544,7 @@ def test_artifact_matches_source_literal(site, artifact):
 def test_emitted_site_count(artifact):
     """The artifact emits exactly the Coverage-list emitted-site set.
 
-    42 emitted sites = Coverage Groups A(14)+B(7)+C(9)+D(2)+E(6)+F(4); the
+    44 emitted sites = Coverage Groups A(15)+B(7)+C(9)+D(2)+E(6)+F(4)+G(1); the
     keyword-only TechnicPinHole.standard.fit is NOT emitted.
     """
     emitted = {
@@ -533,7 +556,7 @@ def test_emitted_site_count(artifact):
         f"missing: {set(_ALL_EMITTED) - emitted}; "
         f"extra: {emitted - set(_ALL_EMITTED)}"
     )
-    assert len(emitted) == 42
+    assert len(emitted) == 44
 
 
 def test_standard_fit_kwonly_not_emitted(artifact):

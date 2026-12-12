@@ -372,3 +372,23 @@ model = "vibe_cading.rc.wheels.assembly.RcWheel"
 view  = "iso_bot_ne"
 [contract.params]
 exploded = 24.0
+
+# ── ArrmaGraniteWingSpacer (crack-resistant 20 mm TPU 72D wing-mount spacer) ─
+# Design brief: docs/design_plans/2026-12-11-arrma-granite-wing-spacer_design.md
+# All-defaults construction; no [contract.params] needed. No text labels ->
+# fully byte-reproducible.
+
+[[contract]]
+svg   = "visual_contracts/2026-12-11-arrma-granite-wing-spacer_design_iso_ne.svg"
+model = "vibe_cading.rc.arrma_granite_wing_spacer.ArrmaGraniteWingSpacer"
+view  = "iso_ne"
+
+[[contract]]
+svg   = "visual_contracts/2026-12-11-arrma-granite-wing-spacer_design_top.svg"
+model = "vibe_cading.rc.arrma_granite_wing_spacer.ArrmaGraniteWingSpacer"
+view  = "top"
+
+[[contract]]
+svg   = "visual_contracts/2026-12-11-arrma-granite-wing-spacer_design_front.svg"
+model = "vibe_cading.rc.arrma_granite_wing_spacer.ArrmaGraniteWingSpacer"
+view  = "front"

@@ -5509,6 +5509,285 @@
       "result_accessor": ".solid"
     },
     {
+      "module": "vibe_cading.rc.arrma_granite_wing_spacer",
+      "name": "ArrmaGraniteWingSpacer",
+      "fqn": "vibe_cading.rc.arrma_granite_wing_spacer.ArrmaGraniteWingSpacer",
+      "doc": "Crack-resistant Open-X wing-mount spacer for Arrma Granite stand plates.\n\nCombines two full-thickness ``Z \u2208 [0, thickness]`` ``R3`` rounded-rectangle\nend columns matched to the ``33.0 \u00d7 14.0 mm`` Arrma stand plates centered at\n``(\u00b1hole_spacing / 2, 0)``, intersecting diagonal X-arms across the open\ncenter gap, and a compact central spine carrying a ``+Z`` Y-direction\nkeyway groove. Origin ``(0, 0, 0)`` lies at the geometric center of the flat\ncounterbore mating face (the print bed plane ``Z = 0``).\n\nParameters\n----------\nthickness : float\n    Primary spacer thickness between the two mating faces (mm). Default ``20.0``.\nhole_spacing : float\n    Center-to-center spacing along X between the two mounting holes (mm). Default ``40.0``.\nwidth : float\n    Overall outer width along X spanning both stand columns (mm). Default ``54.0``.\nheight : float\n    Overall outer length along Y matching each stand pad (mm). Default ``33.0``.\nend_corner_radius : float\n    Plan-view corner fillet radius on each ``33 \u00d7 14 mm`` end column (mm). Default ``3.0``.\nscrew_size : Literal[\"M2\", \"M2.5\", \"M3\", \"M4\", \"M5\"]\n    Metric fastener size controlling clearance bore diameter via\n    ``METRIC_SIZES`` and ``profile.free.radial``.\n    Allowed values: ``\"M2\"``, ``\"M2.5\"``, ``\"M3\"``, ``\"M4\"``, ``\"M5\"``.\nboss_diameter : float\n    Nominal outer diameter of each raised ``+Z`` locating boss (mm). Default ``7.0``.\nboss_height : float\n    Height of each ``+Z`` locating boss above ``Z = thickness`` (mm). Default ``2.0``.\narm_width : float\n    In-plane structural width of each diagonal X-brace arm (mm). Default ``4.5``.\ncenter_spine_width : float\n    Center spine width along X at ``X = 0`` (mm). Default ``7.0``.\ncenter_spine_length : float\n    Center spine span along Y carrying the ``+Z`` Y-groove over the empty\n    underside (mm). Default ``22.0``.\ncenter_groove_width : float\n    Width along X of the recessed ``+Z`` center Y-direction groove (mm). Default ``2.5``.\ncenter_groove_depth : float\n    Depth along ``-Z`` from ``Z = thickness`` of the center Y-direction groove\n    (mm; set ``0.0`` to omit). Default ``4.5``.\ngroove_chamfer : float\n    45-degree entry bevel along the ``+Z`` mouth of the center groove (mm). Default ``0.3``.\narm_fillet : float\n    Vertical ``|Z`` blend radius at outer X-arm intersections with the center spine\n    and end columns (mm). Default ``2.0``.\nwindow_fillet : float\n    Vertical ``|Z`` blend radius inside the left and right triangular side\n    cutouts (mm). Default ``2.0``.\nbed_chamfer : float\n    45-degree elephant's-foot chamfer at ``Z = 0`` outer, window, and\n    counterbore mouths (mm). Default ``0.4``.\ntop_chamfer : float\n    45-degree edge chamfer on the ``Z = thickness`` outer and window rims (mm). Default ``0.4``.\nboss_chamfer : float\n    45-degree outer lead-in chamfer at the top of each ``+Z`` locating boss (mm). Default ``0.3``.\nbore_chamfer : float\n    45-degree chamfer at the ``+Z`` exit of each through-bore (mm). Default ``0.2``.\nlayer_height : float\n    Target FDM layer height ``h`` used to size OH5 bridging steps (mm). Default ``0.2``.\nenable_honeycomb : bool\n    Open the vertical Z-walls with an FDM self-supporting regular flat-top\n    hexagon honeycomb lattice (horizontal top/bottom edges parallel to ``Y``\n    on end columns and parallel to the arm axis on diagonal X-arms; ``30\u00b0``\n    angled side walls; 32 cells total at 20 mm thickness) when ``True``.\n    Default ``True``.\nhoneycomb_deck : float\n    Solid top and bottom horizontal deck thickness above/below Z-wall\n    honeycomb cells (mm). Default ``3.0``.\nhoneycomb_wall : float\n    Minimum solid wall thickness preserved between adjacent honeycomb\n    cells (mm). Default ``1.6``.\nhoneycomb_web_thickness : float\n    Solid inner X-wall thickness retained at each end column behind the\n    recessed end-lobe honeycomb cells (mm). Default ``2.6``.\ncounterbore_bridge : Literal[\"stepped\", \"membrane\", \"none\"]\n    DfAM OH5 strategy for the downward-facing counterbore step at\n    ``Z = counterbore_depth``: ``\"stepped\"`` (OH5(b) two-layer slot-then-square\n    bridge), ``\"membrane\"`` (OH5(a) single-layer sacrificial plug), or\n    ``\"none\"`` (plain annular step).\nprofile : ToleranceProfile | str | None\n    Tolerance profile or profile name passed to\n    :func:`vibe_cading.print_settings.get_profile`. ``None`` uses the\n    active project default (``PRINT_PROFILE`` env or ``\"fdm_standard\"``).",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "thickness",
+              "type": "float",
+              "required": false,
+              "default": "DEFAULT_THICKNESS",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "hole_spacing",
+              "type": "float",
+              "required": false,
+              "default": "DEFAULT_HOLE_SPACING",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "width",
+              "type": "float",
+              "required": false,
+              "default": "DEFAULT_WIDTH",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "height",
+              "type": "float",
+              "required": false,
+              "default": "DEFAULT_HEIGHT",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "end_corner_radius",
+              "type": "float",
+              "required": false,
+              "default": "DEFAULT_END_CORNER_RADIUS",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "screw_size",
+              "type": "str",
+              "required": false,
+              "default": "'M3'",
+              "units": null,
+              "allowed_values": [
+                "M2",
+                "M2.5",
+                "M3",
+                "M4",
+                "M5"
+              ],
+              "value_doc": {
+                "M2": "M2 machine screw clearance bore (2.2 mm nominal + 2 * free.radial)",
+                "M2.5": "M2.5 machine screw clearance bore (2.7 mm nominal + 2 * free.radial)",
+                "M3": "M3 machine screw clearance bore (3.2 mm nominal + 2 * free.radial; default)",
+                "M4": "M4 machine screw clearance bore (4.3 mm nominal + 2 * free.radial)",
+                "M5": "M5 machine screw clearance bore (5.3 mm nominal + 2 * free.radial)"
+              }
+            },
+            {
+              "name": "boss_diameter",
+              "type": "float",
+              "required": false,
+              "default": "DEFAULT_BOSS_DIAMETER",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "boss_height",
+              "type": "float",
+              "required": false,
+              "default": "DEFAULT_BOSS_HEIGHT",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "arm_width",
+              "type": "float",
+              "required": false,
+              "default": "DEFAULT_ARM_WIDTH",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "center_spine_width",
+              "type": "float",
+              "required": false,
+              "default": "DEFAULT_CENTER_SPINE_WIDTH",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "center_spine_length",
+              "type": "float",
+              "required": false,
+              "default": "DEFAULT_CENTER_SPINE_LENGTH",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "center_groove_width",
+              "type": "float",
+              "required": false,
+              "default": "DEFAULT_CENTER_GROOVE_WIDTH",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "center_groove_depth",
+              "type": "float",
+              "required": false,
+              "default": "DEFAULT_CENTER_GROOVE_DEPTH",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "groove_chamfer",
+              "type": "float",
+              "required": false,
+              "default": "DEFAULT_GROOVE_CHAMFER",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "arm_fillet",
+              "type": "float",
+              "required": false,
+              "default": "DEFAULT_ARM_FILLET",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "window_fillet",
+              "type": "float",
+              "required": false,
+              "default": "DEFAULT_WINDOW_FILLET",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "bed_chamfer",
+              "type": "float",
+              "required": false,
+              "default": "DEFAULT_BED_CHAMFER",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "top_chamfer",
+              "type": "float",
+              "required": false,
+              "default": "DEFAULT_TOP_CHAMFER",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "boss_chamfer",
+              "type": "float",
+              "required": false,
+              "default": "DEFAULT_BOSS_CHAMFER",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "bore_chamfer",
+              "type": "float",
+              "required": false,
+              "default": "DEFAULT_BORE_CHAMFER",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "layer_height",
+              "type": "float",
+              "required": false,
+              "default": "LAYER_HEIGHT",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "enable_honeycomb",
+              "type": "bool",
+              "required": false,
+              "default": "True",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "honeycomb_deck",
+              "type": "float",
+              "required": false,
+              "default": "DEFAULT_HONEYCOMB_DECK",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "honeycomb_wall",
+              "type": "float",
+              "required": false,
+              "default": "DEFAULT_HONEYCOMB_WALL",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "honeycomb_web_thickness",
+              "type": "float",
+              "required": false,
+              "default": "DEFAULT_HONEYCOMB_WEB_THICKNESS",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "counterbore_bridge",
+              "type": "str",
+              "required": false,
+              "default": "'stepped'",
+              "units": null,
+              "allowed_values": [
+                "stepped",
+                "membrane",
+                "none"
+              ],
+              "value_doc": {
+                "stepped": "OH5(b) two-layer stepped bridge (slot then square, support-free, no post-processing; default)",
+                "membrane": "OH5(a) single-layer sacrificial plug above the counterbore step (poke/drill out after printing)",
+                "none": "unbridged annular counterbore step (requires support or serves as a DfAM C2 baseline)"
+              }
+            },
+            {
+              "name": "profile",
+              "type": "ToleranceProfile | str | None",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid"
+    },
+    {
       "module": "vibe_cading.rc.freespin_hex_hub",
       "name": "FreespinHexHub",
       "fqn": "vibe_cading.rc.freespin_hex_hub.FreespinHexHub",
