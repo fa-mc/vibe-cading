@@ -171,7 +171,21 @@ _GROUP_E: dict[tuple[str, str, str], list[str]] = {
     ("TechnicPinHoleBushing", "__init__", "bore_fit"): ["free", "slip", "press"],
 }
 
-_ALL_EMITTED = {**_GROUP_A, **_GROUP_B, **_GROUP_C, **_GROUP_D, **_GROUP_E}
+# Group F — RC wheel presets (dict-key authority WHEEL_PRESETS → EQUALITY)
+_RC_WHEEL_PRESETS: list[str] = [
+    "2.2_mt", "2.2_buggy_rear", "2.2_crawler",
+    "1.9_crawler", "2.8_mt", "2.2_3.0_sct",
+]
+_GROUP_F: dict[tuple[str, str, str], list[str]] = {
+    ("MonsterBeetleFace", "__init__", "preset"): _RC_WHEEL_PRESETS,
+    ("RcWheel", "__init__", "preset"): _RC_WHEEL_PRESETS,
+    ("WheelHub", "__init__", "preset"): _RC_WHEEL_PRESETS,
+    ("WheelRim", "__init__", "preset"): _RC_WHEEL_PRESETS,
+}
+
+_ALL_EMITTED = {
+    **_GROUP_A, **_GROUP_B, **_GROUP_C, **_GROUP_D, **_GROUP_E, **_GROUP_F,
+}
 
 
 # ---------------------------------------------------------------------------
@@ -475,6 +489,19 @@ def test_drift_group_e_fit_grade_equality(site, artifact):
     )
 
 
+# --- Group F: RC wheel presets → dict-key authority WHEEL_PRESETS EQUALITY ---
+
+
+@pytest.mark.parametrize("site", sorted(_GROUP_F))
+def test_drift_group_f_wheel_preset_equality(site, artifact):
+    """Group F: declared preset Literal == WHEEL_PRESETS dict keys."""
+    declared = set(_emitted_params(artifact)[site]["allowed_values"])
+    authority = _dict_keys("vibe_cading.rc.wheels.specs:WHEEL_PRESETS")
+    assert declared == authority, (
+        f"{site}: Literal {sorted(declared)} != WHEEL_PRESETS keys {sorted(authority)}"
+    )
+
+
 # --- Cross-check: the declared Literal AST matches the emitted artifact ---
 
 
@@ -494,7 +521,7 @@ def test_artifact_matches_source_literal(site, artifact):
 def test_emitted_site_count(artifact):
     """The artifact emits exactly the Coverage-list emitted-site set.
 
-    38 emitted sites = Coverage Groups A(14)+B(7)+C(9)+D(2)+E(6); the
+    42 emitted sites = Coverage Groups A(14)+B(7)+C(9)+D(2)+E(6)+F(4); the
     keyword-only TechnicPinHole.standard.fit is NOT emitted.
     """
     emitted = {
@@ -506,7 +533,7 @@ def test_emitted_site_count(artifact):
         f"missing: {set(_ALL_EMITTED) - emitted}; "
         f"extra: {emitted - set(_ALL_EMITTED)}"
     )
-    assert len(emitted) == 38
+    assert len(emitted) == 42
 
 
 def test_standard_fit_kwonly_not_emitted(artifact):

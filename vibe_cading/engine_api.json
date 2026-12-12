@@ -6003,6 +6003,555 @@
       "result_accessor": ".solid"
     },
     {
+      "module": "vibe_cading.rc.wheels.assembly",
+      "name": "RcWheel",
+      "fqn": "vibe_cading.rc.wheels.assembly.RcWheel",
+      "doc": "2-piece parametric RC wheel preview/contract composite (2-body compound).\n\nOrigin ``(0, 0, 0)`` lies on the rotation axis at the Rim\u2013Hub mating\nplane. Use ``.rim`` and ``.hub`` for individual single-solid STL/STEP\nexports; ``.solid`` returns a 2-body compound for previewing and visual\ncontracts.\n\nParameters\n----------\npreset : str\n    Category preset (default ``\"2.2_mt\"``).\nhub_interface : str | HubInterface\n    Hub mounting standard (``\"basher_6bolt\"`` or ``\"slw\"``, or custom).\nface : str | WheelFace\n    Wheel face registry name (``\"monster_beetle\"``) or pre-built\n    :class:`WheelFace` instance defining the rim face style.\nhex_across_flats : float\n    Axle hex flat-to-flat size in mm (default ``14.0``).\nwheel_offset : float\n    Track offset in mm relative to rim mid-plane (default ``0.0``).\nhub_height : float | None\n    Direct inboard hub height (length) in mm below ``Z = 0`` (default\n    ``None``, deriving ``-z_mid() + wheel_offset``). Mutually exclusive\n    with a non-zero ``wheel_offset``.\nvented : bool\n    Cut radial air-vent holes through the rim drum (default ``False``).\n    Pass ``True`` to enable rim vent holes when not venting tires instead.\nexploded : float\n    Axial explosion separation in mm applied to Hub (``-exploded``) for\n    assembly inspection (default ``0.0``).\nspec : WheelSpec | None\n    Optional explicit :class:`WheelSpec`.\nprofile : ToleranceProfile | str | None\n    Tolerance profile name or instance.\n**spec_overrides\n    Optional individual :class:`WheelSpec` field overrides.",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "preset",
+              "type": "str",
+              "required": false,
+              "default": "'2.2_mt'",
+              "units": null,
+              "allowed_values": [
+                "2.2_mt",
+                "2.2_buggy_rear",
+                "2.2_crawler",
+                "1.9_crawler",
+                "2.8_mt",
+                "2.2_3.0_sct"
+              ],
+              "value_doc": null
+            },
+            {
+              "name": "hub_interface",
+              "type": "str | HubInterface",
+              "required": false,
+              "default": "'basher_6bolt'",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "face",
+              "type": "str | WheelFace",
+              "required": false,
+              "default": "'monster_beetle'",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "hex_across_flats",
+              "type": "float",
+              "required": false,
+              "default": "14.0",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "wheel_offset",
+              "type": "float",
+              "required": false,
+              "default": "0.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "hub_height",
+              "type": "float | None",
+              "required": false,
+              "default": "None",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "vented",
+              "type": "bool",
+              "required": false,
+              "default": "False",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "exploded",
+              "type": "float",
+              "required": false,
+              "default": "0.0",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "spec",
+              "type": "WheelSpec | None",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "profile",
+              "type": "ToleranceProfile | str | None",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid"
+    },
+    {
+      "module": "vibe_cading.rc.wheels.faces.monster_beetle",
+      "name": "MonsterBeetleFace",
+      "fqn": "vibe_cading.rc.wheels.faces.monster_beetle.MonsterBeetleFace",
+      "doc": "Authentic Monster Beetle 6-half-circle + 6-round-hole wheel face.\n\nOrigin ``(0, 0, 0)`` lies on the rotation axis at the Barrel\u2013Hub mating\nplane. Calls :meth:`build_web_solid` to supply the structural face web\nfused monolithically into :class:`WheelRim`.\n\nParameters\n----------\npreset : str\n    Named category preset from :data:`WHEEL_PRESETS` (default ``\"2.2_mt\"``).\nhub_interface : str | HubInterface\n    Hub mounting standard (``\"basher_6bolt\"`` or ``\"slw\"``, or custom).\nhole_count : int\n    Number of cutouts per ring (default ``6``, yielding 6 outer half-circles\n    and 6 staggered inner full round holes; pass ``0`` for a solid dish).\nouter_hole_diameter : float | None\n    Diameter of the outer semicircular rim-wall cutouts in mm. ``None``\n    scales proportionally (10.60 mm on ``2.2_mt``); pass ``0.0`` to omit.\ninner_hole_diameter : float | None\n    Diameter of the inner staggered full round cutouts in mm. ``None``\n    scales proportionally (6.40 mm on ``2.2_mt`` at ``R = 15.80 mm``); pass\n    ``0.0`` to omit.\ncollar_height : float\n    Height of an optional raised central lug-bolt collar above the dish\n    floor in mm (default ``0.0`` for flush M3/nut seating matching the\n    genuine flat Tamiya Monster Beetle dish).\nrecess_bolts : bool\n    If ``True``, cut cylindrical head counterbores around the front lug\n    bolts (requires thicker web); default ``False`` drills clean\n    through-clearance bores so proud scale heads clamp on the flat face.\nspec : WheelSpec | None\n    Optional explicit :class:`WheelSpec`.\nprofile : ToleranceProfile | str | None\n    Tolerance profile name or instance.\n**spec_overrides\n    Optional individual :class:`WheelSpec` field overrides.",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "preset",
+              "type": "str",
+              "required": false,
+              "default": "'2.2_mt'",
+              "units": null,
+              "allowed_values": [
+                "2.2_mt",
+                "2.2_buggy_rear",
+                "2.2_crawler",
+                "1.9_crawler",
+                "2.8_mt",
+                "2.2_3.0_sct"
+              ],
+              "value_doc": null
+            },
+            {
+              "name": "hub_interface",
+              "type": "str | HubInterface",
+              "required": false,
+              "default": "'basher_6bolt'",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "hole_count",
+              "type": "int",
+              "required": false,
+              "default": "6",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "outer_hole_diameter",
+              "type": "float | None",
+              "required": false,
+              "default": "None",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "inner_hole_diameter",
+              "type": "float | None",
+              "required": false,
+              "default": "None",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "collar_height",
+              "type": "float",
+              "required": false,
+              "default": "0.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "recess_bolts",
+              "type": "bool",
+              "required": false,
+              "default": "False",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "spec",
+              "type": "WheelSpec | None",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "profile",
+              "type": "ToleranceProfile | str | None",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid"
+    },
+    {
+      "module": "vibe_cading.rc.wheels.hub",
+      "name": "WheelHub",
+      "fqn": "vibe_cading.rc.wheels.hub.WheelHub",
+      "doc": "Parametric replaceable hex hub for the 2-piece RC wheel.\n\nOrigin ``(0, 0, 0)`` lies on the rotation axis at the Rim\u2013Hub mating\nshoulder plane. The M4 wheel locknut seats directly on the Hub at\n``nut_seat_z`` (invariant ``3.2 mm`` axial clamping floor above the axle\nhex roof across all wheel offsets).\n\nParameters\n----------\nhex_across_flats : float\n    Axle hex flat-to-flat size in mm (default ``14.0``; supports ``12.0``,\n    ``14.0``, or custom sizes).\nwheel_offset : float\n    Track offset in mm relative to rim mid-plane (default ``0.0``).\n    Positive values widen vehicle track; negative values tuck the wheel in.\nhub_height : float | None\n    Direct inboard hub body height (length) in mm measured from the\n    ``Z = 0`` Rim\u2013Hub mating shoulder to the hex back face (default\n    ``None``, deriving ``-z_mid() + wheel_offset``). Matches Vanquish SLW\n    style hub sizing; mutually exclusive with a non-zero ``wheel_offset``.\nhex_depth : float | None\n    Nominal axle hex socket depth in mm (default ``None``, using\n    ``hub_interface.default_hex_depth``: ``5.5`` on ``\"basher_6bolt\"``,\n    ``4.5`` on ``\"slw\"``).\nhub_interface : str | HubInterface\n    Wheel-side mounting standard (``\"basher_6bolt\"`` or ``\"slw\"``, or custom).\npreset : str\n    Wheel preset supplying the zero-offset mid-plane reference\n    (default ``\"2.2_mt\"``).\naxle_bore_diameter : float\n    Nominal stub-axle clearance bore diameter in mm (default ``5.2`` for a\n    standard 5 mm / M4 RC stub axle).\nspec : WheelSpec | None\n    Optional explicit :class:`WheelSpec`.\nprofile : ToleranceProfile | str | None\n    Tolerance profile name or instance.\n**spec_overrides\n    Optional individual :class:`WheelSpec` field overrides.",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "hex_across_flats",
+              "type": "float",
+              "required": false,
+              "default": "14.0",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "wheel_offset",
+              "type": "float",
+              "required": false,
+              "default": "0.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "hub_height",
+              "type": "float | None",
+              "required": false,
+              "default": "None",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "hex_depth",
+              "type": "float | None",
+              "required": false,
+              "default": "None",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "hub_interface",
+              "type": "str | HubInterface",
+              "required": false,
+              "default": "'basher_6bolt'",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "preset",
+              "type": "str",
+              "required": false,
+              "default": "'2.2_mt'",
+              "units": null,
+              "allowed_values": [
+                "2.2_mt",
+                "2.2_buggy_rear",
+                "2.2_crawler",
+                "1.9_crawler",
+                "2.8_mt",
+                "2.2_3.0_sct"
+              ],
+              "value_doc": null
+            },
+            {
+              "name": "axle_bore_diameter",
+              "type": "float",
+              "required": false,
+              "default": "5.2",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "spec",
+              "type": "WheelSpec | None",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "profile",
+              "type": "ToleranceProfile | str | None",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid"
+    },
+    {
+      "module": "vibe_cading.rc.wheels.rim",
+      "name": "WheelRim",
+      "fqn": "vibe_cading.rc.wheels.rim.WheelRim",
+      "doc": "Monolithic 1-piece printable RC wheel rim (barrel + pluggable face).\n\nOrigin ``(0, 0, 0)`` lies on the wheel rotation axis at the Rim\u2013Hub\nmating plane. Fuses a tire-holding outer barrel (2-step glue beads) with\na :class:`WheelFace` structural web and a rear :class:`HubInterface`\ninterlock pocket.\n\nParameters\n----------\npreset : str\n    Named category preset from :data:`WHEEL_PRESETS` (default ``\"2.2_mt\"``).\nhub_interface : str | HubInterface\n    Hub mounting standard (``\"basher_6bolt\"`` or ``\"slw\"``, or a custom\n    :class:`HubInterface` instance).\nface : str | WheelFace\n    Wheel face registry name (``\"monster_beetle\"``) or pre-built\n    :class:`WheelFace` instance defining the rim styling.\nvented : bool\n    Cut radial air-vent holes through the barrel drum (default ``False``).\n    Pass ``True`` to build a vented barrel when not venting tires instead.\nspec : WheelSpec | None\n    Optional explicit :class:`WheelSpec` (mutually exclusive with a\n    non-default ``preset``).\nprofile : ToleranceProfile | str | None\n    Tolerance profile name or instance (defaults to global ``PRINT_PROFILE``\n    / ``fdm_standard``).\n**spec_overrides\n    Optional individual :class:`WheelSpec` field overrides (e.g.\n    ``outer_bead_diameter=56.0, width=50.0`` for caliper-measured tires).",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "preset",
+              "type": "str",
+              "required": false,
+              "default": "'2.2_mt'",
+              "units": null,
+              "allowed_values": [
+                "2.2_mt",
+                "2.2_buggy_rear",
+                "2.2_crawler",
+                "1.9_crawler",
+                "2.8_mt",
+                "2.2_3.0_sct"
+              ],
+              "value_doc": null
+            },
+            {
+              "name": "hub_interface",
+              "type": "str | HubInterface",
+              "required": false,
+              "default": "'basher_6bolt'",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "face",
+              "type": "str | WheelFace",
+              "required": false,
+              "default": "'monster_beetle'",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "vented",
+              "type": "bool",
+              "required": false,
+              "default": "False",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "spec",
+              "type": "WheelSpec | None",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "profile",
+              "type": "ToleranceProfile | str | None",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid"
+    },
+    {
+      "module": "vibe_cading.rc.wheels.specs",
+      "name": "WheelSpec",
+      "fqn": "vibe_cading.rc.wheels.specs.WheelSpec",
+      "doc": "Geometric envelope and tire-bead dimensions for a parametric RC wheel.\n\nSupports both uniform-diameter wheels (``inner_bead_diameter=None``) and\nstepped dual-diameter wheels such as 2.2\"/3.0\" Short Course Truck rims.\nAll values are nominal millimetres.",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "outer_bead_diameter",
+              "type": "float",
+              "required": false,
+              "default": "55.88",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "inner_bead_diameter",
+              "type": "float | None",
+              "required": false,
+              "default": "None",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "width",
+              "type": "float",
+              "required": false,
+              "default": "48.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "flange_height",
+              "type": "float",
+              "required": false,
+              "default": "2.8",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "flange_thickness",
+              "type": "float",
+              "required": false,
+              "default": "2.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "bead_groove_depth",
+              "type": "float",
+              "required": false,
+              "default": "1.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "bead_groove_width",
+              "type": "float",
+              "required": false,
+              "default": "2.5",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "bead_seat_width",
+              "type": "float",
+              "required": false,
+              "default": "3.5",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "drum_step_depth",
+              "type": "float",
+              "required": false,
+              "default": "0.74",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "barrel_wall_thickness",
+              "type": "float",
+              "required": false,
+              "default": "3.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "web_thickness",
+              "type": "float",
+              "required": false,
+              "default": "6.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "front_projection",
+              "type": "float",
+              "required": false,
+              "default": "19.0",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "rear_gusset_size",
+              "type": "float",
+              "required": false,
+              "default": "4.5",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "vent_holes",
+              "type": "int",
+              "required": false,
+              "default": "2",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "vent_hole_diameter",
+              "type": "float",
+              "required": false,
+              "default": "2.5",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid"
+    },
+    {
       "module": "vibe_cading.tools.check_visual_contract_freshness",
       "name": "Contract",
       "fqn": "vibe_cading.tools.check_visual_contract_freshness.Contract",
