@@ -32,6 +32,7 @@ project requirement.
 | [`vibe/INSTRUCTIONS.md`](vibe/INSTRUCTIONS.md) | **Canonical** tool-neutral instruction set — read this. |
 | [`vibe/agents/`](vibe/agents/) | Role personas — `admin`, `designer`, `tl`, `developer`. Read the relevant `vibe/agents/<role>.md` before adopting that role. |
 | [`vibe/commands/`](vibe/commands/) | Reusable command recipes (preview, section, step-analyze, diff, view, build, init-workspace). |
+| [`vibe/skills/`](vibe/skills/) | Modeling-tool-agnostic design skills (e.g. `dfam-fdm` — design for FDM printing). Each has a `SKILL.md` entry and tool-specific adapters under `references/stacks/`. |
 | [`vibe/templates/`](vibe/templates/) | Requirement / design-brief templates. |
 | [`docs/agentic-workflow.md`](docs/agentic-workflow.md) | Full multi-role workflow specification. |
 

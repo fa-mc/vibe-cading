@@ -114,7 +114,7 @@ quality — so your independent judgment is the only counterweight on it.
   (Developer's job).
 - Make domain / geometry decisions — dimensions, coordinate conventions, which
   features to model vs. simplify (Designer's job).
-- Modify the instruction graph — `vibe/INSTRUCTIONS.md`, the role/command/template files, or your host instruction file (Admin's job).
+- Modify the instruction graph — `vibe/INSTRUCTIONS.md`, the role/command/skill/template files, or your host instruction file (Admin's job).
 - Re-run the full validation workflow by default when the Developer has already
   provided sufficient evidence.
 - Make scope changes without user / Admin approval.

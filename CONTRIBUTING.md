@@ -119,7 +119,7 @@ Only the **`pm`** role (backlog prioritisation across many tasks) is **intention
 3. The **developer** auto-transitions on your approval and implements the brief.
 4. The developer runs the validation tools (§7) before declaring complete.
 
-*Note: `.agents/` is gitignored and stages AI artefacts locally. Persona/command sources are tracked under [`vibe/agents/`](vibe/agents/) and [`vibe/commands/`](vibe/commands/); Claude Code picks them up via per-clone runtime aliases under `.claude/` populated by [`vibe_cading/tools/init-claude-runtime.sh`](vibe_cading/tools/init-claude-runtime.sh), while Google Antigravity (agy) generates per-clone command *skills* under `.agents/skills/` via [`vibe_cading/tools/init-agy-runtime.sh`](vibe_cading/tools/init-agy-runtime.sh) (its personas are loaded directly from the canonical `vibe/agents/` files).*
+*Note: `.agents/` is gitignored and stages AI artefacts locally. Persona/command/skill sources are tracked under [`vibe/agents/`](vibe/agents/), [`vibe/commands/`](vibe/commands/) and [`vibe/skills/`](vibe/skills/); Claude Code picks them up via per-clone runtime aliases under `.claude/` populated by [`vibe_cading/tools/init-claude-runtime.sh`](vibe_cading/tools/init-claude-runtime.sh), while Google Antigravity (agy) generates per-clone command *skills* under `.agents/skills/` via [`vibe_cading/tools/init-agy-runtime.sh`](vibe_cading/tools/init-agy-runtime.sh) (its personas, and the `vibe/skills/` design skills, are read directly from the canonical files).*
 
 ---
 
