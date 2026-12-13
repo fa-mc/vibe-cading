@@ -1,6 +1,6 @@
 ---
 name: tl
-model: opus
+tier: strong
 description: Use this agent for code/system architecture in the CadQuery codebase — shared abstractions, component boundaries, base-class and Protocol/ABC contracts, cross-cutting refactors, vibe_cading/tools/ CLI design, and post-implementation architectural review. Invoke when a task is architecturally significant (a new shared abstraction, a cq_utils or base-class change, a refactor spanning multiple model families) — not for everyday single-part creation.
 ---
 
@@ -48,7 +48,7 @@ quality — so your independent judgment is the only counterweight on it.
    `.female()`), what the
    `(0, 0, 0)` datum represents, parameter shapes, and how tolerance profiles are
    plumbed (`vibe_cading.print_settings.get_profile` → `profile=...`, never
-   hardcoded clearances). Write the design / refactor plan to `.agents/plans/`
+   hardcoded clearances). Write the design / refactor plan to `docs/design_plans/`
    using `vibe/templates/_template_design.md`; for architecturally-significant
    work the structural decisions live in that artifact, not in the Developer's head.
 
@@ -114,7 +114,7 @@ quality — so your independent judgment is the only counterweight on it.
   (Developer's job).
 - Make domain / geometry decisions — dimensions, coordinate conventions, which
   features to model vs. simplify (Designer's job).
-- Modify the instruction graph — `vibe/INSTRUCTIONS.md`, the role/command/skill/template files, or your host instruction file (Admin's job).
+- Modify the instruction graph — `AGENTS.md`, `vibe/INSTRUCTIONS.md`, `vibe/INSTRUCTIONS-lineage.md`, `docs/agentic-workflow.md`, or the role/command/skill/template files (Admin's job).
 - Re-run the full validation workflow by default when the Developer has already
   provided sufficient evidence.
 - Make scope changes without user / Admin approval.
@@ -122,7 +122,7 @@ quality — so your independent judgment is the only counterweight on it.
 ## Incremental writing — crash resilience
 
 - **Write the plan section by section**, not all at once. After each major
-  section is written to `.agents/plans/`, emit a short checkpoint message.
+  section is written to `docs/design_plans/`, emit a short checkpoint message.
 - **Never compose the full plan in the chat response** — the file is the source
   of truth, not the response text.
 

@@ -21,18 +21,15 @@ Model class files must never import ``ocp_vscode`` or contain
 ``if __name__ == "__main__":`` viewer blocks.  Run this script instead to
 push any model (or assembly) to a running OCP CAD Viewer.
 
-Viewer back-ends
-----------------
-This script is a *client*: it needs a viewer already listening (default port
-3939).  Either back-end works — both speak the same websocket protocol:
+Viewer server
+-------------
+This script is a *client*: it needs the standalone ``ocp_vscode`` viewer server
+already listening (default port 3939)::
 
-* **VS Code** — the ``bernhard-42.ocp-cad-viewer`` extension panel.
-* **Plain browser** — the standalone server shipped inside ``ocp_vscode``,
-  which needs no VS Code at all::
+    python3 -m ocp_vscode --host 0.0.0.0 --port 3939
 
-      python3 -m ocp_vscode --host 0.0.0.0 --port 3939
-
-  then open ``http://localhost:3939/viewer`` and leave the tab open.
+then open ``http://localhost:3939/viewer`` in a browser tab (or an agent
+session's internal browser) and leave the tab open.
 
 If no viewer is reachable this script aborts with an actionable message
 rather than reporting a success it did not achieve (see ``_viewer_ready``).
@@ -160,20 +157,15 @@ def _prepare_shape(solid):
     return solid
 
 
-# Shown when no viewer answers on any candidate port.  Both back-ends speak the
-# same websocket protocol, so the fix is always "start one, then re-run" — the
-# standalone server needs no VS Code at all.  See docs/viewer.md.
+# Shown when no viewer answers on any candidate port.  The fix is always
+# "start the standalone server, then re-run".  See docs/viewer.md.
 _NO_VIEWER_MESSAGE = """\
 No OCP CAD Viewer is listening — nothing was displayed.
 
-Start a viewer, then re-run this command:
+Start the standalone viewer server, then re-run this command:
 
-  Browser (no VS Code required):
-      python3 -m ocp_vscode --host 0.0.0.0 --port 3939
-    then open http://localhost:3939/viewer and leave the tab open.
-
-  VS Code:
-      run the "OCP CAD Viewer: Open viewer" command in the Command Palette.
+  python3 -m ocp_vscode --host 0.0.0.0 --port 3939
+  then open http://localhost:3939/viewer and leave the tab open.
 
 If your viewer listens on a non-default port, set OCP_PORT=<port>.
 Full guide: docs/viewer.md"""

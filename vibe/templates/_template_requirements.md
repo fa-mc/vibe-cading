@@ -1,8 +1,8 @@
 # Requirements: [Task Name]
-<!-- Filename: YYYY-MM-DD-<task-slug>_req.md  (tracked in git under .agents/plans/) -->
+<!-- Filename: YYYY-MM-DD-<task-slug>_req.md  (tracked in git under docs/design_plans/) -->
 
 ## Meta
-- **Initiator role**: <!-- e.g. @admin | @researcher | @designer -->
+- **Initiator role**: <!-- e.g. @admin | @designer | @tl -->
 - **Date**: <!-- YYYY-MM-DD (must match the filename prefix) -->
 - **Domain integrity gate**: <!-- YES – touches core data contracts / domain model | NO -->
 

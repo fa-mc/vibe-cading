@@ -19,23 +19,14 @@ examples/build/
 # curated README gallery meshes — linked from the thumbnails so GitHub's native
 # 3D viewer can rotate them; tiny (<0.5 MB each), well under the 10 MB cap
 !assets/*.stl
-/memories/session/ideas.md
 
-# Agent files (legacy + Copilot prompt scratch space)
-# Note: The .agents/ directory (plans markdown, INDEX, lookback, etc.) stays
-# scratch-only and untracked.
+# Local agent scratch space (plans, briefs, session state)
 .agents/*
 .agent/
 .agent
 
-# Claude Code — entire .claude/ tree is per-clone scratch (untracked) except
-# for the project's settings.json. Canonical project personas, slash commands,
-# and design skills live under vibe/agents/, vibe/commands/, and vibe/skills/ (tracked); each clone's
-# .claude/ holds untracked wrappers that delegate to either vibe/ (for
-# project-shared content) or per-host user-level resources loaded from
-# ~/.claude/ (for shared persona stacks not intended to live in this repo).
-.claude/*
-!.claude/settings.json
+# Local host-specific agent scratch (untracked)
+.claude/
 
 # Local machine tolerances
 print_profiles_user.json

@@ -105,39 +105,32 @@ and four runnable demos under [`examples/`](examples/).
 
 ## Quick start
 
-This project runs in a **VS Code Dev Container** — no local Python or CadQuery install.
+Run inside the provided **Docker container** ([`docker/compose.yaml`](docker/compose.yaml) — Python 3.11 + CadQuery + `ocp_vscode`) or in a local Python 3.11+ environment with `cadquery` installed:
 
-1. Clone the repo into a project directory of its own, as `main`:
+1. Clone the repo:
    ```bash
-   git clone https://github.com/fa-mc/vibe-cading.git vibe-cading/main
-   cd vibe-cading/main
+   git clone https://github.com/fa-mc/vibe-cading.git
+   cd vibe-cading
    ```
-   (Already cloned flat? Run the script in step 2 from inside it — it offers the
-   one-time move for you.)
-2. Run the one-time workspace setup, then open `main` in VS Code and click
-   **Reopen in Container** (Python 3.11 + CadQuery + the OCP CAD viewer are
-   provisioned for you):
+2. Start the container (or skip to step 3 if using a local Python environment):
    ```bash
-   vibe_cading/tools/setup-workspace.sh
+   docker compose -f docker/compose.yaml up -d --build
+   docker compose -f docker/compose.yaml exec dev bash
    ```
-   It validates the layout and writes a marker the container start checks for.
-   Without it the container refuses to start — the parent directory is what gets
-   bind-mounted, so it must be a project directory and not, say, your home
-   directory. Details: [CONTRIBUTING.md > Dev Setup](CONTRIBUTING.md).
 3. Run an example — writes STEP + SVG to `examples/build/`:
    ```bash
    python3 examples/gear_from_iso.py
    ```
-4. Preview any part live in the OCP CAD viewer (port 3939). **Start a viewer
-   first** — `view.py` only pushes to one, it does not launch one. Either open
-   the VS Code panel (Command Palette → *OCP CAD Viewer: Open viewer*), or run
-   the standalone server and use a plain browser tab, which needs no VS Code:
+4. *(Optional)* Preview any part live in the standalone OCP CAD browser viewer
+   (port 3939). **Start the viewer server first** — `view.py` only pushes to
+   one, it does not launch one — then open `http://localhost:3939/viewer` in a
+   browser tab (or an agent session's internal browser):
    ```bash
    python3 -m ocp_vscode --host 0.0.0.0 --port 3939   # then open http://localhost:3939/viewer
    ```
-   With a viewer running, push any part to it:
+   With the viewer open, push any part to it:
    ```bash
-   python3 vibe_cading/tools/view.py vibe_cading.mechanical.gears.spur.SpurGear
+   python3 vibe_cading/tools/view.py vibe_cading.mechanical.gears.spur.SpurGear --params module=1.0 teeth=20 face_width=5.0
    ```
    Details and troubleshooting: [docs/viewer.md](docs/viewer.md).
 5. **Before your first print**, calibrate the slip fit for your printer + material:
@@ -188,7 +181,7 @@ The `free` and `press` defaults work for most FDM printers out of the box.
 | Look up Lego Technic dimensions | [docs/lego-technic.md](docs/lego-technic.md) |
 | Look up fastener sizes & fits | [docs/screws.md](docs/screws.md) |
 | Drive the engine from an MCP client | [docs/mcp.md](docs/mcp.md) |
-| Run the live 3D viewer (VS Code or browser) | [docs/viewer.md](docs/viewer.md) |
+| Run the live 3D viewer (standalone browser) | [docs/viewer.md](docs/viewer.md) |
 | Understand the multi-role agent workflow | [docs/agentic-workflow.md](docs/agentic-workflow.md) |
 | **Onboard an AI coding agent** | **[AGENTS.md](AGENTS.md)** → [vibe/INSTRUCTIONS.md](vibe/INSTRUCTIONS.md) |
 

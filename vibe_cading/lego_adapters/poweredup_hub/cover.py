@@ -128,7 +128,7 @@ class PoweredUpHubCover:
           approximated as a faceted (straight-edged) crest at the same
           position and protrusion, not a true arc -- a cosmetic rounding
           simplification, consistent with this project's chamfer/fillet
-          simplification convention (see CLAUDE.md, *Reverse-engineering
+          simplification convention (see vibe/INSTRUCTIONS.md, *Reverse-engineering
           from STEP files*). **Re-opened per round 18's own note (finding
           C1)**: cosmetic only as long as nothing touches the barb crest;
           now that :class:`~vibe_cading.lego_adapters.poweredup_hub.housing.PoweredUpHubHousing`'s
@@ -1389,7 +1389,7 @@ class PoweredUpHubCover:
         # the slot is open on every face the housing rib has to pass; the
         # overcut keeps the cutter off the tongue's own bounding faces
         # (coincident faces are unreliable in the OCCT boolean kernel --
-        # see CLAUDE.md, *Chord-vs-arc ring*). The centre gap runs the full
+        # see vibe/INSTRUCTIONS.md, *Chord-vs-arc ring*). The centre gap runs the full
         # depth (the reference rebate's own side walls stand at |X| =
         # 0.800 over the tip band, SS12.2 T4); the rib gaps only ever meet
         # material out to TONGUE_STEP_Y, since the tip is |X| <=
