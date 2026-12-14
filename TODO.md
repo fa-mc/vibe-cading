@@ -6,6 +6,7 @@ We are expanding this repository into a broader Code-CAD mechanical toolkit. Her
 - [x] Add fastener drive types: Support generating drive sockets (hex, phillips, slotted, torx) into screw heads for accurate visual rendering and modeling.
 
 ## 🛠️ Architecture Refactors
+- [ ] **Investigate slow `pytest` suite — optimize or deprecate low-value slow tests.** Profile test runtime across `tests/` to identify bottlenecks (heavy CadQuery geometry rebuilds / boolean ops), optimize or narrow slow tests where valuable, and deprecate/remove tests that add runtime cost without catching real regressions.
 - [x] Consolidate blind bearing-pocket sizing: `FreespinHexHub`, `HexHubNut` (PR #88), and `Bearing.outer_pocket` each computed a bearing-pocket diameter/depth independently rather than sharing one implementation. Flagged by independent `tl` review in PR #88's isolated review cycle. — Addressed: added `Bearing.blind_pocket_dims()` (static method) and `Bearing.mr85()` preset; `FreespinHexHub`/`HexHubNut` now delegate to the shared formula (regression-tested behavior-identical), and the `MR85_ID`/`MR85_OD`/`MR85_W` constants (previously duplicated in three files) now live once on `bearings.py`. `Bearing.outer_pocket` was deliberately **not** folded into the same helper — it builds a *through-cut* solid with flange support and no proud margin, a genuinely different shape/formula from the blind-pocket case, not just a naming inconsistency.
 - [x] Refactor hole generation: Extract hole logic from fastener `.to_cutter()` methods into dedicated feature classes (e.g. `ClearanceHole`, `CounterboreHole`, `TeardropHole`) to handle tolerance injections and specialized print profiles independently.
 - [x] Establish initial FDM Tolerance baselines: Run grid searches to find the optimal global values for `radial_clearance` and `screw_radial_allowance` to dial-in a standard Bambu Studio hardware profile with `XY Hole Compensation = 0.0mm`.
@@ -129,26 +130,6 @@ We are expanding this repository into a broader Code-CAD mechanical toolkit. Her
   step in `.github/workflows/ci.yml` after `Topology check`.  The mtime-lint
   alternative was rejected (git does not preserve mtimes; meaningless on a
   fresh CI checkout).  Design: `.agents/plans/2026-05-29-visual-contract-freshness_design.md`.
-- [ ] **Remove Google Antigravity support.** User direction (2026-09-20). Antigravity is a second
-  in-thread/subagent host this repo currently supports alongside Claude Code — see
-  `docs/agentic-workflow.md`, the root `/workspaces/CLAUDE.md` dispatch table (`vibe-cading engine`
-  row lists `admin, tl, pm` + workflow commands resolved via `.claude/commands/`, no
-  `.agents/roles/`), `AGENTS.md`, and `vibe_cading/tools/init-agy-runtime.sh` (generates per-clone
-  `.agents/skills/` from the canonical `vibe/agents/`/`vibe/commands/` content; personas load
-  directly from `vibe/agents/`). Removal needs to audit and strip every one of those surfaces, plus:
-  - `.devcontainer/devcontainer.json` / `docker/compose.yaml` — check for any Antigravity-specific
-    accommodation (none known today beyond general multi-host portability).
-  - [PR #96](https://github.com/fa-mc/vibe-cading/pull/96)'s design,
-    `docs/design_plans/2026-08-23-devcontainer-setup-script_design.md` — **T10** (the pre-merge hard
-    gate requiring object-form `initializeCommand` / the derived mount expression / `remoteEnv`
-    shell-variable wiring to be verified under Google Antigravity specifically) was **explicitly
-    WAIVED by the human on 2026-09-20**, not satisfied — no Antigravity binary was available to run
-    it. Once Antigravity support is removed, T10 becomes moot rather than perpetually deferred:
-    strike it from that design's Implementation Plan, Success Criteria, and Known Risks table
-    instead of leaving a dead gate referencing an unsupported host.
-  - `docs/lego-technic.md` / any other doc mentioning "Antigravity" or `init-agy-runtime.sh` by name
-    (grep the whole repo, not just the files listed above — this list is what's known off the top of
-    the PR #96 session, not an audited inventory).
 
 ## Session backlog / parking lot
 
@@ -159,9 +140,7 @@ design slot.
 
 ### Admin follow-ups
 
-- ~~**Upstream Security Rule to `core-agents`:** Propose the "Never Leak Secrets" rule (codified in `vibe/INSTRUCTIONS.md` prohibiting literal secrets in command histories/transcripts) upstream to the `core-agents` shared instruction set (e.g. `base/instructions/base.md`).~~ — **DONE.** The "Never Leak Secrets" rule was adopted into the upstream base instruction set; vibe-cading's three inline copies (`CLAUDE.md`, `AGENTS.md`, `vibe/INSTRUCTIONS.md`) now carry the same safeguard, modernized to the auto-export sourcing idiom (`set -a && . ./.env && set +a`) away from the fragile `export $(grep … | xargs)` extraction.
-
-- **Adopt the branch-first edit guard (deferred, gated on worktree workflow).** A Claude Code `PreToolUse` hook is available that DENIES code Edits/Writes while the default checkout's `HEAD` is on `main` (docs/`TODO.md`/`vibe/` stay editable), enforcing the existing "branch before code" discipline mechanically. Deferred at maintainer direction pending the move to a git-worktree layout; re-evaluate once worktrees are in use. (Note: the in-container `jq` dependency is currently absent — the hook fails open without it, so install `jq` when adopting.)
+- ~~**Upstream Security Rule to `core-agents`:** Propose the "Never Leak Secrets" rule (codified in `vibe/INSTRUCTIONS.md` prohibiting literal secrets in command histories/transcripts) upstream to the `core-agents` shared instruction set (e.g. `base/instructions/base.md`).~~ — **DONE.** The "Never Leak Secrets" rule was adopted into the upstream base instruction set; vibe-cading's inline copies carried the same safeguard (since consolidated onto `AGENTS.md` and `vibe/INSTRUCTIONS.md`), modernized to the auto-export sourcing idiom (`set -a && . ./.env && set +a`) away from the fragile `export $(grep … | xargs)` extraction.
 
 - **Fix `CLA Assistant` (`pull_request_target`) `startup_failure` (logged 2026-12-11).** Starting 2026-12-02, GitHub Actions blocks `pull_request_target` workflows by default on public repositories unless explicitly permitted in repo settings, causing [`.github/workflows/cla.yml`](.github/workflows/cla.yml) (required status check `CLAAssistant`, `integration_id: 15368`, in ruleset `17812480`) to fail immediately with `startup_failure` (0 jobs, non-retryable) on [PR #99](https://github.com/fa-mc/vibe-cading/pull/99) (run `48901678412`) and [PR #100](https://github.com/fa-mc/vibe-cading/pull/100) (run `48905721287`). PR #99 was squash-merged via `--admin` by already-signed maintainer `fa-mc` after `ci/check` and `engine-api` passed. **Resolution options:** (1) enable `pull_request_target` under *Settings → Actions → General → Fork pull request workflows* (if appropriate for the repo's fork-security posture), or (2) migrate CLA enforcement off `pull_request_target` (or adjust ruleset `17812480`'s required `CLAAssistant` check).
 

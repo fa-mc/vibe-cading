@@ -1,5 +1,7 @@
 # Design Brief: [TASK TITLE]
 
+> **Note:** The canonical template for workflow design briefs and plans is [`vibe/templates/_template_design.md`](../../vibe/templates/_template_design.md); this file is kept as a lightweight standalone CAD-brief reference.
+
 **Date:** YYYY-MM-DD
 **Task ID:** [short slug, e.g. `sg90-servo-model`]
 **Requested by:** [user / admin]
@@ -76,17 +78,17 @@ Exact commands to run after all deliverables are complete:
 
 ```bash
 # Example: visual preview
-python3 tools/preview.py vibe_cading.module.ClassName --views top front left
+python3 vibe_cading/tools/preview.py vibe_cading.module.ClassName --views top front left
 
 # Example: internal geometry check (vital for blind holes/snap rings)
-python3 tools/section_slicer.py tmp/output.step --axis Z --at 4.0 --report
+python3 vibe_cading/tools/section_slicer.py tmp/output.step --axis Z --at 4.0 --report
 # Example: topological validation for single contiguous solid
 # # Run this for individual monolithic parts (not multi-part assemblies)
-python3 tools/check_topology.py vibe_cading.module.ClassName --export
+python3 vibe_cading/tools/check_topology.py vibe_cading.module.ClassName --export
 
 
 # Example: volume comparison against reference STEP
-python3 tools/boolean_diff.py reference.step vibe_cading.module.ClassName --model --align-bbox
+python3 vibe_cading/tools/boolean_diff.py reference.step vibe_cading.module.ClassName --model --align-bbox
 ```
 
 ## Escalations

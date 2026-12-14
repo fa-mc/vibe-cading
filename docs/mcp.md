@@ -40,8 +40,9 @@ The MCP interface requires the optional 'mcp' extra.
 Install it with:  pip install -e ".[mcp]"
 ```
 
-> In the dev container, the system `python3` is the right interpreter — run the
-> `pip install -e ".[mcp]"` once inside the container.
+> In the Docker container, the system `python3` is the right interpreter — run
+> `pip install -e ".[mcp]"` inside the container (or in your local Python
+> environment).
 
 ---
 
@@ -188,7 +189,7 @@ pointers** (path + anchor — never inlined prose).
     "slip":  { "radial": 0.0, "axial": 0.0, "slot": 0.0 },
     "press": { "radial": 0.0, "axial": 0.0, "slot": 0.0 }
   },
-  "constants": { "STUD_PITCH": 8.0, "BEAM_THICKNESS": 7.2, "...": 0.0 },
+  "constants": { "STUD_PITCH": 8.0, "BEAM_THICKNESS": 7.8, "...": 0.0 },
   "doc_pointers": [
     { "topic": "Lego Technic dimensions", "path": "docs/lego-technic.md", "anchor": null }
   ]

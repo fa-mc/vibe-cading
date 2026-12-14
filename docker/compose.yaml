@@ -1,24 +1,13 @@
-# IDE-independent runtime for vibe-cading.
-#
-# The dev container and this file share ONE image definition (docker/Dockerfile);
-# .devcontainer/devcontainer.json is only the VS Code integration layer on top.
-# Use this when you are not using VS Code — or when you need the OCP CAD viewer
-# reachable from another device, which VS Code's `forwardPorts` cannot do (it is
-# a localhost-bound tunnel, not a Docker publish).
+# Container runtime for vibe-cading (docker/Dockerfile).
 #
 #   docker compose -f docker/compose.yaml up -d --build
 #   docker compose -f docker/compose.yaml exec dev bash
 #   docker compose -f docker/compose.yaml down
 #
-# Inside the container the usual commands work unchanged:
+# Inside the container the usual commands work directly:
 #   python3 build.py
 #   python3 -m ocp_vscode --host 0.0.0.0 --port 3939   # then browse :3939/viewer
 #   python3 vibe_cading/tools/view.py <module.path.ClassName>
-#
-# Scope: this mounts THIS checkout. Running git worktrees inside the container
-# additionally requires the whole project directory to be mounted at its host
-# path (a worktree's .git holds an absolute pointer into the main checkout), and
-# that is deliberately NOT attempted here.
 
 # Knobs, all optional. Compose reads them from `docker/.env` (NOT the repo-root
 # .env, which is this project's PRINT_PROFILE / GH_TOKEN file — a different file
@@ -26,7 +15,7 @@
 #
 #   VIBE_PROJECT       project + image name          default: vibe-cading
 #   VIBE_WORKDIR       mount target / cwd / PYTHONPATH
-#                                                    default: /workspaces/vibe-cading/main
+#                                                    default: /workspaces/vibe-cading
 #   VIBE_VIEWER_PORT   host port for the viewer      default: 3939
 #   USER_UID/USER_GID  build-time container user     default: 1000/1000
 #
@@ -43,9 +32,8 @@ services:
       dockerfile: docker/Dockerfile
       args:
         # The image defaults to 1000:1000. On native Linux, override when your
-        # host user differs so bind-mounted files keep the right owner — VS Code
-        # does this via updateRemoteUserUID, plain Docker does not:
-        #   USER_UID=$(id -u) USER_GID=$(id -g) docker compose ... up -d --build
+        # host user differs so bind-mounted files keep the right owner:
+        #   USER_UID=$(id -u) USER_GID=$(id -g) docker compose -f docker/compose.yaml up -d --build
         USER_UID: "${USER_UID:-1000}"
         USER_GID: "${USER_GID:-1000}"
 
@@ -57,19 +45,17 @@ services:
     image: ${VIBE_PROJECT:-vibe-cading}:dev
 
     # ONE variable for the mount target, the working directory and PYTHONPATH,
-    # so they cannot drift out of step. The default matches the dev container's
-    # workspaceFolder, so every documented command reads the same either way.
+    # so they cannot drift out of step.
     volumes:
-      - ..:${VIBE_WORKDIR:-/workspaces/vibe-cading/main}
-    working_dir: ${VIBE_WORKDIR:-/workspaces/vibe-cading/main}
+      - ..:${VIBE_WORKDIR:-/workspaces/vibe-cading}
+    working_dir: ${VIBE_WORKDIR:-/workspaces/vibe-cading}
     environment:
-      PYTHONPATH: ${VIBE_WORKDIR:-/workspaces/vibe-cading/main}
+      PYTHONPATH: ${VIBE_WORKDIR:-/workspaces/vibe-cading}
 
-    # A real Docker publish, unlike devcontainer.json's `forwardPorts`: binds
-    # 0.0.0.0 on the host, so http://<host-lan-ip>:3939/viewer works from a
-    # phone or a second machine. The viewer server must ALSO bind 0.0.0.0
-    # (`--host 0.0.0.0`) — either half alone leaves it unreachable. Override the
-    # host port when running more than one checkout at a time.
+    # Publish port 3939 on 0.0.0.0 so http://localhost:3939/viewer (or
+    # http://<host-lan-ip>:3939/viewer from another device) works when the
+    # viewer server also binds 0.0.0.0 (`--host 0.0.0.0`). Override the host
+    # port when running more than one checkout at a time.
     ports:
       - "${VIBE_VIEWER_PORT:-3939}:3939"
 

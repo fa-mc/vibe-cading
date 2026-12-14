@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """License-header gate for ``vibe_cading/``, ``tools/``, and ``examples/``.
 
-Per ``CLAUDE.md`` § "Licensing & Open Source", every new Python file
+Per ``CONTRIBUTING.md`` §1 ("License & CLA"), every new Python file
 in ``vibe_cading/`` or ``tools/`` must carry the AGPLv3 header at the
 top of the file.  Empty ``__init__.py`` files are exempt.
 

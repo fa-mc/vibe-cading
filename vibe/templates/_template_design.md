@@ -15,7 +15,11 @@
 ## Architecture / Approach
 
 ### Approach chosen
-<!-- Describe the solution: modules, classes, data flow, interface contracts. -->
+<!-- Describe the solution: modules, classes, data flow, interface contracts,
+     and resolved domain/design decisions. -->
+
+### Coordinate system
+<!-- For CAD tasks: origin, axis directions, STEP-to-model mapping. -->
 
 ### Visual contract (CAD tasks)
 <!-- REQUIRED for new CAD model classes and tasks changing visible geometry
@@ -31,6 +35,19 @@
 
 ### Alternatives rejected
 <!-- - Option X: rejected because ... -->
+
+## Dimension Table
+<!-- For CAD tasks: every key dimension with its source (STEP analysis,
+     reference drawing, Lego spec, user input). -->
+
+| Dimension | Value | Source |
+|---|---|---|
+| | | |
+
+## Special Considerations
+<!-- Tolerances, print orientation / DfAM decisions, assembly order,
+     interference risks, material constraints. -->
+-
 
 ## Data & Interface Contracts
 <!-- REQUIRED if domain integrity gate was YES.
@@ -91,6 +108,11 @@
 
 ---
 
+## Escalations
+<!-- Appended by the Developer during execution if blockers arise; resolved by Designer or TL. -->
+
+---
+
 ## Sign-off
 
 ### Author sign-off (drafting role — Step 3 termination)
@@ -110,12 +132,12 @@
      (the drafting author cannot self-sign here); the human Admin may perform it for trivial cases. -->
 - [ ] Independent TL  *(always required; drafting author cannot self-sign here)*
 - [ ] Independent Developer  *(always required)*
-- [ ] Independent Researcher  *(required if domain integrity gate is YES; skip if NO)*
+- [ ] Independent Designer / Domain Expert  *(required if domain integrity gate is YES; skip if NO)*
 
 ---
 
 ## Implementation Status
-<!-- Populated by #developer at the start of Step 5 Phase A. -->
+<!-- Populated by @developer at the start of Step 5 Phase A. -->
 - [ ] All Implementation Plan tasks completed (every `[ ]` above marked `[x]`)
 - [ ] Test suite executed — result: <!-- "N/N tests pass" or paste summary -->
 - [ ] No new linter / static-check errors
@@ -128,11 +150,11 @@
 
 ### TL Review
 - [ ] **TL sign-off** — implementation matches design; tests pass; no unintended scope creep; strict-ops pass
-- TL review notes: <!-- If issues found, list them here and transition back to #developer. Leave empty when clean. -->
+- TL review notes: <!-- If issues found, list them here and transition back to @developer. Leave empty when clean. -->
 
 ### Domain Expert Review *(required if domain integrity gate is YES; skip if NO)*
 - [ ] **Domain expert sign-off** — data contracts, interface schemas, and domain invariants verified against Data & Interface Contracts
-- Domain expert review notes: <!-- If issues found, list them here and transition back to #developer. Leave empty when clean. -->
+- Domain expert review notes: <!-- If issues found, list them here and transition back to @developer. Leave empty when clean. -->
 
 ### Human Final Approval
 - [ ] **Human approved** for merge / release

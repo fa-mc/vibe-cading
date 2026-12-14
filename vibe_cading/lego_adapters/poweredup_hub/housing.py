@@ -2088,7 +2088,7 @@ class PoweredUpHubHousing:
         # WALL_THICKNESS -- band 1's own owner-measured section, independent
         # of the parked socket group's own (unchanged) 0.800 mm section.
         # Runs slightly past the step so the two bands share a genuine
-        # volume overlap rather than a coincident face (CLAUDE.md,
+        # volume overlap rather than a coincident face (vibe/INSTRUCTIONS.md,
         # *Chord-vs-arc ring*).
         # ROUND 81 -- both bands now meet at UPPER_STEP_Z (24.000), NOT at
         # WALL_INNER_STEP_Z (26.000). This MUST track _build_upper_step_in's
@@ -2488,7 +2488,7 @@ class PoweredUpHubHousing:
         0.200 mm into the latch wall at -Y so the cutter's end face is not
         coincident with that wall's inner face at ``PLATE_Y_LO``.
         Coincident faces are unreliable in the OCCT boolean kernel
-        (CLAUDE.md, *Chord-vs-arc ring*). The +Y end stops exactly on
+        (vibe/INSTRUCTIONS.md, *Chord-vs-arc ring*). The +Y end stops exactly on
         ``PLATE_Y_HI``, where the only housing face is the tongue wall's
         upper band -- which starts above this cut's own Z, so the two share
         an edge and not a face.
@@ -2535,7 +2535,7 @@ class PoweredUpHubHousing:
 
         Cut with a Z overcut on both ends: the deck is a slab and this
         breaks fully through it, so neither cutter face should be
-        coincident with the deck's own top or underside (CLAUDE.md,
+        coincident with the deck's own top or underside (vibe/INSTRUCTIONS.md,
         *Chord-vs-arc ring*). The overcut runs into free space above the
         part and into the battery bay below, neither of which holds
         anything -- unlike the round-48 relief, whose inboard overcut
@@ -4011,7 +4011,7 @@ class PoweredUpHubHousing:
         wider) relief band above (in Z) rather than floating.  Both joins
         carry a small overlap:
         coincident union faces are unreliable in the OCCT boolean kernel
-        (see CLAUDE.md, *Chord-vs-arc ring*), and the overlap lands
+        (see vibe/INSTRUCTIONS.md, *Chord-vs-arc ring*), and the overlap lands
         strictly inside material this method does not own, so it adds no
         volume.
         """

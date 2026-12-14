@@ -73,7 +73,7 @@ def engraved_labels(
     caller performs exactly one ``base.cut(...)``.  Engraving each label with
     its own ``.cut()`` stalls the OCCT boolean kernel — collecting into one
     compound first is the established gauge performance idiom (see the
-    "Parameter Sweeps and Test Fits" rule in ``CLAUDE.md``).
+    "Parameter Sweeps and Test Fits" rule in ``vibe/INSTRUCTIONS.md``).
 
     Caller contract::
 

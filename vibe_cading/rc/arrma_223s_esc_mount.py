@@ -587,7 +587,7 @@ class Arrma223sEscMount:
         independently extruded solids sharing an exact coincident vertical
         face, then tried ``.fillet(ARM_ROOT_BLEND_R)`` on the resulting
         edge — this is precisely the coincident-face boolean pitfall
-        documented in CLAUDE.md's Known Modelling Pitfalls, and OCCT
+        documented in vibe/INSTRUCTIONS.md's Known Modelling Pitfalls, and OCCT
         rejected the fillet (``StdFail_NotDone``). Baking the blend into
         the wire geometry directly, with a genuine area overlap against
         its neighbours, sidesteps that failure mode entirely.

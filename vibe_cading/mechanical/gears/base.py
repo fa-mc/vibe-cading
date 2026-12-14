@@ -279,7 +279,7 @@ class Gear(ABC):
         The returned solid extends from ``Z = -overcut`` to
         ``Z = face_width + overcut`` so it cleanly breaks through both
         gear faces when subtracted (per the
-        ``Infinite Cutter Overcuts`` rule in ``CLAUDE.md``).
+        ``Infinite Cutter Overcuts`` rule in ``vibe/INSTRUCTIONS.md``).
         """
         # Lazy import — :mod:`.bore` is already imported at module scope,
         # this is just a friendly type-narrowing branch.
