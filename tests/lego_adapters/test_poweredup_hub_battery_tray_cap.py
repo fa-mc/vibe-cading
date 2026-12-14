@@ -34,18 +34,16 @@ from vibe_cading.lego_adapters.poweredup_hub.battery_tray_cap import (
     PoweredUpHubBatteryTrayCap,
 )
 from vibe_cading.lego_adapters.poweredup_hub.cover import PoweredUpHubCover
-from vibe_cading.lego_adapters.poweredup_hub.housing import PoweredUpHubHousing
 from vibe_cading.print_settings import get_profile
 
 
-def test_single_solid():
-    cap = PoweredUpHubBatteryTrayCap()
-    solids = cap.solid.solids().vals()
+def test_single_solid(poweredup_tray_cap):
+    solids = poweredup_tray_cap.solid.solids().vals()
     assert len(solids) == 1
     assert solids[0].isValid()
 
 
-def _seated(profile="fdm_standard"):
+def _seated(profile="fdm_standard", *, cap=None):
     """The cap where it actually lives, in the Tray's own frame.
 
     ROUND 88 BUG FIX: this helper translated by ``SEAT_Z`` ONLY and omitted
@@ -65,14 +63,16 @@ def _seated(profile="fdm_standard"):
     _its_rebate`` below now pins the placement, so a future edit that drops
     a component of it fails loudly instead of manufacturing a fault.
     """
-    return PoweredUpHubBatteryTrayCap(profile=profile).solid.translate(
+    if cap is None:
+        cap = PoweredUpHubBatteryTrayCap(profile=profile)
+    return cap.solid.translate(
         (0.0,
          PoweredUpHubBatteryTrayCap.SEAT_Y,
          PoweredUpHubBatteryTrayCap.SEAT_Z)
     )
 
 
-def test_seated_cap_is_in_its_rebate():
+def test_seated_cap_is_in_its_rebate(poweredup_tray_cap_fdm):
     """The ``_seated()`` helper actually puts the plate in the pocket.
 
     Guards the round-88 bug directly: every other test in this module trusts
@@ -83,7 +83,7 @@ def test_seated_cap_is_in_its_rebate():
     X and Y, or its footprint not lying strictly inside the pocket.
     """
     prof = get_profile("fdm_standard")
-    bb = _seated().val().BoundingBox()
+    bb = _seated(cap=poweredup_tray_cap_fdm).val().BoundingBox()
     x_half, y_half = PoweredUpHubBatteryTray.cap_rebate_half_extents(prof)
 
     cx = (bb.xmin + bb.xmax) / 2.0
@@ -209,7 +209,9 @@ def test_cap_finishes_at_or_below_flush_never_proud(profile_name):
     )
 
 
-def test_drops_into_the_rebate_from_above_with_a_glue_gap():
+def test_drops_into_the_rebate_from_above_with_a_glue_gap(
+    poweredup_tray_fdm, poweredup_tray_cap_fdm
+):
     """A glued joint, not a press fit -- a small positive gap all round is
     intended, so zero interference plus a strictly smaller footprint is
     the correct pair of assertions.
@@ -219,8 +221,8 @@ def test_drops_into_the_rebate_from_above_with_a_glue_gap():
     never met.
     """
     prof = get_profile("fdm_standard")
-    tray = PoweredUpHubBatteryTray(profile="fdm_standard").solid
-    cap = _seated()
+    tray = poweredup_tray_fdm.solid
+    cap = _seated(cap=poweredup_tray_cap_fdm)
 
     bb_c = cap.val().BoundingBox()
     bb_t = tray.val().BoundingBox()
@@ -249,7 +251,7 @@ def test_drops_into_the_rebate_from_above_with_a_glue_gap():
     )
 
 
-def test_it_roofs_the_corridor():
+def test_it_roofs_the_corridor(poweredup_tray_cap_fdm):
     """The point of the part. Across the corridor's own Y width and along
     its length, there must be cap material at the channel's roof level --
     otherwise the pack sits over a 20.500 mm slot and the strap has no
@@ -260,7 +262,7 @@ def test_it_roofs_the_corridor():
     top-to-bottom would pass the first assertion and fail this one.
     """
     T = PoweredUpHubBatteryTray
-    cap = _seated()
+    cap = _seated(cap=poweredup_tray_cap_fdm)
 
     for x in (0.0, T.STRAP_HOLDER_X - 3.0, -(T.STRAP_HOLDER_X - 3.0)):
         roof = rounded_box(
@@ -279,7 +281,9 @@ def test_it_roofs_the_corridor():
         )
 
 
-def test_the_channel_under_the_cap_is_tall_enough_for_the_strap():
+def test_the_channel_under_the_cap_is_tall_enough_for_the_strap(
+    poweredup_tray_fdm, poweredup_tray_cap_fdm
+):
     """Measured on the built solids, not re-derived: the clear height in
     the corridor between the Cover's face (the channel floor, at the
     Tray's own Z = 0) and the underside of the seated cap must exceed the
@@ -289,8 +293,8 @@ def test_the_channel_under_the_cap_is_tall_enough_for_the_strap():
     strap cannot pass. Every other test in this file would still pass.
     """
     T = PoweredUpHubBatteryTray
-    tray = PoweredUpHubBatteryTray(profile="fdm_standard").solid
-    cap = _seated()
+    tray = poweredup_tray_fdm.solid
+    cap = _seated(cap=poweredup_tray_cap_fdm)
 
     # ROUND 88 -- the corridor probe is centred on STRAP_Y_CENTER, not Y = 0.
     # Round 72 centre-aligned the whole strap assembly with the side tabs
@@ -329,15 +333,19 @@ def test_the_channel_under_the_cap_is_tall_enough_for_the_strap():
     )
 
 
-def test_seats_against_housing_and_cover_with_zero_interference():
+def test_seats_against_housing_and_cover_with_zero_interference(
+    poweredup_housing_fdm, poweredup_cover_fdm, poweredup_tray_cap_fdm
+):
     """Seated per ``assembly.py``: the Tray's seat translate plus this
     part's own ``SEAT_Z``.
     """
-    cap = _seated().translate((0.0, 0.0, PoweredUpHubCover.PLATE_THICKNESS))
+    cap = _seated(cap=poweredup_tray_cap_fdm).translate(
+        (0.0, 0.0, PoweredUpHubCover.PLATE_THICKNESS)
+    )
 
     for name, other in (
-        ("Housing", PoweredUpHubHousing(profile="fdm_standard").solid),
-        ("Cover", PoweredUpHubCover(profile="fdm_standard").solid),
+        ("Housing", poweredup_housing_fdm.solid),
+        ("Cover", poweredup_cover_fdm.solid),
     ):
         vol = sum(s.Volume() for s in cap.intersect(other).solids().vals())
         assert vol < 1e-6, f"Cap interferes with {name} by {vol:.4f} mm^3"

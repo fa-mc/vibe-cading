@@ -40,27 +40,26 @@ import cadquery as cq
 
 from vibe_cading.cq_utils import rounded_box
 from vibe_cading.print_settings import get_profile
+from tests._geom_probe import SolidProbe
 from vibe_cading.lego_adapters.poweredup_hub.battery_tray import (
     PoweredUpHubBatteryTray,
 )
 from vibe_cading.lego_adapters.poweredup_hub.cover import PoweredUpHubCover
-from vibe_cading.lego_adapters.poweredup_hub.housing import PoweredUpHubHousing
 from tests.lego_adapters._poweredup_hub_datum import xfail_cross_datum
 
 
-def test_single_solid():
+def test_single_solid(poweredup_tray):
     """Round 55 merges the floor back in, so this is one piece again. The
     floor is the ONLY thing joining the two side walls (there are no end
     walls -- see *U shape*), so a regression in its seam overlaps shows up
     here as a body count of 2 or 3, not as a silent sliver.
     """
-    t = PoweredUpHubBatteryTray()
-    solids = t.solid.solids().vals()
+    solids = poweredup_tray.solid.solids().vals()
     assert len(solids) == 1, f"expected one contiguous tray, got {len(solids)}"
     assert solids[0].isValid()
 
 
-def test_strap_corridor_is_cut_clear_through_the_floor():
+def test_strap_corridor_is_cut_clear_through_the_floor(poweredup_tray_fdm):
     """The sketch's centre band: one opening through the floor joining the
     two strap slots, ``STRAP_WIDTH`` wide in Y.
 
@@ -71,7 +70,7 @@ def test_strap_corridor_is_cut_clear_through_the_floor():
     this part's history.
     """
     T = PoweredUpHubBatteryTray
-    tray = PoweredUpHubBatteryTray(profile="fdm_standard").solid
+    tray = poweredup_tray_fdm.solid
     z_mid = (T.STRAP_CAP_THICKNESS + T.FLOOR_THICKNESS) / 2.0
 
     control = rounded_box(
@@ -95,7 +94,7 @@ def test_strap_corridor_is_cut_clear_through_the_floor():
             )
 
 
-def test_strap_corridor_ends_outboard_of_the_pack():
+def test_strap_corridor_ends_outboard_of_the_pack(poweredup_tray_fdm):
     """The corridor's two ends are where the strap leaves the channel and
     goes over the pack. They must sit OUTBOARD of the pack's own half-width
     or the strap surfaces underneath the battery and retains nothing.
@@ -105,7 +104,7 @@ def test_strap_corridor_ends_outboard_of_the_pack():
     silently does nothing.
     """
     T = PoweredUpHubBatteryTray
-    tray = PoweredUpHubBatteryTray(profile="fdm_standard").solid
+    tray = poweredup_tray_fdm.solid
     pack_x_half = 32.0 / 2.0
 
     bb = tray.intersect(
@@ -127,7 +126,7 @@ def test_strap_corridor_ends_outboard_of_the_pack():
     )
 
 
-def test_floor_is_flush_with_the_bottom_rim():
+def test_floor_is_flush_with_the_bottom_rim(poweredup_tray_fdm):
     """No standoff (the round-52/53 raised shelf is gone): the floor's
     underside sits ON this class's own ``Z = 0`` datum, which is what makes
     the part printable flat on the bed.
@@ -136,7 +135,7 @@ def test_floor_is_flush_with_the_bottom_rim():
     over its own footprint.
     """
     T = PoweredUpHubBatteryTray
-    tray = PoweredUpHubBatteryTray(profile="fdm_standard").solid
+    tray = poweredup_tray_fdm.solid
     y_outboard = T.STRAP_CAP_Y_HALF + 3.0
 
     at_the_rim = rounded_box(
@@ -149,7 +148,7 @@ def test_floor_is_flush_with_the_bottom_rim():
     assert abs(tray.val().BoundingBox().zmin) < 1e-6
 
 
-def test_cap_rebate_thins_the_floor_flanks_without_holing_them():
+def test_cap_rebate_thins_the_floor_flanks_without_holing_them(poweredup_tray_fdm):
     """The sketch's hatched flanks: thinner, not absent. The rebate takes
     exactly ``STRAP_CAP_THICKNESS`` off the floor's TOP face, so material
     must be gone above :attr:`STRAP_CAP_Z` and present below it -- both
@@ -158,7 +157,7 @@ def test_cap_rebate_thins_the_floor_flanks_without_holing_them():
     its own, and leave nothing for the cap to glue to).
     """
     T = PoweredUpHubBatteryTray
-    tray = PoweredUpHubBatteryTray(profile="fdm_standard").solid
+    tray = poweredup_tray_fdm.solid
     y_flank = (T.STRAP_WIDTH / 2.0 + T.STRAP_CAP_Y_HALF) / 2.0
 
     above = rounded_box(
@@ -178,7 +177,7 @@ def test_cap_rebate_thins_the_floor_flanks_without_holing_them():
     )
 
 
-def test_the_rebate_opens_upward_so_nothing_bridges():
+def test_the_rebate_opens_upward_so_nothing_bridges(poweredup_tray_fdm):
     """The orientation the user corrected, asserted rather than trusted to
     a comment.
 
@@ -193,7 +192,7 @@ def test_the_rebate_opens_upward_so_nothing_bridges():
     way up.
     """
     T = PoweredUpHubBatteryTray
-    tray = PoweredUpHubBatteryTray(profile="fdm_standard").solid
+    tray = poweredup_tray_fdm.solid
     y_flank = (T.STRAP_WIDTH / 2.0 + T.STRAP_CAP_Y_HALF) / 2.0
 
     column = rounded_box(
@@ -210,7 +209,7 @@ def test_the_rebate_opens_upward_so_nothing_bridges():
     )
 
 
-def test_cap_rebate_stays_clear_of_the_side_walls():
+def test_cap_rebate_stays_clear_of_the_side_walls(poweredup_tray_fdm):
     """The rebate's X and Y bounds must stop well inside the side walls.
 
     This is the guard for the failure mode this part has already shipped
@@ -225,7 +224,7 @@ def test_cap_rebate_stays_clear_of_the_side_walls():
     assert y_half < T.WALL_INNER_X
     assert x_half < T.WALL_INNER_X
 
-    tray = PoweredUpHubBatteryTray(profile="fdm_standard").solid
+    tray = poweredup_tray_fdm.solid
     section = tray.intersect(
         rounded_box(
             width=2 * T.WALL_OUTER_X, depth=2.0, height=0.1, corner_r=0.0,
@@ -242,7 +241,7 @@ def test_cap_rebate_stays_clear_of_the_side_walls():
     )
 
 
-def test_open_at_both_ends():
+def test_open_at_both_ends(poweredup_tray):
     """The U shape's whole point: no material at either Y extreme past the
     walls' own footprint -- i.e. nothing caps the channel.
 
@@ -250,7 +249,7 @@ def test_open_at_both_ends():
     just outside the tray's own ``WALL_Y_LO``/``WALL_Y_HI``, finds material.
     """
     T = PoweredUpHubBatteryTray
-    tray = PoweredUpHubBatteryTray().solid
+    tray = poweredup_tray.solid
     probe = rounded_box(
         width=2 * T.WALL_OUTER_X + 4.0, depth=0.5, height=30.0,
         corner_r=0.0, center=(-T.WALL_OUTER_X - 2.0, 0.0, -1.0),
@@ -261,13 +260,13 @@ def test_open_at_both_ends():
         assert not hit, f"found material beyond the {label} end -- U is not open there"
 
 
-def test_side_walls_span_the_open_length_and_carry_the_tab():
+def test_side_walls_span_the_open_length_and_carry_the_tab(poweredup_tray):
     """Each side wall reaches the tray's full (open-ended) Y span, per
     :attr:`PoweredUpHubBatteryTray.WALL_Y_LO`/``WALL_Y_HI`` -- checked at a
     Z below the extraction tab, away from either.
     """
     T = PoweredUpHubBatteryTray
-    tray = PoweredUpHubBatteryTray().solid
+    tray = poweredup_tray.solid
     z = T.WALL_Z_HI / 2.0
     for x_sign in (1, -1):
         slab = cq.Workplane("XY").box(0.4, 0.4, 0.4).translate(
@@ -282,13 +281,13 @@ def test_side_walls_span_the_open_length_and_carry_the_tab():
         )
 
 
-def test_side_tab_is_built_at_reference_size():
+def test_side_tab_is_built_at_reference_size(poweredup_tray):
     """The tab carries no clearance of its own -- it lives on the window
     (round 41, moved with the tab to this class in round 51). Pins the tab
     to the reference's measured figures so a future clearance change cannot
     quietly start shrinking the part again.
     """
-    bb = PoweredUpHubBatteryTray()._build_extraction_tab(+1).val().BoundingBox()
+    bb = poweredup_tray._build_extraction_tab(+1).val().BoundingBox()
     # Round 71: the tab is no longer centred on Y = 0. Its length and its
     # centre both derive from the Cover's window sill (the Cover is ground
     # truth), so these are stated about TAB_Y_CENTER rather than about zero.
@@ -298,15 +297,13 @@ def test_side_tab_is_built_at_reference_size():
     assert abs(bb.zmax - PoweredUpHubBatteryTray.TAB_PAD_Z_HI) < 1e-6
 
 
-def _proud_spans(shape: cq.Workplane, x_face: float, z: float,
+def _proud_spans(shape, x_face: float, z: float,
                  step: float = 0.02) -> list[tuple[float, float]]:
     """Y intervals where ``shape`` reaches out to ``x_face`` at height ``z``.
 
     Probes just inboard of the plane, so the result is "is the part proud
     to here", which is what distinguishes a border from a solid pad.
     """
-    probe = cq.Workplane("XY").box(step, step, step)
-    hits, out, start = [], [], None
     # Round 71: the window follows TAB_Y_CENTER. It was a Y=0-centred literal
     # (-12.6..+12.6) while the tab was symmetric about Y=0; once the tab moved
     # to centre +2.000 that window CLIPPED its far edge, and a clipped span
@@ -314,26 +311,13 @@ def _proud_spans(shape: cq.Workplane, x_face: float, z: float,
     # limit) for an edge actually at 13.750. Derive it so it cannot happen again.
     y_c = PoweredUpHubBatteryTray.TAB_Y_CENTER
     y_lo, y_hi = y_c - 12.6, y_c + 12.6
-    ys = [round(y_lo + i * step, 3)
-          for i in range(int((y_hi - y_lo) / step) + 1)]
-    for y in ys:
-        b = probe.translate((x_face - step / 2.0, y, z))
-        try:
-            hits.append(bool(shape.intersect(b).solids().vals()))
-        except Exception:
-            hits.append(False)
-    for i, h in enumerate(hits):
-        if h and start is None:
-            start = ys[i]
-        elif not h and start is not None:
-            out.append((start, ys[i - 1]))
-            start = None
-    if start is not None:
-        out.append((start, ys[-1]))
-    return out
+    probe = SolidProbe.ensure(shape)
+    return probe.ray_intervals(
+        (x_face - step / 2.0, 0.0, z), (0.0, 1.0, 0.0), y_lo, y_hi
+    )
 
 
-def test_side_tab_carries_a_border_round_three_edges():
+def test_side_tab_carries_a_border_round_three_edges(poweredup_tray_probe):
     """Round 47 (on Cover), moved here round 51. Philo's tab (24849) is
     proud to X = TAB_LEDGE_X not as a straight top ledge but as a uniform
     ``TAB_FRAME_WIDTH`` border tracing the tab outline round three edges,
@@ -352,7 +336,6 @@ def test_side_tab_carries_a_border_round_three_edges():
     (no side legs) reads an empty list at any side-band Z.
     """
     T = PoweredUpHubBatteryTray
-    tray = PoweredUpHubBatteryTray().solid
     w = T.TAB_FRAME_WIDTH
     top_lo = T.TAB_PAD_Z_HI - w   # local top-band floor, == old 7.200 - 1.200
 
@@ -368,7 +351,7 @@ def test_side_tab_carries_a_border_round_three_edges():
     # tolerance. Derive the stations from the round-over's own start so a
     # future move of TAB_ROUND_CZ cannot silently re-aim them.
     for z in (0.5, T.TAB_ROUND_CZ * 0.5, T.TAB_ROUND_CZ - 0.2):
-        legs = _proud_spans(tray, T.TAB_LEDGE_X, z)
+        legs = _proud_spans(poweredup_tray_probe, T.TAB_LEDGE_X, z)
         assert len(legs) == 2, (
             f"expected two border legs at z={z}, got {legs} -- a straight "
             "top ledge alone reads as [] here"
@@ -386,15 +369,15 @@ def test_side_tab_carries_a_border_round_three_edges():
     # Over the top the two legs have merged into one continuous run: the
     # border closes across the third edge.
     for z in (top_lo + 0.4, T.TAB_PAD_Z_HI - 0.2):
-        top = _proud_spans(tray, T.TAB_LEDGE_X, z)
+        top = _proud_spans(poweredup_tray_probe, T.TAB_LEDGE_X, z)
         assert len(top) == 1, f"expected a closed top segment at z={z}, got {top}"
 
     # And the interior it encloses is recessed -- not proud to the border.
     near_top = top_lo - 1.0
-    assert _proud_spans(tray, T.TAB_LEDGE_X, near_top) != [], (
+    assert _proud_spans(poweredup_tray_probe, T.TAB_LEDGE_X, near_top) != [], (
         f"border vanished at z={near_top}"
     )
-    interior = _proud_spans(tray, T.TAB_LEDGE_X, 3.0)
+    interior = _proud_spans(poweredup_tray_probe, T.TAB_LEDGE_X, 3.0)
     assert all(abs(abs(lo - T.TAB_Y_CENTER) - (T.TAB_PAD_Y_HALF - w)) < 0.05
                or abs(abs(hi - T.TAB_Y_CENTER) - (T.TAB_PAD_Y_HALF - w)) < 0.05
                for lo, hi in interior), (
@@ -403,7 +386,9 @@ def test_side_tab_carries_a_border_round_three_edges():
 
 
 @xfail_cross_datum
-def test_seats_against_housing_and_cover_with_zero_interference():
+def test_seats_against_housing_and_cover_with_zero_interference(
+    poweredup_housing_fdm, poweredup_cover_fdm, poweredup_tray_fdm
+):
     """Seated per assembly.py's own placement (translated up by
     ``PoweredUpHubCover.PLATE_THICKNESS``): the Tray must not interfere
     with either neighbour it actually touches.
@@ -412,9 +397,9 @@ def test_seats_against_housing_and_cover_with_zero_interference():
     module's own docstring for why that is deliberately out of scope this
     round.
     """
-    housing = PoweredUpHubHousing(profile="fdm_standard").solid
-    cover = PoweredUpHubCover(profile="fdm_standard").solid
-    tray = PoweredUpHubBatteryTray(profile="fdm_standard").solid.translate(
+    housing = poweredup_housing_fdm.solid
+    cover = poweredup_cover_fdm.solid
+    tray = poweredup_tray_fdm.solid.translate(
         (0.0, 0.0, PoweredUpHubCover.PLATE_THICKNESS)
     )
 
@@ -444,19 +429,11 @@ def _z_runs(shape, x, y, z_hi, step=0.1):
     standing on the bed. The caller needs the first run's START to tell
     them apart.
     """
-    runs = []
-    z = step / 2.0
-    while z < z_hi:
-        if shape.isInside(cq.Vector(x, y, z), tolerance=1e-9):
-            if runs and abs(runs[-1][1] - (z - step)) < step / 2.0:
-                runs[-1][1] = z
-            else:
-                runs.append([z, z])
-        z += step
-    return [tuple(r) for r in runs]
+    probe = SolidProbe.ensure(shape)
+    return probe.ray_intervals((x, y, 0.0), (0.0, 0.0, 1.0), 0.0, z_hi)
 
 
-def test_no_wall_material_floats_above_a_void():
+def test_no_wall_material_floats_above_a_void(poweredup_tray_probe):
     """Round 57. The wall must be vertically contiguous at every X -- no
     band of material sitting above empty space with nothing under it.
 
@@ -474,7 +451,6 @@ def test_no_wall_material_floats_above_a_void():
     features.
     """
     T = PoweredUpHubBatteryTray
-    tray = PoweredUpHubBatteryTray().solid.val()
     y = T.WALL_Y_LO + 2.0
     z_hi = T.WALL_Z_HI + 8.0          # well past the removed band's top
 
@@ -482,7 +458,7 @@ def test_no_wall_material_floats_above_a_void():
     for i in range(35):
         x = 24.0 + i * 0.1
         for x_sign in (1, -1):
-            runs = _z_runs(tray, x_sign * x, y, z_hi)
+            runs = _z_runs(poweredup_tray_probe, x_sign * x, y, z_hi)
             if not runs:
                 continue
             if len(runs) > 1:
@@ -560,7 +536,7 @@ def test_the_floating_region_check_can_actually_see_one():
     )
 
 
-def test_tray_is_reversible_in_y():
+def test_tray_is_reversible_in_y(poweredup_tray):
     """The tray drops in either way round (round 85e).
 
     Replaces a class-body assert that compared WALL_Y_HI's own derivation
@@ -579,7 +555,7 @@ def test_tray_is_reversible_in_y():
     nothing" is the more likely of the two.
     """
     T = PoweredUpHubBatteryTray
-    t = PoweredUpHubBatteryTray().solid
+    t = poweredup_tray.solid
     cy = (T.WALL_Y_LO + T.WALL_Y_HI) / 2.0
 
     def mismatch(a, b):
@@ -604,7 +580,7 @@ def test_tray_is_reversible_in_y():
     )
 
 
-def test_tray_trapezoid_relief_is_a_through_cut():
+def test_tray_trapezoid_relief_is_a_through_cut(poweredup_tray):
     """The trapezoid relief removes the WHOLE wall section, leaving an
     opening rather than a recess (round 82b).
 
@@ -617,7 +593,7 @@ def test_tray_trapezoid_relief_is_a_through_cut():
     probe, not a through cut.
     """
     T = PoweredUpHubBatteryTray
-    v = PoweredUpHubBatteryTray().solid.val()
+    v = poweredup_tray.solid.val()
     yc = T.TAB_Y_CENTER
     z_in = (T.TRAPEZOID_RELIEF_Z_LO + T.WALL_Z_HI) / 2.0
     z_below = T.TRAPEZOID_RELIEF_Z_LO - 1.0

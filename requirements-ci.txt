@@ -7,4 +7,5 @@
 # moving to a newer cadquery.
 flake8
 pytest
+pytest-xdist
 cadquery==2.8.0

@@ -809,7 +809,7 @@ def test_no_third_party_imports():
         / "m3_nut_pocket_gauge.py",
     ]
     allowed_stdlib = {
-        "argparse", "copy", "errno", "glob", "json", "os", "sys",
+        "argparse", "copy", "errno", "glob", "inspect", "json", "os", "sys",
         "tempfile", "pathlib", "warnings", "math", "typing", "__future__",
     }
     allowed_internal_prefixes = ("vibe_cading", "cadquery", "cq")

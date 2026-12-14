@@ -63,10 +63,18 @@ def _cylinder_radii_near_holes(
     return radii
 
 
+# ── Module-scoped immutable fixtures ────────────────────────────────────────
+
+@pytest.fixture(scope="module")
+def default_spacer() -> ArrmaGraniteWingSpacer:
+    """Shared default ArrmaGraniteWingSpacer with profile='fdm_standard'."""
+    return ArrmaGraniteWingSpacer(profile="fdm_standard")
+
+
 # ── Geometry, topology & lightweighting ─────────────────────────────────────
 
-def test_single_valid_solid_and_bounding_box() -> None:
-    spacer = ArrmaGraniteWingSpacer(profile="fdm_standard")
+def test_single_valid_solid_and_bounding_box(default_spacer: ArrmaGraniteWingSpacer) -> None:
+    spacer = default_spacer
     solids = spacer.solid.solids().vals()
     assert len(solids) == 1
     assert spacer.solid.val().isValid()
@@ -87,9 +95,15 @@ def test_single_valid_solid_and_bounding_box() -> None:
 # ── Profile-driven tolerances probed on real B-rep geometry ─────────────────
 
 @pytest.mark.parametrize("profile_name", ["fdm_standard", "petg", "cnc"])
-def test_profile_driven_bore_and_counterbore_diameters(profile_name: str) -> None:
+def test_profile_driven_bore_and_counterbore_diameters(
+    profile_name: str, default_spacer: ArrmaGraniteWingSpacer
+) -> None:
     prof = get_profile(profile_name)
-    spacer = ArrmaGraniteWingSpacer(profile=profile_name)
+    spacer = (
+        default_spacer
+        if profile_name == "fdm_standard"
+        else ArrmaGraniteWingSpacer(profile=profile_name)
+    )
 
     expected_bore_d = METRIC_SIZES["M3"]["clearance"] + 2.0 * prof.free.radial
     expected_cb_d = spacer.boss_diameter + 2.0 * prof.slip.radial
@@ -114,8 +128,8 @@ def test_profile_driven_bore_and_counterbore_diameters(profile_name: str) -> Non
 
 # ── +Z Center Y-Direction Groove Probe & Positive Controls ──────────────────
 
-def test_center_y_groove_geometry_and_controls() -> None:
-    spacer = ArrmaGraniteWingSpacer(profile="fdm_standard")
+def test_center_y_groove_geometry_and_controls(default_spacer: ArrmaGraniteWingSpacer) -> None:
+    spacer = default_spacer
     floor_faces = [
         f
         for f in spacer.solid.val().Faces()
@@ -170,8 +184,14 @@ def test_center_y_groove_geometry_and_controls() -> None:
 # ── OH5(b) Stepped Bridging & Positive Control ──────────────────────────────
 
 @pytest.mark.parametrize("bridge_mode", ["stepped", "membrane"])
-def test_oh5_bridged_counterbores_have_no_inner_wires(bridge_mode: str) -> None:
-    spacer = ArrmaGraniteWingSpacer(counterbore_bridge=bridge_mode, profile="fdm_standard")
+def test_oh5_bridged_counterbores_have_no_inner_wires(
+    bridge_mode: str, default_spacer: ArrmaGraniteWingSpacer
+) -> None:
+    spacer = (
+        default_spacer
+        if bridge_mode == "stepped"
+        else ArrmaGraniteWingSpacer(counterbore_bridge=bridge_mode, profile="fdm_standard")
+    )
     down_faces = _downward_horizontal_faces(spacer.solid)
     assert len(down_faces) >= 2
     assert all(len(f.innerWires()) == 0 for f in down_faces)
@@ -188,8 +208,8 @@ def test_oh5_none_positive_control_flags_annular_inner_wires() -> None:
 
 # ── C4 Layer Grid Alignment ─────────────────────────────────────────────────
 
-def test_horizontal_faces_align_to_layer_grid() -> None:
-    spacer = ArrmaGraniteWingSpacer(profile="fdm_standard")
+def test_horizontal_faces_align_to_layer_grid(default_spacer: ArrmaGraniteWingSpacer) -> None:
+    spacer = default_spacer
     h = spacer.layer_height
     horiz_z = [
         f.Center().z
@@ -216,8 +236,8 @@ def test_horizontal_faces_align_to_layer_grid() -> None:
 
 # ── C6 Kinematic Mating Fit ─────────────────────────────────────────────────
 
-def test_kinematic_stacking_fit() -> None:
-    spacer = ArrmaGraniteWingSpacer(profile="fdm_standard")
+def test_kinematic_stacking_fit(default_spacer: ArrmaGraniteWingSpacer) -> None:
+    spacer = default_spacer
     upper = spacer.solid.translate((0.0, 0.0, spacer.thickness))
 
     seated_inter = spacer.solid.intersect(upper).val().Volume()
@@ -231,8 +251,10 @@ def test_kinematic_stacking_fit() -> None:
 
 # ── 3D Z-Wall Honeycomb Overhang & Weight Reduction ─────────────────────────
 
-def test_honeycomb_reduces_volume_and_has_no_overhangs() -> None:
-    spacer_hc = ArrmaGraniteWingSpacer(enable_honeycomb=True, profile="fdm_standard")
+def test_honeycomb_reduces_volume_and_has_no_overhangs(
+    default_spacer: ArrmaGraniteWingSpacer,
+) -> None:
+    spacer_hc = default_spacer
     spacer_solid_z = ArrmaGraniteWingSpacer(enable_honeycomb=False, profile="fdm_standard")
 
     delta_vol = spacer_solid_z.solid.val().Volume() - spacer_hc.solid.val().Volume()

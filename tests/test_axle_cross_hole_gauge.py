@@ -95,11 +95,17 @@ def _xy_bbox(faces: list) -> tuple[float, float, float, float]:
     return xs_min, xs_max, ys_min, ys_max
 
 
+# ── Module-scoped immutable fixture ──────────────────────────────────────────
+@pytest.fixture(scope="module")
+def default_gauge() -> AxleCrossHoleGauge:
+    """Shared default AxleCrossHoleGauge instance for read-only topology checks."""
+    return AxleCrossHoleGauge()
+
+
 # ── Test 1 — AxleCrossHoleGauge builds a single solid ────────────────────────
-def test_gauge_builds_single_solid() -> None:
+def test_gauge_builds_single_solid(default_gauge: AxleCrossHoleGauge) -> None:
     """Default AxleCrossHoleGauge is exactly one contiguous solid."""
-    gauge = AxleCrossHoleGauge()
-    assert len(gauge.solid.solids().vals()) == 1
+    assert len(default_gauge.solid.solids().vals()) == 1
 
 
 def test_gauge_rejects_empty_sweep() -> None:
@@ -115,18 +121,16 @@ def test_gauge_rejects_non_positive_corner_relief() -> None:
 
 
 # ── Test 2 — one cross hole per swept arm width; holes are + not round ───────
-def test_gauge_hole_count_matches_sweep() -> None:
+def test_gauge_hole_count_matches_sweep(default_gauge: AxleCrossHoleGauge) -> None:
     """Each swept arm width yields exactly one ``+`` cross through-hole."""
-    gauge = AxleCrossHoleGauge()
-    per_hole = _hole_wall_faces(gauge)
-    assert len(per_hole) == len(gauge.arm_widths)
+    per_hole = _hole_wall_faces(default_gauge)
+    assert len(per_hole) == len(default_gauge.arm_widths)
 
 
-def test_gauge_holes_are_cross_not_round() -> None:
+def test_gauge_holes_are_cross_not_round(default_gauge: AxleCrossHoleGauge) -> None:
     """Every hole is a ``+`` cross — it has the eight flat arm walls a
     plain round hole would lack."""
-    gauge = AxleCrossHoleGauge()
-    per_hole = _hole_wall_faces(gauge)
+    per_hole = _hole_wall_faces(default_gauge)
     for hole_x, faces in per_hole.items():
         planes = _type_counts(faces).get("PLANE", 0)
         assert planes == 8, (
@@ -135,25 +139,23 @@ def test_gauge_holes_are_cross_not_round() -> None:
         )
 
 
-def test_gauge_holes_are_through() -> None:
+def test_gauge_holes_are_through(default_gauge: AxleCrossHoleGauge) -> None:
     """Every hole-wall face spans the full block depth (through-hole)."""
-    gauge = AxleCrossHoleGauge()
     # _hole_wall_faces already filters to depth-spanning faces; a non-empty
     # result with 8 walls per hole proves the holes are through.
-    per_hole = _hole_wall_faces(gauge)
+    per_hole = _hole_wall_faces(default_gauge)
     assert per_hole, "no through-hole wall faces detected"
     for faces in per_hole.values():
         assert len(faces) > 0
 
 
-def test_gauge_holes_form_single_row() -> None:
+def test_gauge_holes_form_single_row(default_gauge: AxleCrossHoleGauge) -> None:
     """All hole centres share one Y coordinate (single row along X).
 
     A hole's centre is the midpoint of the combined XY bounding box of
     its interior wall faces; every hole's centre-Y must coincide.
     """
-    gauge = AxleCrossHoleGauge()
-    per_hole = _hole_wall_faces(gauge)
+    per_hole = _hole_wall_faces(default_gauge)
     centre_ys = set()
     for faces in per_hole.values():
         _, _, ymin, ymax = _xy_bbox(faces)
@@ -176,7 +178,9 @@ def test_gauge_tip_to_tip_is_profile_derived() -> None:
     )
 
 
-def test_gauge_tip_to_tip_fixed_across_all_holes() -> None:
+def test_gauge_tip_to_tip_fixed_across_all_holes(
+    default_gauge: AxleCrossHoleGauge,
+) -> None:
     """Every hole shares one tip-to-tip — the curved arm tips of all
     holes lie on the same bounding circle.
 
@@ -186,7 +190,7 @@ def test_gauge_tip_to_tip_fixed_across_all_holes() -> None:
     each hole's interior wall faces equals ``tip_to_tip`` in *both* X and
     Y — regardless of the swept arm width.
     """
-    gauge = AxleCrossHoleGauge()
+    gauge = default_gauge
     per_hole = _hole_wall_faces(gauge)
     assert len(per_hole) == len(gauge.arm_widths)
     for hole_x, faces in per_hole.items():
@@ -276,7 +280,7 @@ def test_gauge_arm_width_varies_as_swept() -> None:
 
 
 # ── Test 5 — dog-bone relief present at all four concave corners ─────────────
-def test_gauge_dogbone_relief_present() -> None:
+def test_gauge_dogbone_relief_present(default_gauge: AxleCrossHoleGauge) -> None:
     """Each cross hole carries a dog-bone relief at all four concave
     corners.
 
@@ -284,8 +288,7 @@ def test_gauge_dogbone_relief_present() -> None:
     The dog-bone adds one circular pocket per concave corner — 4 more
     CYLINDER faces — so a relieved hole has exactly 8.
     """
-    gauge = AxleCrossHoleGauge()
-    per_hole = _hole_wall_faces(gauge)
+    per_hole = _hole_wall_faces(default_gauge)
     assert per_hole, "no holes detected"
     for hole_x, faces in per_hole.items():
         cylinders = _type_counts(faces).get("CYLINDER", 0)
@@ -295,7 +298,7 @@ def test_gauge_dogbone_relief_present() -> None:
         )
 
 
-def test_gauge_dogbone_leaves_flat_slot_wall() -> None:
+def test_gauge_dogbone_leaves_flat_slot_wall(default_gauge: AxleCrossHoleGauge) -> None:
     """A defined flat slot wall survives along each arm — even on the
     widest swept hole, whose flat wall is the shortest.
 
@@ -305,7 +308,7 @@ def test_gauge_dogbone_leaves_flat_slot_wall() -> None:
     at ``x = sqrt((tip/2)^2 - half_arm^2)``.  The remainder must stay
     strictly positive (a measurable surface) across the whole sweep.
     """
-    gauge = AxleCrossHoleGauge()
+    gauge = default_gauge
     eaten = gauge.corner_relief * math.sqrt(2.0)
     for arm in gauge.arm_widths:
         half_arm = arm / 2.0

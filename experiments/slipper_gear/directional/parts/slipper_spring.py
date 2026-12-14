@@ -48,6 +48,17 @@ class SlipperSpring:
         Inner radius of the outer ring assembly (mm).
     """
 
+    @staticmethod
+    def compute_sweep_angle(
+        ramp_end_r: float = 10.0,
+        tip_gap: float = 0.5,
+        arm_base_width: float = 3.2,
+        arm_pitch: float = 5.1,
+    ) -> float:
+        """Analytic spiral sweep angle (radians) without building 3D geometry."""
+        r_max = ramp_end_r - tip_gap
+        return (r_max - arm_base_width) / arm_pitch
+
     def __init__(
         self,
         plate_thickness: float = 5.4,
@@ -76,12 +87,14 @@ class SlipperSpring:
         # so the entire start of the arm profile is swallowed by the hub, preventing a flat stump.
         self.r_start_embed = 0.0
 
-        a_out = self.r_start_embed + self.arm_base_width
-        b_out = self.arm_pitch
-
         # Equation for outer curve: r = a_out + b_out * theta
         # Calculate exactly how much sweep is needed to reach the ramp pocket
-        raw_sweep_rad = (self.r_max - a_out) / b_out
+        raw_sweep_rad = self.compute_sweep_angle(
+            ramp_end_r=ramp_end_r,
+            tip_gap=self.tip_gap,
+            arm_base_width=self.arm_base_width,
+            arm_pitch=self.arm_pitch,
+        )
 
         # `cq_utils.tapered_arm_profile` automatically subtracts the angular overshoot internally
         # so that the true mathematical length respects the semicircle tip radius.

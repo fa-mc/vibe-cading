@@ -59,13 +59,11 @@ import cadquery as cq
 import pytest
 
 from vibe_cading.cq_utils import rounded_box
-from vibe_cading.lego_adapters.poweredup_hub.battery_tray import (
-    PoweredUpHubBatteryTray,
-)
 from vibe_cading.lego_adapters.poweredup_hub.cover import PoweredUpHubCover
 from vibe_cading.lego_adapters.poweredup_hub.housing import PoweredUpHubHousing
 from vibe_cading.lego_adapters.poweredup_hub.latch_geometry import get_latch_geometry
 from vibe_cading.print_settings import get_profile
+from tests._geom_probe import SolidProbe
 from tests.lego_adapters._poweredup_hub_datum import xfail_cross_datum
 
 
@@ -124,7 +122,9 @@ def _latch_only_volume(a: cq.Workplane, b: cq.Workplane) -> float:
 _PIVOT = (0.0, PoweredUpHubCover.TONGUE_Y_HI, PoweredUpHubCover.TIP_Z_LO)
 
 
-def test_latch_catch_seated_interference_is_zero():
+def test_latch_catch_seated_interference_is_zero(
+    poweredup_housing, poweredup_cover
+):
     """At the seated position the Cover and Housing must NOT overlap at all.
 
     **This test is the inversion of the one it replaces.** Until round 27
@@ -142,8 +142,8 @@ def test_latch_catch_seated_interference_is_zero():
     satisfiable by a broken part. See the reference-comparison artifact's
     R26/R27.
     """
-    housing = PoweredUpHubHousing()
-    cover = PoweredUpHubCover()
+    housing = poweredup_housing
+    cover = poweredup_cover
     inter = housing.solid.intersect(cover.solid).solids().vals()
     vol = sum(s.Volume() for s in inter) if inter else 0.0
     assert vol < 1e-6, (
@@ -152,7 +152,9 @@ def test_latch_catch_seated_interference_is_zero():
         "under displacement, not from interference at rest.")
 
 
-def test_latch_catch_rotation_release_shows_growing_interference():
+def test_latch_catch_rotation_release_shows_growing_interference(
+    poweredup_housing, poweredup_cover
+):
     """The design's own primary release path -- pressing the thumb pads
     and rotating the latch end away/down about the tongue end -- must
     show genuinely GROWING interference as the angle increases: proof the
@@ -161,8 +163,8 @@ def test_latch_catch_rotation_release_shows_growing_interference():
     catch that peaks then drops back to near-zero at a shallow angle
     would not actually resist release.
     """
-    housing = PoweredUpHubHousing()
-    cover = PoweredUpHubCover()
+    housing = poweredup_housing
+    cover = poweredup_cover
     angles = (0.0, 0.5, 1.0, 2.0, 5.0, 10.0)
     volumes = []
     for angle in angles:
@@ -173,7 +175,9 @@ def test_latch_catch_rotation_release_shows_growing_interference():
     assert volumes[-1] > volumes[0], f"expected net growth across the sweep: {volumes}"
 
 
-def test_tongue_pull_out_interference_matches_the_working_lap_mechanism():
+def test_tongue_pull_out_interference_matches_the_working_lap_mechanism(
+    poweredup_housing, poweredup_cover
+):
     """A pure -Z pull-out is resisted by the (independently working,
     unaffected-by-this-round) tongue lap: nonzero at small-to-moderate
     pull distances, zero once the blade tip has fully cleared the rebate.
@@ -184,8 +188,8 @@ def test_tongue_pull_out_interference_matches_the_working_lap_mechanism():
     hand-derived). Verifies this still holds with the round-18 changes in
     place -- none of B1/B2/S1/S2/S7/S8 touch the tongue end's own geometry.
     """
-    housing = PoweredUpHubHousing()
-    cover = PoweredUpHubCover()
+    housing = poweredup_housing
+    cover = poweredup_cover
 
     def tongue_volume(pulled: cq.Workplane) -> float:
         inter = pulled.intersect(housing.solid)
@@ -203,7 +207,9 @@ def test_tongue_pull_out_interference_matches_the_working_lap_mechanism():
     assert tongue_volume(past_clear) < 1e-6, "expected zero tongue-lap resistance once fully clear"
 
 
-def test_latch_catch_insertion_path_is_bounded_by_the_seated_minimum():
+def test_latch_catch_insertion_path_is_bounded_by_the_seated_minimum(
+    poweredup_housing, poweredup_cover
+):
     """Along the INSERTION direction -- swinging the latch end further
     into the housing, i.e. rotating the opposite way from release -- the
     catch must not show *additional* interference beyond its own
@@ -213,8 +219,8 @@ def test_latch_catch_insertion_path_is_bounded_by_the_seated_minimum():
     already governs over-insertion separately and is excluded here by
     only sweeping small angles where the depth stop does not yet engage.
     """
-    housing = PoweredUpHubHousing()
-    cover = PoweredUpHubCover()
+    housing = poweredup_housing
+    cover = poweredup_cover
     seated = _latch_only_volume(cover.solid, housing.solid)
     for angle in (0.1, 0.2):
         rotated = cover.solid.rotate(_PIVOT, (1, 0, 0), angle)
@@ -225,7 +231,9 @@ def test_latch_catch_insertion_path_is_bounded_by_the_seated_minimum():
         )
 
 
-def test_envelope_and_single_solid_guards_hold():
+def test_envelope_and_single_solid_guards_hold(
+    poweredup_housing, poweredup_cover, poweredup_tray
+):
     """Housing envelope stays 71.700 x 71.350 mm in plan, and both parts
     remain single solids -- the final cross-part sign-off checks from the
     round-18 acceptance gate.
@@ -252,9 +260,9 @@ def test_envelope_and_single_solid_guards_hold():
     The BatteryTray is back (round 51) and now genuinely fits, so it joins
     the single-solid sweep.
     """
-    housing = PoweredUpHubHousing()
-    cover = PoweredUpHubCover()
-    tray = PoweredUpHubBatteryTray()
+    housing = poweredup_housing
+    cover = poweredup_cover
+    tray = poweredup_tray
 
     bb = housing.solid.val().BoundingBox()
     # ROUND 88 -- the two envelope literals are RE-POINTED, not loosened.
@@ -308,7 +316,7 @@ def test_envelope_and_single_solid_guards_hold():
         assert len(part.solid.solids().vals()) == 1
 
 
-def test_thumb_pads_exist_at_their_corrected_footprint():
+def test_thumb_pads_exist_at_their_corrected_footprint(poweredup_cover):
     """Both of PoweredUpHubCover's thumb pads (round 18, B2; profile
     corrected round 20, C1-C3) exist at their own reference-derived
     footprint -- verified by a material probe, not assumed from the
@@ -325,7 +333,7 @@ def test_thumb_pads_exist_at_their_corrected_footprint():
     the design brief, not silently absorbed. This test now verifies only
     that the pad exists at its own corrected footprint.
     """
-    cover = PoweredUpHubCover()
+    cover = poweredup_cover
     for side in (1, -1):
         x_center = side * 12.4  # hook_pitch/2 + hook_width/2, the leg's own centre
         probe = (
@@ -360,15 +368,15 @@ def _latch_band_interference(cover_solid, housing_solid, dz=0.0, dy=0.0):
     return sum(s.Volume() for s in v) if v else 0.0
 
 
-def test_latch_retains_under_withdrawal():
+def test_latch_retains_under_withdrawal(poweredup_housing, poweredup_cover):
     """Withdrawing the lid must be RESISTED by growing interference.
 
     Retention comes from the release leg's own bead (``BEAD_Z_LO`` ..
     ``BEAD_Z_HI``, 0.220 mm proud -- the reference's own feature) riding on
     the housing's ``_build_latch_land`` rail. Seated it must be free.
     """
-    housing = PoweredUpHubHousing().solid
-    cover = PoweredUpHubCover().solid
+    housing = poweredup_housing.solid
+    cover = poweredup_cover.solid
 
     seated = _latch_band_interference(cover, housing)
     assert seated < 1e-6, f"latch interferes when seated ({seated:.4f} mm^3)"
@@ -382,7 +390,9 @@ def test_latch_retains_under_withdrawal():
 
 
 @xfail_cross_datum
-def test_latch_releases_when_the_pad_is_pressed():
+def test_latch_releases_when_the_pad_is_pressed(
+    poweredup_housing, poweredup_cover
+):
     """...and pressing the thumb pad must let it go.
 
     **This is the half round 27 did not test, and it was fatal.** That round
@@ -393,8 +403,8 @@ def test_latch_releases_when_the_pad_is_pressed():
 
     The pad press is modelled as an inboard (+Y) deflection of the leg.
     """
-    housing = PoweredUpHubHousing().solid
-    cover = PoweredUpHubCover().solid
+    housing = poweredup_housing.solid
+    cover = poweredup_cover.solid
 
     engaged = _latch_band_interference(cover, housing, dz=-0.4)
     assert engaged > 0.0, "nothing to release -- the latch is not engaged"
@@ -525,22 +535,33 @@ def _x_edge_and_gap(cover, housing, xc, direction, y, z, step=0.005):
     reported the housing's own allowance unchanged no matter what the cover
     did -- it was reading a constant, not the built part.
     """
-    d = 0.0
-    edge = None
-    # Must exceed half the hook width (6.800) plus the gap, or the walk never
+    # Must exceed half the hook width (6.800) plus the gap, or the ray never
     # reaches the edge and the station looks like solid material.
-    while d < 9.0:
-        d += step
-        x = xc + direction * d
-        if edge is None:
-            if not cover.isInside(cq.Vector(x, y, z), 1e-9):
-                edge = x
-        elif housing.isInside(cq.Vector(x, y, z), 1e-9):
-            return edge, abs(x - edge)
-    return edge, None
+    max_d = 9.0
+    cover_probe = SolidProbe.ensure(cover)
+    housing_probe = SolidProbe.ensure(housing)
+    ray_dir = (float(direction), 0.0, 0.0)
+
+    cover_ivs = cover_probe.ray_intervals((xc, y, z), ray_dir, 0.0, max_d)
+    if cover_ivs and cover_ivs[0][0] <= 1e-4:
+        d_edge = cover_ivs[0][1]
+        if d_edge >= max_d - 1e-4:
+            return None, None
+    else:
+        d_edge = 0.0
+    edge = xc + direction * d_edge
+
+    housing_ivs = housing_probe.ray_intervals((xc, y, z), ray_dir, d_edge, max_d)
+    if not housing_ivs:
+        return edge, None
+    return edge, housing_ivs[0][0] - d_edge
 
 
-def test_latch_hook_has_lateral_running_clearance_in_its_channel():
+def test_latch_hook_has_lateral_running_clearance_in_its_channel(
+    poweredup_cover_fdm,
+    poweredup_cover_fdm_probe,
+    poweredup_housing_fdm_probe,
+):
     """Round 58, from a printed part: "the U hook ... currently it gets
     stuck."
 
@@ -560,8 +581,9 @@ def test_latch_hook_has_lateral_running_clearance_in_its_channel():
     both legs are read, so that asymmetry fails here.
     """
     prof = get_profile("fdm_standard")
-    cover = PoweredUpHubCover(profile=prof).solid.val()
-    housing = PoweredUpHubHousing(profile=prof).solid.val()
+    cover_obj = poweredup_cover_fdm
+    cover_probe = poweredup_cover_fdm_probe
+    housing_probe = poweredup_housing_fdm_probe
 
     expected = 2 * prof.free.radial          # housing's half + the cover's
     tol = 0.02                               # the probe's own step, rounded up
@@ -576,7 +598,6 @@ def test_latch_hook_has_lateral_running_clearance_in_its_channel():
     # U_CENTRELINE_SEP`, which no longer exists -- and had it merely been
     # stale rather than absent, this probe would have walked off the leg at
     # the higher stations and reported the aperture as clearance.
-    cover_obj = PoweredUpHubCover(profile=prof)
     dy = cover_obj._latch_dy
     _, finger_in = cover_obj._finger_faces()
     finger_y = finger_in - PoweredUpHubCover.FINGER_WALL / 2.0 + dy
@@ -589,13 +610,15 @@ def test_latch_hook_has_lateral_running_clearance_in_its_channel():
         for y in ((leg_out + leg_in) / 2.0 + dy, finger_y):
             for side in (+1, -1):
                 xc = side * x_hook
-                assert cover.isInside(cq.Vector(xc, y, z), 1e-9), (
+                assert cover_probe.contains((xc, y, z)), (
                     f"no cover material at the channel centre (side={side}, "
                     f"Y={y}, Z={z}) -- the probe is not on the ribbon, so any "
                     "gap it reports is the void, not clearance"
                 )
                 for direction, wall in ((-1.0, "-X"), (+1.0, "+X")):
-                    edge, gap = _x_edge_and_gap(cover, housing, xc, direction, y, z)
+                    edge, gap = _x_edge_and_gap(
+                        cover_probe, housing_probe, xc, direction, y, z
+                    )
                     assert edge is not None and gap is not None, (
                         f"could not find both the cover edge and the housing "
                         f"wall on {wall} (side={side}, Y={y}, Z={z})"

@@ -20,21 +20,56 @@ def _bbox(workplane):
     return workplane.val().BoundingBox()
 
 
+# ── Module-scoped immutable fixtures ─────────────────────────────────────────
+@pytest.fixture(scope="module")
+def double_helix_gear() -> HelicalGear:
+    """Shared double-helix gear (m=1.5, z=18, fw=12, beta=30, no bore)."""
+    return HelicalGear(module=1.5, teeth=18, face_width=12.0, helix_angle=30,
+                       double_helix=True)
+
+
+@pytest.fixture(scope="module")
+def crossed_pair_45() -> tuple[HelicalGear, HelicalGear]:
+    """Shared crossed-axis (45°, 45°) helical gear pair."""
+    return _crossed_pair(45, 45)
+
+
+@pytest.fixture(scope="module")
+def crossed_pair_60_30() -> tuple[HelicalGear, HelicalGear]:
+    """Shared crossed-axis (60°, 30°) helical gear pair."""
+    return _crossed_pair(60, 30)
+
+
+@pytest.fixture(scope="module")
+def crossed_gear_by_angle(crossed_pair_45, crossed_pair_60_30):
+    """Module-scoped cache of single-helix gears keyed by helix_angle."""
+    a45, _ = crossed_pair_45
+    a60, b30 = crossed_pair_60_30
+    cache: dict[float, HelicalGear] = {45: a45, 60: a60, 30: b30}
+
+    def _get(helix_angle: float) -> HelicalGear:
+        if helix_angle not in cache:
+            cache[helix_angle] = HelicalGear(
+                module=2, teeth=20, face_width=12, helix_angle=helix_angle
+            )
+        return cache[helix_angle]
+
+    return _get
+
+
 # ── double_helix geometry ────────────────────────────────────────────────────
-def test_double_helix_is_single_solid_full_face_width():
+def test_double_helix_is_single_solid_full_face_width(double_helix_gear):
     """Herringbone gear is one contiguous solid spanning the full face width."""
-    g = HelicalGear(module=1.5, teeth=18, face_width=12.0, helix_angle=30,
-                    double_helix=True)
+    g = double_helix_gear
     assert len(g.solid.solids().vals()) == 1
     bb = _bbox(g.solid)
     assert math.isclose(bb.zmin, 0.0, abs_tol=1e-6)
     assert math.isclose(bb.zmax, 12.0, abs_tol=1e-6)
 
 
-def test_double_helix_bore_cuts_through():
+def test_double_helix_bore_cuts_through(double_helix_gear):
     """A bore reduces volume and the result stays a single solid."""
-    solid_hub = HelicalGear(module=1.5, teeth=18, face_width=12.0,
-                            helix_angle=30, double_helix=True)
+    solid_hub = double_helix_gear
     bored = HelicalGear(module=1.5, teeth=18, face_width=12.0, helix_angle=30,
                         bore=5, double_helix=True)
     assert len(bored.solid.solids().vals()) == 1
@@ -66,16 +101,16 @@ def _crossed_pair(b1=45, b2=45, **kw):
     return a, b
 
 
-def test_crossed_mesh_returns_two_single_solids():
-    a, b = _crossed_pair()
+def test_crossed_mesh_returns_two_single_solids(crossed_pair_45):
+    a, b = crossed_pair_45
     s_self, s_other = a.crossed_mesh_with(b)
     assert len(s_self.solids().vals()) == 1
     assert len(s_other.solids().vals()) == 1
 
 
-def test_crossed_mesh_90deg_pose():
+def test_crossed_mesh_90deg_pose(crossed_pair_45):
     """Σ=90° (45°+45°): other's axis swings to −Y, X/Z centred on cd."""
-    a, b = _crossed_pair(45, 45)
+    a, b = crossed_pair_45
     cd = a.crossed_center_distance_to(b)
     _, other = a.crossed_mesh_with(b)
     bb = _bbox(other)
@@ -84,10 +119,10 @@ def test_crossed_mesh_90deg_pose():
     assert math.isclose((bb.zmin + bb.zmax) / 2, 0.0, abs_tol=1e-6)
 
 
-def test_crossed_center_distance_handles_unequal_helix():
+def test_crossed_center_distance_handles_unequal_helix(crossed_pair_60_30):
     """Different helix angles → different transverse modules; the crossed
     distance works where the parallel one (rightly) refuses."""
-    a, b = _crossed_pair(60, 30)            # same normal module, different β
+    a, b = crossed_pair_60_30             # same normal module, different β
     assert math.isclose(a.crossed_center_distance_to(b),
                         a.pitch_radius + b.pitch_radius, abs_tol=1e-9)
     assert a.pitch_radius != b.pitch_radius
@@ -101,29 +136,30 @@ def test_crossed_center_distance_handles_unequal_helix():
     (45, -45, 0.0),     # opposite hand → ||β1|−|β2||
     (60, -30, 30.0),
 ])
-def test_derived_shaft_angle_hand_detection(b1, b2, expected):
-    a, b = _crossed_pair(b1, b2)
+def test_derived_shaft_angle_hand_detection(b1, b2, expected, crossed_gear_by_angle):
+    a = crossed_gear_by_angle(b1)
+    b = crossed_gear_by_angle(b2)
     assert math.isclose(a._derived_shaft_angle(b), expected)
 
 
-def test_shaft_angle_override_changes_pose():
-    a, b = _crossed_pair(45, 45)           # derived Σ = 90
+def test_shaft_angle_override_changes_pose(crossed_pair_45):
+    a, b = crossed_pair_45                # derived Σ = 90
     _, derived = a.crossed_mesh_with(b)
     _, forced = a.crossed_mesh_with(b, shaft_angle=60)
     bd, bf = _bbox(derived), _bbox(forced)
     assert (bd.ymin, bd.ymax) != (bf.ymin, bf.ymax)
 
 
-def test_crossed_mesh_rejects_non_helical():
-    a, _ = _crossed_pair()
+def test_crossed_mesh_rejects_non_helical(crossed_pair_45):
+    a, _ = crossed_pair_45
     spur = SpurGear(module=2, teeth=20, face_width=12)
     with pytest.raises(TypeError):
         a.crossed_mesh_with(spur)
     assert not hasattr(spur, "crossed_mesh_with")
 
 
-def test_crossed_mesh_rejects_module_and_pa_mismatch():
-    a, _ = _crossed_pair()
+def test_crossed_mesh_rejects_module_and_pa_mismatch(crossed_pair_45):
+    a, _ = crossed_pair_45
     wrong_module = HelicalGear(module=3, teeth=20, face_width=12, helix_angle=45)
     with pytest.raises(ValueError):
         a.crossed_mesh_with(wrong_module)
