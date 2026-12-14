@@ -35,12 +35,24 @@ def _load_config(config_path: Path) -> list[dict]:
         return tomllib.load(f).get("build", [])
 
 
-def build_all(config_path: Path) -> None:
+def build_all(
+    config_path: Path,
+    *,
+    check_topology: bool = False,
+    ignore_overrides: dict[str, int] | None = None,
+) -> int:
     entries = _load_config(config_path)
     OUTPUT_DIR.mkdir(exist_ok=True)
+    overrides = ignore_overrides or {}
 
+    if check_topology:
+        from vibe_cading.tools.check_topology import check_workplane
+
+    passed = 0
+    failed = 0
     for entry in entries:
         output_rel = entry["output"]
+        model      = entry["model"]
         params     = entry.get("params", {})
 
         output_path = OUTPUT_DIR / output_rel
@@ -48,10 +60,30 @@ def build_all(config_path: Path) -> None:
 
         print(f"  building  {output_rel} ...", end=" ", flush=True)
 
-        _, solid = load_solid(entry["model"], params)
+        _, solid = load_solid(model, params)
 
         cq.exporters.export(solid, str(output_path))
         print("ok")
+
+        if check_topology:
+            ignore = overrides.get(model, 0)
+            if check_workplane(model, solid, ignore=ignore):
+                passed += 1
+            else:
+                failed += 1
+
+    if check_topology:
+        known_models = {entry["model"] for entry in entries}
+        stale = sorted(set(overrides) - known_models)
+        for model in stale:
+            print(
+                f"WARNING: --ignore-override for {model!r} matched no [[build]] entry.",
+                file=sys.stderr,
+            )
+        print("=" * 64)
+        print(f"Topology: {passed} / {len(entries)} targets passed, {failed} failed")
+        return 0 if failed == 0 else 1
+    return 0
 
 
 def list_outputs(config_path: Path) -> None:
@@ -69,6 +101,11 @@ def main() -> None:
                         help="Path to build config (default: build.toml)")
     parser.add_argument("--list", action="store_true",
                         help="List configured outputs without building")
+    parser.add_argument("--check-topology", action="store_true",
+                        help="Validate solid contiguity of each built target in-memory")
+    parser.add_argument("--ignore-override", action="append", default=[],
+                        metavar="MODEL=N",
+                        help="With --check-topology, allow N extra disconnected bodies for MODEL (repeatable)")
     args = parser.parse_args()
 
     config_path = Path(args.config)
@@ -77,10 +114,21 @@ def main() -> None:
         list_outputs(config_path)
         return
 
+    overrides: dict[str, int] = {}
+    if args.ignore_override:
+        from vibe_cading.tools.check_topology import parse_ignore_overrides
+        overrides = parse_ignore_overrides(args.ignore_override)
+
     entries = _load_config(config_path)
     print(f"Building {len(entries)} output(s) → {OUTPUT_DIR}/")
-    build_all(config_path)
+    rc = build_all(
+        config_path,
+        check_topology=args.check_topology,
+        ignore_overrides=overrides,
+    )
     print("Done.")
+    if rc != 0:
+        sys.exit(rc)
 
 
 if __name__ == "__main__":

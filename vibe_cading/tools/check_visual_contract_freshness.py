@@ -237,18 +237,53 @@ def run_coverage_gate(contracts: list[Contract], plans_dir: Path) -> list[str]:
     return problems
 
 
+def _contract_group_key(contract: Contract) -> tuple[str, str]:
+    """Stable grouping key for contracts sharing one ``(model, params)`` build."""
+    import json
+
+    return (contract.model, json.dumps(contract.params, sort_keys=True))
+
+
+def _regenerate_batched(contracts: list[Contract]) -> dict[int, bytes]:
+    """Regenerate every contract in *contracts*, instantiating each distinct
+    ``(model, params)`` pair once across all its views.
+
+    Returns a mapping ``{index_in_contracts: svg_bytes}``.
+    """
+    groups: dict[tuple[str, str], list[tuple[int, Contract]]] = {}
+    for idx, contract in enumerate(contracts):
+        key = _contract_group_key(contract)
+        groups.setdefault(key, []).append((idx, contract))
+
+    results: dict[int, bytes] = {}
+    for indexed_group in groups.values():
+        first = indexed_group[0][1]
+        unique_views = list(dict.fromkeys(c.view for _, c in indexed_group))
+        with tempfile.TemporaryDirectory() as tmp:
+            written = export_previews(
+                first.model,
+                Path(tmp),
+                first.params,
+                views=unique_views,
+                quiet=True,
+            )
+            by_view = {
+                view: path.read_bytes()
+                for view, path in zip(unique_views, written)
+            }
+        for idx, contract in indexed_group:
+            results[idx] = by_view[contract.view]
+    return results
+
+
 def run_freshness_check(contracts: list[Contract]) -> list[Contract]:
     """Regenerate every contract and return the list of drifted ones."""
+    existing = [c for c in contracts if c.svg_path.exists()]
+    regenerated_by_idx = _regenerate_batched(existing)
     drifted: list[Contract] = []
-    for contract in contracts:
-        if not contract.svg_path.exists():
-            # Missing-target case is reported by the coverage gate; skip the
-            # byte-compare so we do not crash reading a non-existent file.
-            continue
+    for idx, contract in enumerate(existing):
         committed = contract.svg_path.read_bytes()
-        with tempfile.TemporaryDirectory() as tmp:
-            regenerated = contract.regenerate_bytes(Path(tmp))
-        if regenerated != committed:
+        if regenerated_by_idx[idx] != committed:
             drifted.append(contract)
     return drifted
 
@@ -258,12 +293,12 @@ def run_update(contracts: list[Contract]) -> list[Contract]:
 
     Returns the list of contracts whose committed bytes actually changed.
     """
+    regenerated_by_idx = _regenerate_batched(contracts)
     changed: list[Contract] = []
-    for contract in contracts:
+    for idx, contract in enumerate(contracts):
         existed = contract.svg_path.exists()
         before = contract.svg_path.read_bytes() if existed else None
-        with tempfile.TemporaryDirectory() as tmp:
-            regenerated = contract.regenerate_bytes(Path(tmp))
+        regenerated = regenerated_by_idx[idx]
         if regenerated != before:
             contract.svg_path.parent.mkdir(parents=True, exist_ok=True)
             contract.svg_path.write_bytes(regenerated)

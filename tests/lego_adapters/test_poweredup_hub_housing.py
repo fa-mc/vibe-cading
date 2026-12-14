@@ -30,16 +30,16 @@ from vibe_cading.lego_adapters.poweredup_hub.battery_tray import (
 from vibe_cading.lego_adapters.poweredup_hub.cover import PoweredUpHubCover
 from vibe_cading.lego_adapters.poweredup_hub.housing import PoweredUpHubHousing
 from vibe_cading.print_settings import get_profile
+from tests._geom_probe import SolidProbe
 from tests.lego_adapters._poweredup_hub_datum import xfail_cross_datum
 
 
-def test_single_solid():
-    h = PoweredUpHubHousing()
-    assert len(h.solid.solids().vals()) == 1
-    assert h.solid.val().isValid()
+def test_single_solid(poweredup_housing):
+    assert len(poweredup_housing.solid.solids().vals()) == 1
+    assert poweredup_housing.solid.val().isValid()
 
 
-def test_envelope_matches_25560():
+def test_envelope_matches_25560(poweredup_housing):
     """72.0 x 71.2 mm in plan; Z is DECK_Z.
 
     **Round 22**: Z is now 24.000 mm (3 studs -- the user's bottom-layer
@@ -58,8 +58,7 @@ def test_envelope_matches_25560():
     side, by design -- assert against the arm's own reach
     (2 * ARM_X_OUTER, which equals it by construction) instead of HALF_Y.
     """
-    h = PoweredUpHubHousing()
-    bbox = h.solid.val().BoundingBox()
+    bbox = poweredup_housing.solid.val().BoundingBox()
     assert abs(bbox.ylen - 2 * PoweredUpHubHousing.ARM_X_OUTER) < 1e-6
     assert abs(bbox.zmin - 0.0) < 1e-9
     assert abs(bbox.zmax - PoweredUpHubHousing.DECK_Z) < 1e-6
@@ -70,11 +69,11 @@ def test_envelope_matches_25560():
     assert 71.5 < bbox.xlen < 72.5
 
 
-def test_bottom_face_is_z_zero_and_open():
+def test_bottom_face_is_z_zero_and_open(poweredup_housing):
     """The lid is the floor -- Z = 0 is the housing's own bottom datum,
     and no material closes the bottom off (the housing's solid starts
     only above Z = 0, i.e. Z = 0 is a boundary, not a filled floor)."""
-    h = PoweredUpHubHousing()
+    h = poweredup_housing
     bbox = h.solid.val().BoundingBox()
     # Compared to a tolerance, not for exact equality: since round 55f
     # the bottom edge is cut by a cylinder, and an OCCT boolean leaves
@@ -110,14 +109,14 @@ def _probe_material(solid, x, y, z, size=2.0):
     return sum(s.Volume() for s in vals) if vals else 0.0
 
 
-def test_twelve_pin_holes_present():
+def test_twelve_pin_holes_present(poweredup_housing):
     """Each of the 4 arms carries 3 hole positions (2 vertical 'main' +
     1 horizontal 'none'/custom-bored 'middle') = 12 total, per the design
     brief's hole census. A material probe at each hole centre (hole-axis
     height, hole X/Y per the census) must be empty (bore present), while a
     probe just off-axis on the same arm must show material (not an
     over-cut wafer)."""
-    h = PoweredUpHubHousing().solid
+    h = poweredup_housing.solid
     # ROUND 74: `+ dy` on every Y probed against the ACTUAL BUILT (shifted)
     # solid -- HOLE_Y/HOLE_X are the shell's own LOCAL (pre-translate)
     # constants.
@@ -137,7 +136,7 @@ def test_twelve_pin_holes_present():
         assert material_vol > 1.0, "expected solid material between adjacent hole positions"
 
 
-def test_arm_meets_the_body_on_a_flat_face():
+def test_arm_meets_the_body_on_a_flat_face(poweredup_housing):
     """The arm's inboard half must be square, not a tangent cusp.
 
     Round 44. A full stadium cap touches the end plane at a single point and
@@ -149,7 +148,7 @@ def test_arm_meets_the_body_on_a_flat_face():
     Falsifier: drop the round-44 fill and the sampled points inboard of the
     hole line move back onto the arc, well short of the end plane.
     """
-    h = PoweredUpHubHousing()
+    h = poweredup_housing
     solid = h.solid
     z = h.HOLE_AXIS_Z
     # ROUND 74: `+ dy` on every Y probed against the ACTUAL BUILT (shifted)
@@ -173,7 +172,9 @@ def test_arm_meets_the_body_on_a_flat_face():
         )
 
 
-def test_arm_end_cap_is_a_true_round_on_the_hole_centre():
+def test_arm_end_cap_is_a_true_round_on_the_hole_centre(
+    poweredup_housing, poweredup_housing_probe
+):
     """The arm's outboard end must be a full R3.6 round centred on the outer
     hole -- not a round chopped by envelope trims.
 
@@ -188,8 +189,7 @@ def test_arm_end_cap_is_a_true_round_on_the_hole_centre():
     Sampling sweeps the whole arc rather than checking the tangent points --
     the tangent points are exactly where a truncated cap still agrees.
     """
-    h = PoweredUpHubHousing()
-    solid = h.solid
+    h = poweredup_housing
     r = h.ARM_CAP_R
     # ROUND 74: `+ h.SHELL_Y_OFFSET` -- 32.0 is the outer hole's LOCAL
     # (pre-translate) Y centre, but `solid` is the ACTUAL BUILT (translated)
@@ -202,19 +202,17 @@ def test_arm_end_cap_is_a_true_round_on_the_hole_centre():
     # the hole centre than the radius and would measure the wrong surface --
     # past +90 it is the arm's straight flank, and on the inboard side (angles
     # < 0) round 44 deliberately squares the cap off flat against the body.
+    probe = poweredup_housing_probe
     worst = None
     for i in range(0, 19):                     # 0..+90 deg about the hole centre
         ang = math.radians(i * 5.0)
-        # Step outward along the ray until material ends: that is the cap edge.
-        edge = None
-        for j in range(120):
-            d = r - 0.6 + j * 1.2 / 120.0
-            x, y = cx + d * math.sin(ang), cy + d * math.cos(ang)
-            p = cq.Workplane("XY").box(0.04, 0.04, 0.04).translate((x, y, z))
-            if solid.intersect(p).solids().vals():
-                edge = d
-        if edge is None:
+        # Analytic ray along the cap radius: outermost material exit is the cap edge.
+        ivs = probe.ray_intervals(
+            (cx, cy, z), (math.sin(ang), math.cos(ang), 0.0), r - 0.6, r + 0.6
+        )
+        if not ivs:
             continue
+        edge = ivs[-1][1]
         err = abs(edge - r)
         if worst is None or err > worst[1]:
             worst = (i * 5.0, err, edge)
@@ -228,7 +226,9 @@ def test_arm_end_cap_is_a_true_round_on_the_hole_centre():
     )
 
 
-def test_horizontal_arm_hole_matches_ldraw_connhol3():
+def test_horizontal_arm_hole_matches_ldraw_connhol3(
+    poweredup_housing, poweredup_housing_probe
+):
     """One counterbore, at the entry rim -- LDraw's blind-hole primitive.
 
     Round 43. Round 42 used the through-hole shape, which put a second Ø6.2
@@ -239,8 +239,7 @@ def test_horizontal_arm_hole_matches_ldraw_connhol3():
     Falsifier: switch back to counterbore_ends="both" and the floor-side
     reading widens from the bore diameter to the counterbore diameter.
     """
-    h = PoweredUpHubHousing()
-    solid = h.solid
+    h = poweredup_housing
     z = h.HOLE_AXIS_Z
     cb_d = TechnicPinHole.DEFAULT_CB_DIAMETER
     bore_d = 4.8 + 2 * h._profile.slip.radial
@@ -250,15 +249,13 @@ def test_horizontal_arm_hole_matches_ldraw_connhol3():
     # (translated) part.
     dy = h.SHELL_Y_OFFSET
 
+    probe = poweredup_housing_probe
+
     def void_width(x):
-        hits = [20.0 + dy + j * 8.0 / 200.0 for j in range(201)]
-        open_ys = [
-            y for y in hits
-            if not solid.intersect(
-                cq.Workplane("XY").box(0.05, 0.05, 0.05).translate((x, y, z))
-            ).solids().vals()
-        ]
-        return (open_ys[-1] - open_ys[0]) if open_ys else 0.0
+        gaps = probe.ray_gaps(
+            (x, 0.0, z), (0.0, 1.0, 0.0), 20.0 + dy, 28.0 + dy
+        )
+        return (gaps[-1][1] - gaps[0][0]) if gaps else 0.0
 
     entry = void_width(35.4)          # 0.6 mm in -- inside the entry counterbore
     mid = void_width(32.0)            # mid-bore
@@ -276,7 +273,7 @@ def test_horizontal_arm_hole_matches_ldraw_connhol3():
     )
 
 
-def test_middle_bore_is_blind():
+def test_middle_bore_is_blind(poweredup_housing):
     """The middle pin hole must NOT open into the battery cavity.
 
     Round 42 inverts this test. It used to assert the bore *did* break
@@ -290,7 +287,7 @@ def test_middle_bore_is_blind():
     EMPTY (so an "occupied" reading is a real measurement, not a probe that
     reports material everywhere).
     """
-    h = PoweredUpHubHousing()
+    h = poweredup_housing
     solid = h.solid
     wall_mid_x = h.WALL_X_OUTER_LOWER - h.WALL_THICKNESS / 2.0   # 27.600
     # ROUND 74: `+ h.SHELL_Y_OFFSET` -- 24.0 is a LOCAL (pre-translate) Y
@@ -311,7 +308,9 @@ def test_middle_bore_is_blind():
             )
 
 
-def test_general_body_seated_interference_is_zero():
+def test_general_body_seated_interference_is_zero(
+    poweredup_housing, poweredup_cover
+):
     """The seated Cover/Housing overlay must be zero EVERYWHERE.
 
     ROUND 86 -- the ``xfail_cross_datum`` marker is REMOVED, exactly as that
@@ -340,9 +339,7 @@ def test_general_body_seated_interference_is_zero():
     below exist: a gap of exactly zero encloses no volume, so a part butted
     face-to-face against another scores 0.000 mm^3 here and passes.
     """
-    h = PoweredUpHubHousing()
-    c = PoweredUpHubCover()
-    inter = h.solid.intersect(c.solid)
+    inter = poweredup_housing.solid.intersect(poweredup_cover.solid)
     vol = sum(s.Volume() for s in inter.solids().vals())
     assert vol < 1e-6, (
         f"Housing/Cover seated interference {vol:.4f} mm^3 -- expected 0"
@@ -358,11 +355,10 @@ def test_tongue_rebate_matches_cover_tongue():
     assert PoweredUpHubHousing.TONGUE_INNER_Y_LOWER == PoweredUpHubCover.TONGUE_STEP_Y
 
 
-def test_finger_windows_expose_thumb_pads():
+def test_finger_windows_expose_thumb_pads(poweredup_housing):
     """The two 13.6 x 3.6 mm finger-access windows must actually be open
     (no housing material) over their own footprint."""
-    h = PoweredUpHubHousing()
-    section = h.solid.section(height=1.8)  # mid-height of the window band
+    section = poweredup_housing.solid.section(height=1.8)  # mid-height of the window band
     for w in section.wires().vals():
         bb = w.BoundingBox()
         for side in (+1, -1):
@@ -376,7 +372,9 @@ def test_finger_windows_expose_thumb_pads():
             ), f"unexpected material inside a finger window: {bb}"
 
 
-def test_side_window_is_the_tab_outline_across_the_whole_round_over():
+def test_side_window_is_the_tab_outline_across_the_whole_round_over(
+    poweredup_housing, poweredup_tray
+):
     """The side window must be the Tray's tab outline, offset by the
     clearance -- checked at every Z through the round-over.
 
@@ -398,8 +396,8 @@ def test_side_window_is_the_tab_outline_across_the_whole_round_over():
     Falsifier: restore the chord window and the worst gap goes to -0.452 mm
     against a nominal tab.
     """
-    h = PoweredUpHubHousing()
-    t = PoweredUpHubBatteryTray()
+    h = poweredup_housing
+    t = poweredup_tray
     clearance = h._profile.free.radial
     seat = PoweredUpHubCover.PLATE_THICKNESS
     tab = t._build_extraction_tab(+1).translate((0.0, 0.0, seat))
@@ -432,7 +430,7 @@ def test_side_window_is_the_tab_outline_across_the_whole_round_over():
     )
 
 
-def test_side_tab_is_built_at_reference_size():
+def test_side_tab_is_built_at_reference_size(poweredup_tray):
     """The tab carries no clearance of its own -- it lives on the window.
 
     Round 41 moved it there (hole, not shaft) and this pins the tab to the
@@ -450,7 +448,7 @@ def test_side_tab_is_built_at_reference_size():
     clearance); only which artifact is authoritative has moved.
     """
     T = PoweredUpHubBatteryTray
-    bb = T()._build_extraction_tab(+1).val().BoundingBox()
+    bb = poweredup_tray._build_extraction_tab(+1).val().BoundingBox()
     assert abs(bb.ymax - (T.TAB_Y_CENTER + T.TAB_PAD_Y_HALF)) < 1e-6
     assert abs(bb.ymin - (T.TAB_Y_CENTER - T.TAB_PAD_Y_HALF)) < 1e-6
     assert abs(bb.zmax - T.TAB_PAD_Z_HI) < 1e-6
@@ -463,7 +461,9 @@ def test_side_tab_is_built_at_reference_size():
                - PoweredUpHubCover.WINDOW_SILL_Y_CENTER) < 1e-6
 
 
-def test_thumb_pad_has_running_clearance_in_its_window():
+def test_thumb_pad_has_running_clearance_in_its_window(
+    poweredup_housing, poweredup_cover
+):
     """The pad must be able to enter, and then move in, its window.
 
     Round 40. Before the fix this gap was 0.000 mm on BOTH X edges -- a
@@ -477,8 +477,8 @@ def test_thumb_pad_has_running_clearance_in_its_window():
     -- at zero clearance the two faces are tangent, enclose no volume, and
     that test scores them 0.000 mm^3 and passes.
     """
-    h = PoweredUpHubHousing()
-    c = PoweredUpHubCover()
+    h = poweredup_housing
+    c = poweredup_cover
     clearance = h._profile.free.radial
 
     pad = c._build_thumb_pad(+1).union(c._build_pad_end_walls(+1))
@@ -495,7 +495,9 @@ def test_thumb_pad_has_running_clearance_in_its_window():
         )
 
 
-def test_latch_u_crown_has_headroom_under_the_wall():
+def test_latch_u_crown_has_headroom_under_the_wall(
+    poweredup_housing, poweredup_cover
+):
     """The spring's crown must not be butted against the wall above it.
 
     Round 40. _build_latch_clearance cut its channel to engagement_band_hi,
@@ -509,8 +511,8 @@ def test_latch_u_crown_has_headroom_under_the_wall():
     Falsifier: restore the old `height=lg.engagement_band_hi` and the
     measured headroom drops below the running clearance.
     """
-    h = PoweredUpHubHousing()
-    c = PoweredUpHubCover()
+    h = poweredup_housing
+    c = poweredup_cover
     clearance = h._profile.free.radial
     lg = c._latch
 
@@ -546,7 +548,7 @@ def test_latch_u_crown_has_headroom_under_the_wall():
     )
 
 
-def test_envelope_is_exactly_72mm_in_x():
+def test_envelope_is_exactly_72mm_in_x(poweredup_housing):
     """Post-fix hardening (round 16, Escalation 7): the arm's outboard face
     used to overshoot the exact-copy target by 0.3 mm (72.6 mm measured);
     the housing-local width trim in _build_arm_and_bore_local must pin the
@@ -573,8 +575,7 @@ def test_envelope_is_exactly_72mm_in_x():
     literal, so a real regression (the boss's reach changing for an
     unrelated reason) still fails this test.
     """
-    h = PoweredUpHubHousing()
-    bbox = h.solid.val().BoundingBox()
+    bbox = poweredup_housing.solid.val().BoundingBox()
     expected_half = PoweredUpHubHousing.HOLE_X + PoweredUpHubHousing.ARM_CAP_R \
         + PoweredUpHubHousing.BOSS_PROUD
     assert abs(bbox.xlen - 2 * expected_half) < 1e-6
@@ -582,11 +583,11 @@ def test_envelope_is_exactly_72mm_in_x():
     assert abs(bbox.xmin + expected_half) < 1e-6
 
 
-def test_arm_flat_face_matches_real_ldraw_half_width():
+def test_arm_flat_face_matches_real_ldraw_half_width(poweredup_housing):
     """The arm's own flat outboard face (not just the boss tip) must land
     at the real LDraw half-width (X = 35.6 mm), confirming the width trim
     targets ARM_WIDTH_TRIM_Y (3.6 mm) and not some other boundary."""
-    h = PoweredUpHubHousing().solid
+    h = poweredup_housing.solid
     # Probe between the inner and middle hole positions (Y=20, clear of both
     # the pin holes' chamfer rings and the middle-hole boss at Y=24) on the
     # arm's own flat face -- must be solid just inside X=35.6 (the real
@@ -600,7 +601,7 @@ def test_arm_flat_face_matches_real_ldraw_half_width():
     assert _probe_material(h, 36.5, probe_y, PoweredUpHubHousing.HOLE_AXIS_Z, size=0.6) < 1e-6
 
 
-def test_root_bridge_band_a_retains_structural_fuse_margin():
+def test_root_bridge_band_a_retains_structural_fuse_margin(poweredup_housing):
     """Post-fix hardening for round 17, Escalation 8: Band A (the arm
     root-bridge's upper Z-slice, global Z in [WALL_STEP_Z, ARM_Z_LO +
     ARM_THICKNESS] = [22.0, 24.0]) is the primary structural fuse (round
@@ -613,7 +614,7 @@ def test_root_bridge_band_a_retains_structural_fuse_margin():
     ~85.8 mm^3 margin), which is exactly the floating-arm defect this
     project's own regression suite must never let back in silently.
     """
-    h = PoweredUpHubHousing().solid
+    h = poweredup_housing.solid
 
     # One arm's root-bridge region: near global X = 27.0 (inside the
     # bridge's [26.35, 28.1]-ish reach), Y around one hole line (32.0),
@@ -657,7 +658,9 @@ def _x_bands(shape: cq.Workplane, y_lo: float, y_hi: float,
 
 
 @xfail_cross_datum
-def test_tongue_ribs_interleave_with_the_cover_tongue_slots():
+def test_tongue_ribs_interleave_with_the_cover_tongue_slots(
+    poweredup_cover_fdm, poweredup_housing_fdm
+):
     """Round 46. The Cover's tongue is four blades with three slots
     between them (SS12.2 T1/T2); this part's ribs are what enters those
     slots. Assert the interleave directly -- one housing rib per Cover
@@ -671,8 +674,8 @@ def test_tongue_ribs_interleave_with_the_cover_tongue_slots():
     """
     clr = get_profile("fdm_standard").free.radial
     hcls = PoweredUpHubHousing
-    cover = PoweredUpHubCover(profile="fdm_standard").solid
-    housing = PoweredUpHubHousing(profile="fdm_standard").solid
+    cover = poweredup_cover_fdm.solid
+    housing = poweredup_housing_fdm.solid
 
     # -- positive control: the helper reports material where it exists.
     # Sampled at Y 14..16, clear of the side tabs (|Y| <= 12.000), so this
@@ -747,7 +750,9 @@ PACK_L, PACK_W, PACK_H = 58.0, 32.0, 20.900
 
 
 @xfail_cross_datum
-def test_interior_clears_the_target_battery():
+def test_interior_clears_the_target_battery(
+    poweredup_housing_fdm, poweredup_cover_fdm
+):
     """Round 47 post-fix guard. At ``DECK_THICKNESS = 2.000`` the interior
     was 20.800 mm and the measured pack interfered by 0.100 mm, holding the
     Cover proud of its own latch -- a functional miss that no existing test
@@ -758,8 +763,8 @@ def test_interior_clears_the_target_battery():
     future obstruction hung under the deck (a rib, a boss, a port surround)
     fails this too and not just a change to ``DECK_THICKNESS``.
     """
-    housing = PoweredUpHubHousing(profile="fdm_standard").solid
-    cover = PoweredUpHubCover(profile="fdm_standard").solid
+    housing = poweredup_housing_fdm.solid
+    cover = poweredup_cover_fdm.solid
     floor = PoweredUpHubCover.PLATE_THICKNESS
 
     def clashes(height: float, width: float = PACK_W, length: float = PACK_L) -> float:
@@ -885,7 +890,9 @@ def test_plate_edge_has_running_clearance_against_the_side_walls():
 
 
 @xfail_cross_datum
-def test_cord_port_is_a_clear_opening_into_the_battery_bay():
+def test_cord_port_is_a_clear_opening_into_the_battery_bay(
+    poweredup_housing_fdm, poweredup_cover_fdm
+):
     """Round 49. The deck opening for the battery lead, sized 20.0 x 10.0
     clear so an EC3-class connector passes and not just an IC2.
 
@@ -905,8 +912,8 @@ def test_cord_port_is_a_clear_opening_into_the_battery_bay():
     """
     H = PoweredUpHubHousing
     C = PoweredUpHubCover
-    housing = PoweredUpHubHousing(profile="fdm_standard").solid
-    cover = PoweredUpHubCover(profile="fdm_standard").solid
+    housing = poweredup_housing_fdm.solid
+    cover = poweredup_cover_fdm.solid
     pack = rounded_box(width=32.0, depth=58.0, height=PACK_H, corner_r=0.0,
                        center=(0.0, 0.6, C.PLATE_THICKNESS))
 
@@ -995,7 +1002,7 @@ def test_cord_port_is_a_clear_opening_into_the_battery_bay():
     assert len(housing.solids().vals()) == 1
 
 
-def test_side_wall_carries_the_trapezoid_mating_socket():
+def test_side_wall_carries_the_trapezoid_mating_socket(poweredup_housing_fdm):
     """Round 50. Philo's side wall has a trapezoidal recess in its OUTER
     face over ``[SOCKET_Z_LO, SOCKET_Z_HI]`` -- the intended register for a
     future cap.
@@ -1040,7 +1047,7 @@ def test_side_wall_carries_the_trapezoid_mating_socket():
     or the "outside" station also reading recessed (not local).
     """
     H = PoweredUpHubHousing
-    housing = PoweredUpHubHousing(profile="fdm_standard").solid
+    housing = poweredup_housing_fdm.solid
 
     def outer_face(y, z):
         """Outermost X carrying material at (y, z), searching the wall band."""
@@ -1114,7 +1121,7 @@ def test_side_wall_carries_the_trapezoid_mating_socket():
     assert len(housing.solids().vals()) == 1
 
 
-def test_end_walls_carry_the_trapezoid_mating_socket():
+def test_end_walls_carry_the_trapezoid_mating_socket(poweredup_housing_fdm):
     """Round 51. The same molded recess as the side walls, on the two END
     walls -- the other half of the cap register the user asked for.
 
@@ -1132,7 +1139,7 @@ def test_end_walls_carry_the_trapezoid_mating_socket():
     * recess is a HOLE, not a pocket             -> nothing behind the floor
     """
     H = PoweredUpHubHousing
-    housing = PoweredUpHubHousing(profile="fdm_standard").solid
+    housing = poweredup_housing_fdm.solid
     floor = H.HALF_Y - H.END_SOCKET_DEPTH        # 34.400
 
     def outer_face(y_sign, x, z):
@@ -1223,7 +1230,9 @@ def test_end_walls_carry_the_trapezoid_mating_socket():
     assert len(housing.solids().vals()) == 1
 
 
-def test_wall_sockets_stop_at_the_reference_step_not_at_the_deck():
+def test_wall_sockets_stop_at_the_reference_step_not_at_the_deck(
+    poweredup_housing_fdm,
+):
     """Round 55. Both trapezoid sockets take their top from
     ``SOCKET_Z_HI`` (24.000, the reference's own step), NOT from
     ``DECK_Z``, which rose to 29.600 in the same round.
@@ -1294,7 +1303,7 @@ def test_wall_sockets_stop_at_the_reference_step_not_at_the_deck():
     one, or the probe finding anything other than exactly 2 pieces.
     """
     H = PoweredUpHubHousing
-    housing = PoweredUpHubHousing(profile="fdm_standard").solid
+    housing = poweredup_housing_fdm.solid
     assert H.SOCKET_Z_HI < H.DECK_Z, (
         "this test is vacuous unless the step and the deck differ"
     )
@@ -1357,7 +1366,9 @@ def test_wall_sockets_stop_at_the_reference_step_not_at_the_deck():
     )
 
 
-def test_interior_clears_the_battery_above_the_tray_floor():
+def test_interior_clears_the_battery_above_the_tray_floor(
+    poweredup_housing_fdm, poweredup_cover_fdm
+):
     """Round 55. Rounds 51-54 deliberately did NOT assert this: the tray
     did not fit under a 3-stud deck and asserting a known-false fit would
     just have restated "the height hasn't been revisited yet".
@@ -1376,8 +1387,8 @@ def test_interior_clears_the_battery_above_the_tray_floor():
     )
 
     PACK_H = 20.900
-    housing = PoweredUpHubHousing(profile="fdm_standard").solid
-    cover = PoweredUpHubCover(profile="fdm_standard")
+    housing = poweredup_housing_fdm.solid
+    cover = poweredup_cover_fdm
 
     # Deck underside, measured rather than derived: the highest Z at which
     # a probe on the axis still finds no housing material.
@@ -1399,7 +1410,7 @@ def test_interior_clears_the_battery_above_the_tray_floor():
     )
 
 
-def test_shell_steps_in_above_the_reference_step():
+def test_shell_steps_in_above_the_reference_step(poweredup_housing_fdm):
     """Round 55b. Above ``REF_STEP_Z`` the reference is a NARROWER box, not
     a continuation of the lower shell, and the trapezoid socket only reads
     as a recess because its top edge meets that step.
@@ -1411,7 +1422,7 @@ def test_shell_steps_in_above_the_reference_step():
     un-stepped extrusion this replaces.
     """
     H = PoweredUpHubHousing
-    housing = PoweredUpHubHousing(profile="fdm_standard").solid
+    housing = poweredup_housing_fdm.solid
     # ROUND 73b: the step this test probes above moved from REF_STEP_Z
     # (24.000) to WALL_INNER_STEP_Z (26.000, item 2's decision) -- using
     # the old REF_STEP_Z here would sample a Z that is still inside the
@@ -1462,7 +1473,9 @@ def test_shell_steps_in_above_the_reference_step():
     ), "the step-in cut reached below REF_STEP_Z and ate the lower shell"
 
 
-def test_upper_section_x_faces_are_the_cover_budget_not_the_reference():
+def test_upper_section_x_faces_are_the_cover_budget_not_the_reference(
+    poweredup_housing_fdm,
+):
     """Round 55e RENAMED this test, and the rename is the point.
 
     As ``test_upper_section_x_faces_match_the_reference`` (round 55b) it
@@ -1480,7 +1493,7 @@ def test_upper_section_x_faces_are_the_cover_budget_not_the_reference():
     departure instead of hiding it.
     """
     H = PoweredUpHubHousing
-    housing = PoweredUpHubHousing(profile="fdm_standard").solid
+    housing = poweredup_housing_fdm.solid
     # ROUND 73b: the step moved from REF_STEP_Z (24.000) to
     # WALL_INNER_STEP_Z (26.000, item 2's decision). The old formula
     # happened to land exactly ON the new step boundary (z == 26.0) rather
@@ -1550,7 +1563,7 @@ def test_upper_section_x_faces_are_the_cover_budget_not_the_reference():
     # that can actually fail.
 
 
-def test_socket_backing_is_sufficient():
+def test_socket_backing_is_sufficient(poweredup_housing_fdm):
     """Round 55e, RENAMED round 73d, RENAMED AGAIN round 86.
 
     ROUND 86: was ``test_cover_budget_and_socket_backing_are_sufficient``.
@@ -1619,7 +1632,7 @@ def test_socket_backing_is_sufficient():
        thins ``WALL_THICKNESS_LOWER`` again without checking this trade.
     """
     H = PoweredUpHubHousing
-    housing = PoweredUpHubHousing(profile="fdm_standard").solid
+    housing = poweredup_housing_fdm.solid
 
     def outer_face_at(y, z, start, step=-0.01):
         """Scan inward from outside the part for the first material."""
@@ -1689,7 +1702,7 @@ def test_socket_backing_is_sufficient():
     )
 
 
-def test_cord_port_leaves_a_full_wall_section_outboard():
+def test_cord_port_leaves_a_full_wall_section_outboard(poweredup_housing_fdm):
     """Round 55e. The port's outboard edge is flush with the upper wall's
     inner face, so what stands between it and the outside of the part is
     that wall at its full ``WALL_THICKNESS``.
@@ -1702,7 +1715,7 @@ def test_cord_port_leaves_a_full_wall_section_outboard():
     Falsifier: restore the symmetric margin and this drops to 0.500.
     """
     H = PoweredUpHubHousing
-    housing = PoweredUpHubHousing(profile="fdm_standard").solid.val()
+    housing = poweredup_housing_fdm.solid.val()
     z = H.DECK_Z - H.DECK_THICKNESS / 2.0
     y = -20.0     # inside the port's own Y span
 
@@ -1744,19 +1757,23 @@ def _end_reach(housing, x, z, y_sign):
     caller's comparison logic is unchanged.
     """
     H = PoweredUpHubHousing
-    y = y_sign * (H.HALF_Y + 0.5) + H.SHELL_Y_OFFSET
-    step = -y_sign * 0.002
+    probe = SolidProbe.ensure(housing)
+    y_start = y_sign * (H.HALF_Y + 0.5) + H.SHELL_Y_OFFSET
     # Must span past the round's full pullback (BOTTOM_ROUND_R = 3.600 at
     # Z = 0) or the probe returns None for a correctly-rounded segment and
     # the caller reads that as "no material".
-    for _ in range(3000):
-        if housing.isInside(cq.Vector(x, y, z), tolerance=1e-9):
-            return y - H.SHELL_Y_OFFSET
-        y += step
-    return None
+    ivs = probe.ray_intervals(
+        (x, y_start, z), (0.0, -float(y_sign), 0.0), 0.0, 6.0
+    )
+    if not ivs:
+        return None
+    y_world = y_start - y_sign * ivs[0][0]
+    return y_world - H.SHELL_Y_OFFSET
 
 
-def test_bottom_end_round_follows_the_reference_arc():
+def test_bottom_end_round_follows_the_reference_arc(
+    poweredup_housing_fdm_probe,
+):
     """Round 55f. The shell's bottom edge is rounded into each end plane on
     an arc of ``BOTTOM_ROUND_R``, measured off the reference's own vertices.
 
@@ -1785,7 +1802,6 @@ def test_bottom_end_round_follows_the_reference_arc():
     the arc's SHAPE didn't change, only the datum it's built against did).
     """
     H = PoweredUpHubHousing
-    housing = PoweredUpHubHousing(profile="fdm_standard").solid.val()
 
     # (z, |Y| reached), re-measured round 73 (see docstring above) --
     # previously (0.274, -33.378), (1.054, -34.546), (2.222, -35.326) at
@@ -1803,13 +1819,13 @@ def test_bottom_end_round_follows_the_reference_arc():
     }
     x_probe = {-1: 24.0}
     for sign in (-1,):
-        above = _end_reach(housing, x_probe[sign], 6.0, sign)
+        above = _end_reach(poweredup_housing_fdm_probe, x_probe[sign], 6.0, sign)
         assert above is not None and abs(abs(above) - H.HALF_Y) < 1e-3, (
             f"positive control failed: at Z=6 the wall reads {above}, not the "
             f"full {H.HALF_Y} -- the round is not confined to the bottom"
         )
         for z, y_ref in stations[sign]:
-            y = _end_reach(housing, x_probe[sign], z + 0.02, sign)
+            y = _end_reach(poweredup_housing_fdm_probe, x_probe[sign], z + 0.02, sign)
             assert y is not None, f"no material at X={x_probe[sign]}, Z={z}"
             assert abs(y - y_ref) < 0.06, (
                 f"bottom round is off the reference at Z={z}: {y:.3f} vs "
@@ -1817,7 +1833,9 @@ def test_bottom_end_round_follows_the_reference_arc():
             )
 
 
-def test_bottom_round_leaves_the_latch_end_middle_square():
+def test_bottom_round_leaves_the_latch_end_middle_square(
+    poweredup_housing_fdm_probe,
+):
     """The user's own qualifier: "on the end with the thumb tabs, only the
     outer segments have the curve."
 
@@ -1830,15 +1848,14 @@ def test_bottom_round_leaves_the_latch_end_middle_square():
     an X overcut, and the centreline stops reaching -35.600.
     """
     H = PoweredUpHubHousing
-    housing = PoweredUpHubHousing(profile="fdm_standard").solid.val()
 
-    square = _end_reach(housing, 0.0, 0.05, -1)
+    square = _end_reach(poweredup_housing_fdm_probe, 0.0, 0.05, -1)
     assert square is not None and square < -H.HALF_Y + 0.01, (
         f"the latch end's middle reaches only {square} at Z=0.05 -- it has "
         "been rounded along with the outer segments"
     )
 
-    rounded = _end_reach(housing, 24.0, 0.05, -1)
+    rounded = _end_reach(poweredup_housing_fdm_probe, 24.0, 0.05, -1)
     assert rounded is not None and rounded > -H.HALF_Y + 0.5, (
         f"the latch end's outer segment reaches {rounded} at Z=0.05 -- it is "
         "still square, so the check above proves nothing by contrast"
@@ -1846,7 +1863,7 @@ def test_bottom_round_leaves_the_latch_end_middle_square():
 
 
 @xfail_cross_datum
-def test_the_tongue_end_is_rounded_all_the_way_across():
+def test_the_tongue_end_is_rounded_all_the_way_across(poweredup_housing_fdm):
     """Round 56. User direction, twice: "the tongue side wall should have the
     curve all the way", then "I'm still seeing squares."
 
@@ -1867,7 +1884,7 @@ def test_the_tongue_end_is_rounded_all_the_way_across():
     would "prove" the tongue end rounded.
     """
     H = PoweredUpHubHousing
-    housing = PoweredUpHubHousing(profile="fdm_standard").solid.val()
+    housing = poweredup_housing_fdm.solid.val()
     z = 0.02
 
     def square_stations(y_sign):
@@ -1905,7 +1922,7 @@ def test_the_tongue_end_is_rounded_all_the_way_across():
     )
 
 
-def test_tongue_main_band_is_23mm_from_the_deck():
+def test_tongue_main_band_is_23mm_from_the_deck(poweredup_housing_probe):
     """The tongue wall's thick band is 23.000 mm tall, measured from the
     deck's INNER face (round 85, owner-measured).
 
@@ -1926,19 +1943,17 @@ def test_tongue_main_band_is_23mm_from_the_deck():
     reported would be its own scan bounds rather than the wall's.
     """
     H = PoweredUpHubHousing
-    v = PoweredUpHubHousing().solid.val()
+    probe = poweredup_housing_probe
     y_out = H.TONGUE_Y + H.SHELL_Y_OFFSET
     main_inner = y_out - H.TONGUE_WALL_THICKNESS
     deck_inner = H.DECK_Z - H.DECK_THICKNESS
     x_gap = 8.0                      # between ridge bands
 
     def innermost(z):
-        y = main_inner - 0.5
-        while y < y_out:
-            if v.isInside(cq.Vector(x_gap, y, z), tolerance=1e-9):
-                return y
-            y += 0.005
-        return None
+        ivs = probe.ray_intervals(
+            (x_gap, 0.0, z), (0.0, 1.0, 0.0), main_inner - 0.5, y_out
+        )
+        return ivs[0][0] if ivs else None
 
     faces, z = {}, 0.5
     while z <= deck_inner:

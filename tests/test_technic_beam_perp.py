@@ -28,9 +28,6 @@ Design brief: docs/design_plans/2026-06-26-perpendicular-holes-liftarm_design.md
 Human design gate approved 2026-06-26.
 """
 
-import json
-import subprocess
-import sys
 import tempfile
 from pathlib import Path
 
@@ -45,6 +42,7 @@ from vibe_cading.lego.constants import (
 from vibe_cading.lego.cutters.technic_pin_hole import TechnicPinHole
 from vibe_cading.lego.technic_beam import LegoTechnicBeam
 from vibe_cading.lego.technic_beam_perp import PerpendicularHolesLiftarm
+from vibe_cading.tools.hole_finder import find_cylindrical_features
 
 
 # ── Helpers ────────────────────────────────────────────────────────────────────
@@ -54,15 +52,12 @@ def _export_step(solid: cq.Workplane, path: str) -> None:
     cq.exporters.export(solid, path)
 
 
-def _run_hole_finder(step_path: str) -> list[dict]:
-    """Run hole_finder.py --json on *step_path* and return parsed JSON list."""
-    result = subprocess.run(
-        [sys.executable, "vibe_cading/tools/hole_finder.py", step_path, "--json"],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    return json.loads(result.stdout)
+# ── Module-scoped immutable fixtures ───────────────────────────────────────────
+
+@pytest.fixture(scope="module")
+def default_liftarm_5hole() -> PerpendicularHolesLiftarm:
+    """Shared default 5-hole alternating PerpendicularHolesLiftarm."""
+    return PerpendicularHolesLiftarm(num_holes=5)
 
 
 def _z_axis_holes(features: list[dict], cb_radius: float = 3.1) -> list[dict]:
@@ -93,10 +88,11 @@ def _y_axis_holes(features: list[dict], cb_radius: float = 3.1) -> list[dict]:
 
 # ── Test 1: Body cross-section + length (FR 1, 2, 15, 16) ─────────────────────
 
-def test_bounding_box_5stud_alternating() -> None:
+def test_bounding_box_5stud_alternating(
+    default_liftarm_5hole: PerpendicularHolesLiftarm,
+) -> None:
     """Tests row 1 — bbox Y∈[-3.9,3.9], Z∈[0,7.8], X∈[0, 5*8] for default 5-hole part."""
-    p = PerpendicularHolesLiftarm(num_holes=5)
-    bb = p.solid.val().BoundingBox()
+    bb = default_liftarm_5hole.solid.val().BoundingBox()
     assert bb.xlen == pytest.approx(5 * STUD_PITCH, abs=0.01)   # 40.0 mm
     assert bb.ylen == pytest.approx(BEAM_WIDTH, abs=0.01)        # 7.8 mm
     assert bb.zlen == pytest.approx(BEAM_THICKNESS, abs=0.01)    # 7.8 mm
@@ -142,9 +138,11 @@ def test_hole_axes_bad_token_raises() -> None:
 # Design brief: docs/design_plans/2026-08-19-poweredup-hub-battery-box_design.md
 # → "Reusable classes → TL round — decisions → Q1".
 
-def test_thickness_default_preserving() -> None:
+def test_thickness_default_preserving(
+    default_liftarm_5hole: PerpendicularHolesLiftarm,
+) -> None:
     """thickness omitted ⇒ self.thickness == BEAM_THICKNESS, geometry unchanged."""
-    p = PerpendicularHolesLiftarm(num_holes=5)
+    p = default_liftarm_5hole
     assert p.thickness == BEAM_THICKNESS
     bb = p.solid.val().BoundingBox()
     assert bb.zlen == pytest.approx(BEAM_THICKNESS, abs=0.01)
@@ -242,10 +240,11 @@ def test_all_none_is_plain_stadium_body() -> None:
 
 # ── Test 3: Default alternating pattern (FR 4) ─────────────────────────────────
 
-def test_default_alternating_5hole() -> None:
+def test_default_alternating_5hole(
+    default_liftarm_5hole: PerpendicularHolesLiftarm,
+) -> None:
     """Tests row 3 — hole_axes=None, num_holes=5 ⇒ ['perp','main','perp','main','perp']."""
-    p = PerpendicularHolesLiftarm(num_holes=5)
-    assert p.hole_axes == ["perp", "main", "perp", "main", "perp"]
+    assert default_liftarm_5hole.hole_axes == ["perp", "main", "perp", "main", "perp"]
 
 
 def test_default_alternating_4hole() -> None:
@@ -262,10 +261,11 @@ def test_default_alternating_1hole() -> None:
 
 # ── Test 4: Single solid topology (FR 22, AC-1) ───────────────────────────────
 
-def test_single_solid_alternating() -> None:
+def test_single_solid_alternating(
+    default_liftarm_5hole: PerpendicularHolesLiftarm,
+) -> None:
     """Tests row 4 — 5-hole alternating is exactly one solid."""
-    p = PerpendicularHolesLiftarm(num_holes=5)
-    assert len(p.solid.solids().vals()) == 1
+    assert len(default_liftarm_5hole.solid.solids().vals()) == 1
 
 
 def test_single_solid_all_main() -> None:
@@ -289,18 +289,17 @@ def test_single_solid_mixed() -> None:
 # ── Tests 5–8: Hole count + axis + position (via hole_finder.py) ──────────────
 
 @pytest.fixture(scope="module")
-def step_5hole_alternating(tmp_path_factory):
+def step_5hole_alternating(tmp_path_factory, default_liftarm_5hole: PerpendicularHolesLiftarm):
     """Export the 5-hole alternating part to a temp STEP file (once for the module)."""
-    p = PerpendicularHolesLiftarm(num_holes=5)
     path = str(tmp_path_factory.mktemp("step") / "perp_5hole_alt.step")
-    _export_step(p.solid, path)
+    _export_step(default_liftarm_5hole.solid, path)
     return path
 
 
 @pytest.fixture(scope="module")
 def features_5hole_alternating(step_5hole_alternating):
-    """Parse hole_finder.py --json output for the 5-hole alternating part."""
-    return _run_hole_finder(step_5hole_alternating)
+    """Run hole_finder in-process on the 5-hole alternating STEP file."""
+    return find_cylindrical_features(step_5hole_alternating)
 
 
 def test_main_hole_count(features_5hole_alternating) -> None:
@@ -362,7 +361,7 @@ def test_bore_diameter_default_profile() -> None:
     with tempfile.TemporaryDirectory() as tmpdir:
         step_path = str(Path(tmpdir) / "perp_profile.step")
         _export_step(p.solid, step_path)
-        features = _run_hole_finder(step_path)
+        features = find_cylindrical_features(step_path)
 
     # Filter bore-diameter entries (smaller radius — not the CB)
     bore_radius = expected_bore / 2
@@ -382,10 +381,12 @@ def test_bore_diameter_default_profile() -> None:
 # The assertions are inside _build; they fire at construction time.
 # This test confirms construction succeeds (the assertions are the guard).
 
-def test_chamfer_assertions_fire_in_build() -> None:
+def test_chamfer_assertions_fire_in_build(
+    default_liftarm_5hole: PerpendicularHolesLiftarm,
+) -> None:
     """Tests row 11 — construction passes (the 2*count assertions are live)."""
     # If the chamfer assertions ever fail, these constructions raise AssertionError
-    PerpendicularHolesLiftarm(num_holes=5)
+    assert default_liftarm_5hole.solid is not None
     PerpendicularHolesLiftarm(num_holes=3, hole_axes=["main", "perp", "main"])
     PerpendicularHolesLiftarm(num_holes=4, hole_axes=["perp"] * 4)
 
@@ -511,7 +512,7 @@ def test_ac9_counterbore_diameter_main_holes() -> None:
     with tempfile.TemporaryDirectory() as tmpdir:
         step_path = str(Path(tmpdir) / "ac9_main.step")
         _export_step(p.solid, step_path)
-        features = _run_hole_finder(step_path)
+        features = find_cylindrical_features(step_path)
 
     expected_cb_diam = TechnicPinHole.DEFAULT_CB_DIAMETER  # 6.2 mm
     cb_features = _z_axis_holes(features, cb_radius=expected_cb_diam / 2)
@@ -534,7 +535,7 @@ def test_ac9_counterbore_diameter_perp_holes() -> None:
     with tempfile.TemporaryDirectory() as tmpdir:
         step_path = str(Path(tmpdir) / "ac9_perp.step")
         _export_step(p.solid, step_path)
-        features = _run_hole_finder(step_path)
+        features = find_cylindrical_features(step_path)
 
     expected_cb_diam = TechnicPinHole.DEFAULT_CB_DIAMETER  # 6.2 mm
     cb_features = _y_axis_holes(features, cb_radius=expected_cb_diam / 2)
@@ -611,7 +612,7 @@ def test_ac8_perp_bore_diameter_tracks_profile() -> None:
     with tempfile.TemporaryDirectory() as tmpdir:
         step_path = str(Path(tmpdir) / "ac8_perp.step")
         _export_step(p.solid, step_path)
-        features = _run_hole_finder(step_path)
+        features = find_cylindrical_features(step_path)
 
     # Filter Y-axis bore entries (smaller radius — bore, not CB)
     bore_radius = expected_bore / 2

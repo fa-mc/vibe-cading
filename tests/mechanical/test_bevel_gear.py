@@ -27,22 +27,44 @@ def _bbox(wp: cq.Workplane):
     return wp.val().BoundingBox()
 
 
+# ── Module-scoped immutable fixtures ─────────────────────────────────────────
+
+@pytest.fixture(scope="module")
+def miter_gear() -> BevelGear:
+    """Shared default bored miter BevelGear (m=2, z=20, mate=20, fw=6, bore=5)."""
+    return _miter()
+
+
+@pytest.fixture(scope="module")
+def miter_solid() -> BevelGear:
+    """Shared unbored miter BevelGear (m=2, z=20, mate=20, fw=6, bore=None)."""
+    return _miter(bore=None)
+
+
+@pytest.fixture(scope="module")
+def asym_pair() -> tuple[BevelGear, BevelGear]:
+    """Shared asymmetric bevel pair: z=12/mate=24 and complement z=24/mate=12."""
+    g_small = BevelGear(module=2, teeth=12, mate_teeth=24, face_width=4.0, bore=5.0,
+                        pressure_angle=25.0)
+    g_large = BevelGear(module=2, teeth=24, mate_teeth=12, face_width=4.0, bore=5.0,
+                        pressure_angle=25.0)
+    return g_small, g_large
+
+
 # ── T_BUILD ──────────────────────────────────────────────────────────────────
 
-def test_build_constructs_solid():
+def test_build_constructs_solid(miter_gear: BevelGear):
     """T_BUILD: default miter construct builds a solid."""
-    g = _miter()
-    assert g.solid is not None
-    assert isinstance(g, BevelGear)
-    assert isinstance(g, Gear)
+    assert miter_gear.solid is not None
+    assert isinstance(miter_gear, BevelGear)
+    assert isinstance(miter_gear, Gear)
 
 
 # ── T_SINGLE ─────────────────────────────────────────────────────────────────
 
-def test_single_contiguous_solid():
+def test_single_contiguous_solid(miter_gear: BevelGear):
     """T_SINGLE: final solid is one contiguous body."""
-    g = _miter()
-    assert len(g.solid.solids().vals()) == 1
+    assert len(miter_gear.solid.solids().vals()) == 1
 
 
 # ── T_REUSE ──────────────────────────────────────────────────────────────────
@@ -76,57 +98,55 @@ def test_constructor_accepts_all_kwargs():
 
 # ── T_DELTA ──────────────────────────────────────────────────────────────────
 
-def test_pitch_angle_miter_90deg():
+def test_pitch_angle_miter_90deg(miter_gear: BevelGear):
     """T_DELTA: miter pair (z==mate, Σ=90°) → pitch_angle = 45°."""
-    g = _miter()
-    assert math.isclose(math.degrees(g.pitch_angle), 45.0, abs_tol=1e-9)
+    assert math.isclose(math.degrees(miter_gear.pitch_angle), 45.0, abs_tol=1e-9)
 
 
 # ── T_DELTA_ASYM ─────────────────────────────────────────────────────────────
 
-def test_pitch_angle_asymmetric_pair():
+def test_pitch_angle_asymmetric_pair(asym_pair: tuple[BevelGear, BevelGear]):
     """T_DELTA_ASYM: z=12, mate=24, Σ=90° → δ ≈ 26.565°.
 
     Uses pressure_angle=25° (z_min=11) to satisfy the undercut floor for z=12.
     The pitch-angle formula is independent of pressure angle.
     """
-    g = BevelGear(module=2, teeth=12, mate_teeth=24, face_width=4.0, bore=5.0,
-                  pressure_angle=25.0)
+    g, _ = asym_pair
     expected_deg = math.degrees(math.atan(12.0 / 24.0))  # ≈ 26.565°
     assert math.isclose(math.degrees(g.pitch_angle), expected_deg, abs_tol=1e-3)
 
 
 # ── T_LOFT ───────────────────────────────────────────────────────────────────
 
-def test_apex_convergence_two_way_equality():
+def test_apex_convergence_two_way_equality(miter_gear: BevelGear):
     """T_LOFT: toe pitch radius computed via scale == via apex geometry."""
-    g = _miter()
     # Scale path: R_p · s
-    toe_rp_scale = g.pitch_radius * g._toe_scale
+    toe_rp_scale = miter_gear.pitch_radius * miter_gear._toe_scale
     # Geometry path: R_p − z_toe · tan(δ)
-    toe_rp_geom = g.pitch_radius - g._axial_height * math.tan(g.pitch_angle)
+    toe_rp_geom = (
+        miter_gear.pitch_radius - miter_gear._axial_height * math.tan(miter_gear.pitch_angle)
+    )
     assert math.isclose(toe_rp_scale, toe_rp_geom, abs_tol=1e-6)
 
 
 # ── T_DATUM ──────────────────────────────────────────────────────────────────
 
-def test_datum_heel_at_z0_toe_at_axial_height():
+def test_datum_heel_at_z0_toe_at_axial_height(miter_gear: BevelGear):
     """T_DATUM: bounding box spans from ≈0 to ≈_axial_height."""
-    g = _miter()
-    bb = _bbox(g.solid)
+    bb = _bbox(miter_gear.solid)
     assert math.isclose(bb.zmin, 0.0, abs_tol=1e-4)
-    assert math.isclose(bb.zmax, g._axial_height, abs_tol=1e-3)
+    assert math.isclose(bb.zmax, miter_gear._axial_height, abs_tol=1e-3)
 
 
 # ── T_BORE_ROUND ─────────────────────────────────────────────────────────────
 
-def test_bore_round_breaks_through_both_faces():
+def test_bore_round_breaks_through_both_faces(
+    miter_solid: BevelGear, miter_gear: BevelGear
+):
     """T_BORE_ROUND: bore=5.0 (float) reduces volume and remains one solid."""
-    g_solid = _miter(bore=None)
-    g_bored = _miter(bore=5.0)
-    assert len(g_bored.solid.solids().vals()) == 1
+    assert len(miter_gear.solid.solids().vals()) == 1
     # Bore must reduce volume.
-    assert g_bored.solid.val().Volume() < g_solid.solid.val().Volume()
+    assert miter_gear.solid.val().Volume() < miter_solid.solid.val().Volume()
 
 
 # ── T_BORE_COMPOSABLE ────────────────────────────────────────────────────────
@@ -145,28 +165,25 @@ def test_bore_composable_types_single_solid(bore_obj):
 
 # ── T_BORE_HEIGHT ─────────────────────────────────────────────────────────────
 
-def test_bore_uses_axial_height_not_face_width():
+def test_bore_uses_axial_height_not_face_width(miter_gear: BevelGear):
     """T_BORE_HEIGHT: axial height is strictly less than face_width for a bevel."""
-    g = _miter()
     # For any bevel gear with δ > 0, _axial_height < face_width.
     # Miter: _axial_height = 6·cos(45°) ≈ 4.243 mm < 6.0 mm.
-    assert g._axial_height < g.face_width
+    assert miter_gear._axial_height < miter_gear.face_width
     # The bore void must reach the toe (confirmed by single-solid check above).
-    assert len(g.solid.solids().vals()) == 1
+    assert len(miter_gear.solid.solids().vals()) == 1
 
 
 # ── T_MESH ───────────────────────────────────────────────────────────────────
 
-def test_mesh_with_returns_two_solids_miter():
+def test_mesh_with_returns_two_solids_miter(miter_gear: BevelGear):
     """T_MESH: mesh_with returns 2 non-empty workplanes for a miter pair."""
-    g1 = _miter()
-    g2 = _miter()
-    s1, s2 = g1.mesh_with(g2)
+    s1, s2 = miter_gear.mesh_with(miter_gear)
     assert len(s1.solids().vals()) == 1
     assert len(s2.solids().vals()) == 1
 
 
-def test_mesh_with_cross_module_asymmetric_pair():
+def test_mesh_with_cross_module_asymmetric_pair(asym_pair: tuple[BevelGear, BevelGear]):
     """T_MESH (cross-module): asymmetric pair z=12/mate=24 and its complement.
 
     This test exercises the from-scratch apex pose.  If mesh_with wrongly
@@ -177,10 +194,7 @@ def test_mesh_with_cross_module_asymmetric_pair():
 
     Uses pressure_angle=25° (z_min=11) to satisfy the undercut floor for z=12.
     """
-    g_small = BevelGear(module=2, teeth=12, mate_teeth=24, face_width=4.0, bore=5.0,
-                        pressure_angle=25.0)
-    g_large = BevelGear(module=2, teeth=24, mate_teeth=12, face_width=4.0, bore=5.0,
-                        pressure_angle=25.0)
+    g_small, g_large = asym_pair
     # Neither direction should raise ValueError (no center_distance_to delegation).
     s1, s2 = g_small.mesh_with(g_large)
     assert len(s1.solids().vals()) == 1
@@ -212,7 +226,7 @@ def _intersection_volume(s1: cq.Workplane, s2: cq.Workplane) -> float:
 _MESH_COLLISION_CEILING_MM3 = 50.0
 
 
-def test_mesh_with_pair_does_not_collide_miter():
+def test_mesh_with_pair_does_not_collide_miter(miter_gear: BevelGear):
     """T_MESH (collision guard): a posed miter pair must not interpenetrate.
 
     Regression guard for the apex-tilt axis bug — ``mesh_with`` passed a bare
@@ -220,17 +234,13 @@ def test_mesh_with_pair_does_not_collide_miter():
     axis point, not a direction vector), defining a skew axis that left the
     mate ~coincident with self (~3000 mm^3 overlap) instead of tilted Σ away.
     """
-    g1, g2 = _miter(), _miter()
-    s1, s2 = g1.mesh_with(g2)
+    s1, s2 = miter_gear.mesh_with(miter_gear)
     assert _intersection_volume(s1, s2) < _MESH_COLLISION_CEILING_MM3
 
 
-def test_mesh_with_pair_does_not_collide_asymmetric():
+def test_mesh_with_pair_does_not_collide_asymmetric(asym_pair: tuple[BevelGear, BevelGear]):
     """T_MESH (collision guard): asymmetric 12/24 pair, both directions."""
-    g_small = BevelGear(module=2, teeth=12, mate_teeth=24, face_width=4.0, bore=5.0,
-                        pressure_angle=25.0)
-    g_large = BevelGear(module=2, teeth=24, mate_teeth=12, face_width=4.0, bore=5.0,
-                        pressure_angle=25.0)
+    g_small, g_large = asym_pair
     s1, s2 = g_small.mesh_with(g_large)
     assert _intersection_volume(s1, s2) < _MESH_COLLISION_CEILING_MM3
     s3, s4 = g_large.mesh_with(g_small)
@@ -339,9 +349,9 @@ def test_face_width_soft_limit_warns_but_builds():
 
 # ── Additional validation: derived attributes ─────────────────────────────────
 
-def test_derived_attributes_miter():
+def test_derived_attributes_miter(miter_gear: BevelGear):
     """Verify all derived attributes for the miter sample against known values."""
-    g = _miter()
+    g = miter_gear
     # R_p = m·z/2 = 2·20/2 = 20 mm
     assert math.isclose(g.pitch_radius, 20.0, abs_tol=1e-9)
     # A_o = R_p / sin(45°) = 20 / (√2/2) = 20√2 ≈ 28.2843 mm

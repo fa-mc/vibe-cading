@@ -42,10 +42,15 @@ class SlipperGearBase:
         # Map correct parameters over
         spring_params.setdefault("ramp_end_r", ring_obj.ramp_end_r)
 
-        temp_spring = SlipperSpring(**spring_params)
-
-        # Calculate alignment offset
-        tip_angle_deg = math.degrees(temp_spring.sweep_angle)
+        # Calculate alignment offset analytically without building a throwaway
+        # 3D SlipperSpring solid.
+        sweep_angle = SlipperSpring.compute_sweep_angle(
+            ramp_end_r=spring_params["ramp_end_r"],
+            tip_gap=spring_params.get("tip_gap", 0.5),
+            arm_base_width=spring_params.get("arm_base_width", 3.2),
+            arm_pitch=spring_params.get("arm_pitch", 5.1),
+        )
+        tip_angle_deg = math.degrees(sweep_angle)
         ramp_span_deg = math.degrees(ring_obj.ramp_span)
         offset_deg = ramp_span_deg - tip_angle_deg + spring_rotation_offset
 
@@ -65,7 +70,7 @@ class SlipperGearBase:
 
         ring = ring_obj.solid
         spring = spring_obj.solid.translate((0, 0, spring_z))
-        plate_flip = SlipperPlate(**plate_params).solid.rotate((0,0,0), (1,0,0), 180).translate((0, 0, top_plate_z))
+        plate_flip = plate.solid.rotate((0, 0, 0), (1, 0, 0), 180).translate((0, 0, top_plate_z))
 
         parts = [
             plate.solid.val(),

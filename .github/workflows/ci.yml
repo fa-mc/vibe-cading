@@ -1,28 +1,34 @@
 name: ci
 
-# Baseline lint + import-check + build smoke. See
-# .agents/plans/2026-05-08-ci-baseline_design.md.
+# Parallel lint + pytest (xdist) + build/topology/visual-contract checks.
+# See docs/design_plans/2026-05-08-ci-baseline_design.md.
 
 on:
   pull_request:
   push:
     branches: [main]
 
+# Cancel superseded runs on the same PR when new commits arrive; never cancel
+# pushes to main.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
 jobs:
-  check:
+  # Fast static, AST, import-isolation, doc-link, and license checks.
+  # Runs without CadQuery or the optional mcp SDK installed (~15s).
+  lint:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-          cache: pip
-          cache-dependency-path: requirements-ci.txt
-      - name: Install CI dependencies
-        run: pip install -r requirements-ci.txt
+      - name: Install linter
+        run: pip install flake8
       - name: Lint (flake8)
         run: flake8 .
       - name: Import-check (py_compile)
@@ -34,34 +40,29 @@ jobs:
               ! -path '*/__pycache__/*'
           )
           empty=0
-          checked=0
+          to_check=()
           for f in "${files[@]}"; do
             if [[ "$(basename "$f")" == "__init__.py" && ! -s "$f" ]]; then
               empty=$((empty + 1))
               continue
             fi
-            python -m py_compile "$f"
-            checked=$((checked + 1))
+            to_check+=("$f")
           done
-          echo "py_compile: $checked file(s) checked, $empty empty __init__.py skipped"
+          if [ "${#to_check[@]}" -gt 0 ]; then
+            python -m py_compile "${to_check[@]}"
+          fi
+          echo "py_compile: ${#to_check[@]} file(s) checked, $empty empty __init__.py skipped"
+      - name: Check AGPLv3 license headers
+        run: python vibe_cading/tools/check_license_headers.py
       - name: Check no __main__ blocks under vibe_cading/ or parts/ (AST)
         run: python vibe_cading/tools/check_no_main_blocks.py
       # Catches what flake8 structurally cannot: statements after a return,
-      # and self.<attr> reads that resolve to nothing on the class. A commit
-      # on the PoweredUp hub branch carried 52 unreachable lines referencing
-      # two non-existent attributes -- one of them read from a LIVE assert's
-      # failure message -- and flake8 was clean on every line of it.
+      # and self.<attr> reads that resolve to nothing on the class.
       - name: Check no unreachable code / unresolved self attributes (AST)
         run: python vibe_cading/tools/check_dead_code.py
       - name: Check no __main__ blocks under vibe_cading/ or parts/ (grep belt-and-braces)
         run: |
           set -euo pipefail
-          # vibe_cading/tools/ holds the sanctioned CLI entry points, which
-          # legitimately carry __main__ guards — exclude them (same carve-out
-          # as the AST checker above).
-          # --include='*.py': scan source only, never compiled __pycache__/*.pyc
-          # (which embed docstring constants and would false-positive), matching
-          # the AST checker's .py-only scope.
           matches=$(grep -rlE --include='*.py' 'if __name__ == "__main__"' vibe_cading/ parts/ || true)
           unexpected=$(echo "$matches" | grep -vE '^vibe_cading/tools/' || true)
           if [ -n "$unexpected" ]; then
@@ -72,9 +73,7 @@ jobs:
       - name: Check no ocp_vscode imports outside vibe_cading/tools/view.py
         run: |
           set -euo pipefail
-          # Matches both `from ocp_vscode import …` and `import ocp_vscode`.
           matches=$(grep -rlE --include='*.py' '(from|import) ocp_vscode' vibe_cading/ parts/ || true)
-          # Allow exactly vibe_cading/tools/view.py and nothing else.
           unexpected=$(echo "$matches" | grep -vE '^vibe_cading/tools/view\.py$' || true)
           if [ -n "$unexpected" ]; then
             echo "Unexpected ocp_vscode importers:" >&2
@@ -91,9 +90,6 @@ jobs:
       - name: MCP import isolation (grep belt-and-braces twin)
         run: |
           set -euo pipefail
-          # vibe_cading/mcp/ legitimately imports the SDK in __main__.py /
-          # server.py; vibe_cading/tools/ are CLI entry points (same carve-out
-          # as the no-main-block / ocp_vscode guards).  Subtract both.
           matches=$(grep -rlE --include='*.py' '(from|import) (mcp|vibe_cading\.mcp)' vibe_cading/ parts/ || true)
           unexpected=$(echo "$matches" | grep -vE '^vibe_cading/(mcp|tools)/' || true)
           if [ -n "$unexpected" ]; then
@@ -101,109 +97,26 @@ jobs:
             echo "$unexpected" >&2
             exit 1
           fi
-      - name: Pytest (unit + smoke tests)
-        run: python -m pytest tests/ -v
-      - name: Build smoke (python build.py)
-        # Catches OCCT/CadQuery runtime regressions that pytest/py_compile miss
-        # (boolean kernel failures, geometry-assertion breakage, topology drift).
-        # Also enforces AGPLv3 headers via vibe_cading/tools/check_license_headers.py
-        # (build.py.__main__ runs it before the build).
-        # Outputs land under output/ which is gitignored — nothing is committed.
-        run: python build.py
-      - name: Topology check
-        # Runs vibe_cading/tools/check_topology.py against every [[build]] entry in
-        # build.toml.  Fails on any disconnected-body regression (floating
-        # artifacts, failed boolean cuts, un-merged outer components) that
-        # `python build.py` itself would silently pass.
-        #
-        # FR3 allowlist: per-target --ignore overrides keyed by FQ class
-        # path, kept in sync with the matching block in
-        # tmp/topology_sweep_with_allowlist.sh (local-reproduction script).
-        # Every override carries a why-comment so a future contributor
-        # removing the assembly notices the stale entry.
-        run: |
-          set -uo pipefail
-          declare -A IGNORE_OVERRIDES=(
-              # Pre-arranged print plate: ServoMountBase + ServoMountClamp
-              # composed via cq.Workplane().add().add() — expect 2 bodies.
-              ["vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountAssembly"]=1
-              # R&D slipper-gear assembly: plate + ring + 4 spring parts
-              # composed via cq.Assembly().toCompound() — expect 6 bodies.
-              ["experiments.slipper_gear.directional.steep.SlipperGearSteep"]=5
-              # Print-in-place hinge: leaf_a + leaf_b (the knuckle bridge
-              # is part of leaf_a in the default knuckle_count=3 config) —
-              # expect 2 bodies.
-              ["vibe_cading.mechanical.hinge.PrintInPlaceHinge"]=1
-          )
-          mapfile -t entries < <(python3 -c "
-          import tomllib
-          with open('build.toml','rb') as f:
-              cfg = tomllib.load(f)
-          for e in cfg['build']:
-              params = e.get('params', {})
-              pstr = ' '.join(f'--params {k}={v}' for k, v in params.items()) if params else ''
-              print(f\"{e['model']}|{pstr}\")
-          ")
-          total=${#entries[@]}
-          passed=0
-          failed=0
-          for entry in "${entries[@]}"; do
-              model="${entry%%|*}"
-              pstr="${entry#*|}"
-              ignore="${IGNORE_OVERRIDES[$model]:-0}"
-              echo "::: $model (--ignore $ignore)"
-              # shellcheck disable=SC2086
-              if python3 vibe_cading/tools/check_topology.py "$model" $pstr --ignore "$ignore"; then
-                  passed=$((passed + 1))
-              else
-                  failed=$((failed + 1))
-              fi
-              echo
-          done
-          echo "================================================================"
-          echo "$passed / $total targets passed, $failed failed"
-          [[ "$failed" -eq 0 ]] || exit 1
       - name: Doc link check
-        # Validates that every relative *file* link in the tracked Markdown
-        # docs still resolves on disk, so a rename/move can't silently rot a
-        # cross-reference.  Skips docs/design_plans/ (frozen historical briefs
-        # intentionally cite removed / tmp/ paths) and validates only the file's
-        # existence, not the #anchor (v1).  Stdlib-only — no CadQuery / SDK — so
-        # it would run as early as the lint stage; kept beside the freshness
-        # gate as the docs-integrity sibling.
         run: python3 vibe_cading/tools/check_doc_links.py
-      - name: Visual contract freshness
-        # Regenerates every .agents/plans/*_design_*.svg registered in
-        # visual_contracts.toml via vibe_cading/tools/preview.py's export_previews() and
-        # byte-compares against the committed file; fails on drift or on a
-        # tracked design SVG missing from the manifest (coverage gate).  Runs
-        # after Build smoke / Topology check so CadQuery is installed +
-        # validated.  `python3` here is the 3.11 + cadquery interpreter
-        # actions/setup-python pins (same one build.py and the topology step
-        # use).  Local contributors run it as `python3.11`.
-        run: python3 vibe_cading/tools/check_visual_contract_freshness.py
-      - name: Reference conformance
-        # Scores each component registered in reference_contracts.toml against
-        # its reference geometry via vibe_cading/tools/surface_diff.py, and
-        # fails if one drops below its declared floor.
-        #
-        # WHAT THIS DOES AND DOES NOT COVER, stated plainly: components whose
-        # reference is third-party geometry that cannot be committed (the
-        # PoweredUp hub's LDraw-derived lid) SKIP here and exit 0. For those,
-        # CI validates the MANIFEST and exercises the tooling, but the
-        # component itself is scored only on a contributor's machine. The
-        # checker prints a NOTE naming every skipped row so this is visible in
-        # the log rather than mistaken for coverage. Committing a
-        # redistributable reference is what would turn a skip into a gate.
-        run: python3 vibe_cading/tools/check_reference_conformance.py
+
+  # Unit + geometry + MCP SDK test suite, parallelized across runner vCPUs.
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements-ci.txt
+      - name: Install CI dependencies
+        run: pip install -r requirements-ci.txt
+      - name: Pytest (unit + smoke tests, parallelized via xdist)
+        run: python -m pytest tests/ -n auto -v
       - name: MCP SDK tests (install the [mcp] extra, run smoke + contract snapshot)
-        # Runs LAST, after every CadQuery-bearing step and after the MCP import
-        # isolation step (so Layer B above asserted `mcp` ABSENT in the lint
-        # stage — installing the SDK here does not retroactively affect it).
-        # The smoke + snapshot tests are gated with pytest.importorskip("mcp"):
-        # they SKIP in the earlier Pytest step (mcp absent) and run for real
-        # here once the optional extra is installed.  See the design's OQ6
-        # CI-wiring table + Challenge-F env matrix.
+        # Runs after the main Pytest step so the mcp-absent tests (importorskip
+        # + test_missing_extra) already ran without the SDK installed.
         run: |
           set -euo pipefail
           pip install -e ".[mcp]"
@@ -211,3 +124,43 @@ jobs:
             tests/mcp/test_stdio_smoke.py \
             tests/mcp/test_tool_contract_snapshot.py \
             -v
+
+  # Build smoke + in-memory topology check + visual/reference contract gates.
+  build-and-contracts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements-ci.txt
+      - name: Install CI dependencies
+        run: pip install -r requirements-ci.txt
+      - name: Build smoke + Topology check
+        # Builds every [[build]] entry in build.toml to output/ (gitignored),
+        # enforces AGPLv3 headers via check_license_headers.py, and validates
+        # solid contiguity in-memory via check_topology.check_workplane —
+        # avoiding 19 separate CadQuery process startups and duplicate rebuilds.
+        #
+        # FR3 allowlist: per-target --ignore-override entries keyed by FQ class
+        # path. Every override carries a why-comment so a future contributor
+        # removing the assembly notices the stale entry.
+        run: |
+          python build.py --check-topology \
+            --ignore-override vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountAssembly=1 \
+            --ignore-override experiments.slipper_gear.directional.steep.SlipperGearSteep=5 \
+            --ignore-override vibe_cading.mechanical.hinge.PrintInPlaceHinge=1
+          # Allowlist rationale:
+          # - ServoMountAssembly (=1): ServoMountBase + ServoMountClamp (2 bodies).
+          # - SlipperGearSteep (=5): plate + ring + 4 spring parts (6 bodies).
+          # - PrintInPlaceHinge (=1): leaf_a + leaf_b (2 bodies).
+      - name: Visual contract freshness
+        # Regenerates every tracked design SVG registered in visual_contracts.toml
+        # (batched per distinct (model, params) pair) and byte-compares against
+        # the committed file; fails on drift or on an unregistered design SVG.
+        run: python3 vibe_cading/tools/check_visual_contract_freshness.py
+      - name: Reference conformance
+        # Scores each component registered in reference_contracts.toml against
+        # its reference geometry via vibe_cading/tools/surface_diff.py.
+        run: python3 vibe_cading/tools/check_reference_conformance.py

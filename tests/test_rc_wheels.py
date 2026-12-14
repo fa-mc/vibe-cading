@@ -44,14 +44,52 @@ def _intersect_volume(a: cq.Workplane, b: cq.Workplane) -> float:
     return sum(s.Volume() for s in inter.solids().vals())
 
 
+# ── Module-scoped immutable fixtures ─────────────────────────────────────────
+
+
+@pytest.fixture(scope="module")
+def default_face() -> MonsterBeetleFace:
+    """Shared default MonsterBeetleFace (2.2_mt, basher_6bolt, fdm_standard)."""
+    return MonsterBeetleFace(
+        preset="2.2_mt", hub_interface="basher_6bolt", profile="fdm_standard"
+    )
+
+
+@pytest.fixture(scope="module")
+def default_rim_basher() -> WheelRim:
+    """Shared default unvented WheelRim (2.2_mt, basher_6bolt, fdm_standard)."""
+    return WheelRim(preset="2.2_mt", profile="fdm_standard")
+
+
+@pytest.fixture(scope="module")
+def default_wheel_basher() -> RcWheel:
+    """Shared default RcWheel (2.2_mt, basher_6bolt, 14 mm hex, fdm_standard)."""
+    return RcWheel(
+        preset="2.2_mt",
+        hub_interface="basher_6bolt",
+        hex_across_flats=14.0,
+        profile="fdm_standard",
+    )
+
+
+@pytest.fixture(scope="module")
+def default_wheel_slw() -> RcWheel:
+    """Shared default SLW RcWheel (2.2_mt, slw, 12 mm hex, fdm_standard)."""
+    return RcWheel(
+        preset="2.2_mt",
+        hub_interface="slw",
+        hex_across_flats=12.0,
+        profile="fdm_standard",
+    )
+
+
 # ── Protocol & contract compliance ───────────────────────────────────────────
 
 
-def test_protocol_compliance() -> None:
+def test_protocol_compliance(default_face: MonsterBeetleFace) -> None:
     assert isinstance(Basher6BoltInterface(), HubInterface)
     assert isinstance(SlwInterface(), HubInterface)
-    face = MonsterBeetleFace(profile="fdm_standard")
-    assert isinstance(face, WheelFace)
+    assert isinstance(default_face, WheelFace)
 
 
 def test_resolve_wheel_spec_validation() -> None:
@@ -71,14 +109,12 @@ def test_resolve_wheel_spec_validation() -> None:
 
 
 @pytest.mark.parametrize("hub_if", ["basher_6bolt", "slw"])
-def test_single_solid_topology(hub_if: str) -> None:
-    hex_size = 14.0 if hub_if == "basher_6bolt" else 12.0
-    wheel = RcWheel(
-        preset="2.2_mt",
-        hub_interface=hub_if,
-        hex_across_flats=hex_size,
-        profile="fdm_standard",
-    )
+def test_single_solid_topology(
+    hub_if: str,
+    default_wheel_basher: RcWheel,
+    default_wheel_slw: RcWheel,
+) -> None:
+    wheel = default_wheel_basher if hub_if == "basher_6bolt" else default_wheel_slw
     assert len(wheel.rim.solid.solids().vals()) == 1
     assert len(wheel.face.solid.solids().vals()) == 1
     assert len(wheel.hub.solid.solids().vals()) == 1
@@ -94,14 +130,22 @@ def test_single_solid_topology(hub_if: str) -> None:
     [("basher_6bolt", 14.0), ("basher_6bolt", 12.0), ("slw", 12.0)],
 )
 def test_seated_zero_interference_with_positive_control(
-    hub_if: str, hex_size: float
+    hub_if: str,
+    hex_size: float,
+    default_wheel_basher: RcWheel,
+    default_wheel_slw: RcWheel,
 ) -> None:
-    wheel = RcWheel(
-        preset="2.2_mt",
-        hub_interface=hub_if,
-        hex_across_flats=hex_size,
-        profile="fdm_standard",
-    )
+    if (hub_if, hex_size) == ("basher_6bolt", 14.0):
+        wheel = default_wheel_basher
+    elif (hub_if, hex_size) == ("slw", 12.0):
+        wheel = default_wheel_slw
+    else:
+        wheel = RcWheel(
+            preset="2.2_mt",
+            hub_interface=hub_if,
+            hex_across_flats=hex_size,
+            profile="fdm_standard",
+        )
     assert _intersect_volume(wheel.rim.solid, wheel.hub.solid) < 1e-3
 
     # Positive control: shift Hub +1.0 mm into Rim — MUST detect real collision
@@ -110,12 +154,19 @@ def test_seated_zero_interference_with_positive_control(
 
 
 @pytest.mark.parametrize("profile_name", ["fdm_standard", "petg", "resin_precise", "cnc"])
-def test_basher6bolt_zero_interference_across_print_profiles(profile_name: str) -> None:
-    wheel = RcWheel(
-        preset="2.2_mt",
-        hub_interface="basher_6bolt",
-        hex_across_flats=14.0,
-        profile=profile_name,
+def test_basher6bolt_zero_interference_across_print_profiles(
+    profile_name: str,
+    default_wheel_basher: RcWheel,
+) -> None:
+    wheel = (
+        default_wheel_basher
+        if profile_name == "fdm_standard"
+        else RcWheel(
+            preset="2.2_mt",
+            hub_interface="basher_6bolt",
+            hex_across_flats=14.0,
+            profile=profile_name,
+        )
     )
     assert _intersect_volume(wheel.rim.solid, wheel.hub.solid) < 1e-3
     # Rim opens to a Ø 12.2+ mm center wrench bore; Hub raises a central nut boss above +2.8 mm
@@ -133,14 +184,11 @@ def test_basher6bolt_zero_interference_across_print_profiles(profile_name: str) 
 # ── Kinematic torque-clutch engagement (rotational test) ─────────────────────
 
 
-def test_basher6bolt_torque_clutch_kinematic_engagement() -> None:
+def test_basher6bolt_torque_clutch_kinematic_engagement(
+    default_wheel_basher: RcWheel,
+) -> None:
     """Seated hub has 0 interference at 0 deg and locks positively at 5 deg."""
-    wheel = RcWheel(
-        preset="2.2_mt",
-        hub_interface="basher_6bolt",
-        hex_across_flats=14.0,
-        profile="fdm_standard",
-    )
+    wheel = default_wheel_basher
     assert _intersect_volume(wheel.rim.solid, wheel.hub.solid) < 1e-3
 
     rotated_hub = wheel.hub.solid.rotate((0.0, 0.0, 0.0), (0.0, 0.0, 1.0), 5.0)
@@ -153,7 +201,10 @@ def test_basher6bolt_torque_clutch_kinematic_engagement() -> None:
 # ── Internal geometry, Monster Beetle silhouette, & axle-nut boss recess ─────
 
 
-def test_monster_beetle_features_and_internal_cavities() -> None:
+def test_monster_beetle_features_and_internal_cavities(
+    default_wheel_basher: RcWheel,
+    default_wheel_slw: RcWheel,
+) -> None:
     """Probe Monster Beetle cutouts, counterbores, rear gussets, pockets, and nut well."""
     prof = get_profile("fdm_standard")
     hub_if = Basher6BoltInterface()
@@ -163,7 +214,7 @@ def test_monster_beetle_features_and_internal_cavities() -> None:
     assert fits is True
     assert min_wall >= 1.9
 
-    wheel = RcWheel(preset="2.2_mt", hex_across_flats=14.0, profile=prof)
+    wheel = default_wheel_basher
     rim = wheel.rim.solid
     face = wheel.face.solid
     hub = wheel.hub.solid
@@ -371,7 +422,7 @@ def test_monster_beetle_features_and_internal_cavities() -> None:
     assert _intersect_volume(rim, gusset_inboard_void) < 1e-3
 
     # 5. SLW Rim pilot pocket shoulder at Z = 2.20 (2.0 + 0.20 slip.axial):
-    rim_slw = WheelRim(preset="2.2_mt", hub_interface="slw", profile=prof).solid
+    rim_slw = default_wheel_slw.rim.solid
     slw_void_probe = (
         cq.Workplane("XY", origin=(0, 0, 1.7))
         .circle(6.35)
@@ -407,8 +458,9 @@ def test_monster_beetle_features_and_internal_cavities() -> None:
 # ── Offset sweep & guardrails ────────────────────────────────────────────────
 
 
-def test_wheel_offset_sweep_and_guardrails() -> None:
+def test_wheel_offset_sweep_and_guardrails(default_rim_basher: WheelRim) -> None:
     offsets = [0.0, 4.0, 8.0, 12.0, 18.0]
+    hub_off8 = None
     for off in offsets:
         hub = WheelHub(
             hex_across_flats=14.0,
@@ -423,15 +475,11 @@ def test_wheel_offset_sweep_and_guardrails() -> None:
         # Invariant 3.20 mm axial clamping floor between hex roof and nut seat
         hex_roof_z = zmin + hub.hex_depth + 0.20
         assert abs((hub.nut_seat_z - hex_roof_z) - 3.20) < 1e-3
+        if off == 8.0:
+            hub_off8 = hub
 
     # High positive offset (8.0 mm): recessed nut well at Z = -4.10 above -7.30 hex roof
-    hub_off8 = WheelHub(
-        hex_across_flats=14.0,
-        wheel_offset=8.0,
-        hub_interface="basher_6bolt",
-        preset="2.2_mt",
-        profile="fdm_standard",
-    )
+    assert hub_off8 is not None
     well_void_probe = (
         cq.Workplane("XY", origin=(0, 0, -3.9))
         .circle(5.8)
@@ -455,7 +503,7 @@ def test_wheel_offset_sweep_and_guardrails() -> None:
     assert _intersect_volume(hub_off8.solid, hex_below_void) < 1e-3
 
     # Deadband edge case: nut_seat_z == interlock_depth (+2.80 mm at offset = 1.1 mm)
-    rim_22 = WheelRim(preset="2.2_mt", profile="fdm_standard")
+    rim_22 = default_rim_basher
     hub_deadband = WheelHub(
         hex_across_flats=14.0,
         wheel_offset=1.1,
@@ -486,9 +534,12 @@ def test_wheel_offset_sweep_and_guardrails() -> None:
         )
 
 
-def test_direct_hub_height_adjustment() -> None:
+def test_direct_hub_height_adjustment(
+    default_rim_basher: WheelRim,
+    default_wheel_slw: RcWheel,
+) -> None:
     """Verify direct hub_height (length) adjusts Hub height independently of rim preset."""
-    rim_22 = WheelRim(preset="2.2_mt", profile="fdm_standard")
+    rim_22 = default_rim_basher
     for h in (5.0, 8.89, 12.0, 18.0, 25.0):
         hub = WheelHub(
             hex_across_flats=14.0,
@@ -517,7 +568,7 @@ def test_direct_hub_height_adjustment() -> None:
     assert abs(parts[1][0].val().BoundingBox().zmin - (-12.0)) < 1e-3
 
     # Direct hub_height also supports stepped 14 mm SLW hubs
-    rim_slw = WheelRim(preset="2.2_mt", hub_interface="slw", profile="fdm_standard")
+    rim_slw = default_wheel_slw.rim
     hub_slw14 = WheelHub(
         hex_across_flats=14.0,
         hub_height=15.0,
@@ -553,12 +604,19 @@ def test_direct_hub_height_adjustment() -> None:
 
 
 @pytest.mark.parametrize("preset_name", sorted(WHEEL_PRESETS.keys()))
-def test_all_wheel_presets_build_cleanly(preset_name: str) -> None:
-    wheel = RcWheel(
-        preset=preset_name,
-        hub_interface="basher_6bolt",
-        hex_across_flats=14.0,
-        profile="fdm_standard",
+def test_all_wheel_presets_build_cleanly(
+    preset_name: str,
+    default_wheel_basher: RcWheel,
+) -> None:
+    wheel = (
+        default_wheel_basher
+        if preset_name == "2.2_mt"
+        else RcWheel(
+            preset=preset_name,
+            hub_interface="basher_6bolt",
+            hex_across_flats=14.0,
+            profile="fdm_standard",
+        )
     )
     spec = WHEEL_PRESETS[preset_name]
     bb = wheel.rim.solid.val().BoundingBox()
@@ -574,7 +632,9 @@ def test_all_wheel_presets_build_cleanly(preset_name: str) -> None:
 # ── SLW + 14 mm hex clash protection ─────────────────────────────────────────
 
 
-def test_slw_14mm_hex_clash_protection_and_stepped_hub() -> None:
+def test_slw_14mm_hex_clash_protection_and_stepped_hub(
+    default_wheel_slw: RcWheel,
+) -> None:
     slw = SlwInterface()
     fits, _ = slw.check_hex_clearance(14.0, profile="fdm_standard")
     assert fits is False
@@ -592,7 +652,7 @@ def test_slw_14mm_hex_clash_protection_and_stepped_hub() -> None:
             )
 
     # Sufficient positive offset builds a valid stepped 14 mm SLW hub
-    rim = WheelRim(preset="2.2_mt", hub_interface="slw", profile="fdm_standard")
+    rim = default_wheel_slw.rim
     hub = WheelHub(
         hex_across_flats=14.0,
         wheel_offset=10.0,
@@ -608,7 +668,9 @@ def test_slw_14mm_hex_clash_protection_and_stepped_hub() -> None:
 # ── Polymorphic face injection, exploded view, assemble(), and demo() ────────
 
 
-def test_polymorphic_face_exploded_and_helpers() -> None:
+def test_polymorphic_face_exploded_and_helpers(
+    default_face: MonsterBeetleFace,
+) -> None:
     solid_dish_face = MonsterBeetleFace(
         preset="2.2_mt",
         hub_interface="basher_6bolt",
@@ -620,11 +682,6 @@ def test_polymorphic_face_exploded_and_helpers() -> None:
         hub_interface="basher_6bolt",
         hole_count=6,
         inner_hole_diameter=0.0,
-        profile="fdm_standard",
-    )
-    default_face = MonsterBeetleFace(
-        preset="2.2_mt",
-        hub_interface="basher_6bolt",
         profile="fdm_standard",
     )
     assert len(solid_dish_face.solid.solids().vals()) == 1
@@ -669,19 +726,23 @@ def test_polymorphic_face_exploded_and_helpers() -> None:
 # ── Optional barrel vent holes ───────────────────────────────────────────────
 
 
-def test_optional_barrel_vent_holes() -> None:
+def test_optional_barrel_vent_holes(
+    default_rim_basher: WheelRim,
+    default_wheel_basher: RcWheel,
+    default_face: MonsterBeetleFace,
+) -> None:
     """Verify barrels default to unvented (vented=False) and vented=True cuts vents."""
     # On 2.2_mt, z_vent = z_mid() = -5.0 mm, drum wall R spans [24.20, 27.20],
     # and radial vents (dia 2.5 mm) sit at 0 deg (+X) and 180 deg (-X) when enabled.
     vent_probe = cq.Workplane("YZ", origin=(24.5, 0.0, -5.0)).circle(0.9).extrude(2.4)
     wall_ctrl = vent_probe.rotate((0, 0, 0), (0, 0, 1), 90.0)
 
-    rim_unvented = WheelRim(preset="2.2_mt", profile="fdm_standard")
+    rim_unvented = default_rim_basher
     assert rim_unvented.vented is False
     assert _intersect_volume(rim_unvented.solid, vent_probe) > 5.0
     assert _intersect_volume(rim_unvented.solid, wall_ctrl) > 5.0
 
-    wheel_unvented = RcWheel(preset="2.2_mt", profile="fdm_standard")
+    wheel_unvented = default_wheel_basher
     assert wheel_unvented.rim.vented is False
     assert len(wheel_unvented.rim.solid.solids().vals()) == 1
     assert len(wheel_unvented.solid.val().Solids()) == 2
@@ -715,7 +776,7 @@ def test_optional_barrel_vent_holes() -> None:
     assert rim_consistent.vented is False
 
     # Pre-built face must remain spec-compatible when assembly enables vented=True
-    custom_face = MonsterBeetleFace(preset="2.2_mt", profile="fdm_standard")
+    custom_face = default_face
     wheel_with_face = RcWheel(
         preset="2.2_mt", face=custom_face, vented=True, profile="fdm_standard"
     )

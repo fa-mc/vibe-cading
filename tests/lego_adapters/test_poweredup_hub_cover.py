@@ -18,26 +18,24 @@ docs/design_plans/2026-08-19-poweredup-hub-battery-box_design.md,
 *Multi-part structure -> Cover* and *Success Criteria*.
 """
 
-import cadquery as cq
-
 from vibe_cading.cq_utils import rounded_box
 
 from vibe_cading.lego_adapters.poweredup_hub.cover import PoweredUpHubCover
 from vibe_cading.lego_adapters.poweredup_hub.latch_geometry import get_latch_geometry
 from vibe_cading.print_settings import get_profile
+from tests._geom_probe import SolidProbe
 # ROUND 88 -- the xfail_cross_datum import is gone with the last marker in
 # this module. Both of its uses started XPASSing once the Housing's re-datum
 # (round 74) made the marker's premise false, so they were removed per the
 # marker's own strict=True contract. This file now has no suppressed tests.
 
 
-def test_single_solid():
-    c = PoweredUpHubCover()
-    assert len(c.solid.solids().vals()) == 1
-    assert c.solid.val().isValid()
+def test_single_solid(poweredup_cover):
+    assert len(poweredup_cover.solid.solids().vals()) == 1
+    assert poweredup_cover.solid.val().isValid()
 
 
-def test_plate_envelope():
+def test_plate_envelope(poweredup_cover):
     """Overall X/Z envelope matches the measured lid, per SS1.1/SS1.4 of
     docs/design_plans/2026-08-19-poweredup-hub-battery-box_ldraw-parts-geometry.md: 54.4 mm wide, 13.0 mm deep (hook tip).
 
@@ -53,7 +51,7 @@ def test_plate_envelope():
     the sill, where nothing else contributes. Asserting only the outer
     number would let the sill silently swallow a plate-width regression.
     """
-    c = PoweredUpHubCover()
+    c = poweredup_cover
     bbox = c.solid.val().BoundingBox()
     assert abs(bbox.zmin - 0.0) < 1e-9
     prof = get_profile()
@@ -110,7 +108,7 @@ def test_plate_envelope():
     )
 
 
-def test_outer_face_is_z_zero():
+def test_outer_face_is_z_zero(poweredup_cover):
     """The Z = 0 datum is the plate's outer/mating face — see class
     docstring, 'The Z = 0 datum, resolved'.
 
@@ -122,19 +120,17 @@ def test_outer_face_is_z_zero():
     boolean kernel's rounding, not the datum. 1e-9 mm still catches a real
     datum error by six orders of magnitude.
     """
-    c = PoweredUpHubCover()
-    bbox = c.solid.val().BoundingBox()
+    bbox = poweredup_cover.solid.val().BoundingBox()
     assert abs(bbox.zmin - 0.0) < 1e-9
 
 
-def test_no_third_rib_survives():
+def test_no_third_rib_survives(poweredup_cover):
     """The one named deletion (design brief O1): the three AA-cell divider
     ribs must not appear anywhere in the built solid. A crude but durable
     guard: the plate's own cross-section at Z = 1.2 + 1.0 (comfortably
     inside the old 3.6 mm-tall rib zone) must be empty over the plate's
     general span, away from the latch/tongue end features."""
-    c = PoweredUpHubCover()
-    section = c.solid.section(height=2.2)
+    section = poweredup_cover.solid.section(height=2.2)
     wires = section.wires().vals()
     # Any wire found here would be rib material at a height only a rib
     # (or the removed rib's gussets) would occupy over the plate's flat span.
@@ -156,25 +152,25 @@ def test_no_third_rib_survives():
         )
 
 
-def test_latch_hooks_present_and_mirrored():
+def test_latch_hooks_present_and_mirrored(poweredup_cover):
     """Both cantilever latch fingers exist, are mirrored about X = 0, and
     each carries the shared LatchGeometry's hook width."""
-    c = PoweredUpHubCover()
     lg = get_latch_geometry(get_profile())
     # Slice through the barb's own engagement band -- both hooks must show
     # material there, symmetric about X = 0.
-    section = c.solid.section(height=lg.barb_axis_z)
+    section = poweredup_cover.solid.section(height=lg.barb_axis_z)
     wires = section.wires().vals()
     assert len(wires) >= 2, "expected at least two disjoint hook cross-sections"
     x_centers = sorted((w.BoundingBox().xmin + w.BoundingBox().xmax) / 2 for w in wires)
     assert abs(x_centers[0] + x_centers[-1]) < 1e-6, "hooks are not mirrored about X=0"
 
 
-def test_tongue_present_at_insertion_end():
+def test_tongue_present_at_insertion_end(poweredup_cover):
     """The tongue tip (0.926 mm thick, recessed from the outer face) exists
     at the +Y insertion end, per K2."""
-    c = PoweredUpHubCover()
-    section = c.solid.section(height=(PoweredUpHubCover.TIP_Z_LO + PoweredUpHubCover.RISER_Z_HI) / 2)
+    section = poweredup_cover.solid.section(
+        height=(PoweredUpHubCover.TIP_Z_LO + PoweredUpHubCover.RISER_Z_HI) / 2
+    )
     wires = section.wires().vals()
     assert any(
         w.BoundingBox().ymax > PoweredUpHubCover.TONGUE_STEP_Y for w in wires
@@ -183,21 +179,14 @@ def test_tongue_present_at_insertion_end():
 
 def _occupied_x_bands(solid, y, z, x_lo=-28.0, x_hi=28.0, step=0.05):
     """Return [(x_start, x_end), ...] of material along a ray in +X."""
-    bands, run, x = [], None, x_lo
-    while x <= x_hi + 1e-9:
-        if solid.isInside(cq.Vector(x, y, z), tolerance=1e-6):
-            if run is None:
-                run = x
-        elif run is not None:
-            bands.append((round(run, 3), round(x - step, 3)))
-            run = None
-        x += step
-    if run is not None:
-        bands.append((round(run, 3), round(x_hi, 3)))
-    return bands
+    probe = SolidProbe.ensure(solid)
+    return [
+        (round(a, 3), round(b, 3))
+        for a, b in probe.ray_intervals((0.0, y, z), (1.0, 0.0, 0.0), x_lo, x_hi)
+    ]
 
 
-def test_tongue_is_segmented_into_the_reference_four_blades():
+def test_tongue_is_segmented_into_the_reference_four_blades(poweredup_cover_probe):
     """The tongue is four separate blades with 1.600 mm gaps, not one slab
     (round 45; ldraw-housing-geometry.md SS12.2 T1/T2/T3 -- the gaps are
     where the housing's own locating ribs sit).
@@ -212,9 +201,7 @@ def test_tongue_is_segmented_into_the_reference_four_blades():
     back as a single full-width band. Without it, a probe that reported
     'no material anywhere' would pass the segmentation assertions.
     """
-    solid = PoweredUpHubCover().solid.val()
-
-    plate = _occupied_x_bands(solid, y=31.800, z=0.600)
+    plate = _occupied_x_bands(poweredup_cover_probe, y=31.800, z=0.600)
     assert len(plate) == 1, f"positive control failed: plate is not continuous ({plate})"
     # Derived from PLATE_WIDTH, not the literal +-27.0 this used to carry:
     # that number was written when the plate was 54.400 wide, and round 60's
@@ -249,7 +236,7 @@ def test_tongue_is_segmented_into_the_reference_four_blades():
     # is true. Both stations are past the inset and inside the riser.
     y_root = PoweredUpHubCover.PLATE_Y_HI + PoweredUpHubCover.TONGUE_GAP_Y_INSET
     for y, z in ((y_root + 0.400, 0.600), (33.800, 0.600)):
-        bands = _occupied_x_bands(solid, y=y, z=z)
+        bands = _occupied_x_bands(poweredup_cover_probe, y=y, z=z)
         assert len(bands) == 4, f"expected 4 blades at y={y}, z={z}, got {bands}"
         expected = [
             (-riser_half, -rib), (-x_half, -inner), (inner, x_half), (rib, riser_half),
@@ -269,7 +256,7 @@ def test_tongue_is_segmented_into_the_reference_four_blades():
     # failed as "the centre gap is missing" -- a datum move masquerading as a
     # geometry defect, and the third time this round of literals has done it.
     for y, z in ((y_root + 0.400, 2.400), (y_root + 1.300, 2.300)):
-        bands = _occupied_x_bands(solid, y=y, z=z)
+        bands = _occupied_x_bands(poweredup_cover_probe, y=y, z=z)
         assert len(bands) == 2, f"expected 2 tip blades at y={y}, z={z}, got {bands}"
         assert abs(bands[0][1] + inner) <= 0.05 and abs(bands[1][0] - inner) <= 0.05, (
             f"centre gap is not at |X| = {inner} at y={y}, z={z}: {bands}"
@@ -287,7 +274,9 @@ def test_default_preserving_profile_kwarg():
 
 
 
-def test_window_sill_fills_the_bottom_of_the_side_window():
+def test_window_sill_fills_the_bottom_of_the_side_window(
+    poweredup_housing_fdm, poweredup_cover_fdm, poweredup_tray_fdm
+):
     """Round 55. Until round 51 the extraction tab lived on the Cover and
     was rooted at the plate, filling the housing's side window from
     ``Z = 0``. Moving the tab to the Tray raised its root to
@@ -306,12 +295,10 @@ def test_window_sill_fills_the_bottom_of_the_side_window():
     )
     from vibe_cading.lego_adapters.poweredup_hub.housing import PoweredUpHubHousing
 
-    housing = PoweredUpHubHousing(profile="fdm_standard").solid
-    cover = PoweredUpHubCover(profile="fdm_standard").solid
+    housing = poweredup_housing_fdm.solid
+    cover = poweredup_cover_fdm.solid
     seat = PoweredUpHubCover.PLATE_THICKNESS
-    tray = PoweredUpHubBatteryTray(profile="fdm_standard").solid.translate(
-        (0.0, 0.0, seat)
-    )
+    tray = poweredup_tray_fdm.solid.translate((0.0, 0.0, seat))
 
     # ROUND 88 -- this scans the wall's FULL thickness instead of sampling one
     # hand-picked X, and asserts the property the docstring actually states:
@@ -361,7 +348,12 @@ def test_window_sill_fills_the_bottom_of_the_side_window():
         )
 
 
-def test_window_sill_clears_the_window_and_its_neighbours():
+def test_window_sill_clears_the_window_and_its_neighbours(
+    poweredup_housing_fdm,
+    poweredup_cover_fdm,
+    poweredup_tray_fdm,
+    poweredup_tray_cap_fdm,
+):
     """The sill has to fill the opening without binding in it.
 
     Y: the sill matches the TAB's half-width while the window is that
@@ -373,26 +365,21 @@ def test_window_sill_clears_the_window_and_its_neighbours():
     single-solid check on the Cover itself as the positive control that
     the sill actually fused to the plate rather than floating beside it.
     """
-    from vibe_cading.lego_adapters.poweredup_hub.battery_tray import (
-        PoweredUpHubBatteryTray,
-    )
     from vibe_cading.lego_adapters.poweredup_hub.battery_tray_cap import (
         PoweredUpHubBatteryTrayCap,
     )
     from vibe_cading.lego_adapters.poweredup_hub.housing import PoweredUpHubHousing
 
-    cover = PoweredUpHubCover(profile="fdm_standard").solid
+    cover = poweredup_cover_fdm.solid
     assert len(cover.solids().vals()) == 1, (
         "the sill did not fuse to the plate -- it is a separate body"
     )
 
     seat = PoweredUpHubCover.PLATE_THICKNESS
     neighbours = {
-        "Housing": PoweredUpHubHousing(profile="fdm_standard").solid,
-        "Tray": PoweredUpHubBatteryTray(profile="fdm_standard").solid.translate(
-            (0.0, 0.0, seat)
-        ),
-        "Cap": PoweredUpHubBatteryTrayCap(profile="fdm_standard").solid.translate(
+        "Housing": poweredup_housing_fdm.solid,
+        "Tray": poweredup_tray_fdm.solid.translate((0.0, 0.0, seat)),
+        "Cap": poweredup_tray_cap_fdm.solid.translate(
             (0.0, 0.0, seat + PoweredUpHubBatteryTrayCap.SEAT_Z)
         ),
     }

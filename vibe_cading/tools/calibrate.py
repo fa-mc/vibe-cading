@@ -121,7 +121,7 @@ _CONSUMERS: dict[str, tuple[str, ...]] = {
 # --------------------------------------------------------------------------
 
 class _KnobRuntime:
-    """Bundle of (gauge instance, nominal, grade, field) for a knob.
+    """Bundle of (gauge class, nominal, valid sweep, grade, field) for a knob.
 
     Constructed lazily inside ``_load_knob_runtime`` so the ``--help``
     code path never touches CadQuery or the gauge modules.
@@ -147,19 +147,24 @@ class _KnobRuntime:
 
 
 def _load_knob_runtime(knob: str) -> _KnobRuntime:
-    """Resolve the gauge + nominal for a knob. Lazy CadQuery import."""
+    """Resolve the live gauge sweep tuple + nominal for a knob.
+
+    Reads the canonical default sweep tuples directly from the gauge modules
+    without instantiating full 3D ``cq.Workplane.text()``-engraved solids
+    (``calibrate.py`` only validates user measurements against the sweep tuple
+    and never exports geometry). Lazy-imported so ``--help`` stays fast.
+    """
     if knob == "free":
-        # Lazy imports — these trigger the CadQuery cascade.
         from vibe_cading.mechanical.calibration.m3_clearance_gauge import (
+            DEFAULT_DIAMETERS,
             MThreeClearanceGauge,
         )
         from vibe_cading.mechanical.screws.metric import METRIC_SIZES
-        gauge = MThreeClearanceGauge()
         return _KnobRuntime(
             knob="free",
-            gauge=gauge,
+            gauge=MThreeClearanceGauge,
             nominal=float(METRIC_SIZES["M3"]["clearance"]),
-            valid=gauge.diameters,
+            valid=tuple(float(d) for d in DEFAULT_DIAMETERS),
             grade="free",
             field="radial",
             gauge_fqn=(
@@ -169,15 +174,15 @@ def _load_knob_runtime(knob: str) -> _KnobRuntime:
         )
     if knob == "press":
         from vibe_cading.mechanical.calibration.m3_nut_pocket_gauge import (
+            DEFAULT_WIDTHS,
             MThreeNutPocketGauge,
         )
         from vibe_cading.mechanical.nuts.metric import MetricHexNut
-        gauge = MThreeNutPocketGauge()
         return _KnobRuntime(
             knob="press",
-            gauge=gauge,
+            gauge=MThreeNutPocketGauge,
             nominal=float(MetricHexNut.DIMENSIONS["M3"]["width_flats"]),
-            valid=gauge.widths,
+            valid=tuple(float(w) for w in DEFAULT_WIDTHS),
             grade="press",
             field="radial",
             gauge_fqn=(
@@ -186,14 +191,20 @@ def _load_knob_runtime(knob: str) -> _KnobRuntime:
             ),
         )
     if knob == "slip":
+        import inspect
+
         from vibe_cading.lego.axle_hole_gauge import AxleHoleGauge
         from vibe_cading.lego.constants import AXLE_HOLE_TIP_TO_TIP
-        gauge = AxleHoleGauge()
+        default_diameters = (
+            inspect.signature(AxleHoleGauge.__init__)
+            .parameters["diameters"]
+            .default
+        )
         return _KnobRuntime(
             knob="slip",
-            gauge=gauge,
+            gauge=AxleHoleGauge,
             nominal=float(AXLE_HOLE_TIP_TO_TIP),
-            valid=gauge.diameters,
+            valid=tuple(float(d) for d in default_diameters),
             grade="slip",
             field="radial",
             gauge_fqn=(
