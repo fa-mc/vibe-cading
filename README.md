@@ -77,8 +77,9 @@ cq.exporters.export(gear.solid, "gear.step")   # extension picks the format
   The same model bores a tight hole on one printer and a loose one on another — the
   profile absorbs that, not your code.
 - **Built for humans *and* AI agents.** Drive it from Python, from the live OCP CAD
-  viewer, or from any [MCP](docs/mcp.md) client. A multi-role agent workflow ships
-  in-repo so models can be generated, validated, and reviewed by AI agents.
+  viewer, or from any [MCP](docs/mcp.md) client. An agentic workflow
+  ([AGENTS.md](AGENTS.md) + fresh-context independent review) ships in-repo so models
+  can be designed, validated, and reviewed by AI agents.
 - **RC ↔ Lego Technic.** A library of reusable mechanical components (screws, gears,
   joints, bearings, heat-set inserts, hinges, standoffs) plus adapters that mate RC
   hardware to the 8&nbsp;mm Lego Technic stud grid (motor mounts, ESC holders, axle adapters).
@@ -182,7 +183,7 @@ The `free` and `press` defaults work for most FDM printers out of the box.
 | Look up fastener sizes & fits | [docs/screws.md](docs/screws.md) |
 | Drive the engine from an MCP client | [docs/mcp.md](docs/mcp.md) |
 | Run the live 3D viewer (standalone browser) | [docs/viewer.md](docs/viewer.md) |
-| Understand the multi-role agent workflow | [docs/agentic-workflow.md](docs/agentic-workflow.md) |
+| Understand the agentic workflow | [docs/agentic-workflow.md](docs/agentic-workflow.md) |
 | **Onboard an AI coding agent** | **[AGENTS.md](AGENTS.md)** → [vibe/INSTRUCTIONS.md](vibe/INSTRUCTIONS.md) |
 
 ---

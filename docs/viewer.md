@@ -7,7 +7,7 @@ in a browser tab or an agent session's internal browser. No IDE is required.
 acceptable alternative.)
 
 For the static SVG-based validation workflow (`preview.py`, `section_slicer.py`),
-see the *Asset Validation* section of [`vibe/INSTRUCTIONS.md`](../vibe/INSTRUCTIONS.md).
+see the *Asset Validation* section of [`vibe/references/step-and-validation.md`](../vibe/references/step-and-validation.md).
 Those run headless with no viewer server needed; this page is about the
 interactive viewer.
 
@@ -126,4 +126,4 @@ grid, axes, tessellation tolerances, default colors. To persist preferences,
 Model class files must never import `ocp_vscode` or carry a `__main__` viewer
 block — `vibe_cading/tools/view.py` is the only sanctioned consumer, and this is
 CI-enforced. See the *OCP Viewer — Dedicated Entry Point* section of
-[`vibe/INSTRUCTIONS.md`](../vibe/INSTRUCTIONS.md).
+[`vibe/references/viewer-and-demos.md`](../vibe/references/viewer-and-demos.md).

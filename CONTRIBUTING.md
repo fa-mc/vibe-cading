@@ -27,7 +27,7 @@ Your signature is recorded in [`signatures/version2/cla.json`](https://github.co
 - **Bug reports & feature requests:** [GitHub Issues](https://github.com/fa-mc/vibe-cading/issues)
 - **Design discussion / open-ended questions:** [GitHub Discussions](https://github.com/fa-mc/vibe-cading/discussions) (if enabled) or open an issue tagged `discussion`.
 
-For non-trivial geometry changes, please open an issue first describing the use case — the Designer-side analysis is usually the long pole, and we'd rather collaborate on the brief than rework a PR.
+For non-trivial geometry changes, please open an issue first describing the use case — the upfront design analysis is usually the long pole, and we'd rather collaborate on the brief than rework a PR.
 
 ---
 
@@ -86,25 +86,24 @@ We hold the codebase to a high standard of structural quality and mathematical r
 
 ## 🤖 5. The Agentic AI Workflow
 
-We strongly recommend using an AI coding agent for non-trivial geometry work. The repository ships **four contributor subagents** under [`vibe/agents/`](vibe/agents/):
+We strongly recommend using an AI coding agent for non-trivial geometry work. The repository uses a **functional 2-seat + ad-hoc workers** workflow rather than rigid multi-role personas:
 
-1. **[`admin`](vibe/agents/admin.md)** — workflow governance and the instruction set: clarifies requirements, runs mid-session interventions, initiates the design flow, and orchestrates wrap-ups. Diagnoses and routes; does not write model code, briefs, or blueprints.
-2. **[`designer`](vibe/agents/designer.md)** — brainstorms, digests reference material (STEP files, drawings), resolves geometric ambiguities, and writes a *Design Brief* to `docs/design_plans/`. Focuses on *what* to build and *why*.
-3. **[`tl`](vibe/agents/tl.md)** — code architecture: shared abstractions, base-class and `Protocol`/`ABC` contracts, cross-cutting refactors, and post-implementation architectural review. Invoked for architecturally-significant work only; everyday single-part creation flows Designer → Developer without it.
-4. **[`developer`](vibe/agents/developer.md)** — implements the brief: per-part code structure, CadQuery classes, validation tooling. Focuses on *how*.
+- **Main Agent ([`vibe/INSTRUCTIONS.md`](vibe/INSTRUCTIONS.md))** — runs the primary loop with you: requirements clarification, CAD/domain design, code architecture, implementation, validation, and session wrap-ups, governed by phase gates (a concise design brief + visual contract SVG before coding non-trivial parts).
+- **Independent Reviewer ([`vibe/agents/reviewer.md`](vibe/agents/reviewer.md))** — the sole shipped subagent persona (`strong` tier). Spawned in a **fresh context** as an adversarial verifier for PR diffs, large architectural briefs, and instruction-graph edits.
+- **Ad-Hoc Scouts & Workers (`cheap` / `mid`, escalatable to `strong`)** — optional context-isolation or parallel fan-out subagents (STEP/STL analysis dumps, repo scans, mechanical multi-file edits) with plain task briefs.
 
-Only the **`pm`** role (backlog prioritisation across many tasks) is **intentionally not shipped** — the human contributor drives it, and holds final authority over project policy, destructive actions, and explicit human-gated decisions (routine PR merges after independent fresh-context review and green CI follow [vibe/INSTRUCTIONS.md](vibe/INSTRUCTIONS.md) §5). Maintainers who prefer a dedicated PM agent can load their own persona via their host's user-config mechanism.
+The human contributor drives backlog prioritisation (PM) and retains final authority over project policy, licensing, releases, explicit `build.toml` registration, destructive git actions, and human design gates (routine PR merges after independent fresh-context review and green CI follow [vibe/references/git-and-pr-policy.md](vibe/references/git-and-pr-policy.md)).
 
-**Canonical instructions.** The tool-neutral instruction set lives at [`vibe/INSTRUCTIONS.md`](vibe/INSTRUCTIONS.md). Every AI host enters through the universal [`AGENTS.md`](AGENTS.md) at the repo root, which routes directly there; personas, commands, and skills under [`vibe/agents/`](vibe/agents/), [`vibe/commands/`](vibe/commands/), and [`vibe/skills/`](vibe/skills/) are read directly with no host-specific wrappers or runtime scaffolders required. See [docs/agentic-workflow.md](docs/agentic-workflow.md) for the workflow specification.
+**Canonical instructions.** The tool-neutral core instruction set lives at [`vibe/INSTRUCTIONS.md`](vibe/INSTRUCTIONS.md), with task-specific detailed references under [`vibe/references/`](vibe/references/) loaded on demand to keep cold-start context lean. Every AI host enters through the universal [`AGENTS.md`](AGENTS.md) at the repo root — no host-specific wrappers or runtime scaffolders are required. See [docs/agentic-workflow.md](docs/agentic-workflow.md) for the full workflow specification.
 
 **How to use the workflow for a complex new model:**
 
-1. Provide reference material (STEP file, spec, drawing) and ask the **designer**: *"use the designer agent to analyze ref.step and produce a brief"*. The brief lands in `docs/design_plans/` (tracked in git).
-2. Review the brief. Approve once dimensions, coordinate system, and visual contract SVG look right.
-3. The **developer** auto-transitions on your approval and implements the brief.
-4. The developer runs the validation tools (§7) before declaring complete.
+1. Provide requirements and any reference material (STEP file, spec, drawing). The agent writes a concise *Design Brief* to `docs/design_plans/` with an embedded visual-contract `_iso_ne.svg` preview and DfAM-FDM check.
+2. Review the brief and SVG. Approve once dimensions, coordinate system, and geometry look right.
+3. The agent implements the model, regenerates the visual contract SVG, runs validation tools (§7), and pushes the result to the live viewer.
+4. Before merge, an independent fresh-context [`reviewer`](vibe/agents/reviewer.md) audits the PR diff and empirical checks.
 
-*Note: Canonical persona, command, skill, and template sources are tracked under [`vibe/agents/`](vibe/agents/), [`vibe/commands/`](vibe/commands/), [`vibe/skills/`](vibe/skills/), and [`vibe/templates/`](vibe/templates/).*
+*Note: Canonical reviewer, reference, command, skill, and template sources are tracked under [`vibe/agents/`](vibe/agents/), [`vibe/references/`](vibe/references/), [`vibe/commands/`](vibe/commands/), [`vibe/skills/`](vibe/skills/), and [`vibe/templates/`](vibe/templates/).*
 
 ---
 
@@ -113,10 +112,10 @@ Only the **`pm`** role (backlog prioritisation across many tasks) is **intention
 These rules are CI-enforced or workflow-required. Skim them before submitting.
 
 - **AGPLv3 header on new `.py` files** in `vibe_cading/` (including `vibe_cading/tools/`) and `examples/`. Copy from any existing file. Empty `__init__.py` exempt; `parts/` is optional and not CI-enforced. Enforced via `vibe_cading/tools/check_license_headers.py` (runs inside `python build.py`).
-- **No `if __name__ == "__main__":` blocks under `vibe_cading/` or `parts/`.** Model class files are pure class definitions; use [`vibe_cading/tools/view.py`](vibe_cading/tools/view.py) to launch the OCP viewer instead. CI-enforced via AST walker [`vibe_cading/tools/check_no_main_blocks.py`](vibe_cading/tools/check_no_main_blocks.py) + grep belt-and-braces.
+- **No `if __name__ == "__main__":` blocks under `vibe_cading/` (excluding `vibe_cading/tools/`) or `parts/`.** Model class files are pure class definitions; use [`vibe_cading/tools/view.py`](vibe_cading/tools/view.py) to launch the OCP viewer instead. CI-enforced via AST walker [`vibe_cading/tools/check_no_main_blocks.py`](vibe_cading/tools/check_no_main_blocks.py) + grep belt-and-braces.
 - **No `ocp_vscode` imports outside `vibe_cading/tools/view.py`.** CI-enforced.
 - **`build.toml` registration is explicit.** Never auto-add a `[[build]]` entry for a new class — propose it in your PR description and let the maintainer/reviewer confirm before committing the change. The build manifest is intentional, not derived.
-- **Visual Contract Deliverable (CAD tasks).** Any PR introducing a new model class — or changing visible geometry (axis convention, hole pattern, dimensions affecting orientation) — must include a preview SVG (`visual_contracts/<YYYY-MM-DD>-<task-slug>_design_iso_ne.svg`, registered in `visual_contracts.toml`) generated via `python3 vibe_cading/tools/preview.py`. Numeric specs alone do not surface axis-orientation errors. See [vibe/INSTRUCTIONS.md > Visual Contract Deliverable](vibe/INSTRUCTIONS.md) for the full rule and rationale.
+- **Visual Contract Deliverable (CAD tasks).** Any PR introducing a new model class — or changing visible geometry (axis convention, hole pattern, dimensions affecting orientation) — must include a preview SVG (`visual_contracts/<YYYY-MM-DD>-<task-slug>_design_iso_ne.svg`, registered in `visual_contracts.toml`) generated via `python3 vibe_cading/tools/preview.py`. Numeric specs alone do not surface axis-orientation errors. See [vibe/references/step-and-validation.md](vibe/references/step-and-validation.md) for the full rule and rationale.
 - **`tmp/` for scratch.** All ad-hoc debug scripts, parameter sweeps, gauge probes, and one-off STEP exports live in `tmp/` (gitignored). Never commit them.
 - **No inline-code-in-shell.** `python3 -c '<embedded body>'` and `bash -c '<embedded body>'` are disallowed — write a file in `tmp/` first. Quoting bugs and silently-truncated logic are a reliable failure mode.
 
@@ -145,9 +144,9 @@ PRs are gated by two workflows. Both run on `pull_request` (read-only token, for
 
 1. `flake8 .` — style + import lint (config in [`.flake8`](.flake8)).
 2. `py_compile` over `vibe_cading/` (including `vibe_cading/tools/`) and `parts/` — syntax sanity for `.py` files.
-3. AST check (`vibe_cading/tools/check_no_main_blocks.py`): no `__main__` blocks under `vibe_cading/` or `parts/`.
+3. AST check (`vibe_cading/tools/check_no_main_blocks.py`): no `__main__` blocks under `vibe_cading/` (excluding `vibe_cading/tools/`) or `parts/`.
 4. Dead-code AST check (`vibe_cading/tools/check_dead_code.py`): no unreachable statements or unresolved `self` attributes.
-5. Grep belt-and-braces for `__main__` blocks under `vibe_cading/` or `parts/`.
+5. Grep belt-and-braces for `__main__` blocks under `vibe_cading/` (excluding `vibe_cading/tools/`) or `parts/`.
 6. No `ocp_vscode` imports outside `vibe_cading/tools/view.py`.
 7. MCP import isolation (`vibe_cading/tools/check_mcp_import_isolation.py` + grep twin): keeps `mcp` / `vibe_cading.mcp` isolated from library-only consumers.
 8. `python -m pytest tests/ -v` — unit + smoke tests.
