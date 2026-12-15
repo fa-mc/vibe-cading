@@ -59,9 +59,11 @@ dimensions in an attached reference image.
 from __future__ import annotations
 
 import argparse
+import html
 import re
 import sys
 from pathlib import Path
+from typing import Any
 
 import cadquery as cq
 
@@ -71,38 +73,16 @@ REPO_ROOT  = Path(__file__).resolve().parent.parent.parent
 # docstring for the contract.  Add REPO_ROOT here so the
 # ``from vibe_cading.tools.model_loader import …`` line below resolves.
 sys.path.insert(0, str(REPO_ROOT))
-from vibe_cading.tools.model_loader import instantiate, parse_params  # noqa: E402
-
-# ── Named view registry ───────────────────────────────────────────────────────
-# Each entry is (projection_direction_vector,).  The direction points FROM the
-# viewer TOWARD the model (i.e. the camera sits at −dir).
-#
-# Six orthographic faces
-#   top, bottom, front, back, left, right
-# Four 45° diagonal elevations (iso = isometric-style, no true isometric projection)
-#   iso_ne, iso_nw, iso_se, iso_sw
-# Four underside diagonals
-#   iso_bot_ne, iso_bot_nw, iso_bot_se, iso_bot_sw
-#
-NAMED_VIEWS: dict[str, tuple[float, float, float]] = {
-    # orthographic faces
-    "top":         ( 0,    0,   -1),   # looking down  -Z
-    "bottom":      ( 0,    0,    1),   # looking up    +Z
-    "front":       ( 0,   -1,    0),   # looking along -Y
-    "back":        ( 0,    1,    0),   # looking along +Y
-    "left":        (-1,    0,    0),   # looking along -X
-    "right":       ( 1,    0,    0),   # looking along +X
-    # top 45° diagonals  (from above, four compass quadrants)
-    "iso_ne":      ( 1,   -1,   -1),
-    "iso_nw":      (-1,   -1,   -1),
-    "iso_se":      ( 1,    1,   -1),
-    "iso_sw":      (-1,    1,   -1),
-    # bottom 45° diagonals (from below, four compass quadrants)
-    "iso_bot_ne":  ( 1,   -1,    1),
-    "iso_bot_nw":  (-1,   -1,    1),
-    "iso_bot_se":  ( 1,    1,    1),
-    "iso_bot_sw":  (-1,    1,    1),
-}
+from vibe_cading.tools.model_loader import (  # noqa: E402
+    NAMED_VIEWS,
+    expand_views,
+    instantiate,
+    load_target_pieces,
+    parse_params,
+    pieces_to_workplane,
+    resolve_solid,
+)
+from vibe_cading.tools.step_primitives import as_shape  # noqa: E402
 
 # Default views used when --views is not specified.
 DEFAULT_VIEWS: list[str] = ["top", "front", "left"]
@@ -219,12 +199,90 @@ def _round_svg_coords(svg_path: Path) -> None:
     svg_path.write_text(text, encoding="utf-8")
 
 
+def _annotate_svg(svg_path: Path, shape: cq.Shape, name: str, view_name: str) -> None:
+    """Append an opt-in extent footer label to *svg_path* (never used for contracts)."""
+    text = svg_path.read_text(encoding="utf-8")
+    m = re.search(r'viewBox="([^"]+)"', text)
+    if not m:
+        return
+    vb_x, vb_y, vb_w, vb_h = (float(tok) for tok in m.group(1).split())
+    bb = shape.BoundingBox()
+    footer = f"{name} · {view_name} · {bb.xlen:.2f} x {bb.ylen:.2f} x {bb.zlen:.2f} mm"
+    font_size = max(8.0, min(14.0, vb_w * 0.032))
+    extra_h = font_size * 1.9
+    new_vb_h = vb_h + extra_h
+    text_x = vb_x + vb_w / 2.0
+    text_y = vb_y + vb_h + font_size * 1.1
+
+    text = re.sub(r'viewBox="[^"]+"', f'viewBox="{vb_x:.1f} {vb_y:.1f} {vb_w:.1f} {new_vb_h:.1f}"', text, count=1)
+    text = re.sub(r'height="[^"]+"', f'height="{new_vb_h:.0f}"', text, count=1)
+    label_group = (
+        f'<g class="vibe-annotation">'
+        f'<text x="{text_x:.1f}" y="{text_y:.1f}" text-anchor="middle" '
+        f'font-family="sans-serif" font-size="{font_size:.1f}" fill="#334155">'
+        f'{html.escape(footer)}</text></g>'
+    )
+    text = text.replace("</svg>", f"{label_group}\n</svg>")
+    svg_path.write_text(text, encoding="utf-8")
+
+
+def export_previews_for_solid(
+    solid_or_shape: Any,
+    name: str,
+    out_dir: Path,
+    views: list[str] | None = None,
+    *,
+    quiet: bool = False,
+    annotate: bool = False,
+) -> list[Path]:
+    """Write one orthographic hidden-line SVG per requested view for an already-built solid.
+
+    When ``annotate=False`` (the default used by visual-contract checks), the
+    output bytes match the un-annotated exporter identically.
+    """
+    requested = expand_views(views, DEFAULT_VIEWS)
+    shape = as_shape(solid_or_shape, label=name)
+
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    written: list[Path] = []
+
+    for view_name in requested:
+        proj_dir = NAMED_VIEWS[view_name]
+        svg_path = out_dir / f"{name}_{view_name}.svg"
+        cq.exporters.export(
+            shape,
+            str(svg_path),
+            cq.exporters.ExportTypes.SVG,
+            opt={
+                "projectionDir": proj_dir,
+                "showAxes": False,
+                "strokeWidth": 0.25,
+                "width": 400,
+                "height": 400,
+            },
+        )
+        _fix_svg_viewport(svg_path)
+        # Round path coords AFTER viewBox computation so the framing is derived
+        # from full-precision data and only the on-disk text is shortened.
+        _round_svg_coords(svg_path)
+        if annotate:
+            _annotate_svg(svg_path, shape, name, view_name)
+        written.append(svg_path)
+        if not quiet:
+            print(f"WROTE {svg_path}")
+
+    return written
+
+
 def export_previews(
     model_path: str,
     out_dir: Path,
     params: dict[str, any] | None = None,
     views: list[str] | None = None,
     quiet: bool = False,
+    *,
+    annotate: bool = False,
 ) -> list[Path]:
     """Build *model_path* and write one SVG per view to *out_dir*.
 
@@ -247,80 +305,44 @@ def export_previews(
         visual-contract freshness check) pass ``quiet=True`` to keep their
         output clean; the CLI leaves it ``False`` so ``preview.py`` still
         reports each file it wrote.
+    annotate:
+        When ``True``, add a bounding-box extent footer below each SVG.
 
     Returns
     -------
     list[Path]
         Paths of the written SVG files (one per view).
     """
-    requested = views or DEFAULT_VIEWS
-    if requested == ["all"]:
-        requested = list(NAMED_VIEWS.keys())
-
-    unknown = [v for v in requested if v not in NAMED_VIEWS]
-    if unknown:
-        raise ValueError(
-            f"Unknown view(s): {unknown}.  "
-            f"Available: {list(NAMED_VIEWS.keys())}"
-        )
-
     class_name = model_path.rsplit(".", 1)[-1]
     instance = instantiate(model_path, params)
-
-    shape: cq.Shape = instance.solid.val()
-
-    out_dir.mkdir(parents=True, exist_ok=True)
-    written: list[Path] = []
-
-    for view_name in requested:
-        proj_dir = NAMED_VIEWS[view_name]
-        svg_path = out_dir / f"{class_name}_{view_name}.svg"
-        cq.exporters.export(
-            shape,
-            str(svg_path),
-            cq.exporters.ExportTypes.SVG,
-            opt={
-                "projectionDir": proj_dir,
-                "showAxes": False,
-                "strokeWidth": 0.25,
-                "width": 400,
-                "height": 400,
-            },
-        )
-        _fix_svg_viewport(svg_path)
-        # Round path coords AFTER viewBox computation so the framing is derived
-        # from full-precision data and only the on-disk text is shortened.
-        _round_svg_coords(svg_path)
-        written.append(svg_path)
-        if not quiet:
-            print(f"WROTE {svg_path}")
-
-    return written
+    solid = resolve_solid(instance, missing="raise")
+    return export_previews_for_solid(
+        solid, class_name, out_dir, views=views, quiet=quiet, annotate=annotate
+    )
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Export orthographic SVG previews of a CadQuery model class.",
+        description="Export orthographic SVG or shaded PNG previews of a CadQuery model, assembly, or STEP file.",
     )
     parser.add_argument(
         "model",
         nargs="?",
         help=(
-            "Dotted module.ClassName path relative to models/  "
-            "(e.g. rc.servo.sg90.Sg90Servo)"
+            "Dotted module.ClassName path, assembly module (--assembly), or .step file"
         ),
     )
     parser.add_argument(
         "--out",
         default=str(REPO_ROOT / "tmp" / "preview"),
-        help="Output directory for SVG files (default: tmp/preview/)",
+        help="Output directory for preview files (default: tmp/preview/)",
     )
     parser.add_argument(
         "--params",
         nargs="*",
         default=[],
         metavar="key=value",
-        help="Optional constructor keyword arguments (cast to float)",
+        help="Optional constructor keyword arguments",
     )
     parser.add_argument(
         "--views",
@@ -332,6 +354,28 @@ def main() -> None:
             "Use 'all' to export every named view.  "
             "Run --list-views to see all available names."
         ),
+    )
+    parser.add_argument(
+        "--assembly",
+        action="store_true",
+        help="Treat target as an assembly module exposing assemble()",
+    )
+    parser.add_argument(
+        "--explode",
+        default=None,
+        metavar="AXIS=MM",
+        help="Explode multi-piece targets along X/Y/Z by N mm per piece",
+    )
+    parser.add_argument(
+        "--annotate",
+        action="store_true",
+        help="Append bounding-box extent dimensions below SVG previews",
+    )
+    parser.add_argument(
+        "--format",
+        choices=["svg", "png", "sheet", "both"],
+        default="svg",
+        help="Output format: svg (default), png, multi-view sheet, or both (svg + sheet)",
     )
     parser.add_argument(
         "--list-views",
@@ -351,7 +395,39 @@ def main() -> None:
         parser.error("the following arguments are required: model")
 
     params = parse_params(args.params) if args.params else {}
-    export_previews(args.model, Path(args.out), params, views=args.views)
+    out_dir = Path(args.out)
+
+    # Preserve exact fast class path for default SVG-only class invocations.
+    if args.format == "svg" and not args.assembly and not args.explode and not args.model.lower().endswith((".step", ".stp")):
+        export_previews(
+            args.model, out_dir, params, views=args.views, annotate=args.annotate
+        )
+        return
+
+    label, pieces = load_target_pieces(
+        args.model, params, assembly=args.assembly, explode=args.explode
+    )
+    if args.format in ("svg", "both"):
+        combined = pieces_to_workplane(pieces)
+        export_previews_for_solid(
+            combined, label, out_dir, views=args.views, annotate=args.annotate
+        )
+
+    if args.format in ("png", "sheet", "both"):
+        from vibe_cading.tools.render_png import render_contact_sheet, render_png
+
+        if args.format == "png":
+            for v in expand_views(args.views, DEFAULT_VIEWS):
+                p = out_dir / f"{label}_{v}.png"
+                render_png(pieces, p, view=v)
+                print(f"WROTE {p}")
+        else:
+            sheet_views = (
+                expand_views(args.views, DEFAULT_VIEWS) if args.views else None
+            )
+            p = out_dir / f"{label}_sheet.png"
+            render_contact_sheet(pieces, p, views=sheet_views, title=label)
+            print(f"WROTE {p}")
 
 
 if __name__ == "__main__":

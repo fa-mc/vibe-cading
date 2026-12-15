@@ -1,8 +1,84 @@
 {
-  "tool_contract_version": "1.0",
+  "tool_contract_version": "1.1",
   "tools": [
     {
-      "description": "Compile a model class locally to STEP/STL/SVG artifact files (and optional inline SVG text).",
+      "description": "Check boolean intersection and volume differences between two parts with optional pose transforms.",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "model_a": {
+            "additionalProperties": false,
+            "properties": {
+              "class_path": {
+                "type": "string"
+              },
+              "params": {
+                "type": "object"
+              },
+              "rotate_xyz": {
+                "items": {
+                  "type": "number"
+                },
+                "maxItems": 3,
+                "minItems": 3,
+                "type": "array"
+              },
+              "step_path": {
+                "type": "string"
+              },
+              "translate": {
+                "items": {
+                  "type": "number"
+                },
+                "maxItems": 3,
+                "minItems": 3,
+                "type": "array"
+              }
+            },
+            "type": "object"
+          },
+          "model_b": {
+            "additionalProperties": false,
+            "properties": {
+              "class_path": {
+                "type": "string"
+              },
+              "params": {
+                "type": "object"
+              },
+              "rotate_xyz": {
+                "items": {
+                  "type": "number"
+                },
+                "maxItems": 3,
+                "minItems": 3,
+                "type": "array"
+              },
+              "step_path": {
+                "type": "string"
+              },
+              "translate": {
+                "items": {
+                  "type": "number"
+                },
+                "maxItems": 3,
+                "minItems": 3,
+                "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "model_a",
+          "model_b"
+        ],
+        "type": "object"
+      },
+      "name": "check_interference"
+    },
+    {
+      "description": "Compile a model class locally to STEP/STL/SVG/PNG/sheet artifacts with geometry summary and optional inline SVG/PNG.",
       "input_schema": {
         "additionalProperties": false,
         "properties": {
@@ -16,7 +92,9 @@
               "enum": [
                 "step",
                 "stl",
-                "svg"
+                "svg",
+                "png",
+                "sheet"
               ],
               "type": "string"
             },
@@ -27,11 +105,11 @@
             "type": "object"
           },
           "return_inline": {
-            "description": "Opt-in inline SVG text (svg only, under a 256 KiB cap). Defaults to false.",
+            "description": "Opt-in inline SVG text (<= 256 KiB) or ImageContent attachment for png/sheet (<= 512 KiB). Defaults to false.",
             "type": "boolean"
           },
           "views": {
-            "description": "View names for svg output (used only when 'svg' in outputs). Defaults to [\"iso_ne\"].",
+            "description": "View names for svg/png/sheet output. Defaults to [\"iso_ne\"] for svg/png and [\"iso_ne\", \"iso_sw\", \"top\", \"front\"] for sheet.",
             "items": {
               "type": "string"
             },
@@ -58,6 +136,89 @@
         "type": "object"
       },
       "name": "get_design_context"
+    },
+    {
+      "description": "Run topology, summary, hole/face cataloging, and DfAM-FDM checks on a model class, assembly, or STEP file.",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "assembly": {
+            "default": false,
+            "description": "Treat class_path as an assembly module exposing assemble().",
+            "type": "boolean"
+          },
+          "checks": {
+            "description": "Checks to run. Defaults to [\"topology\", \"summary\", \"dfam\"].",
+            "items": {
+              "enum": [
+                "topology",
+                "summary",
+                "holes",
+                "faces",
+                "dfam"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "class_path": {
+            "description": "Dotted 'module.ClassName' (or assembly module when assembly=true).",
+            "type": "string"
+          },
+          "dfam_params": {
+            "additionalProperties": false,
+            "description": "Optional process parameters forwarded to dfam_check.run_dfam_check.",
+            "properties": {
+              "expected_solids": {
+                "type": "integer"
+              },
+              "first_layer_height": {
+                "type": "number"
+              },
+              "layer_height": {
+                "type": "number"
+              },
+              "line_width": {
+                "type": "number"
+              },
+              "max_bridge_mm": {
+                "type": "number"
+              },
+              "max_overhang_deg": {
+                "type": "number"
+              },
+              "nozzle": {
+                "type": "number"
+              },
+              "rotate_xyz": {
+                "items": {
+                  "type": "number"
+                },
+                "maxItems": 3,
+                "minItems": 3,
+                "type": "array"
+              },
+              "spacing": {
+                "type": "number"
+              },
+              "strict_grid": {
+                "type": "boolean"
+              }
+            },
+            "type": "object"
+          },
+          "params": {
+            "description": "Optional constructor / assemble() kwargs as a JSON object.",
+            "type": "object"
+          },
+          "step_path": {
+            "description": "Path to a .step / .stp file (mutually exclusive with class_path).",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "inspect_model"
     },
     {
       "description": "List the engine's model classes (from the committed engine_api.json), with optional module-prefix / name-substring filters.",
@@ -102,6 +263,59 @@
         "type": "object"
       },
       "name": "query_engine_class"
+    },
+    {
+      "description": "Slice a model or STEP file along X/Y/Z planes and export section SVGs with optional edge geometry measurements.",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "axis": {
+            "description": "Normal axis of the slice plane(s).",
+            "enum": [
+              "X",
+              "Y",
+              "Z"
+            ],
+            "type": "string"
+          },
+          "class_path": {
+            "description": "Dotted 'module.ClassName' path (mutually exclusive with step_path).",
+            "type": "string"
+          },
+          "include_report": {
+            "default": true,
+            "description": "Include per-edge circle/line/ellipse geometry measurements.",
+            "type": "boolean"
+          },
+          "params": {
+            "description": "Optional constructor kwargs as a JSON object.",
+            "type": "object"
+          },
+          "positions": {
+            "description": "Slice coordinate positions along the chosen axis (mm).",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "return_inline": {
+            "default": false,
+            "description": "Opt-in inline SVG text (<= 256 KiB cap per slice).",
+            "type": "boolean"
+          },
+          "step_path": {
+            "description": "Path to a .step / .stp file (mutually exclusive with class_path).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "axis",
+          "positions"
+        ],
+        "type": "object"
+      },
+      "name": "section_model"
     }
   ]
 }

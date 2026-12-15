@@ -150,6 +150,33 @@ def vec3(gp_obj) -> dict:
     }
 
 
+def as_shape(shape_or_wp: Any, label: str = "Workplane") -> cq.Shape:
+    """Normalize a ``cq.Workplane`` (including multi-solid) or ``cq.Shape`` to ``cq.Shape``."""
+    if isinstance(shape_or_wp, cq.Shape):
+        return shape_or_wp
+    if isinstance(shape_or_wp, cq.Workplane):
+        vals = shape_or_wp.vals()
+        if not vals:
+            raise ValueError(f"{label}: Workplane contains no geometry")
+        return vals[0] if len(vals) == 1 else cq.Compound.makeCompound(vals)
+    raise ValueError(
+        f"{label}: expected cq.Workplane or cq.Shape, got {type(shape_or_wp).__name__}"
+    )
+
+
+def rotate_xyz(shape_or_wp: Any, angles_deg: tuple[float, float, float]) -> Any:
+    """Apply extrinsic ``(rx, ry, rz)`` degree rotations around world X, Y, Z."""
+    rx, ry, rz = angles_deg
+    obj = shape_or_wp
+    if rx:
+        obj = obj.rotate((0, 0, 0), (1, 0, 0), float(rx))
+    if ry:
+        obj = obj.rotate((0, 0, 0), (0, 1, 0), float(ry))
+    if rz:
+        obj = obj.rotate((0, 0, 0), (0, 0, 1), float(rz))
+    return obj
+
+
 def face_area(occ_face) -> float:
     """Surface area of an OCC face.
 

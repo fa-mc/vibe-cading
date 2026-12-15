@@ -59,7 +59,7 @@ from OCP.GeomAbs import (
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 
-from vibe_cading.tools.step_primitives import StepLoadError, load_step  # noqa: E402
+from vibe_cading.tools.step_primitives import StepLoadError, as_shape, load_step  # noqa: E402
 
 
 # Axis label → (normal direction, projection axes for 2D SVG)
@@ -267,6 +267,70 @@ def _polylines_to_svg(
     return "\n".join(svg_lines)
 
 
+def slice_solid(
+    occ_shape,
+    axis: str,
+    positions: list[float],
+    out_dir: Path,
+    stem: str,
+    *,
+    report: bool = False,
+) -> dict:
+    """Slice an in-memory OCC/CadQuery shape at *positions* along *axis* and write SVGs.
+
+    Returns ``{"axis": axis, "slices": [{"position", "svg_path", "edge_count", "report"}, ...]}``
+    without printing to stdout (safe for MCP/programmatic callers).
+    """
+    import cadquery as cq
+
+    raw_occ = (
+        as_shape(occ_shape, label=stem).wrapped
+        if isinstance(occ_shape, (cq.Workplane, cq.Shape))
+        else occ_shape
+    )
+
+    axis = axis.upper()
+    if axis not in _AXIS_CONFIG:
+        raise ValueError(f"Unknown slice axis {axis!r} (expected X, Y, or Z)")
+
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    _, (u_label, v_label), _ = _AXIS_CONFIG[axis]
+
+    used_fnames: set[str] = set()
+    slices: list[dict] = []
+    for idx, pos in enumerate(positions):
+        pos_f = float(pos)
+        result_shape = _build_section_shape(raw_occ, axis, pos_f)
+        polylines = _polylines_from_shape(result_shape, axis) if result_shape is not None else []
+        title = f"{stem} section {axis}={pos_f:.2f}"
+        svg = _polylines_to_svg(polylines, u_label, v_label, title=title)
+
+        fname = f"{stem}_section_{axis}_{pos_f:.2f}.svg"
+        if fname in used_fnames:
+            fname = f"{stem}_section_{axis}_{pos_f:.4f}_{idx}.svg"
+        used_fnames.add(fname)
+        svg_path = out_dir / fname
+        svg_path.write_text(svg, encoding="utf-8")
+
+        edge_data = None
+        if report:
+            edge_data = (
+                _analyse_section_edges(result_shape, axis)
+                if result_shape is not None
+                else []
+            )
+
+        slices.append({
+            "position": pos_f,
+            "svg_path": str(svg_path),
+            "edge_count": len(polylines),
+            "report": edge_data,
+        })
+
+    return {"axis": axis, "slices": slices}
+
+
 def slice_step(
     path: str | Path,
     axis: str = "Z",
@@ -299,9 +363,6 @@ def slice_step(
         Paths of written SVG files.
     """
     path = Path(path)
-    out_dir = Path(out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
-
     loaded = load_step(path)
     solid = loaded.occ_compound
     bb = loaded.shape.BoundingBox()
@@ -333,27 +394,19 @@ def slice_step(
             round(lo + span * 0.75, 4),
         ]
 
-    _, (u_label, v_label), _ = _AXIS_CONFIG[axis]
     _ax_labels = {"Z": ("X", "Y"), "Y": ("X", "Z"), "X": ("Y", "Z")}
     u_ax, v_ax = _ax_labels[axis]
-    stem = path.stem
+    result = slice_solid(solid, axis, pos_list, Path(out_dir), path.stem, report=report)
     written: list[Path] = []
 
-    for pos in pos_list:
-        result_shape = _build_section_shape(solid, axis, pos)
-        polylines = _polylines_from_shape(result_shape, axis) if result_shape is not None else []
-        title = f"{stem} section {axis}={pos:.2f}"
-        svg = _polylines_to_svg(polylines, u_label, v_label, title=title)
-
-        fname = f"{stem}_section_{axis}_{pos:.2f}.svg"
-        svg_path = out_dir / fname
-        svg_path.write_text(svg, encoding="utf-8")
+    for sl in result["slices"]:
+        svg_path = Path(sl["svg_path"])
         written.append(svg_path)
-        print(f"WROTE {svg_path}  ({len(polylines)} edges)")
+        print(f"WROTE {svg_path}  ({sl['edge_count']} edges)")
 
-        if report and result_shape is not None:
-            edge_data = _analyse_section_edges(result_shape, axis)
-            print(f"  {axis} = {pos:+.3f}  ({len(edge_data)} edges)")
+        if report and sl["report"] is not None:
+            edge_data = sl["report"]
+            print(f"  {axis} = {sl['position']:+.3f}  ({len(edge_data)} edges)")
             for e in edge_data:
                 if e["type"] == "circle":
                     cx, cy = e["centre"]

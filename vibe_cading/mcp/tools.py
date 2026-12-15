@@ -13,7 +13,7 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-"""The four SDK-free MCP tool handlers + their JSON-schemas (R2/R3/R4/R9).
+"""The seven SDK-free MCP tool handlers + their JSON-schemas (R2/R3/R4/R9).
 
 Each handler is a plain ``def handler(args: dict) -> dict`` paired with a plain
 ``*_SCHEMA`` JSON-schema dict (no ``mcp`` SDK types).  ``server.py`` iterates the
@@ -57,6 +57,10 @@ from vibe_cading.mcp.contract import TOOL_CONTRACT_VERSION
 # SVG text may be returned inline only under this byte cap; STEP/STL are never
 # inlined (binary base64 bloats the JSON-RPC frame).  256 KiB.
 MAX_INLINE_SVG_BYTES = 256 * 1024
+
+# PNG / contact-sheet artifacts may be attached as ImageContent when
+# return_inline=True and the file is at or below this byte cap.  512 KiB.
+MAX_INLINE_PNG_BYTES = 512 * 1024
 
 # Namespaced temp-dir prefix so compile artifacts are greppable/sweepable and
 # never touch the repo tree.  Cleanup is deferred to the OS temp reaper, NOT
@@ -322,17 +326,23 @@ COMPILE_MODEL_SCHEMA: dict[str, Any] = {
         },
         "outputs": {
             "type": "array",
-            "items": {"type": "string", "enum": ["step", "stl", "svg"]},
+            "items": {"type": "string", "enum": ["step", "stl", "svg", "png", "sheet"]},
             "description": "Artifact formats to produce. Defaults to [\"step\"].",
         },
         "views": {
             "type": "array",
             "items": {"type": "string"},
-            "description": "View names for svg output (used only when 'svg' in outputs). Defaults to [\"iso_ne\"].",
+            "description": (
+                "View names for svg/png/sheet output. Defaults to [\"iso_ne\"] for "
+                "svg/png and [\"iso_ne\", \"iso_sw\", \"top\", \"front\"] for sheet."
+            ),
         },
         "return_inline": {
             "type": "boolean",
-            "description": "Opt-in inline SVG text (svg only, under a 256 KiB cap). Defaults to false.",
+            "description": (
+                "Opt-in inline SVG text (<= 256 KiB) or ImageContent attachment for "
+                "png/sheet (<= 512 KiB). Defaults to false."
+            ),
         },
     },
     "required": ["class_path"],
@@ -353,74 +363,101 @@ def _params_object_to_kv(params: dict[str, Any]) -> list[str]:
     return [f"{k}={v}" for k, v in params.items()]
 
 
-def compile_model(args: dict[str, Any]) -> dict[str, Any]:
-    """Compile a model on the local machine, returning artifact file paths (R4).
-
-    Reuses ``model_loader.instantiate`` / ``parse_params`` and
-    ``preview.export_previews(quiet=True)``; re-derives **no** param-parsing,
-    ``sys.path`` handling, or solid resolution.  STEP/STL are exported via
-    ``cq.exporters.export`` on ``model_loader.resolve_solid(instance)`` — the
-    one ``cq.exporters`` call this layer adds, and only for the binary formats
-    ``export_previews`` does not produce; SVG always routes through
-    ``export_previews``.
-
-    Tolerance posture: ``compile_model`` threads **no** ``ToleranceProfile``.
-    Tolerance is whatever the model class constructor resolves on its own (via
-    ``get_profile`` / ``.env``); a client wanting a specific fit passes it via
-    ``params`` if the class exposes it.  This omission is intentional.
-
-    Artifacts are written under ``tempfile.mkdtemp(prefix="vibe_cading_mcp_")``
-    (the OS temp root, never the repo tree).  Cleanup is deferred to the OS temp
-    reaper because the file-path return contract requires the file to outlive
-    the call (eager delete would race the local client opening the path).
-    """
-    class_path = args.get("class_path")
-    if not class_path:
+def _load_target(
+    *,
+    class_path: Any = None,
+    step_path: Any = None,
+    params_obj: Any = None,
+    assembly: bool = False,
+) -> tuple[str, Any, list[tuple[Any, str, str]]]:
+    """Load a model class, assembly module, or STEP file into ``(label, solid, pieces)``."""
+    has_class = bool(class_path)
+    has_step = bool(step_path)
+    if has_class == has_step:
         raise _ToolError(
             "bad_params",
-            "compile_model requires a non-empty 'class_path'",
-            repr(class_path),
+            "Provide exactly one of 'class_path' or 'step_path'",
+            f"class_path={class_path!r}, step_path={step_path!r}",
         )
-
-    params_obj = args.get("params") or {}
+    if assembly and has_step:
+        raise _ToolError(
+            "bad_params",
+            "'assembly=true' cannot be combined with 'step_path'",
+            repr(step_path),
+        )
+    if params_obj is None:
+        params_obj = {}
     if not isinstance(params_obj, dict):
         raise _ToolError(
             "bad_params",
-            "compile_model 'params' must be a JSON object",
+            "'params' must be a JSON object",
             repr(params_obj),
         )
-    outputs = args.get("outputs") or ["step"]
-    views = args.get("views") or ["iso_ne"]
-    return_inline = bool(args.get("return_inline", False))
 
-    unknown_formats = [o for o in outputs if o not in ("step", "stl", "svg")]
-    if unknown_formats:
-        raise _ToolError(
-            "bad_params",
-            f"Unknown output format(s): {unknown_formats}",
-            "valid formats: step, stl, svg",
-        )
+    from vibe_cading.tools import model_loader
+    from vibe_cading.tools.step_primitives import StepLoadError, load_step
 
-    # Lazy imports — keep tools.py import SDK-free AND CadQuery-free at module
-    # load; CadQuery is pulled in here, only when a compile actually runs.
-    import cadquery as cq
-
-    from vibe_cading.tools import model_loader, preview
-
-    # ---- param-parsing (reuse parse_params' cast ladder; no re-derivation) ---
     try:
         params = model_loader.parse_params(_params_object_to_kv(params_obj))
     except ValueError as exc:
         raise _ToolError("bad_params", f"Invalid params: {exc}", str(exc)) from exc
 
-    out_dir = Path(tempfile.mkdtemp(prefix=_TEMP_PREFIX))
-    artifacts: list[dict[str, Any]] = []
+    if has_step:
+        if not isinstance(step_path, str):
+            raise _ToolError("bad_params", "'step_path' must be a string", repr(step_path))
+        try:
+            loaded = load_step(step_path)
+            label = Path(step_path).stem
+            return label, loaded.wp, [(loaded.wp, label, "royalblue")]
+        except StepLoadError as exc:
+            code = "bad_params" if not Path(step_path).exists() else "model_error"
+            raise _ToolError(code, f"Could not load STEP file: {exc}", str(step_path)) from exc
+        except Exception as exc:  # noqa: BLE001
+            raise _ToolError(
+                "compile_failed",
+                "CadQuery failed while loading STEP file",
+                f"{type(exc).__name__}: {exc}",
+            ) from exc
 
-    # ---- instantiate (let model_loader own dotted-path resolution) ----------
+    if not isinstance(class_path, str):
+        raise _ToolError("bad_params", "'class_path' must be a string", repr(class_path))
+
+    if assembly:
+        try:
+            label = class_path.rsplit(".", 1)[-1]
+            pieces = model_loader.load_assembly(class_path, params)
+            solid = model_loader.pieces_to_workplane(pieces)
+            return label, solid, pieces
+        except ModuleNotFoundError as exc:
+            raise _ToolError(
+                "module_not_found",
+                f"Could not import assembly module for {class_path!r}",
+                str(exc),
+            ) from exc
+        except AttributeError as exc:
+            raise _ToolError(
+                "class_not_found",
+                f"Assembly module missing assemble() for {class_path!r}",
+                str(exc),
+            ) from exc
+        except TypeError as exc:
+            raise _ToolError(
+                "bad_params",
+                f"assemble() rejected params: {exc}",
+                str(exc),
+            ) from exc
+        except ValueError as exc:
+            raise _ToolError("model_error", f"Assembly raised: {exc}", str(exc)) from exc
+        except Exception as exc:  # noqa: BLE001
+            raise _ToolError(
+                "compile_failed",
+                "CadQuery failed during assembly load",
+                f"{type(exc).__name__}: {exc}",
+            ) from exc
+
     try:
-        instance = model_loader.instantiate(class_path, params)
+        cls = model_loader.load_class(class_path)
     except ValueError as exc:
-        # load_class raises ValueError for a path with no '.'
         raise _ToolError(
             "bad_class_path",
             "class_path must be 'module.ClassName'",
@@ -438,29 +475,192 @@ def compile_model(args: dict[str, Any]) -> dict[str, Any]:
             f"Module has no such class for {class_path!r}",
             str(exc),
         ) from exc
+
+    try:
+        instance = cls(**params)
     except TypeError as exc:
-        # constructor rejected the kwargs (unexpected / missing)
         raise _ToolError(
             "bad_params",
             f"Constructor rejected params: {exc}",
             str(exc),
         ) from exc
+    except ValueError as exc:
+        raise _ToolError(
+            "model_error",
+            f"Model constructor raised: {exc}",
+            str(exc),
+        ) from exc
+    except Exception as exc:  # noqa: BLE001
+        raise _ToolError(
+            "compile_failed",
+            "CadQuery failed during instantiation",
+            f"{type(exc).__name__}: {exc}",
+        ) from exc
 
-    class_name = class_path.rsplit(".", 1)[-1]
+    try:
+        solid = model_loader.resolve_solid(instance)
+    except ValueError as exc:
+        raise _ToolError(
+            "model_error",
+            f"Model raised while resolving solid: {exc}",
+            str(exc),
+        ) from exc
 
-    # ---- STEP / STL via resolve_solid (NOT a bare .solid; R4 MUST-NOT) -------
+    label = class_path.rsplit(".", 1)[-1]
+    return label, solid, [(solid, label, "royalblue")]
+
+
+def _geometry_summary(solid: Any, label: str) -> dict[str, Any]:
+    """Compute compact geometry metrics from an already-built solid."""
+    from vibe_cading.tools import step_summary
+
+    summary = step_summary.summarise_workplane(solid, label=label)
+    bb = summary["bbox"]
+    return {
+        "solids": summary["solids"],
+        "topology_ok": summary["solids"] == 1,
+        "volume_mm3": summary["volume"],
+        "bbox": {
+            k: bb[k]
+            for k in (
+                "xmin",
+                "xmax",
+                "ymin",
+                "ymax",
+                "zmin",
+                "zmax",
+                "xspan",
+                "yspan",
+                "zspan",
+            )
+        },
+    }
+
+
+def _attach_inline_svg(artifact: dict[str, Any], svg_path: Path) -> None:
+    size = svg_path.stat().st_size
+    if size <= MAX_INLINE_SVG_BYTES:
+        artifact["inline"] = svg_path.read_text(encoding="utf-8")
+    else:
+        artifact["note"] = "svg exceeded inline cap; path-only"
+
+
+def _attach_inline_png(artifact: dict[str, Any], png_path: Path) -> None:
+    size = png_path.stat().st_size
+    if size <= MAX_INLINE_PNG_BYTES:
+        artifact["inline_attached"] = True
+    else:
+        artifact["note"] = "png exceeded inline cap; path-only"
+
+
+def _require_pos_float(raw: Any, field: str) -> float:
+    import math
+
+    if (
+        isinstance(raw, bool)
+        or not isinstance(raw, (int, float))
+        or not math.isfinite(float(raw))
+        or float(raw) <= 0.0
+    ):
+        raise _ToolError("bad_params", f"{field} must be a positive finite number", repr(raw))
+    return float(raw)
+
+
+def _require_bool(raw: Any, field: str) -> bool:
+    if not isinstance(raw, bool):
+        raise _ToolError("bad_params", f"{field} must be a boolean", repr(raw))
+    return raw
+
+
+def compile_model(args: dict[str, Any]) -> dict[str, Any]:
+    """Compile a model once on the local machine and return artifacts + geometry summary."""
+    class_path = args.get("class_path")
+    if not class_path:
+        raise _ToolError(
+            "bad_params",
+            "compile_model requires a non-empty 'class_path'",
+            repr(class_path),
+        )
+
+    raw_params = args.get("params")
+    params_obj = {} if raw_params is None else raw_params
+    if not isinstance(params_obj, dict):
+        raise _ToolError(
+            "bad_params",
+            "compile_model 'params' must be a JSON object",
+            repr(params_obj),
+        )
+
+    raw_outputs = args.get("outputs")
+    if raw_outputs is None:
+        outputs = ["step"]
+    elif (
+        not isinstance(raw_outputs, list)
+        or not raw_outputs
+        or any(not isinstance(o, str) for o in raw_outputs)
+    ):
+        raise _ToolError(
+            "bad_params",
+            "compile_model 'outputs' must be a non-empty array of format names",
+            repr(raw_outputs),
+        )
+    else:
+        outputs = raw_outputs
+
+    explicit_views = args.get("views")
+    if explicit_views is not None and (
+        not isinstance(explicit_views, list)
+        or not explicit_views
+        or any(not isinstance(v, str) for v in explicit_views)
+    ):
+        raise _ToolError(
+            "bad_params",
+            "compile_model 'views' must be a non-empty array of view names",
+            repr(explicit_views),
+        )
+
+    return_inline = _require_bool(args.get("return_inline", False), "compile_model 'return_inline'")
+
+    valid_formats = ("step", "stl", "svg", "png", "sheet")
+    unknown_formats = [o for o in outputs if o not in valid_formats]
+    if unknown_formats:
+        raise _ToolError(
+            "bad_params",
+            f"Unknown output format(s): {unknown_formats}",
+            "valid formats: step, stl, svg, png, sheet",
+        )
+
+    # Lazy imports — keep tools.py import SDK-free AND CadQuery-free at module
+    # load; CadQuery is pulled in here, only when a compile actually runs.
+    import cadquery as cq
+
+    from vibe_cading.tools import model_loader, preview, render_png
+
+    try:
+        resolved_views = model_loader.expand_views(explicit_views, ["iso_ne"])
+    except ValueError as exc:
+        raise _ToolError("bad_view", f"Unknown view(s): {exc}", str(exc)) from exc
+
+    class_name, solid, pieces = _load_target(
+        class_path=class_path,
+        params_obj=params_obj,
+        assembly=False,
+    )
+    out_dir = Path(tempfile.mkdtemp(prefix=_TEMP_PREFIX))
+    artifacts: list[dict[str, Any]] = []
+
+    try:
+        geometry_summary = _geometry_summary(solid, class_name)
+    except Exception as exc:  # noqa: BLE001
+        raise _ToolError(
+            "compile_failed",
+            "CadQuery failed while summarizing solid",
+            f"{type(exc).__name__}: {exc}",
+        ) from exc
+
+    # ---- STEP / STL from the single built solid -----------------------------
     binary_formats = [o for o in outputs if o in ("step", "stl")]
     if binary_formats:
-        try:
-            solid = model_loader.resolve_solid(instance)
-        except ValueError as exc:
-            # instance has no .solid attribute
-            raise _ToolError(
-                "model_error",
-                f"Model raised while resolving solid: {exc}",
-                str(exc),
-            ) from exc
-
         export_map = {
             "step": cq.exporters.ExportTypes.STEP,
             "stl": cq.exporters.ExportTypes.STL,
@@ -470,9 +670,7 @@ def compile_model(args: dict[str, Any]) -> dict[str, Any]:
             path = out_dir / f"{class_name}.{suffix_map[fmt]}"
             try:
                 cq.exporters.export(solid, str(path), export_map[fmt])
-            except Exception as exc:  # noqa: BLE001 — broad catch-all is intentional
-                # Any OCCT/CadQuery export failure becomes a clean tool error,
-                # never a stdio crash.
+            except Exception as exc:  # noqa: BLE001
                 raise _ToolError(
                     "compile_failed",
                     "CadQuery failed during compile",
@@ -480,42 +678,548 @@ def compile_model(args: dict[str, Any]) -> dict[str, Any]:
                 ) from exc
             artifacts.append({"format": fmt, "path": str(path)})
 
-    # ---- SVG via export_previews(quiet=True) (reuse; no cq.exporters dup) ----
+    # ---- SVG via export_previews_for_solid (builds once!) -------------------
     if "svg" in outputs:
         try:
-            written = preview.export_previews(
-                class_path, out_dir, params, views, quiet=True
+            written = preview.export_previews_for_solid(
+                solid, class_name, out_dir, views=resolved_views, quiet=True
             )
         except ValueError as exc:
-            # export_previews raises ValueError on an unknown view name.
             raise _ToolError("bad_view", f"Unknown view(s): {exc}", str(exc)) from exc
-        except Exception as exc:  # noqa: BLE001 — broad catch-all is intentional
+        except Exception as exc:  # noqa: BLE001
             raise _ToolError(
                 "compile_failed",
                 "CadQuery failed during compile",
                 f"{type(exc).__name__}: {exc}",
             ) from exc
 
-        # export_previews writes "<ClassName>_<view>.svg"; recover the view from
-        # the filename so the artifact carries the right "view" field.
         for svg_path in written:
-            view = svg_path.stem[len(class_name) + 1:]  # strip "<ClassName>_"
+            view = svg_path.stem[len(class_name) + 1:]
             artifact: dict[str, Any] = {
                 "format": "svg",
                 "view": view,
                 "path": str(svg_path),
             }
             if return_inline:
-                size = svg_path.stat().st_size
-                if size <= MAX_INLINE_SVG_BYTES:
-                    artifact["inline"] = svg_path.read_text(encoding="utf-8")
-                else:
-                    artifact["note"] = "svg exceeded inline cap; path-only"
+                _attach_inline_svg(artifact, svg_path)
             artifacts.append(artifact)
+
+    # ---- Shaded PNG / multi-view contact sheet via render_png ---------------
+    if "png" in outputs:
+        for view in resolved_views:
+            png_path = out_dir / f"{class_name}_{view}.png"
+            try:
+                render_png.render_png(pieces, png_path, view=view)
+            except ValueError as exc:
+                raise _ToolError("bad_view", f"Unknown view(s): {exc}", str(exc)) from exc
+            except Exception as exc:  # noqa: BLE001
+                raise _ToolError(
+                    "compile_failed",
+                    "CadQuery/VTK failed during PNG render",
+                    f"{type(exc).__name__}: {exc}",
+                ) from exc
+            artifact = {
+                "format": "png",
+                "view": view,
+                "path": str(png_path),
+            }
+            if return_inline:
+                _attach_inline_png(artifact, png_path)
+            artifacts.append(artifact)
+
+    if "sheet" in outputs:
+        sheet_views = resolved_views if explicit_views is not None else None
+        sheet_path = out_dir / f"{class_name}_sheet.png"
+        try:
+            render_png.render_contact_sheet(
+                pieces, sheet_path, views=sheet_views, title=class_name
+            )
+        except ValueError as exc:
+            raise _ToolError("bad_view", f"Unknown view(s): {exc}", str(exc)) from exc
+        except Exception as exc:  # noqa: BLE001
+            raise _ToolError(
+                "compile_failed",
+                "CadQuery/VTK failed during contact-sheet render",
+                f"{type(exc).__name__}: {exc}",
+            ) from exc
+        artifact = {
+            "format": "sheet",
+            "views": list(sheet_views or render_png.DEFAULT_SHEET_VIEWS),
+            "path": str(sheet_path),
+        }
+        if return_inline:
+            _attach_inline_png(artifact, sheet_path)
+        artifacts.append(artifact)
 
     return {
         "tool_contract_version": TOOL_CONTRACT_VERSION,
+        "geometry_summary": geometry_summary,
         "artifacts": artifacts,
+    }
+
+
+# --------------------------------------------------------------------------
+# Tool 5: inspect_model
+# --------------------------------------------------------------------------
+
+_INSPECT_VALID_CHECKS = ("topology", "summary", "holes", "faces", "dfam")
+
+INSPECT_MODEL_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "class_path": {
+            "type": "string",
+            "description": "Dotted 'module.ClassName' (or assembly module when assembly=true).",
+        },
+        "step_path": {
+            "type": "string",
+            "description": "Path to a .step / .stp file (mutually exclusive with class_path).",
+        },
+        "params": {
+            "type": "object",
+            "description": "Optional constructor / assemble() kwargs as a JSON object.",
+        },
+        "assembly": {
+            "type": "boolean",
+            "default": False,
+            "description": "Treat class_path as an assembly module exposing assemble().",
+        },
+        "checks": {
+            "type": "array",
+            "items": {"type": "string", "enum": list(_INSPECT_VALID_CHECKS)},
+            "description": "Checks to run. Defaults to [\"topology\", \"summary\", \"dfam\"].",
+        },
+        "dfam_params": {
+            "type": "object",
+            "description": "Optional process parameters forwarded to dfam_check.run_dfam_check.",
+            "properties": {
+                "nozzle": {"type": "number"},
+                "line_width": {"type": "number"},
+                "layer_height": {"type": "number"},
+                "first_layer_height": {"type": "number"},
+                "max_overhang_deg": {"type": "number"},
+                "max_bridge_mm": {"type": "number"},
+                "rotate_xyz": {
+                    "type": "array",
+                    "items": {"type": "number"},
+                    "minItems": 3,
+                    "maxItems": 3,
+                },
+                "expected_solids": {"type": "integer"},
+                "spacing": {"type": "number"},
+                "strict_grid": {"type": "boolean"},
+            },
+            "additionalProperties": False,
+        },
+    },
+    "additionalProperties": False,
+}
+
+
+_DFAM_ALLOWED_KEYS = frozenset({
+    "nozzle",
+    "line_width",
+    "layer_height",
+    "first_layer_height",
+    "max_overhang_deg",
+    "max_bridge_mm",
+    "rotate_xyz",
+    "expected_solids",
+    "spacing",
+    "strict_grid",
+})
+
+
+def _validate_vec3(raw: Any, field: str) -> tuple[float, float, float]:
+    import math
+
+    if (
+        not isinstance(raw, list)
+        or len(raw) != 3
+        or any(
+            isinstance(v, bool)
+            or not isinstance(v, (int, float))
+            or not math.isfinite(float(v))
+            for v in raw
+        )
+    ):
+        raise _ToolError("bad_params", f"{field} must be a 3-number array [x, y, z]", repr(raw))
+    return (float(raw[0]), float(raw[1]), float(raw[2]))
+
+
+def _validate_dfam_params(dfam_params: dict[str, Any]) -> dict[str, Any]:
+    import math
+
+    unknown = sorted(set(dfam_params) - _DFAM_ALLOWED_KEYS)
+    if unknown:
+        raise _ToolError(
+            "bad_params",
+            f"Unknown dfam_params key(s): {unknown}",
+            f"valid keys: {sorted(_DFAM_ALLOWED_KEYS)}",
+        )
+
+    nozzle = _require_pos_float(dfam_params["nozzle"], "dfam_params.nozzle") if "nozzle" in dfam_params else 0.4
+    line_width = (
+        _require_pos_float(dfam_params["line_width"], "dfam_params.line_width")
+        if "line_width" in dfam_params
+        else 0.45
+    )
+    layer_height = (
+        _require_pos_float(dfam_params["layer_height"], "dfam_params.layer_height")
+        if "layer_height" in dfam_params
+        else 0.2
+    )
+    raw_h0 = dfam_params.get("first_layer_height")
+    first_layer_height = (
+        _require_pos_float(raw_h0, "dfam_params.first_layer_height")
+        if raw_h0 is not None
+        else None
+    )
+
+    if "max_overhang_deg" in dfam_params:
+        raw_ov = dfam_params["max_overhang_deg"]
+        if (
+            isinstance(raw_ov, bool)
+            or not isinstance(raw_ov, (int, float))
+            or not math.isfinite(float(raw_ov))
+            or not (0.0 < float(raw_ov) < 90.0)
+        ):
+            raise _ToolError(
+                "bad_params",
+                "dfam_params.max_overhang_deg must be a number in (0, 90)",
+                repr(raw_ov),
+            )
+        max_overhang_deg = float(raw_ov)
+    else:
+        max_overhang_deg = 45.0
+
+    max_bridge_mm = (
+        _require_pos_float(dfam_params["max_bridge_mm"], "dfam_params.max_bridge_mm")
+        if "max_bridge_mm" in dfam_params
+        else 10.0
+    )
+    raw_spacing = dfam_params.get("spacing")
+    spacing = (
+        _require_pos_float(raw_spacing, "dfam_params.spacing")
+        if raw_spacing is not None
+        else None
+    )
+
+    if "expected_solids" in dfam_params:
+        raw_solids = dfam_params["expected_solids"]
+        if isinstance(raw_solids, bool) or not isinstance(raw_solids, int) or raw_solids < 1:
+            raise _ToolError(
+                "bad_params",
+                "dfam_params.expected_solids must be an integer >= 1",
+                repr(raw_solids),
+            )
+        expected_solids = raw_solids
+    else:
+        expected_solids = 1
+
+    strict_grid = _require_bool(dfam_params.get("strict_grid", False), "dfam_params.strict_grid")
+
+    rotate_xyz = (
+        _validate_vec3(dfam_params["rotate_xyz"], "dfam_params.rotate_xyz")
+        if dfam_params.get("rotate_xyz") is not None
+        else None
+    )
+
+    return {
+        "nozzle": nozzle,
+        "line_width": line_width,
+        "layer_height": layer_height,
+        "first_layer_height": first_layer_height,
+        "max_overhang_deg": max_overhang_deg,
+        "max_bridge_mm": max_bridge_mm,
+        "rotate_xyz": rotate_xyz,
+        "expected_solids": expected_solids,
+        "spacing": spacing,
+        "strict_grid": strict_grid,
+    }
+
+
+def inspect_model(args: dict[str, Any]) -> dict[str, Any]:
+    """Run topology, geometry summary, feature detection, and/or DfAM checks."""
+    raw_checks = args.get("checks")
+    checks = ["topology", "summary", "dfam"] if raw_checks is None else raw_checks
+    if not isinstance(checks, list) or not checks or any(not isinstance(c, str) for c in checks):
+        raise _ToolError("bad_params", "'checks' must be a non-empty array of check names", repr(checks))
+    unknown_checks = [c for c in checks if c not in _INSPECT_VALID_CHECKS]
+    if unknown_checks:
+        raise _ToolError(
+            "bad_params",
+            f"Unknown inspect check(s): {unknown_checks}",
+            f"valid checks: {', '.join(_INSPECT_VALID_CHECKS)}",
+        )
+
+    raw_dfam = args.get("dfam_params")
+    dfam_params = {} if raw_dfam is None else raw_dfam
+    if not isinstance(dfam_params, dict):
+        raise _ToolError("bad_params", "'dfam_params' must be a JSON object", repr(dfam_params))
+
+    assembly_flag = _require_bool(args.get("assembly", False), "'assembly'")
+    validated_dfam = _validate_dfam_params(dfam_params)
+    expected_solids = validated_dfam["expected_solids"]
+    label, solid, _pieces = _load_target(
+        class_path=args.get("class_path"),
+        step_path=args.get("step_path"),
+        params_obj=args.get("params"),
+        assembly=assembly_flag,
+    )
+
+    from vibe_cading.tools import dfam_check, face_catalog, hole_finder, step_summary
+
+    result: dict[str, Any] = {
+        "tool_contract_version": TOOL_CONTRACT_VERSION,
+        "target": label,
+    }
+    overall_ok = True
+
+    try:
+        summary_data = None
+        if "summary" in checks or "topology" in checks:
+            summary_data = step_summary.summarise_workplane(solid, label=label)
+
+        if "topology" in checks:
+            n_solids = summary_data["solids"]
+            topo_ok = n_solids == expected_solids and n_solids > 0
+            result["topology"] = {
+                "ok": topo_ok,
+                "solids": n_solids,
+                "expected_solids": expected_solids,
+            }
+            if not topo_ok:
+                overall_ok = False
+
+        if "summary" in checks:
+            result["summary"] = summary_data
+
+        if "holes" in checks:
+            result["holes"] = hole_finder.find_cylindrical_features_from_wp(solid)
+
+        if "faces" in checks:
+            result["faces"] = face_catalog.catalog_faces_from_wp(solid)
+
+        if "dfam" in checks:
+            try:
+                dfam_report = dfam_check.run_dfam_check(
+                    solid,
+                    **validated_dfam,
+                )
+            except ValueError as exc:
+                raise _ToolError("bad_params", f"Invalid dfam_params: {exc}", str(exc)) from exc
+            result["dfam"] = dfam_report
+            if not dfam_report["ok"]:
+                overall_ok = False
+    except _ToolError:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        raise _ToolError(
+            "compile_failed",
+            "Inspection failed during execution",
+            f"{type(exc).__name__}: {exc}",
+        ) from exc
+
+    result["ok"] = overall_ok
+    return result
+
+
+# --------------------------------------------------------------------------
+# Tool 6: section_model
+# --------------------------------------------------------------------------
+
+SECTION_MODEL_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "class_path": {
+            "type": "string",
+            "description": "Dotted 'module.ClassName' path (mutually exclusive with step_path).",
+        },
+        "step_path": {
+            "type": "string",
+            "description": "Path to a .step / .stp file (mutually exclusive with class_path).",
+        },
+        "params": {
+            "type": "object",
+            "description": "Optional constructor kwargs as a JSON object.",
+        },
+        "axis": {
+            "type": "string",
+            "enum": ["X", "Y", "Z"],
+            "description": "Normal axis of the slice plane(s).",
+        },
+        "positions": {
+            "type": "array",
+            "items": {"type": "number"},
+            "minItems": 1,
+            "description": "Slice coordinate positions along the chosen axis (mm).",
+        },
+        "include_report": {
+            "type": "boolean",
+            "default": True,
+            "description": "Include per-edge circle/line/ellipse geometry measurements.",
+        },
+        "return_inline": {
+            "type": "boolean",
+            "default": False,
+            "description": "Opt-in inline SVG text (<= 256 KiB cap per slice).",
+        },
+    },
+    "required": ["axis", "positions"],
+    "additionalProperties": False,
+}
+
+
+def section_model(args: dict[str, Any]) -> dict[str, Any]:
+    """Slice a model or STEP file at *positions* along *axis* and emit section SVGs."""
+    import math
+
+    axis = args.get("axis")
+    if axis not in ("X", "Y", "Z"):
+        raise _ToolError("bad_params", "'axis' must be 'X', 'Y', or 'Z'", repr(axis))
+
+    positions = args.get("positions")
+    if (
+        not isinstance(positions, list)
+        or not positions
+        or any(
+            isinstance(p, bool)
+            or not isinstance(p, (int, float))
+            or not math.isfinite(float(p))
+            for p in positions
+        )
+    ):
+        raise _ToolError(
+            "bad_params",
+            "'positions' must be a non-empty array of finite numbers",
+            repr(positions),
+        )
+
+    include_report = _require_bool(args.get("include_report", True), "'include_report'")
+    return_inline = _require_bool(args.get("return_inline", False), "'return_inline'")
+
+    label, solid, _pieces = _load_target(
+        class_path=args.get("class_path"),
+        step_path=args.get("step_path"),
+        params_obj=args.get("params"),
+        assembly=False,
+    )
+
+    from vibe_cading.tools import section_slicer
+
+    out_dir = Path(tempfile.mkdtemp(prefix=_TEMP_PREFIX))
+    try:
+        res = section_slicer.slice_solid(
+            solid,
+            axis,
+            [float(p) for p in positions],
+            out_dir,
+            label,
+            report=include_report,
+        )
+    except ValueError as exc:
+        raise _ToolError("bad_params", f"Invalid section parameter: {exc}", str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001
+        raise _ToolError(
+            "compile_failed",
+            "Section slicing failed",
+            f"{type(exc).__name__}: {exc}",
+        ) from exc
+
+    if return_inline:
+        for sl in res["slices"]:
+            _attach_inline_svg(sl, Path(sl["svg_path"]))
+
+    return {
+        "tool_contract_version": TOOL_CONTRACT_VERSION,
+        "axis": res["axis"],
+        "slices": res["slices"],
+    }
+
+
+# --------------------------------------------------------------------------
+# Tool 7: check_interference
+# --------------------------------------------------------------------------
+
+_PART_SPEC_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "class_path": {"type": "string"},
+        "step_path": {"type": "string"},
+        "params": {"type": "object"},
+        "translate": {
+            "type": "array",
+            "items": {"type": "number"},
+            "minItems": 3,
+            "maxItems": 3,
+        },
+        "rotate_xyz": {
+            "type": "array",
+            "items": {"type": "number"},
+            "minItems": 3,
+            "maxItems": 3,
+        },
+    },
+    "additionalProperties": False,
+}
+
+CHECK_INTERFERENCE_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "model_a": _PART_SPEC_SCHEMA,
+        "model_b": _PART_SPEC_SCHEMA,
+    },
+    "required": ["model_a", "model_b"],
+    "additionalProperties": False,
+}
+
+
+def _load_transformed_spec(spec: Any, spec_name: str):
+    if not isinstance(spec, dict):
+        raise _ToolError("bad_params", f"'{spec_name}' must be a JSON object", repr(spec))
+
+    rot = _validate_vec3(spec["rotate_xyz"], f"{spec_name}.rotate_xyz") if spec.get("rotate_xyz") is not None else None
+    trans = _validate_vec3(spec["translate"], f"{spec_name}.translate") if spec.get("translate") is not None else None
+
+    _label, solid, _pieces = _load_target(
+        class_path=spec.get("class_path"),
+        step_path=spec.get("step_path"),
+        params_obj=spec.get("params"),
+        assembly=False,
+    )
+    if rot is not None:
+        from vibe_cading.tools.step_primitives import rotate_xyz as apply_rotate_xyz
+
+        solid = apply_rotate_xyz(solid, rot)
+    if trans is not None:
+        solid = solid.translate(trans)
+    return solid
+
+
+def check_interference(args: dict[str, Any]) -> dict[str, Any]:
+    """Compute boolean intersection and difference volumes between two parts."""
+    if "model_a" not in args or "model_b" not in args:
+        raise _ToolError("bad_params", "check_interference requires 'model_a' and 'model_b'")
+
+    solid_a = _load_transformed_spec(args["model_a"], "model_a")
+    solid_b = _load_transformed_spec(args["model_b"], "model_b")
+
+    from vibe_cading.tools import boolean_diff
+
+    try:
+        metrics = boolean_diff.compare_shapes(solid_a, solid_b)
+    except Exception as exc:  # noqa: BLE001
+        raise _ToolError(
+            "compile_failed",
+            "Boolean comparison failed",
+            f"{type(exc).__name__}: {exc}",
+        ) from exc
+
+    return {
+        "tool_contract_version": TOOL_CONTRACT_VERSION,
+        "interferes": metrics["intersection_volume_mm3"] > 1e-6,
+        **metrics,
     }
 
 
@@ -553,7 +1257,28 @@ TOOLS: tuple[tuple[str, ToolHandler, dict[str, Any], str], ...] = (
         "compile_model",
         compile_model,
         COMPILE_MODEL_SCHEMA,
-        "Compile a model class locally to STEP/STL/SVG artifact files (and "
-        "optional inline SVG text).",
+        "Compile a model class locally to STEP/STL/SVG/PNG/sheet artifacts "
+        "with geometry summary and optional inline SVG/PNG.",
+    ),
+    (
+        "inspect_model",
+        inspect_model,
+        INSPECT_MODEL_SCHEMA,
+        "Run topology, summary, hole/face cataloging, and DfAM-FDM checks on "
+        "a model class, assembly, or STEP file.",
+    ),
+    (
+        "section_model",
+        section_model,
+        SECTION_MODEL_SCHEMA,
+        "Slice a model or STEP file along X/Y/Z planes and export section SVGs "
+        "with optional edge geometry measurements.",
+    ),
+    (
+        "check_interference",
+        check_interference,
+        CHECK_INTERFERENCE_SCHEMA,
+        "Check boolean intersection and volume differences between two parts "
+        "with optional pose transforms.",
     ),
 )

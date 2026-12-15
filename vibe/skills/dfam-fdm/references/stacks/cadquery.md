@@ -3,9 +3,21 @@
 Maps the tool-neutral rules ([`../rules.md`](../rules.md)) and checks
 ([`../verification.md`](../verification.md)) to CadQuery idioms. It adds no rules.
 Paths and classes below are vibe-cading's; in another CadQuery codebase, use the
-idiom and skip the pointer. Every snippet here was run, with its positive
-controls, when the adapter was written (CadQuery 2.8). Put a snippet in a `tmp/`
-probe to use it; promote it to `vibe_cading/tools/` if it is reused.
+idiom and skip the pointer.
+
+In vibe-cading, run the automated B-Rep verification suite directly via CLI (or
+the `inspect_model` MCP tool) rather than copy-pasting the snippets below into
+`tmp/`:
+
+```bash
+python3 vibe_cading/tools/dfam_check.py <module.path.ClassName> --json
+python3 vibe_cading/tools/dfam_check.py <path.step> --rotate 90 0 0 --json
+```
+
+The standalone reference implementations below document the underlying CadQuery /
+OCCT checks and positive controls for non-vibe-cading codebases (and match
+[`vibe_cading/tools/dfam_check.py`](../../../../../vibe_cading/tools/dfam_check.py),
+tested in `tests/tools/test_dfam_check.py`).
 
 ## Print frame
 
@@ -30,7 +42,7 @@ printable = printable.translate((0, 0, -bb.CornerMin().Z()))
 |---|---|
 | B1, B2 — bed edges | `.edges("<Z").chamfer(c)`, never `.fillet()` |
 | OH2 — other downward edges | `.faces("-Z")` selects only exactly-horizontal downward faces (and includes the bed face); for inclined downward faces select by normal as C1 does. Chamfer the edge; a horizontal ceiling itself is an OH4 bridge, not fixed by chamfering its edges |
-| OH3 — horizontal hole | `teardrop_cutter` below. (`vibe_cading.mechanical.holes.TeardropHole` is currently broken — strict xfail in `tests/test_protocols.py`; do not use it until fixed.) |
+| OH3 — horizontal hole | `vibe_cading.mechanical.holes.TeardropHole` (builds on `XY` with bore along `-Z` and apex `+Y`; apply `.rotate((0, 0, 0), (1, 0, 0), 90)` for a horizontal Y-axis bore with `+Z` apex) or `teardrop_cutter` below for standalone probes |
 | OH5 (a) — sacrificial membrane | after cutting a counterbore that opens toward the bed, `union` a disc of the **counterbore's** diameter occupying `[z_step, z_step + h]` (just above the step). It must cover the narrow bore *as cut* (toleranced), so do not size it to the nominal narrow bore; the excess merges into solid material. The counterbore depth is unchanged |
 | M1, M2 — sizes in `e` / `h` | derive dimensions from named constants (`WALL = 3 * LINE_WIDTH`), not literals (*Code Quality* rules) |
 | F1 — fits | `vibe_cading.print_settings.get_profile(name)` → `profile.free` / `.slip` / `.press`; pass `profile=` to `.to_cutter()` |
@@ -55,9 +67,9 @@ def teardrop_cutter(r, length):
     return profile.extrude(length / 2, both=True)
 ```
 
-This is a probe idiom. In model code, do not paste it: the radius must come from
-the tolerance profile (F1) and the helper belongs in `TeardropHole` once that is
-fixed (or in `cq_utils.py`), per the *Generic Tooling* rule.
+This is a standalone probe idiom. In vibe-cading model code, use
+`vibe_cading.mechanical.holes.TeardropHole` (which resolves tolerances from
+the profile per F1), per the *Generic Tooling* rule.
 
 Control: the cutter's `BoundingBox().zmax` equals `r·√2`; C1 on a block with this
 hole reports 0, the same block with a round hole reports the crown (> 0).
@@ -113,6 +125,11 @@ def overhang_area(shape, max_overhang_deg=45.0, bed_z=0.0, tol=0.05, eps=1e-6):
     return area
 ```
 
+In vibe-cading, [`dfam_check.py`](../../../../../vibe_cading/tools/dfam_check.py)
+runs the full C1–C5 suite; its C1 output separates steep non-bridge overhangs
+(`non_bridge_area_mm2`) from horizontal downward ceilings
+(`horizontal_ceiling_area_mm2`, checked by C2).
+
 `eps` keeps faces exactly at `θ_max` (e.g. teardrop flats) from being flagged by
 floating-point noise. Positive controls (`θ_max` = 45°): a 10×10×10 box on the
 bed → 0; a wedge whose face leans 30° → 0; a wedge 10 mm tall and 10 mm wide
@@ -125,13 +142,15 @@ All C1–C5 snippets take a `Shape` (use `wp.val()` for a single solid or compou
 if a `Workplane` holds multiple uncombined solids from `.add()`, pass
 `cq.Compound.makeCompound(wp.vals())` so none are silently dropped).
 
-**C2 — bridge spans.** No snippet yet: take the horizontal regions C1 flags
+**C2 — bridge spans.** Implemented in
+[`dfam_check.py`](../../../../../vibe_cading/tools/dfam_check.py)
+(`check_bridges`): takes the horizontal downward ceiling regions C1 flags
 (`f.geomType() == "PLANE"`, `f.normalAt().z < -0.999`, and `f.Center().z > bed_z + 1e-6`
 — the bed face is not a bridge). A face with inner
 wires (`len(f.innerWires()) > 0`, e.g. an annular counterbore step) fails
-outright. For the rest, classify each outer edge as supported by testing a point
-just below and just outside it with `isInside`, then measure between supported
-edges per `verification.md` C2. Control: a block
+outright. For the rest, each outer edge is classified as supported by testing points
+just below and just outside it with `BRepClass3d_SolidClassifier`, then strand spans
+are measured between supported edges per `verification.md` C2. Control: a block
 `cq.Workplane().box(20, 20, 10, centered=(True, True, False))` with
 `.faces("<Z").workplane().cboreHole(3.4, 6.5, 3)` has a step face with one inner
 wire; after unioning a 0.2 mm membrane disc (Ø6.5, the counterbore diameter, at Z = 3, with CadQuery's
@@ -256,10 +275,13 @@ hits at `1.125` (fails); a rib tapering from 3.0 mm to a 0.6 mm tip over 6 mm �
 region you are changing or pass a larger `spacing`, then rerun at `spacing = e`
 before sign-off.
 
-**C3b — small holes.** In vibe-cading, export STEP and run
-`python3 vibe_cading/tools/hole_finder.py <file.step> --type holes` (skips
-cylindrical faces with area < 0.5 mm², so inspect shallow pilot marks or
-micro-holes directly); otherwise list
+**C3b — small holes.** In vibe-cading, run
+[`dfam_check.py`](../../../../../vibe_cading/tools/dfam_check.py) (which calls
+`hole_finder.find_cylindrical_features_from_wp(..., min_area=0.1, min_arc_deg=175.0)`
+so small micro-holes down to `0.1 mm²` are caught while `< 175°` concave fillets are
+skipped) or export STEP and run
+`python3 vibe_cading/tools/hole_finder.py <file.step> --type holes` (`--min-area`
+defaults to `0.5 mm²` for CLI/STEP inspection); otherwise list
 concave cylindrical faces (`f.geomType() == "CYLINDER"`, skipping convex bosses and
 fillets) with their radii. Both find **round** holes only; list slot-shaped voids
 by inspection.

@@ -38,7 +38,6 @@ With ``--export``, writes STEP files of the residuals for visual inspection.
 from __future__ import annotations
 
 import argparse
-import importlib
 import json
 import sys
 from pathlib import Path
@@ -55,7 +54,8 @@ from OCP.TopAbs import TopAbs_SOLID
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 
-from vibe_cading.tools.step_primitives import StepLoadError, load_step  # noqa: E402
+from vibe_cading.tools.model_loader import load_solid, parse_params  # noqa: E402
+from vibe_cading.tools.step_primitives import StepLoadError, as_shape, load_step  # noqa: E402
 
 
 def _volume(occ_shape) -> float:
@@ -71,14 +71,6 @@ def _has_solid(occ_shape) -> bool:
     return explorer.More()
 
 
-def _load_model(model_path: str, params: dict[str, float] | None = None) -> cq.Shape:
-    module_str, class_name = model_path.rsplit(".", 1)
-    module = importlib.import_module(module_str)
-    cls = getattr(module, class_name)
-    instance = cls(**(params or {}))
-    return instance.solid.val()
-
-
 def _bbox_center(shape: cq.Shape) -> tuple[float, float, float]:
     bb = shape.BoundingBox()
     return (bb.center.x, bb.center.y, bb.center.z)
@@ -92,20 +84,12 @@ def _translate_shape(occ_shape, dx: float, dy: float, dz: float):
     return builder.Shape()
 
 
-def boolean_diff(
+def _compute_boolean_diff(
     ref_shape: cq.Shape,
     cand_shape: cq.Shape,
     align_bbox: bool = False,
 ) -> dict:
-    """Compute boolean difference metrics between two shapes.
-
-    Returns
-    -------
-    dict with keys:
-        ref_volume, cand_volume, intersection_volume,
-        missing_volume (ref - cand), extra_volume (cand - ref),
-        union_volume, jaccard_similarity
-    """
+    """Compute unrounded boolean difference metrics and residual OCC shapes."""
     ref_occ = ref_shape.wrapped
     # Deep-copy the candidate so OCCT booleans work even when both inputs
     # originate from the same STEP file (identical TopoDS_Shape).
@@ -145,17 +129,64 @@ def boolean_diff(
     jaccard = inter_vol / union_vol if union_vol > 0 else 0.0
 
     return {
-        "ref_volume": round(ref_vol, 4),
-        "cand_volume": round(cand_vol, 4),
-        "intersection_volume": round(inter_vol, 4),
-        "missing_volume": round(missing_vol, 4),
-        "extra_volume": round(extra_vol, 4),
-        "union_volume": round(union_vol, 4),
-        "jaccard_similarity": round(jaccard, 6),
-        # Convenience
-        "volume_diff_pct": round((cand_vol - ref_vol) / ref_vol * 100, 2) if ref_vol > 0 else 0.0,
+        "ref_volume": ref_vol,
+        "cand_volume": cand_vol,
+        "intersection_volume": inter_vol,
+        "missing_volume": missing_vol,
+        "extra_volume": extra_vol,
+        "union_volume": union_vol,
+        "jaccard_similarity": jaccard,
         "_missing_shape": cut_ref_op.Shape() if cut_ref_op.IsDone() else None,
         "_extra_shape": cut_cand_op.Shape() if cut_cand_op.IsDone() else None,
+    }
+
+
+def compare_shapes(shape_a, shape_b) -> dict:
+    """Compare two in-memory Workplanes/Shapes and return boolean overlap metrics."""
+    raw = _compute_boolean_diff(
+        as_shape(shape_a, label="shape_a"),
+        as_shape(shape_b, label="shape_b"),
+        align_bbox=False,
+    )
+    return {
+        "vol_a_mm3": round(raw["ref_volume"], 6),
+        "vol_b_mm3": round(raw["cand_volume"], 6),
+        "intersection_volume_mm3": round(raw["intersection_volume"], 6),
+        "vol_a_minus_b_mm3": round(raw["missing_volume"], 6),
+        "vol_b_minus_a_mm3": round(raw["extra_volume"], 6),
+        "jaccard": round(raw["jaccard_similarity"], 6),
+    }
+
+
+def boolean_diff(
+    ref_shape: cq.Shape,
+    cand_shape: cq.Shape,
+    align_bbox: bool = False,
+) -> dict:
+    """Compute boolean difference metrics between two shapes.
+
+    Returns
+    -------
+    dict with keys:
+        ref_volume, cand_volume, intersection_volume,
+        missing_volume (ref - cand), extra_volume (cand - ref),
+        union_volume, jaccard_similarity
+    """
+    raw = _compute_boolean_diff(ref_shape, cand_shape, align_bbox=align_bbox)
+    ref_vol = raw["ref_volume"]
+    cand_vol = raw["cand_volume"]
+    return {
+        "ref_volume": round(ref_vol, 4),
+        "cand_volume": round(cand_vol, 4),
+        "intersection_volume": round(raw["intersection_volume"], 4),
+        "missing_volume": round(raw["missing_volume"], 4),
+        "extra_volume": round(raw["extra_volume"], 4),
+        "union_volume": round(raw["union_volume"], 4),
+        "jaccard_similarity": round(raw["jaccard_similarity"], 6),
+        # Convenience
+        "volume_diff_pct": round((cand_vol - ref_vol) / ref_vol * 100, 2) if ref_vol > 0 else 0.0,
+        "_missing_shape": raw["_missing_shape"],
+        "_extra_shape": raw["_extra_shape"],
     }
 
 
@@ -194,11 +225,9 @@ def main() -> None:
         ref_shape = load_step(args.reference).shape
 
         if args.model:
-            params = {}
-            for item in args.params:
-                k, v = item.split("=", 1)
-                params[k.strip()] = float(v.strip())
-            cand_shape = _load_model(args.candidate, params)
+            params = parse_params(args.params) if args.params else {}
+            _, solid_wp = load_solid(args.candidate, params)
+            cand_shape = solid_wp.val()
         else:
             cand_shape = load_step(args.candidate).shape
     except StepLoadError as exc:

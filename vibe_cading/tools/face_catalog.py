@@ -52,7 +52,13 @@ import OCP.GeomAbs as ga
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 
-from vibe_cading.tools.step_primitives import StepLoadError, face_area, load_step, vec3  # noqa: E402
+from vibe_cading.tools.step_primitives import (  # noqa: E402
+    StepLoadError,
+    as_shape,
+    face_area,
+    load_step,
+    vec3,
+)
 
 # ── Surface-type names ────────────────────────────────────────────────────────
 
@@ -80,20 +86,13 @@ def _face_bbox(cq_face) -> dict:
     }
 
 
-def catalog_faces(path: str | Path) -> list[dict]:
-    """Return a list of face descriptors for every face in the STEP file.
+def catalog_faces_from_wp(wp) -> list[dict]:
+    """Return face descriptors for every face on an in-memory Workplane or Shape."""
+    import cadquery as cq
 
-    Each descriptor contains at minimum:
-    ``{index, type, area, bbox}``
-
-    Type-specific keys are added:
-    - **Plane**: ``normal``, ``origin``
-    - **Cylinder**: ``radius``, ``axis``, ``location``
-    - **Cone**: ``radius``, ``semi_angle``, ``axis``, ``location``
-    - **Sphere**: ``radius``, ``center``
-    - **Torus**: ``major_radius``, ``minor_radius``, ``axis``, ``location``
-    """
-    faces = load_step(path).wp.faces().vals()
+    if isinstance(wp, cq.Workplane) and not wp.vals():
+        return []
+    faces = as_shape(wp).Faces()
 
     result: list[dict] = []
     for i, f in enumerate(faces):
@@ -142,6 +141,22 @@ def catalog_faces(path: str | Path) -> list[dict]:
         result.append(entry)
 
     return result
+
+
+def catalog_faces(path: str | Path) -> list[dict]:
+    """Return a list of face descriptors for every face in the STEP file.
+
+    Each descriptor contains at minimum:
+    ``{index, type, area, bbox}``
+
+    Type-specific keys are added:
+    - **Plane**: ``normal``, ``origin``
+    - **Cylinder**: ``radius``, ``axis``, ``location``
+    - **Cone**: ``radius``, ``semi_angle``, ``axis``, ``location``
+    - **Sphere**: ``radius``, ``center``
+    - **Torus**: ``major_radius``, ``minor_radius``, ``axis``, ``location``
+    """
+    return catalog_faces_from_wp(load_step(path).wp)
 
 
 def _format_table(faces: list[dict]) -> str:

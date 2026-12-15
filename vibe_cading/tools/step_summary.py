@@ -66,7 +66,7 @@ from OCP.TopExp import TopExp_Explorer
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 
-from vibe_cading.tools.step_primitives import StepLoadError, load_step  # noqa: E402
+from vibe_cading.tools.step_primitives import StepLoadError, as_shape, load_step  # noqa: E402
 
 
 def _count_shapes(occ_shape, shape_type) -> int:
@@ -79,36 +79,22 @@ def _count_shapes(occ_shape, shape_type) -> int:
     return n
 
 
-def summarise_step(path: str | Path) -> dict:
-    """Load a STEP file and return a summary dict.
+def summarise_workplane(wp, label: str = "<solid>") -> dict:
+    """Summarise an in-memory CadQuery Workplane or Shape into the summary dict.
 
-    Keys
-    ----
-    file : str
-        Input file path.
-    solids : int
-        Number of distinct solid bodies.
-    shells : int
-        Number of shells.
-    faces, edges, vertices : int
-        Topology counts across all bodies.
-    bbox : dict
-        ``{xmin, xmax, ymin, ymax, zmin, zmax, xspan, yspan, zspan,
-        cx, cy, cz}``
-    volume : float
-        Total volume in mm³.
-    center_of_mass : dict
-        ``{x, y, z}``
-    bodies : list[dict]
-        Per-body info: ``{index, volume, bbox}`` sorted largest-first.
+    Returns the same schema as :func:`summarise_step` with ``"file": label``.
     """
-    path = Path(path)
-    loaded = load_step(path)
-    wp = loaded.wp
-    occ_compound = loaded.occ_compound
+    import cadquery as cq
 
-    solids = wp.solids().vals()
-    shells = wp.shells().vals()
+    try:
+        shape = as_shape(wp, label=label)
+    except ValueError as exc:
+        raise StepLoadError(str(exc)) from exc
+    wp_obj = cq.Workplane(shape)
+
+    occ_compound = shape.wrapped
+    solids = wp_obj.solids().vals()
+    shells = wp_obj.shells().vals()
 
     n_faces = _count_shapes(occ_compound, TopAbs_FACE)
     n_edges = _count_shapes(occ_compound, TopAbs_EDGE)
@@ -116,7 +102,7 @@ def summarise_step(path: str | Path) -> dict:
     n_wires = _count_shapes(occ_compound, TopAbs_WIRE)
 
     # Overall bounding box
-    bb = wp.val().BoundingBox()
+    bb = shape.BoundingBox()
 
     # Overall volume + centre of mass
     vol_props = gprop.GProp_GProps()
@@ -152,7 +138,7 @@ def summarise_step(path: str | Path) -> dict:
     bodies.sort(key=lambda b: -b["volume"])
 
     return {
-        "file": str(path),
+        "file": str(label),
         "solids": len(solids),
         "shells": len(shells),
         "faces": n_faces,
@@ -178,6 +164,34 @@ def summarise_step(path: str | Path) -> dict:
         },
         "bodies": bodies,
     }
+
+
+def summarise_step(path: str | Path) -> dict:
+    """Load a STEP file and return a summary dict.
+
+    Keys
+    ----
+    file : str
+        Input file path.
+    solids : int
+        Number of distinct solid bodies.
+    shells : int
+        Number of shells.
+    faces, edges, vertices : int
+        Topology counts across all bodies.
+    bbox : dict
+        ``{xmin, xmax, ymin, ymax, zmin, zmax, xspan, yspan, zspan,
+        cx, cy, cz}``
+    volume : float
+        Total volume in mm³.
+    center_of_mass : dict
+        ``{x, y, z}``
+    bodies : list[dict]
+        Per-body info: ``{index, volume, bbox}`` sorted largest-first.
+    """
+    path = Path(path)
+    loaded = load_step(path)
+    return summarise_workplane(loaded.wp, label=str(path))
 
 
 def _format_report(info: dict) -> str:

@@ -2,10 +2,11 @@
 
 Vibe-cading ships an optional **MCP (Model Context Protocol) server** that exposes
 the CAD engine to an LLM client (Claude Code, Claude Desktop, Cursor, or any MCP
-client). It lets a model **introspect** the engine's model classes, read the
+client). It lets an agent **introspect** the engine's model classes, read the
 **live design context** (tolerance profile + Lego/Technic nominals + doc
-pointers), and **compile** a model class to STEP/STL/SVG on your machine — all
-over a local stdio transport.
+pointers), **compile** a model class to STEP/STL/SVG/PNG on your machine, and
+**inspect**, **section**, or check **interference** on models, assemblies, or
+STEP files — all over a local stdio transport.
 
 This page is the canonical, user-facing reference. The implementation lives under
 [`../vibe_cading/mcp/`](../vibe_cading/mcp/); the design rationale is in the
@@ -14,7 +15,7 @@ This page is the canonical, user-facing reference. The implementation lives unde
 | | |
 |---|---|
 | **Server name** | `vibe-cading-engine` |
-| **Tool-contract version** | `1.0` |
+| **Tool-contract version** | `1.1` |
 | **Transport** | MCP **stdio** (JSON-RPC on stdin/stdout) — no network listener, no port, no API key |
 | **Trust model** | single-tenant, local-trust (the client and server run on the same machine) |
 | **Launch** | `python3 -m vibe_cading.mcp` |
@@ -52,7 +53,7 @@ Install it with:  pip install -e ".[mcp]"
 python3 -m vibe_cading.mcp
 ```
 
-This serves the four engine tools over stdio and blocks until the client
+This serves the seven engine tools over stdio and blocks until the client
 disconnects. There is nothing to configure on the server side — no port, no
 config file, no credentials.
 
@@ -101,7 +102,7 @@ default Python.
 
 ## Tools
 
-The server registers four tools. Every result is a single JSON object (see
+The server registers seven tools. Every result is a single JSON object (see
 [Response & error envelope](#response--error-envelope)); every result echoes
 `tool_contract_version` so a client can detect a surface change.
 
@@ -122,7 +123,7 @@ the committed contract, it does **not** re-walk the AST).
 
 ```json
 {
-  "tool_contract_version": "1.0",
+  "tool_contract_version": "1.1",
   "engine_api_schema_version": "<from engine_api.json>",
   "count": 2,
   "classes": [
@@ -157,7 +158,7 @@ silently picking one; a miss returns `class_not_found`.
 
 ```json
 {
-  "tool_contract_version": "1.0",
+  "tool_contract_version": "1.1",
   "engine_api_schema_version": "<from engine_api.json>",
   "class": { "fqn": "...", "name": "...", "doc": "...", "constructors": [], "...": "..." }
 }
@@ -181,7 +182,7 @@ pointers** (path + anchor — never inlined prose).
 
 ```json
 {
-  "tool_contract_version": "1.0",
+  "tool_contract_version": "1.1",
   "schema_version": "1.1",
   "tolerance_profile": {
     "name": "fdm_standard",
@@ -209,8 +210,9 @@ rot into a lie.
 
 ### 4. `compile_model`
 
-Compile a model class **on the local machine** and return artifact **file
-paths** (the client opens them off the local filesystem).
+Compile a model class **once on the local machine** and return artifact
+**file paths** plus a compact `geometry_summary` (`solids`, `topology_ok`,
+`volume_mm3`, `bbox`).
 
 **Arguments:**
 
@@ -218,15 +220,21 @@ paths** (the client opens them off the local filesystem).
 |---|---|---|
 | `class_path` | string **(required)** | Dotted `module.ClassName` of the model to compile. |
 | `params` | object | Constructor kwargs as a JSON object, e.g. `{"length_in_studs": 5}`. Cast through the same ladder as the CLI (`int → float → bool → str`). |
-| `outputs` | array of `"step"` \| `"stl"` \| `"svg"` | Formats to produce. Default `["step"]`. |
-| `views` | array of string | View names for `svg` output (e.g. `iso_ne`, `top`, `front`). Default `["iso_ne"]`. Only used when `svg` is in `outputs`. |
-| `return_inline` | boolean | Opt-in inline SVG text in the result (SVG only, under a 256 KiB cap). Default `false`. STEP/STL are **never** inlined. |
+| `outputs` | array of `"step"` \| `"stl"` \| `"svg"` \| `"png"` \| `"sheet"` | Formats to produce. Default `["step"]`. |
+| `views` | array of string | View names for `svg`/`png`/`sheet` output (or `["all"]` to expand to all 14 named views). Defaults to `["iso_ne"]` for `svg`/`png`, and `["iso_ne", "iso_sw", "top", "front"]` for `sheet`. |
+| `return_inline` | boolean | Opt-in inline SVG text (<= 256 KiB cap) or `ImageContent` attachment for `png`/`sheet` (<= 512 KiB cap). Default `false`. STEP/STL are **never** inlined. |
 
 **Result:**
 
 ```json
 {
-  "tool_contract_version": "1.0",
+  "tool_contract_version": "1.1",
+  "geometry_summary": {
+    "solids": 1,
+    "topology_ok": true,
+    "volume_mm3": 36.12,
+    "bbox": { "xmin": -4.0, "xmax": 4.0, "ymin": -4.0, "ymax": 4.0, "zmin": 0.0, "zmax": 5.0, "xspan": 8.0, "yspan": 8.0, "zspan": 5.0 }
+  },
   "artifacts": [
     { "format": "step", "path": "/tmp/vibe_cading_mcp_ab12cd/MetricMachineScrew.step" },
     { "format": "svg", "view": "iso_ne", "path": "/tmp/vibe_cading_mcp_ab12cd/MetricMachineScrew_iso_ne.svg" }
@@ -234,9 +242,9 @@ paths** (the client opens them off the local filesystem).
 }
 ```
 
-With `return_inline: true`, an SVG artifact under the 256 KiB cap also carries an
-`"inline"` field with the SVG text; one over the cap carries
-`"note": "svg exceeded inline cap; path-only"` and is path-only.
+With `return_inline: true`:
+- An `svg` artifact under 256 KiB carries an `"inline"` field with the SVG text (over cap: `"note": "svg exceeded inline cap; path-only"`).
+- A `png` or `sheet` artifact under 512 KiB sets `"inline_attached": true` and appends a `types.ImageContent` (`image/png`) block after the JSON `TextContent` in the MCP `CallToolResult` (over cap: `"note": "png exceeded inline cap; path-only"`).
 
 > **Notes.**
 > - Artifacts are written under a `vibe_cading_mcp_*` directory in the OS temp
@@ -246,17 +254,87 @@ With `return_inline: true`, an SVG artifact under the 256 KiB cap also carries a
 >   its own tolerance (via `get_profile` / `.env`). To compile at a specific fit,
 >   pass it through `params` if the class exposes such a parameter.
 
+### 5. `inspect_model`
+
+Run topological, geometric, feature-catalog, and DfAM-FDM printability checks
+on a model class, assembly module, or `.step` file.
+
+**Arguments:**
+
+| Arg | Type | Effect |
+|---|---|---|
+| `class_path` | string | Dotted `module.ClassName` (or assembly module when `assembly=true`). Mutually exclusive with `step_path`. |
+| `step_path` | string | Path to a `.step` / `.stp` file. Mutually exclusive with `class_path`. |
+| `params` | object | Optional constructor / `assemble()` kwargs. |
+| `assembly` | boolean | When `true`, treat `class_path` as an assembly module exposing `assemble()`. Default `false`. |
+| `checks` | array of `"topology"` \| `"summary"` \| `"holes"` \| `"faces"` \| `"dfam"` | Checks to run. Default `["topology", "summary", "dfam"]`. |
+| `dfam_params` | object | Optional process parameters forwarded to `dfam_check.run_dfam_check` (`nozzle`, `line_width`, `layer_height`, `first_layer_height`, `max_overhang_deg`, `max_bridge_mm`, `rotate_xyz`, `expected_solids`, `spacing`, `strict_grid`). `expected_solids` also drives the standalone `topology` check. |
+
+**Result:** echoes `tool_contract_version`, `ok`, `target`, plus each requested
+section (`topology`, `summary`, `holes`, `faces`, `dfam`). Top-level `ok` is `false`
+when any requested `topology` or `dfam` check fails.
+
+### 6. `section_model`
+
+Slice a model class or `.step` file along `X`, `Y`, or `Z` planes, writing
+cross-section SVGs and optional edge geometry reports.
+
+**Arguments:**
+
+| Arg | Type | Effect |
+|---|---|---|
+| `class_path` / `step_path` | string | Exactly one target source (with optional `params` for `class_path`). |
+| `axis` | `"X"` \| `"Y"` \| `"Z"` **(required)** | Normal axis of the slice plane(s). |
+| `positions` | array of number **(required)** | Non-empty slice coordinates (mm) along `axis`. |
+| `include_report` | boolean | Include per-edge circle/line/ellipse measurements. Default `true`. |
+| `return_inline` | boolean | Opt-in inline SVG text (<= 256 KiB cap per slice). Default `false`. |
+
+**Result:**
+
+```json
+{
+  "tool_contract_version": "1.1",
+  "axis": "Z",
+  "slices": [
+    {
+      "position": 5.0,
+      "svg_path": "/tmp/vibe_cading_mcp_ab12cd/Part_section_Z_5.00.svg",
+      "edge_count": 4,
+      "report": [
+        { "type": "circle", "radius": 2.5, "diameter": 5.0, "centre": [0.0, 0.0] }
+      ]
+    }
+  ]
+}
+```
+
+With `return_inline: true`, each slice entry includes `"inline"` (or `"note": "svg exceeded inline cap; path-only"`).
+
+### 7. `check_interference`
+
+Compute boolean intersection and residual volumes between two posed parts
+(`model_a` and `model_b`) for C6 seated-clearance / removal-path checks and
+reference comparisons.
+
+**Arguments:** `model_a` and `model_b` **(both required)**, each an object
+with `{class_path | step_path, params?, translate?: [x,y,z], rotate_xyz?: [rx,ry,rz]}`.
+When both are given, `rotate_xyz` is applied first (extrinsic X → Y → Z around
+`(0, 0, 0)`), then `translate`.
+
+**Result:** `{tool_contract_version, interferes, vol_a_mm3, vol_b_mm3, intersection_volume_mm3, vol_a_minus_b_mm3, vol_b_minus_a_mm3, jaccard}` (`interferes = intersection_volume_mm3 > 1e-6`).
+
 ---
 
 ## Response & error envelope
 
-Every tool returns an MCP `CallToolResult` whose `content` is a **single text
-block** holding `json.dumps(payload)`. The `isError` flag distinguishes the two
-shapes:
+Every tool returns an MCP `CallToolResult` whose `content[0]` is a **text
+block** holding `json.dumps(payload)`, optionally followed by `ImageContent`
+(`image/png`) blocks when `compile_model` produces inline `png`/`sheet`
+artifacts. The `isError` flag distinguishes the two shapes:
 
-- **Success** — `isError: false`; the text is the tool's result object (the
-  shapes shown above).
-- **Error** — `isError: true`; the text is a structured envelope:
+- **Success** — `isError: false`; `content[0].text` is the tool's result object
+  (the shapes shown above).
+- **Error** — `isError: true`; `content[0].text` is a structured envelope:
 
   ```json
   { "error_code": "class_not_found", "message": "No class matching 'Foo'", "detail": "Foo" }
@@ -267,14 +345,14 @@ novel OCCT one, is converted to this envelope.
 
 | `error_code` | Raised when |
 |---|---|
-| `bad_params` | A required argument is missing, or an argument has the wrong type / an unknown output format. |
-| `bad_class_path` | `compile_model` `class_path` is not a dotted `module.ClassName`. |
-| `module_not_found` | `compile_model` could not import the named module. |
-| `class_not_found` | The class / attribute does not exist (also a `query_engine_class` miss). |
+| `bad_params` | A required argument is missing, mutually exclusive fields conflict, or an argument / `dfam_params` field / file path has an invalid type or value. |
+| `bad_class_path` | A target `class_path` is not a dotted `module.ClassName`. |
+| `module_not_found` | Could not import the module named by `class_path`. |
+| `class_not_found` | The class / `assemble()` attribute does not exist (also a `query_engine_class` miss). |
 | `ambiguous_class` | `query_engine_class` short name matches more than one class (`detail` lists the fqns). |
-| `model_error` | The model raised while resolving its solid (e.g. no `.solid`). |
-| `bad_view` | `compile_model` got an unknown SVG view name. |
-| `compile_failed` | CadQuery/OCCT failed during export (also the last-resort catch-all for any unexpected exception). |
+| `model_error` | The model or STEP file raised while resolving its solid (e.g. no `.solid`, invalid STEP). |
+| `bad_view` | `compile_model` got an unknown `svg`/`png`/`sheet` view name. |
+| `compile_failed` | CadQuery/OCCT/VTK failed during build, export, render, slicing, or inspection (also the last-resort catch-all). |
 | `unknown_tool` | The client called a tool name the server does not register. |
 
 ---
@@ -286,7 +364,7 @@ exactly what changed:
 
 | Field | Versions | Appears on |
 |---|---|---|
-| `tool_contract_version` (`1.0`) | The **tool surface** — names, argument schemas, result shapes. | Every result. |
+| `tool_contract_version` (`1.1`) | The **tool surface** — names, argument schemas, result shapes. | Every result. |
 | `engine_api_schema_version` | The **class-record schema** that introspection reads. | `list_engine_classes`, `query_engine_class`. |
 | `schema_version` (`1.1`) | The **`get_design_context` payload** shape. | `get_design_context`. |
 

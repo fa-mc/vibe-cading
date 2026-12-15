@@ -15,6 +15,16 @@ section to the new version and date.
 
 ## [Unreleased]
 
+### Added
+- `vibe_cading/tools/dfam_check.py` — automated DfAM-FDM B-Rep printability verification CLI and library (`topology`, `C1` overhangs, `C2` bridge spans, `C3` wall/pin/floor thickness, `C3b` small holes, `C4` layer-grid alignment, `C5` floating islands).
+- `vibe_cading/tools/render_png.py` — reusable headless VTK Phong-shaded PNG and multi-view contact-sheet renderer (`--sheet`, `--explode`), factored out of `gen_gallery.py`.
+- Unified target loading in `vibe_cading/tools/model_loader.py` (`load_assembly`, `explode_pieces`, `load_target_pieces`, `load_target_solid`) and in-memory analysis seams on `step_summary`, `hole_finder`, `face_catalog`, `section_slicer`, and `boolean_diff`.
+- `preview.py` enhancements: `export_previews_for_solid`, `--assembly`, `--explode`, `--annotate`, `--format {svg,png,sheet,both}`, and `.step` support.
+- `vibe-cading-engine` MCP tool-contract `1.1`: single-build `compile_model` with `geometry_summary` + `png`/`sheet` `ImageContent` attachments, plus `inspect_model`, `section_model`, and `check_interference`.
+
+### Fixed
+- `TeardropHole` (`vibe_cading/mechanical/holes.py`): build a single closed tangent 2D teardrop profile instead of invalid wire `.union()`.
+
 ## [0.3.0] - 2026-09-30
 
 ### Highlights

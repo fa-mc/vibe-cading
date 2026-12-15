@@ -145,6 +145,10 @@ def test_compile_model_step_output_under_temp():
     pytest.importorskip("cadquery")
     r = T.compile_model({"class_path": _REAL_FQN, "params": _REAL_PARAMS})
     assert r["tool_contract_version"] == TOOL_CONTRACT_VERSION
+    assert r["geometry_summary"]["solids"] == 1
+    assert r["geometry_summary"]["topology_ok"] is True
+    assert r["geometry_summary"]["volume_mm3"] > 0.0
+    assert "xspan" in r["geometry_summary"]["bbox"]
     assert len(r["artifacts"]) == 1
     art = r["artifacts"][0]
     assert art["format"] == "step"
@@ -155,6 +159,53 @@ def test_compile_model_step_output_under_temp():
     assert "vibe_cading_mcp_" in str(p)
     repo_root = Path(__file__).resolve().parent.parent.parent
     assert not str(p).startswith(str(repo_root))
+
+
+def test_compile_model_single_instantiation_across_outputs(monkeypatch):
+    pytest.importorskip("cadquery")
+    from vibe_cading.tools import model_loader
+
+    calls = 0
+    orig_load_class = model_loader.load_class
+
+    def _counting_load_class(dotted):
+        nonlocal calls
+        calls += 1
+        return orig_load_class(dotted)
+
+    monkeypatch.setattr(model_loader, "load_class", _counting_load_class)
+    r = T.compile_model(
+        {
+            "class_path": _REAL_FQN,
+            "params": _REAL_PARAMS,
+            "outputs": ["step", "svg", "png", "sheet"],
+            "return_inline": True,
+        }
+    )
+    assert calls == 1
+    fmts = {a["format"] for a in r["artifacts"]}
+    assert fmts == {"step", "svg", "png", "sheet"}
+    for art in r["artifacts"]:
+        assert Path(art["path"]).exists()
+        if art["format"] in ("png", "sheet"):
+            assert art["inline_attached"] is True
+
+
+def test_compile_model_png_over_cap_omits_inline_attached(monkeypatch):
+    pytest.importorskip("cadquery")
+    monkeypatch.setattr(T, "MAX_INLINE_PNG_BYTES", 1)
+    r = T.compile_model(
+        {
+            "class_path": _REAL_FQN,
+            "params": _REAL_PARAMS,
+            "outputs": ["png"],
+            "return_inline": True,
+        }
+    )
+    art = r["artifacts"][0]
+    assert "inline_attached" not in art
+    assert art["note"] == "png exceeded inline cap; path-only"
+    assert Path(art["path"]).exists()
 
 
 def test_compile_model_stl_output():
@@ -238,3 +289,200 @@ def test_new_mcp_files_carry_agpl_header():
     for f in new_files:
         assert f.exists(), f"{f} missing"
         assert snippet in f.read_text(encoding="utf-8"), f"{f} missing AGPL header"
+
+
+# --------------------------------------------------------------------------
+# Tools 5-7 [CQ] — inspect_model, section_model, check_interference
+# --------------------------------------------------------------------------
+
+def test_inspect_model_pass_and_step_fail(tmp_path):
+    cq = pytest.importorskip("cadquery")
+
+    r_ok = T.inspect_model(
+        {
+            "class_path": _REAL_FQN,
+            "params": _REAL_PARAMS,
+            "checks": ["topology", "summary", "holes", "faces"],
+        }
+    )
+    assert r_ok["tool_contract_version"] == TOOL_CONTRACT_VERSION
+    assert r_ok["ok"] is True
+    assert r_ok["topology"]["solids"] == 1
+    assert len(r_ok["holes"]) >= 2
+    assert len(r_ok["faces"]) > 0
+
+    # Positive control for DfAM failure: cantilever shelf on STEP file
+    wall = cq.Workplane("XY").box(4, 10, 8, centered=(True, True, False)).translate((-2, 0, 0))
+    shelf = cq.Workplane("XY").box(12, 10, 2, centered=(True, True, False)).translate((6, 0, 6))
+    bad_step = tmp_path / "cantilever.step"
+    cq.exporters.export(wall.union(shelf), str(bad_step))
+    r_bad = T.inspect_model(
+        {"step_path": str(bad_step), "checks": ["topology", "dfam"]}
+    )
+    assert r_bad["ok"] is False
+    assert r_bad["dfam"]["checks"]["c2"]["ok"] is False
+
+    # Missing/both target params -> bad_params
+    with pytest.raises(T._ToolError) as exc_none:
+        T.inspect_model({})
+    assert exc_none.value.error_code == "bad_params"
+    with pytest.raises(T._ToolError) as exc_both:
+        T.inspect_model({"class_path": _REAL_FQN, "step_path": str(bad_step)})
+    assert exc_both.value.error_code == "bad_params"
+
+
+def test_section_model_writes_svg_and_report():
+    pytest.importorskip("cadquery")
+    r = T.section_model(
+        {
+            "class_path": _REAL_FQN,
+            "params": _REAL_PARAMS,
+            "axis": "Z",
+            "positions": [0.0],
+            "include_report": True,
+            "return_inline": True,
+        }
+    )
+    assert r["tool_contract_version"] == TOOL_CONTRACT_VERSION
+    assert r["axis"] == "Z"
+    assert len(r["slices"]) == 1
+    sl = r["slices"][0]
+    assert Path(sl["svg_path"]).exists()
+    assert sl["edge_count"] > 0
+    assert isinstance(sl["report"], list) and len(sl["report"]) > 0
+    assert sl["inline"].lstrip().startswith("<")
+
+
+def test_check_interference_positive_and_negative_controls():
+    pytest.importorskip("cadquery")
+    spec_a = {"class_path": _REAL_FQN, "params": {"length_in_studs": 3}}
+    # Overlapping at same origin -> positive control
+    overlap = T.check_interference({"model_a": spec_a, "model_b": spec_a})
+    assert overlap["tool_contract_version"] == TOOL_CONTRACT_VERSION
+    assert overlap["interferes"] is True
+    assert overlap["intersection_volume_mm3"] > 100.0
+
+    # Translated well clear along Z -> negative control
+    clear = T.check_interference(
+        {
+            "model_a": spec_a,
+            "model_b": {**spec_a, "translate": [0, 0, 50]},
+        }
+    )
+    assert clear["interferes"] is False
+    assert clear["intersection_volume_mm3"] == pytest.approx(0.0)
+
+
+def test_compile_model_views_all_and_validation(monkeypatch):
+    monkeypatch.delenv("DISPLAY", raising=False)
+    pytest.importorskip("cadquery")
+
+    r_svg_all = T.compile_model(
+        {"class_path": _REAL_FQN, "params": _REAL_PARAMS, "outputs": ["svg"], "views": ["all"]}
+    )
+    assert len(r_svg_all["artifacts"]) == 14
+    assert all(Path(a["path"]).exists() for a in r_svg_all["artifacts"])
+
+    r_sheet_all = T.compile_model(
+        {
+            "class_path": _REAL_FQN,
+            "params": _REAL_PARAMS,
+            "outputs": ["sheet", "png"],
+            "views": ["all"],
+            "return_inline": True,
+        }
+    )
+    sheet_arts = [a for a in r_sheet_all["artifacts"] if a["format"] == "sheet"]
+    png_arts = [a for a in r_sheet_all["artifacts"] if a["format"] == "png"]
+    assert len(sheet_arts) == 1 and len(sheet_arts[0]["views"]) == 14
+    assert sheet_arts[0]["inline_attached"] is True
+    assert len(png_arts) == 14
+    assert all(a["inline_attached"] is True and Path(a["path"]).exists() for a in png_arts)
+
+    for bad_args in (
+        {"class_path": _REAL_FQN, "outputs": "svg"},
+        {"class_path": _REAL_FQN, "outputs": []},
+        {"class_path": _REAL_FQN, "views": "top"},
+        {"class_path": _REAL_FQN, "views": []},
+        {"class_path": _REAL_FQN, "return_inline": "yes"},
+    ):
+        with pytest.raises(T._ToolError) as exc:
+            T.compile_model(bad_args)
+        assert exc.value.error_code == "bad_params"
+
+
+def test_inspect_section_and_interference_edge_cases(tmp_path):
+    cq = pytest.importorskip("cadquery")
+
+    # Invalid dfam_params rejected cleanly with bad_params
+    for bad_dfam in (
+        {"nozzle": -1},
+        {"nozzle": "x"},
+        {"nozzle": True},
+        {"expected_solids": 0},
+        {"expected_solids": True},
+        {"max_overhang_deg": 90},
+        {"strict_grid": "yes"},
+        {"unknown_key": 1},
+    ):
+        with pytest.raises(T._ToolError) as exc:
+            T.inspect_model({"class_path": _REAL_FQN, "dfam_params": bad_dfam})
+        assert exc.value.error_code == "bad_params"
+
+    # inspect_model assembly=True against RC wheel + rim assembly
+    r_asm = T.inspect_model(
+        {
+            "class_path": "vibe_cading.rc.wheels.assembly",
+            "params": {"preset": "2.2_mt"},
+            "assembly": True,
+            "checks": ["topology", "summary"],
+            "dfam_params": {"expected_solids": 2},
+        }
+    )
+    assert r_asm["ok"] is True
+    assert r_asm["topology"]["solids"] == 2
+
+    # section_model via step_path + empty positions -> bad_params
+    box_step = tmp_path / "box.step"
+    cq.exporters.export(cq.Workplane("XY").box(10, 10, 10, centered=(True, True, False)), str(box_step))
+    r_sec = T.section_model({"step_path": str(box_step), "axis": "Z", "positions": [5.0]})
+    assert len(r_sec["slices"]) == 1
+    assert Path(r_sec["slices"][0]["svg_path"]).exists()
+
+    with pytest.raises(T._ToolError) as exc_pos:
+        T.section_model({"step_path": str(box_step), "axis": "Z", "positions": []})
+    assert exc_pos.value.error_code == "bad_params"
+
+    # check_interference rotate_xyz-then-translate ordering proof
+    bar_step = tmp_path / "bar.step"
+    ref_step = tmp_path / "ref.step"
+    # [0, 10] x [-1, 1] x [0, 2] rotated +90 about Y becomes [0, 2] x [-1, 1] x [-10, 0]
+    cq.exporters.export(
+        cq.Workplane("XY").box(10, 2, 2, centered=(False, True, False)), str(bar_step)
+    )
+    cq.exporters.export(
+        cq.Workplane("XY").box(2, 2, 10, centered=(False, True, False)), str(ref_step)
+    )
+    pose_res = T.check_interference(
+        {
+            "model_a": {"step_path": str(bar_step), "rotate_xyz": [0, 90, 0], "translate": [0, 0, 10]},
+            "model_b": {"step_path": str(ref_step)},
+        }
+    )
+    assert pose_res["interferes"] is True
+    assert pose_res["jaccard"] == pytest.approx(1.0, abs=1e-4)
+
+    # Boolean / non-finite validation parity across inspect_model and section_model
+    with pytest.raises(T._ToolError) as exc_asm:
+        T.inspect_model({"class_path": _REAL_FQN, "assembly": "false"})
+    assert exc_asm.value.error_code == "bad_params"
+
+    for bad_sec in (
+        {"step_path": str(box_step), "axis": "Z", "positions": [5.0], "include_report": "false"},
+        {"step_path": str(box_step), "axis": "Z", "positions": [5.0], "return_inline": "false"},
+        {"step_path": str(box_step), "axis": "Z", "positions": [float("nan")]},
+        {"step_path": str(box_step), "axis": "Z", "positions": [float("inf")]},
+    ):
+        with pytest.raises(T._ToolError) as exc_sec:
+            T.section_model(bad_sec)
+        assert exc_sec.value.error_code == "bad_params"
