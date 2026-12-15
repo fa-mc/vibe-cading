@@ -4,7 +4,7 @@
 
 **Date:** YYYY-MM-DD
 **Task ID:** [short slug, e.g. `sg90-servo-model`]
-**Requested by:** [user / admin]
+**Requested by:** [user / contributor]
 
 ## Task Summary
 
@@ -30,7 +30,7 @@ All key dimensions with their source.
 
 ## Design Decisions
 
-Domain ambiguities identified by the Designer and resolved before execution.
+Domain ambiguities resolved before implementation.
 
 | # | Question | Decision | Rationale |
 |---|---|---|---|
@@ -38,8 +38,7 @@ Domain ambiguities identified by the Designer and resolved before execution.
 
 ## Special Considerations
 
-Tolerances, print orientation, assembly order, interference risks, material
-constraints, or other domain-specific concerns.
+Tolerances, print orientation / DfAM-FDM, assembly order, interference risks, material constraints, or other domain-specific concerns.
 
 -
 
@@ -77,29 +76,26 @@ Each deliverable is a discrete, testable unit of work.
 Exact commands to run after all deliverables are complete:
 
 ```bash
-# Example: visual preview
+# Visual preview
 python3 vibe_cading/tools/preview.py vibe_cading.module.ClassName --views top front left
 
-# Example: internal geometry check (vital for blind holes/snap rings)
+# Internal geometry check (vital for blind holes/snap rings)
 python3 vibe_cading/tools/section_slicer.py tmp/output.step --axis Z --at 4.0 --report
-# Example: topological validation for single contiguous solid
-# # Run this for individual monolithic parts (not multi-part assemblies)
+
+# Topological validation for single contiguous solid (monolithic parts)
 python3 vibe_cading/tools/check_topology.py vibe_cading.module.ClassName --export
 
-
-# Example: volume comparison against reference STEP
+# Volume comparison against reference STEP
 python3 vibe_cading/tools/boolean_diff.py reference.step vibe_cading.module.ClassName --model --align-bbox
 ```
 
-## Escalations
+## Notes & Blockers
 
-*(Appended by the Developer during execution if blockers arise)*
+*(Recorded during implementation if ambiguities or design revisions surface)*
 
-### E1 — [Blocker title]
+### N1 — [Blocker / decision title]
 
 **Date:**
-**Blocked deliverable:** D?
-**What was attempted:**
-**What failed / is ambiguous:**
-**Decision needed:**
-**Resolution:** *(filled by Designer)*
+**Deliverable:** D?
+**Issue:**
+**Resolution:**

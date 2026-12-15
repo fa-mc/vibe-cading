@@ -1,18 +1,19 @@
 # Requirements: [Task Name]
-<!-- Filename: YYYY-MM-DD-<task-slug>_req.md  (tracked in git under docs/design_plans/) -->
+<!-- Filename: YYYY-MM-DD-<task-slug>_req.md  (tracked in git under docs/design_plans/)
+     Optional artifact: use for large, ambiguous, or multi-PR initiatives where locking requirements
+     separately from the design brief saves rework. Everyday tasks go straight to _template_design.md. -->
 
 ## Meta
-- **Initiator role**: <!-- e.g. @admin | @designer | @tl -->
-- **Date**: <!-- YYYY-MM-DD (must match the filename prefix) -->
-- **Domain integrity gate**: <!-- YES – touches core data contracts / domain model | NO -->
+- **Date**: <!-- YYYY-MM-DD (must match filename prefix) -->
+- **Track**: <!-- Large Architectural / Multi-PR | Complex CAD Assembly -->
 
 ---
 
 ## Problem Statement
 <!-- One paragraph: what is broken, missing, or desired, and why it matters now. -->
 
-## User Story / Motivation
-<!-- As a [role], I need [capability] so that [outcome]. -->
+## Motivation / Goals
+<!-- Concrete outcomes this initiative enables. -->
 
 ## Functional Requirements
 <!-- Numbered, unambiguous, testable. Use "MUST" or "MUST NOT" language. -->
@@ -21,12 +22,13 @@
 3. 
 
 ## Non-Functional Constraints
-<!-- Performance, memory, latency, backward-compatibility, config conventions, etc. -->
-<!-- If you assert a wall-time / build-time / CI-step budget at a named entry point, ground it per INSTRUCTIONS.md §4 "Entry-Point Full-Execution Probe": measure the real command end-to-end, not a component decomposition. -->
+<!-- Performance, memory, latency, backward-compatibility, config conventions, etc.
+     If asserting a wall-time / build-time / CI-step budget at a named entry point, ground it via an end-to-end
+     probe per vibe/INSTRUCTIONS.md §4 ("Entry-Point Full-Execution Probe") before locking the budget. -->
 - 
 
 ## Known Domain Constraints
-<!-- Hard invariants from the codebase or domain the TL must not violate. -->
+<!-- Hard invariants from the codebase or physical domain the design must not violate. -->
 - 
 
 ## Out of Scope
@@ -34,7 +36,7 @@
 - 
 
 ## Open Questions
-<!-- Unresolved questions the TL-requester design dialog must answer before sign-off. -->
+<!-- Unresolved decisions to lock before or during design. -->
 - [ ] 
 - [ ] 
 

@@ -16,13 +16,14 @@
 #!/usr/bin/env python3
 """Validate relative file links in the project's tracked Markdown docs.
 
-The instruction graph (``vibe/INSTRUCTIONS.md``, the role / command / template
-files, ``README.md``, ``CONTRIBUTING.md``, the ``docs/`` tree, …) is dense with
-relative cross-references — ``[docs/lego-technic.md](../docs/lego-technic.md)``,
-``[the TL persona](vibe/agents/tl.md)``.  When a file is renamed or moved these
-silently rot; a reader following the link hits a 404.  This check regenerates no
-artifacts — it simply asserts that the *file* every relative inline link points
-at still exists on disk, and fails CI if any does not.
+The instruction graph (``vibe/INSTRUCTIONS.md``, the reviewer / reference /
+command / template files, ``README.md``, ``CONTRIBUTING.md``, the ``docs/`` tree,
+…) is dense with relative cross-references —
+``[docs/lego-technic.md](../docs/lego-technic.md)``,
+``[the reviewer persona](vibe/agents/reviewer.md)``.  When a file is renamed or
+moved these silently rot; a reader following the link hits a 404.  This check
+regenerates no artifacts — it simply asserts that the *file* every relative
+inline link points at still exists on disk, and fails CI if any does not.
 
 **Scope (what is scanned).**  By default the tracked ``*.md`` files reported by
 ``git ls-files '*.md'`` — EXCLUDING anything under ``docs/design_plans/``.
@@ -47,12 +48,12 @@ v1 strips the fragment and checks only the file's existence.  An existing
 **Why links inside code are skipped.**  Fenced code blocks (``` ``` ``` /
 ``~~~``) and inline code spans (`` `…` ``) are stripped before link extraction,
 because a Markdown renderer treats their contents as literal text, not links.
-This is not a convenience hack: ``vibe/INSTRUCTIONS.md`` documents the
-visual-contract embed syntax inside a ```` ```markdown ```` fence
+This is not a convenience hack: ``vibe/references/step-and-validation.md``
+documents the visual-contract embed syntax inside a ```` ```markdown ```` fence
 (``![…](../../visual_contracts/2026-MM-DD-task-slug…svg)`` — a placeholder, not
-a real file), and ``vibe/agents/designer.md`` shows ``` `![…](<filename>)` ```
-as an inline-code example.  Both are syntax *documentation*, not navigation, and
-a correct Markdown link parser must not treat them as links.
+a real file), and inline-code examples such as ``` `![…](<filename>)` ``` are
+syntax *documentation*, not navigation, so a correct Markdown link parser must
+not treat them as links.
 
 Stdlib-only (no CadQuery, no third-party deps) so ``--help`` is instant and the
 check runs in the lint stage before any heavy dependency is installed.
@@ -183,8 +184,8 @@ def _strip_code(text: str) -> str:
     as non-link text, so any ``[x](y)`` inside them is NOT a link.  We replace
     those regions with blank lines / spaces (preserving line numbering for
     accurate reporting) before extracting links.  This is what prevents the
-    documented embed-syntax examples in ``vibe/INSTRUCTIONS.md`` /
-    ``vibe/agents/designer.md`` and the commented optional-view example in
+    documented embed-syntax examples in ``vibe/references/step-and-validation.md``
+    and the commented optional-view example in
     ``vibe/templates/_template_design.md`` from being mis-read as broken links
     (see the module docstring).
     """

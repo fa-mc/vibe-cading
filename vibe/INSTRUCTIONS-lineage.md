@@ -6,25 +6,129 @@ and what it has survived. Nothing loads this file at cold start — the live rul
 keeps at most one line of *why* and points here.
 
 **Conventions.** One `##` heading per rule, matching the rule's bold name; the
-authoring rule is *Instruction-Graph Changes* → *Provenance placement for new
-rules* in `vibe/INSTRUCTIONS.md`.
+authoring rule is *Instruction-Graph Changes* in `vibe/INSTRUCTIONS.md` §5.
 
 ---
+
+## Functional 2-Seat + Ad-Hoc Workers Workflow (Retiring `admin` / `designer` / `tl` / `developer`)
+
+*Added 2026-12-15.* Replaced the original four shipped role personas
+(`vibe/agents/{admin,designer,tl,developer}.md`, plus the retired `core-agents`
+"Golden Set" upstream baseline sync) with a functional 2-seat + ad-hoc workers
+architecture: the **Main Agent** (`strong`, operating across phase gates without
+persona walls), a single shipped **Independent Reviewer** persona
+(`vibe/agents/reviewer.md`, `strong`, fresh context), and untemplated ad-hoc
+**Scouts** (`cheap`) and **Workers** (`mid`) for context isolation and parallel
+fan-out.
+
+*Why the 4-role split stopped earning its keep:*
+1. **Artificial walls in Code-CAD:** `designer` already had to write CadQuery /
+   `build123d` probes to generate visual-contract SVGs and verify DfAM/kinematic
+   checks, yet was barred from authoring production classes — causing throwaway
+   probe → prose spec → re-implementation double work.
+2. **Tier inversion:** `designer` and `developer` were pinned to `mid` while
+   `admin` sat on `strong` forbidden from writing briefs or code — putting lower
+   capability on the hardest 3D spatial and OCCT B-Rep work.
+3. **Pre-code review multiplication:** `_template_design.md` (inherited from
+   `core-agents`) forced three separate fresh-context Step 3.5 reviewers (`TL`,
+   `Developer`, `Designer`) across multiple rounds (~9 review spawns on a
+   multi-PR backend-agnostic API brief before a line of code compiled),
+   mostly overlapping on empirical live-source checks now covered quickly by one
+   adversarial `reviewer` plus fast local/CI gates (~2 min CI, `dfam_check.py`,
+   `render_png.py`, visual-contract freshness).
+4. **Cold-start bloat & `core-agents` deprecation:** Loading 103 KB of
+   `vibe/INSTRUCTIONS.md` plus 34 KB of role personas on every spawn burned tens
+   of thousands of tokens per task, and `core-agents` itself was being
+   deprecated.
+
+*What was deliberately kept:* Fresh-context adversarial independence (no
+self-review), human design gates (brief + visual-contract SVG before coding
+non-trivial CAD parts), explicit tier naming on ad-hoc spawns, and pre-code
+independent review (1 `reviewer`, not 3) for large architectural /
+shared-contract briefs.
+
+## Modularization of `vibe/INSTRUCTIONS.md` (`vibe/references/`)
+
+*Added 2026-12-15.* Maintainer explicitly opted to split the 103 KB (814-line)
+cold-start `vibe/INSTRUCTIONS.md` into a lean always-loaded core (~20–25 KB)
+plus four on-demand reference modules under `vibe/references/`
+(`cad-pitfalls.md`, `step-and-validation.md`, `viewer-and-demos.md`,
+`git-and-pr-policy.md`), superseding the 2026-09-02 "no retro-extraction"
+stance once `core-agents` sync constraints were dropped. Every operative rule,
+hard-won CAD pitfall, git/PR clause, and viewer/STEP procedure was preserved
+intact in its reference module (with a standing trigger pointer in core
+`INSTRUCTIONS.md`), and historical incident narratives previously inline in §4
+are archived below so zero provenance is lost.
+
+## Detect-and-Surface a Needed Reframe (Frame-Check)
+
+*Archived provenance (moved from inline `INSTRUCTIONS.md` §4 on 2026-12-15).*
+Triggering incident: a cross-host determinism investigation held a "make the
+inputs byte-equal to isolate the hardware variable" frame through a pre-gate
+failure, caveated "this does NOT validate data correctness," then offered a
+mechanism-only menu that omitted the correctness question — which was THE
+question: one host's inputs were *wrong*, not merely *different*. The human
+supplied the reframe; the frame-check discipline surfaces it first.
+
+## A Check That Cannot Fail Is Not A Check
+
+*Archived provenance (moved from inline `INSTRUCTIONS.md` §4 on 2026-12-15).*
+Triggering incident: a latch's retention was certified by
+`assert seated_interference > 0.0` with the comment "proof it exists at all".
+No geometry could fail that assertion except a part that had drifted apart
+entirely — and the latch it certified engaged nothing at all, for 25 rounds.
+
+## Verification Samples Must Be Chosen By The Data
+
+*Archived provenance (moved from inline `INSTRUCTIONS.md` §4 on 2026-12-15).*
+Triggering incident: a latch was repeatedly verified by a section at
+`X = hook_pitch/2 + hook_width/2` — the hook's own centreline, the single most
+self-similar plane on the feature and structurally blind to everything varying
+along X. Sweeping and ranking put the worst stations at the hook's edges and
+found the real defect immediately.
+
+## Positive Control Before Any Absence Claim
+
+*Archived provenance (moved from inline `INSTRUCTIONS.md` §4 on 2026-12-15).*
+Triggering incident: a latch's retention was declared absent ("the barb grabs
+air", `barb ∩ housing = 0.000 mm³`) from a bead built on `cq.Workplane("XZ")`,
+whose normal is global −Y; the offset displaced the bead along −Y instead of +X
+and `.center()` was fed a global-Y value as a local-X coordinate, placing it
+entirely outside the part. Re-measurement showed 3.701 mm³ seated interference.
+The error survived because it agreed with the reviewer's expectation — a
+positive control breaks that confirmation loop.
+
+## Cross-Host Reproducibility Verification & Visual Contract `cq.text()` Rule
+
+*Archived provenance (moved from inline `INSTRUCTIONS.md` §4 & §Visual Contract
+on 2026-12-15).* PR #19's freshness check passed 9/9 in a same-container clean
+worktree (which neutralized gitignored files but shared host fonts/freetype)
+yet failed 6/9 in CI — exactly the 6 text-bearing gauge contracts, while the 3
+text-free beam contracts reproduced under the same OCCT version. Led to both
+the cross-host certification rule and `labels: bool = True` (`labels = false` in
+`visual_contracts.toml`).
+
+## Reference-Doc Freshness
+
+*Archived provenance (moved from inline `INSTRUCTIONS.md` on 2026-12-15).* The
+2026-06-20 docs-accuracy pass found wrong axle dimensions, six dead
+`calibrate.py` links, drifted line-anchors, and renamed methods (`.to_cutter` →
+`.pocket`) accumulated because nothing tied code changes to doc refreshes.
 
 ## Instruction-Graph Changes — Lightweight Path, Mandatory Fresh-Context Review
 
 *Added 2026-09-02.* Adopted from a maintainer-side workflow review: instruction
 edits were routing either through the full design flow (whose requirements and
 design gates degenerate on a user directive) or, more often, through no review
-at all — the Admin drafting and self-applying a new rule. The first fresh-context
-review run under this rule caught three cold-start contradictions in its own
-introducing diff across three BLOCK rounds before an APPROVE, which is the
-evidence the independence property is load-bearing.
+at all — the author drafting and self-applying a new rule. The first
+fresh-context review run under this rule caught three cold-start contradictions
+in its own introducing diff across three BLOCK rounds before an APPROVE, which
+is the evidence the independence property is load-bearing.
 
 ## Orchestrator-Brain Routing — Delegate by Default, Size Every Seat Explicitly
 
-*Added 2026-09-02.* Adopted from a maintainer-side workflow review of spawn
-policy. The measured failure it closes: a spawn with no tier named inherits the
+*Added 2026-09-02; evolved 2026-12-15 into the functional 2-seat Seats & Capability Tiers model.*
+The measured failure it closes: a spawn with no tier named inherits the
 orchestrator's model, so routine scans and drafts silently ran on the most
 expensive tier with no quality gain and no visible signal, because the spawn
 succeeds either way. The review-seat carve-out (never escalate a review with a
@@ -33,25 +137,25 @@ isolation for review subagents* protects.
 
 ## Conserve Context Window
 
-*Changed 2026-09-02 — provenance split, Earns-its-keep narrowed.* The carve-out
-originally kept full triggering-incident narratives inline; several rules in
-the always-loaded file carry them. The
-maintainer chose to narrow the carve-out to a one-line citation for **new**
-rules only and route narratives here, bounding the cold-start file's growth
-without touching any working rule. Retro-extraction was explicitly rejected:
-each move needs a clause-survival check, and the existing narratives are what
-stop repeats of specific, expensive geometry failures.
+*Changed 2026-09-02 (provenance split); expanded 2026-12-15 (full modularization
+into `vibe/references/`).* Originally bounded cold-start growth only for *new*
+rules by keeping at most a one-line *why* inline and routing full narratives
+here. On 2026-12-15, the maintainer approved full modularization of the
+reference-heavy CAD/viewer/STEP/git sections into on-demand `vibe/references/`
+files so every cold-start session and subagent pays ~70% fewer tokens while
+retaining every rule intact.
 
 ## PR Merge After Independent Review & Green CI (Autonomous Squash-Merge)
 
 *Added 2026-12-15.* Adopted after PR #104 (`feat/agent-self-verify-tooling`):
-fresh-context TL review (`APPROVE WITH COMMENTS`) and all 5/5 GitHub Actions
-checks succeeded, yet `gh pr merge 104 --squash` failed solely because the
-repository's `main protection` ruleset requires `pull_request` review approval and
-GitHub forbids a single-maintainer author account from `--approve`-ing its own
-PR. The maintainer directed codifying the resolved workflow — post the
-independent fresh-context review summary to the PR (`gh pr review --comment`),
-verify all CI checks pass, and squash-merge using the ruleset's configured admin
-bypass (`--squash --admin`) — to minimize human-in-the-loop friction while
-strictly forbidding `--admin` from bypassing failing CI, merge conflicts, human
-change requests, or policy/release human gates.
+fresh-context independent review (`APPROVE WITH COMMENTS`) and all 5/5 GitHub
+Actions checks succeeded, yet `gh pr merge 104 --squash` failed solely because
+the repository's `main protection` ruleset requires `pull_request` review
+approval and GitHub forbids a single-maintainer author account from
+`--approve`-ing its own PR. The maintainer directed codifying the resolved
+workflow — post the independent fresh-context review summary to the PR
+(`gh pr review --comment`), verify all CI checks pass, and squash-merge using
+the ruleset's configured admin bypass (`--squash --admin`) — to minimize
+human-in-the-loop friction while strictly forbidding `--admin` from bypassing
+failing CI, merge conflicts, human change requests, or policy/release human
+gates.
