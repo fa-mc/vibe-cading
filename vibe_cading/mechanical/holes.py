@@ -210,6 +210,8 @@ class TeardropHole:
         angle: float = 45.0,
         profile: ToleranceProfile | str = "fdm_standard"
     ):
+        if isinstance(angle, bool) or not (0.0 < angle < 90.0):
+            raise ValueError(f"TeardropHole angle must satisfy 0 < angle < 90, got {angle!r}")
         self.diameter = diameter
         self.depth = depth
         self.angle = angle
@@ -222,14 +224,20 @@ class TeardropHole:
         return self._profile
 
     def _get_teardrop_wire(self, tol: ToleranceProfile) -> cq.Workplane:
-        """Generates the 2D footprint."""
+        """Generates a single closed 2D teardrop profile on XY (apex along +Y)."""
         r = (self.diameter / 2.0) + tol.free.radial
-        # A simple teardrop polygon combined with an arc
-        return cq.Workplane("XY").polyline([
-            (r * math.cos(math.radians(135)), r * math.sin(math.radians(135))),
-            (0, r / math.cos(math.radians(45))),
-            (r * math.cos(math.radians(45)), r * math.sin(math.radians(45)))
-        ]).close().union(cq.Workplane("XY").circle(r))
+        alpha = math.radians(self.angle)
+        tx = r * math.cos(alpha)
+        ty = r * math.sin(alpha)
+        apex_y = r / math.sin(alpha)
+        return (
+            cq.Workplane("XY")
+            .moveTo(-tx, ty)
+            .lineTo(0.0, apex_y)
+            .lineTo(tx, ty)
+            .threePointArc((0.0, -r), (-tx, ty))
+            .close()
+        )
 
     @property
     def solid(self) -> cq.Workplane:

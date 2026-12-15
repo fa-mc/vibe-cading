@@ -51,12 +51,34 @@ async def _round_trip() -> dict:
         async with ClientSession(read, write) as session:
             init = await session.initialize()
             tools = await session.list_tools()
-            result = await session.call_tool("list_engine_classes", {})
+            list_res = await session.call_tool("list_engine_classes", {})
+            inspect_res = await session.call_tool(
+                "inspect_model",
+                {
+                    "class_path": "vibe_cading.lego.technic_beam.LegoTechnicBeam",
+                    "params": {"length_in_studs": 3},
+                    "checks": ["topology", "summary"],
+                },
+            )
+            sheet_res = await session.call_tool(
+                "compile_model",
+                {
+                    "class_path": "vibe_cading.lego.technic_beam.LegoTechnicBeam",
+                    "params": {"length_in_studs": 3},
+                    "outputs": ["sheet"],
+                    "return_inline": True,
+                },
+            )
             return {
                 "server_name": init.serverInfo.name,
                 "tool_names": [t.name for t in tools.tools],
-                "is_error": result.isError,
-                "text": result.content[0].text if result.content else "",
+                "is_error": list_res.isError,
+                "text": list_res.content[0].text if list_res.content else "",
+                "inspect_is_error": inspect_res.isError,
+                "inspect_text": inspect_res.content[0].text if inspect_res.content else "",
+                "sheet_is_error": sheet_res.isError,
+                "sheet_content_types": [c.type for c in sheet_res.content],
+                "sheet_mime": getattr(sheet_res.content[1], "mimeType", None) if len(sheet_res.content) > 1 else None,
             }
 
 
@@ -64,19 +86,31 @@ def test_stdio_initialize_and_tools_call():
     out = asyncio.run(asyncio.wait_for(_round_trip(), timeout=60))
 
     assert out["server_name"] == "vibe-cading-engine"
-    # all four tools advertised over the wire.
+    # all seven tools advertised over the wire.
     assert set(out["tool_names"]) == {
         "list_engine_classes",
         "query_engine_class",
         "get_design_context",
         "compile_model",
+        "inspect_model",
+        "section_model",
+        "check_interference",
     }
     # the tools/call returned a well-formed, non-error payload.
     assert out["is_error"] is False
     payload = json.loads(out["text"])
     assert payload["count"] == len(payload["classes"])
     assert payload["count"] > 0
-    assert payload["tool_contract_version"]
+    assert payload["tool_contract_version"] == "1.1"
+
+    assert out["inspect_is_error"] is False
+    inspect_payload = json.loads(out["inspect_text"])
+    assert inspect_payload["ok"] is True
+    assert inspect_payload["topology"]["solids"] == 1
+
+    assert out["sheet_is_error"] is False
+    assert out["sheet_content_types"] == ["text", "image"]
+    assert out["sheet_mime"] == "image/png"
 
 
 def test_stdio_tools_call_error_is_structured():

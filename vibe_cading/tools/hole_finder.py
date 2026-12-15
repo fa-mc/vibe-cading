@@ -49,7 +49,9 @@ from pathlib import Path
 
 import OCP.BRepAdaptor as ba
 import OCP.GeomAbs as ga
-from OCP.TopAbs import TopAbs_REVERSED
+from OCP.BRepGProp import BRepGProp_Face
+from OCP.BRepTools import BRepTools
+from OCP.gp import gp_Pnt, gp_Vec
 
 # Ensure the repo root is on sys.path so the absolute import below resolves
 # when this script is run directly (python vibe_cading/tools/<name>.py) without
@@ -57,7 +59,13 @@ from OCP.TopAbs import TopAbs_REVERSED
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 
-from vibe_cading.tools.step_primitives import StepLoadError, face_area, load_step, vec3  # noqa: E402
+from vibe_cading.tools.step_primitives import (  # noqa: E402
+    StepLoadError,
+    as_shape,
+    face_area,
+    load_step,
+    vec3,
+)
 
 
 def _coaxial(a_loc, a_dir, b_loc, b_dir, tol: float = 0.1, ang_tol: float = 0.01) -> bool:
@@ -78,25 +86,103 @@ def _coaxial(a_loc, a_dir, b_loc, b_dir, tol: float = 0.1, ang_tol: float = 0.01
     return dist < tol
 
 
-def find_cylindrical_features(path: str | Path, grid: float | None = None) -> list[dict]:
-    """Detect holes and bosses in a STEP file.
+def _cyl_face_is_hole(face, axis_loc, axis_dir) -> bool:
+    """Return True if a cylindrical face's outward normal points toward the axis (concave).
 
-    Parameters
-    ----------
-    path : str or Path
-        STEP file to analyse.
-    grid : float or None
-        If set, report distance to the nearest grid point for each feature
-        centre (projected onto the plane perpendicular to the feature axis).
-
-    Returns
-    -------
-    list[dict]
-        Each dict has keys: ``diameter``, ``radius``, ``depth``, ``axis``,
-        ``center``, ``feature_type`` ("hole" or "boss"), ``face_indices``,
-        ``area``.  If *grid* is set, adds ``grid_offset``.
+    Evaluates ``BRepGProp_Face.Normal`` at the UV-interior midpoint so the result
+    is invariant to right- vs left-handed ``gp_Cylinder`` UV frames created by
+    ``Sketch.extrude()`` or boolean cuts (unlike raw ``TopAbs_REVERSED``).
     """
-    all_faces = load_step(path).wp.faces().vals()
+    u0, u1, v0, v1 = BRepTools.UVBounds_s(face.wrapped)
+    u_mid = 0.5 * (u0 + u1)
+    v_mid = 0.5 * (v0 + v1)
+    pt = gp_Pnt()
+    nvec = gp_Vec()
+    BRepGProp_Face(face.wrapped).Normal(u_mid, v_mid, pt, nvec)
+
+    dx = pt.X() - axis_loc.X()
+    dy = pt.Y() - axis_loc.Y()
+    dz = pt.Z() - axis_loc.Z()
+    proj = dx * axis_dir.X() + dy * axis_dir.Y() + dz * axis_dir.Z()
+    rx = dx - proj * axis_dir.X()
+    ry = dy - proj * axis_dir.Y()
+    rz = dz - proj * axis_dir.Z()
+    return (nvec.X() * rx + nvec.Y() * ry + nvec.Z() * rz) < 0.0
+
+
+def _group_angular_span_deg(group: list[dict], axis_loc, axis_dir) -> float:
+    """Compute merged circumferential arc sweep (deg, in [0, 360]) across coaxial faces."""
+    # Orthonormal basis (u_ref, v_ref) perpendicular to axis_dir
+    ax = (axis_dir.X(), axis_dir.Y(), axis_dir.Z())
+    ref = (1.0, 0.0, 0.0) if abs(ax[0]) < 0.9 else (0.0, 1.0, 0.0)
+    ux = ref[1] * ax[2] - ref[2] * ax[1]
+    uy = ref[2] * ax[0] - ref[0] * ax[2]
+    uz = ref[0] * ax[1] - ref[1] * ax[0]
+    umag = math.sqrt(ux * ux + uy * uy + uz * uz)
+    ux, uy, uz = ux / umag, uy / umag, uz / umag
+    vx = ax[1] * uz - ax[2] * uy
+    vy = ax[2] * ux - ax[0] * uz
+    vz = ax[0] * uy - ax[1] * ux
+
+    intervals: list[tuple[float, float]] = []
+    two_pi = 2.0 * math.pi
+    for cf in group:
+        face = cf["cq_face"]
+        ad = ba.BRepAdaptor_Surface(face.wrapped)
+        cyl = ad.Cylinder()
+        u0, u1, v0, v1 = BRepTools.UVBounds_s(face.wrapped)
+        span = abs(u1 - u0)
+        if span >= two_pi - 1e-3:
+            return 360.0
+        v_mid = 0.5 * (v0 + v1)
+
+        def _angle_at(u_val: float) -> float:
+            p = ad.Value(u_val, v_mid)
+            dx, dy, dz = p.X() - axis_loc.X(), p.Y() - axis_loc.Y(), p.Z() - axis_loc.Z()
+            a = math.atan2(dx * vx + dy * vy + dz * vz, dx * ux + dy * uy + dz * uz)
+            return a % two_pi
+
+        # Ensure directional traversal matches cylinder parametrization handedness
+        x_dir = cyl.XAxis().Direction()
+        y_dir = cyl.YAxis().Direction()
+        sweep_sign = (
+            (x_dir.Y() * y_dir.Z() - x_dir.Z() * y_dir.Y()) * ax[0]
+            + (x_dir.Z() * y_dir.X() - x_dir.X() * y_dir.Z()) * ax[1]
+            + (x_dir.X() * y_dir.Y() - x_dir.Y() * y_dir.X()) * ax[2]
+        )
+        a_lo = _angle_at(u0 if sweep_sign >= 0.0 else u1)
+        a_hi = a_lo + span
+        if a_hi <= two_pi:
+            intervals.append((a_lo, a_hi))
+        else:
+            intervals.append((a_lo, two_pi))
+            intervals.append((0.0, a_hi - two_pi))
+
+    if not intervals:
+        return 0.0
+    intervals.sort()
+    merged: list[list[float]] = [[intervals[0][0], intervals[0][1]]]
+    for s, e in intervals[1:]:
+        if s <= merged[-1][1] + 1e-3:
+            merged[-1][1] = max(merged[-1][1], e)
+        else:
+            merged.append([s, e])
+    total_rad = sum(e - s for s, e in merged)
+    return min(360.0, math.degrees(total_rad))
+
+
+def find_cylindrical_features_from_wp(
+    wp,
+    grid: float | None = None,
+    min_area: float = 0.5,
+    min_arc_deg: float = 0.0,
+) -> list[dict]:
+    """Detect holes and bosses on an in-memory CadQuery Workplane or Shape."""
+    import cadquery as cq
+
+    if isinstance(wp, cq.Workplane) and not wp.vals():
+        return []
+    all_faces = as_shape(wp).Faces()
 
     # Collect cylindrical faces with geometry
     cyl_faces: list[dict] = []
@@ -105,17 +191,16 @@ def find_cylindrical_features(path: str | Path, grid: float | None = None) -> li
         if adaptor.GetType() != ga.GeomAbs_SurfaceType.GeomAbs_Cylinder:
             continue
         cyl = adaptor.Cylinder()
-        orientation = f.wrapped.Orientation()
         area = face_area(f.wrapped)
         # Skip tiny fillet cylinders
-        if area < 0.5:
+        if area < min_area:
             continue
         cyl_faces.append({
             "index": i,
             "radius": cyl.Radius(),
             "axis_dir": cyl.Axis().Direction(),
             "axis_loc": cyl.Location(),
-            "orientation": orientation,
+            "is_hole": _cyl_face_is_hole(f, cyl.Location(), cyl.Axis().Direction()),
             "area": area,
             "cq_face": f,
         })
@@ -147,6 +232,11 @@ def find_cylindrical_features(path: str | Path, grid: float | None = None) -> li
         axis_dir = group[0]["axis_dir"]
         axis_loc = group[0]["axis_loc"]
 
+        if min_arc_deg > 0.0:
+            arc_deg = _group_angular_span_deg(group, axis_loc, axis_dir)
+            if arc_deg < min_arc_deg - 1e-3:
+                continue
+
         # Determine axial extent from bounding boxes projected onto axis
         z_vals: list[float] = []
         total_area = 0.0
@@ -173,14 +263,8 @@ def find_cylindrical_features(path: str | Path, grid: float | None = None) -> li
         cy = axis_loc.Y() + axis_dir.Y() * mid_z
         cz = axis_loc.Z() + axis_dir.Z() * mid_z
 
-        # Determine hole vs boss from face orientation:
-        # FORWARD orientation with outward normal → boss (convex)
-        # REVERSED orientation → hole (concave)
-        # Heuristic: majority vote across faces in group
-        hole_votes = sum(
-            1 for cf in group
-            if cf["orientation"] == TopAbs_REVERSED
-        )
+        # Geometric majority vote across faces in group (invariant to UV frame)
+        hole_votes = sum(1 for cf in group if cf["is_hole"])
         boss_votes = len(group) - hole_votes
         feature_type = "hole" if hole_votes >= boss_votes else "boss"
 
@@ -229,6 +313,27 @@ def find_cylindrical_features(path: str | Path, grid: float | None = None) -> li
     # Sort by diameter descending, then depth descending
     features.sort(key=lambda f: (-f["diameter"], -f["depth"]))
     return features
+
+
+def find_cylindrical_features(path: str | Path, grid: float | None = None) -> list[dict]:
+    """Detect holes and bosses in a STEP file.
+
+    Parameters
+    ----------
+    path : str or Path
+        STEP file to analyse.
+    grid : float or None
+        If set, report distance to the nearest grid point for each feature
+        centre (projected onto the plane perpendicular to the feature axis).
+
+    Returns
+    -------
+    list[dict]
+        Each dict has keys: ``diameter``, ``radius``, ``depth``, ``axis``,
+        ``center``, ``feature_type`` ("hole" or "boss"), ``face_indices``,
+        ``area``.  If *grid* is set, adds ``grid_offset``.
+    """
+    return find_cylindrical_features_from_wp(load_step(path).wp, grid=grid)
 
 
 def _format_table(features: list[dict]) -> str:

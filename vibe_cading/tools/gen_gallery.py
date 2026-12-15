@@ -41,13 +41,14 @@ Usage::
 from __future__ import annotations
 
 import argparse
+import sys
 from pathlib import Path
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:  # annotations only — cadquery is imported lazily in main()
-    import cadquery as cq
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from vibe_cading.tools.render_png import render_png as _vtk_render_png  # noqa: E402
 
 # Shared canonical three-quarter azimuth for every thumbnail.
 AZIMUTH = -30.0
@@ -61,111 +62,18 @@ _PURPLE = (0.56, 0.45, 0.88)
 _AMBER = (0.96, 0.64, 0.20)
 
 
-def _make_actor(workplane: "cq.Workplane", rgb: tuple[float, float, float]):
-    """Build a Phong-shaded VTK actor from a CadQuery workplane's tessellation."""
-    import vtk
-
-    verts, tris = workplane.val().tessellate(0.02, 0.2)
-    points = vtk.vtkPoints()
-    points.SetNumberOfPoints(len(verts))
-    for i, v in enumerate(verts):
-        points.SetPoint(i, v.x, v.y, v.z)
-    polys = vtk.vtkCellArray()
-    for a, b, c in tris:
-        polys.InsertNextCell(3)
-        polys.InsertCellPoint(a)
-        polys.InsertCellPoint(b)
-        polys.InsertCellPoint(c)
-    pd = vtk.vtkPolyData()
-    pd.SetPoints(points)
-    pd.SetPolys(polys)
-
-    # Recompute consistent outward normals so concave parts (holed slabs) shade cleanly.
-    nrm = vtk.vtkPolyDataNormals()
-    nrm.SetInputData(pd)
-    nrm.ConsistencyOn()
-    nrm.AutoOrientNormalsOn()
-    nrm.SetFeatureAngle(45)
-    nrm.Update()
-
-    mapper = vtk.vtkPolyDataMapper()
-    mapper.SetInputConnection(nrm.GetOutputPort())
-    mapper.ScalarVisibilityOff()
-    actor = vtk.vtkActor()
-    actor.SetMapper(mapper)
-    prop = actor.GetProperty()
-    prop.SetColor(*rgb)
-    prop.SetAmbient(0.32)
-    prop.SetDiffuse(0.74)
-    prop.SetSpecular(0.12)
-    prop.SetSpecularPower(20)
-    prop.SetInterpolationToPhong()
-    return actor
-
-
-def _crop_to_content(png_path: Path, pad: int = 14) -> None:
-    """Crop transparent margins to the content bbox (no-op if Pillow is absent)."""
-    try:
-        from PIL import Image
-    except ImportError:
-        return
-    im = Image.open(png_path)
-    bbox = im.getbbox()
-    if bbox:
-        left, top, right, bottom = bbox
-        im.crop((
-            max(0, left - pad), max(0, top - pad),
-            min(im.width, right + pad), min(im.height, bottom + pad),
-        )).save(png_path)
-
-
 def _render_png(pieces: list, elevation: float, out_png: Path, zoom: float = 1.02) -> None:
-    """Render coloured (workplane, rgb) pieces to a transparent shaded PNG.
-
-    Uses VTK offscreen rendering (a true z-buffer, unlike a 2D painter's algorithm),
-    so concave parts with through-holes occlude correctly.
-    """
-    import vtk
-
-    ren = vtk.vtkRenderer()
-    ren.SetBackground(1, 1, 1)
-    for workplane, rgb in pieces:
-        ren.AddActor(_make_actor(workplane, rgb))
-
-    rw = vtk.vtkRenderWindow()
-    rw.SetOffScreenRendering(1)
-    rw.SetAlphaBitPlanes(1)
-    rw.SetMultiSamples(8)
-    rw.AddRenderer(ren)
-    rw.SetSize(1000, 1000)
-
-    ren.ResetCamera()
-    cam = ren.GetActiveCamera()
-    cam.Azimuth(AZIMUTH)
-    cam.Elevation(elevation)
-    ren.ResetCamera()  # re-fit AFTER the rotation so nothing clips at the edges
-    cam.Zoom(zoom)
-    ren.ResetCameraClippingRange()
-
-    ren.AutomaticLightCreationOff()
-    for position, intensity in [((-1, 1, 2), 0.9), ((1, -0.5, 0.5), 0.4)]:
-        light = vtk.vtkLight()
-        light.SetPosition(*position)
-        light.SetIntensity(intensity)
-        light.SetLightTypeToCameraLight()
-        ren.AddLight(light)
-    rw.Render()
-
-    w2i = vtk.vtkWindowToImageFilter()
-    w2i.SetInput(rw)
-    w2i.SetInputBufferTypeToRGBA()
-    w2i.ReadFrontBufferOff()
-    w2i.Update()
-    writer = vtk.vtkPNGWriter()
-    writer.SetFileName(str(out_png))
-    writer.SetInputConnection(w2i.GetOutputPort())
-    writer.Write()
-    _crop_to_content(out_png)
+    """Delegate transparent thumbnail rendering to ``tools.render_png``."""
+    _vtk_render_png(
+        pieces,
+        out_png,
+        azimuth=AZIMUTH,
+        elevation=elevation,
+        size=(1000, 1000),
+        zoom=zoom,
+        transparent=True,
+        crop=True,
+    )
 
 
 def _gallery_jobs() -> list:

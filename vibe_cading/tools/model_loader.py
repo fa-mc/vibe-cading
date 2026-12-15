@@ -88,6 +88,42 @@ from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 
+# Canonical projection direction vectors shared across preview.py and render_png.py.
+# Kept stdlib-only here so importing model_loader never drags CadQuery or VTK.
+NAMED_VIEWS: dict[str, tuple[float, float, float]] = {
+    "top":        ( 0,  0, -1),
+    "bottom":     ( 0,  0,  1),
+    "front":      ( 0, -1,  0),
+    "back":       ( 0,  1,  0),
+    "left":       (-1,  0,  0),
+    "right":      ( 1,  0,  0),
+    "iso_ne":     ( 1, -1, -1),
+    "iso_nw":     (-1, -1, -1),
+    "iso_se":     ( 1,  1, -1),
+    "iso_sw":     (-1,  1, -1),
+    "iso_bot_ne": ( 1, -1,  1),
+    "iso_bot_nw": (-1, -1,  1),
+    "iso_bot_se": ( 1,  1,  1),
+    "iso_bot_sw": (-1,  1,  1),
+}
+
+
+def expand_views(
+    views: list[str] | None,
+    default: list[str],
+) -> list[str]:
+    """Expand ``['all']`` and validate view names against ``NAMED_VIEWS``."""
+    requested = list(views) if views else list(default)
+    if requested == ["all"]:
+        requested = list(NAMED_VIEWS.keys())
+    unknown = [v for v in requested if v not in NAMED_VIEWS]
+    if unknown:
+        raise ValueError(
+            f"Unknown view(s): {unknown}.  "
+            f"Available: {list(NAMED_VIEWS.keys())}"
+        )
+    return requested
+
 
 def ensure_models_on_path() -> None:
     """Insert ``REPO_ROOT`` at ``sys.path[0]`` if not already present.
@@ -248,3 +284,150 @@ def load_solid(
     instance = instantiate(dotted, params)
     solid = resolve_solid(instance, missing=missing)
     return instance, solid
+
+
+def load_assembly(
+    module_path: str,
+    params: dict[str, Any] | None = None,
+) -> list[tuple[Any, str, Any]]:
+    """Import an assembly module and call its top-level ``assemble()`` function.
+
+    Returns a non-empty list of ``(solid, name, color)`` tuples, preserving
+    both string color names and RGB 3-tuples.
+    """
+    ensure_models_on_path()
+    mod = importlib.import_module(module_path)
+    assemble_fn = getattr(mod, "assemble", None)
+    if not callable(assemble_fn):
+        raise AttributeError(
+            f"Assembly module {module_path!r} does not define a callable assemble()"
+        )
+    pieces = list(assemble_fn(**(params or {})))
+    if not pieces:
+        raise ValueError(f"{module_path}.assemble() returned no pieces")
+    out: list[tuple[Any, str, Any]] = []
+    for idx, item in enumerate(pieces):
+        if not (isinstance(item, (tuple, list)) and len(item) == 3):
+            raise ValueError(
+                f"{module_path}.assemble()[{idx}] must be (solid, name, color), "
+                f"got {item!r}"
+            )
+        solid, name, color = item
+        norm_color: Any = (
+            tuple(float(c) for c in color)
+            if isinstance(color, (tuple, list)) and len(color) == 3
+            else str(color)
+        )
+        out.append((solid, str(name), norm_color))
+    return out
+
+
+def explode_pieces(
+    pieces: list[tuple[Any, str, str]],
+    explode: str,
+) -> list[tuple[Any, str, str]]:
+    """Translate piece ``i`` by ``i * mm`` along ``AXIS`` from ``'AXIS=MM'``."""
+    if "=" not in explode:
+        raise ValueError(
+            f"--explode must be AXIS=MM (e.g. Z=20), got {explode!r}"
+        )
+    axis_str, step_str = explode.split("=", 1)
+    axis = axis_str.strip().upper()
+    if axis not in ("X", "Y", "Z"):
+        raise ValueError(
+            f"--explode axis must be X, Y, or Z, got {axis_str!r}"
+        )
+    step = float(step_str.strip())
+
+    out: list[tuple[Any, str, str]] = []
+    for idx, (solid, name, color) in enumerate(pieces):
+        offset = idx * step
+        vec = (
+            offset if axis == "X" else 0.0,
+            offset if axis == "Y" else 0.0,
+            offset if axis == "Z" else 0.0,
+        )
+        moved = solid.translate(vec) if offset != 0.0 else solid
+        out.append((moved, name, color))
+    return out
+
+
+def load_target_pieces(
+    target: str,
+    params: dict[str, Any] | None = None,
+    *,
+    assembly: bool = False,
+    explode: str | None = None,
+) -> tuple[str, list[tuple[Any, str, str]]]:
+    """Load a STEP file, assembly module, or model class as labeled pieces.
+
+    Returns ``(label, [(workplane_or_shape, name, color), ...])``.
+    """
+    import cadquery as cq
+
+    if target.lower().endswith((".step", ".stp")):
+        from vibe_cading.tools.step_primitives import load_step
+
+        loaded = load_step(target)
+        label = Path(target).stem
+        pieces: list[tuple[Any, str, str]] = [(loaded.wp, label, "royalblue")]
+        if explode:
+            solids = loaded.wp.solids().vals()
+            if len(solids) > 1:
+                pieces = [
+                    (cq.Workplane(s), f"{label}_{i}", "royalblue")
+                    for i, s in enumerate(solids)
+                ]
+            pieces = explode_pieces(pieces, explode)
+        return label, pieces
+
+    if assembly:
+        label = target.rsplit(".", 1)[-1]
+        pieces = load_assembly(target, params)
+        if explode:
+            pieces = explode_pieces(pieces, explode)
+        return label, pieces
+
+    label = target.rsplit(".", 1)[-1]
+    _, solid = load_solid(target, params, missing="instance")
+    if not isinstance(solid, (cq.Workplane, cq.Shape)):
+        raise ValueError(
+            f"Instance of {label!r} has no '.solid' property and is not a Workplane"
+        )
+    pieces = [(solid, label, "royalblue")]
+    if explode:
+        solids = solid.Solids() if isinstance(solid, cq.Shape) else solid.solids().vals()
+        if len(solids) > 1:
+            pieces = [
+                (cq.Workplane(s), f"{label}_{i}", "royalblue")
+                for i, s in enumerate(solids)
+            ]
+        pieces = explode_pieces(pieces, explode)
+    return label, pieces
+
+
+def pieces_to_workplane(pieces: list[tuple[Any, str, Any]]) -> Any:
+    """Combine a list of ``(solid_or_wp, name, color)`` pieces into one ``cq.Workplane``."""
+    import cadquery as cq
+    from vibe_cading.tools.step_primitives import as_shape
+
+    if len(pieces) == 1 and isinstance(pieces[0][0], cq.Workplane):
+        return pieces[0][0]
+    shapes = [as_shape(item) for item, _name, _color in pieces]
+    if len(shapes) == 1:
+        return cq.Workplane(shapes[0])
+    return cq.Workplane(cq.Compound.makeCompound(shapes))
+
+
+def load_target_solid(
+    target: str,
+    params: dict[str, Any] | None = None,
+    *,
+    assembly: bool = False,
+    explode: str | None = None,
+) -> tuple[str, Any]:
+    """Load a STEP file, assembly module, or model class into one ``cq.Workplane``."""
+    label, pieces = load_target_pieces(
+        target, params, assembly=assembly, explode=explode
+    )
+    return label, pieces_to_workplane(pieces)

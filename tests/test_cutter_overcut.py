@@ -51,6 +51,7 @@ from vibe_cading.mechanical.holes import (
     CounterboreHole,
     SlottedHole,
     TaperedHole,
+    TeardropHole,
 )
 from vibe_cading.print_settings import get_profile
 
@@ -192,6 +193,15 @@ def test_tapered_hole_through_overcut():
     assert zmin <= -hole.depth - _THROUGH_OVERCUT + _BBOX_EPS
 
 
+def test_teardrop_hole_through_overcut():
+    """``TeardropHole`` builds a valid teardrop cutter extending past both faces."""
+    hole = TeardropHole(diameter=3.2, depth=5.0)
+    assert hole._THROUGH is True
+    zmin, zmax = _bbox_z(hole.to_cutter())
+    assert zmax >= _THROUGH_OVERCUT - _BBOX_EPS
+    assert zmin <= -hole.depth - _THROUGH_OVERCUT + _BBOX_EPS
+
+
 # --------------------------------------------------------------------------
 # Blind cutters — must NOT extend past the terminal face
 # --------------------------------------------------------------------------
@@ -235,6 +245,7 @@ def test_captive_nut_pocket_blind_no_overcut():
         CounterboreHole,
         SlottedHole,
         TaperedHole,
+        TeardropHole,
         CaptiveNutPocket,
     ],
     ids=lambda c: c.__name__,

@@ -1,0 +1,513 @@
+# This file is part of vibe-cading.
+#
+# vibe-cading is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Affero General Public License as
+# published by the Free Software Foundation, either version 3 of the
+# License, or (at your option) any later version.
+#
+# vibe-cading is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU Affero General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+"""Positive-control and falsifier tests for :mod:`vibe_cading.tools.dfam_check`.
+
+Covers every positive control specified in
+``vibe/skills/dfam-fdm/references/verification.md`` and
+``vibe/skills/dfam-fdm/references/stacks/cadquery.md``.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import cadquery as cq
+import pytest
+
+from vibe_cading.lego.technic_beam import LegoTechnicBeam
+from vibe_cading.mechanical.holes import ClearanceHole, TeardropHole
+from vibe_cading.tools import dfam_check as DC
+from vibe_cading.tools.hole_finder import find_cylindrical_features_from_wp
+
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def _box_on_bed(lx: float, ly: float, lz: float, dx: float = 0.0, dy: float = 0.0, dz: float = 0.0):
+    return (
+        cq.Workplane("XY")
+        .box(lx, ly, lz, centered=(True, True, False))
+        .translate((dx, dy, dz))
+    )
+
+
+def _wedge_prism(angle_from_vertical_deg: float, width: float = 10.0, height: float = 10.0):
+    """Build a wedge whose overhanging sloped underside leans *angle* deg from vertical."""
+    run = height * math.tan(math.radians(angle_from_vertical_deg))
+    # Right triangle anchored at top-left (0, height) -> (run, height) -> (0, 0)
+    # Bottom-right sloped face leans `angle` from vertical with outward normal pointing down-right.
+    pts = [(0.0, 0.0), (0.0, height), (run, height)]
+    return cq.Workplane("XZ").polyline(pts).close().extrude(width / 2.0, both=True)
+
+
+# --------------------------------------------------------------------------
+# C1 — Overhang map
+# --------------------------------------------------------------------------
+
+def test_c1_box_and_30deg_wedge_pass_60deg_wedge_fails():
+    box = _box_on_bed(10, 10, 10)
+    assert DC.check_overhangs(box, max_overhang_deg=45.0)["total_area_mm2"] == pytest.approx(0.0)
+
+    w30 = _wedge_prism(30.0, width=10.0, height=10.0)
+    res30 = DC.check_overhangs(w30, max_overhang_deg=45.0)
+    assert res30["ok"] is True
+    assert res30["non_bridge_area_mm2"] == pytest.approx(0.0)
+
+    w60 = _wedge_prism(60.0, width=10.0, height=10.0)
+    res60 = DC.check_overhangs(w60, max_overhang_deg=45.0)
+    assert res60["ok"] is False
+    # Sloped face length = height / cos(60) = 20 mm; width = 10 mm -> 200 mm2
+    assert res60["non_bridge_area_mm2"] == pytest.approx(200.0, rel=1e-3)
+
+
+def test_c1_slab_on_thin_pier_reports_underside_minus_pier():
+    slab = _box_on_bed(10, 10, 2, dz=5.0)
+    pier = _box_on_bed(1, 1, 5)
+    part = slab.union(pier)
+    res = DC.check_overhangs(part, max_overhang_deg=45.0)
+    assert res["horizontal_ceiling_area_mm2"] == pytest.approx(99.0, rel=1e-3)
+
+
+def test_c1_45deg_bed_chamfer_passes_at_45_fails_at_40():
+    cyl = cq.Workplane("XY").circle(5.0).extrude(8.0).edges("<Z").chamfer(1.0)
+    assert DC.check_overhangs(cyl, max_overhang_deg=45.0)["non_bridge_area_mm2"] == pytest.approx(0.0)
+    assert DC.check_overhangs(cyl, max_overhang_deg=40.0)["non_bridge_area_mm2"] > 0.0
+
+
+def test_c1_horizontal_teardrop_vs_round_hole():
+    block = _box_on_bed(20, 20, 20)
+    # TeardropHole builds along -Z with apex along +Y. Rotate +90 around X so
+    # local +Y -> +Z (apex points up in print frame) and bore runs along Y.
+    td_cutter = TeardropHole(diameter=6.0, depth=20.0).to_cutter().rotate((0, 0, 0), (1, 0, 0), 90).translate((0, 0, 10))
+    rd_cutter = ClearanceHole(diameter=6.0, depth=20.0).to_cutter().rotate((0, 0, 0), (1, 0, 0), 90).translate((0, 0, 10))
+
+    with_td = block.cut(td_cutter)
+    with_rd = block.cut(rd_cutter)
+
+    assert DC.check_overhangs(with_td, max_overhang_deg=45.0)["non_bridge_area_mm2"] == pytest.approx(0.0, abs=1e-4)
+    assert DC.check_overhangs(with_rd, max_overhang_deg=45.0)["non_bridge_area_mm2"] > 10.0
+
+
+# --------------------------------------------------------------------------
+# C2 — Bridge spans
+# --------------------------------------------------------------------------
+
+def test_c2_deck_on_two_piers_span_20_fails_span_5_passes():
+    # 20 x 5 deck supported only at its two 5 mm ends (X in [-12, -10] and [10, 12]) -> span 20 mm
+    deck = _box_on_bed(24, 5, 2, dz=5.0)
+    pier_l = _box_on_bed(2, 5, 5, dx=-11.0)
+    pier_r = _box_on_bed(2, 5, 5, dx=11.0)
+    bad_bridge = deck.union(pier_l).union(pier_r)
+    res_bad = DC.check_bridges(bad_bridge, max_bridge_mm=10.0)
+    assert res_bad["ok"] is False
+    assert res_bad["ceilings"][0]["reason"] == "span_exceeds_limit"
+    assert res_bad["ceilings"][0]["span_mm"] == pytest.approx(20.0, abs=0.05)
+
+    # Same 20 x 5 deck supported along its two 20 mm sides (Y in [-4.5, -2.5] and [2.5, 4.5]) -> span 5 mm
+    deck2 = _box_on_bed(20, 9, 2, dz=5.0)
+    side_a = _box_on_bed(20, 2, 5, dy=-3.5)
+    side_b = _box_on_bed(20, 2, 5, dy=3.5)
+    good_bridge = deck2.union(side_a).union(side_b)
+    res_good = DC.check_bridges(good_bridge, max_bridge_mm=10.0)
+    assert res_good["ok"] is True
+    assert res_good["ceilings"][0]["span_mm"] == pytest.approx(5.0, abs=0.05)
+
+
+def test_c2_cantilever_fails():
+    wall = _box_on_bed(4, 10, 8, dx=-2.0)
+    shelf = _box_on_bed(6, 10, 2, dx=3.0, dz=6.0)
+    part = wall.union(shelf)
+    res = DC.check_bridges(part, max_bridge_mm=10.0)
+    assert res["ok"] is False
+    assert res["ceilings"][0]["reason"] == "unsupported_cantilever"
+
+
+def test_c2_counterbore_opening_down_fails_and_sacrificial_membrane_passes():
+    # Counterbore opening toward Z=0 bed -> annular ceiling step has innerWire -> fails
+    block = cq.Workplane("XY").box(20, 20, 10, centered=(True, True, False)).faces("<Z").workplane().cboreHole(3.4, 6.5, 3.0)
+    res_bad = DC.check_bridges(block, max_bridge_mm=10.0)
+    assert res_bad["ok"] is False
+    assert res_bad["ceilings"][0]["reason"] == "interior_free_edge"
+
+    # Add 0.2 mm sacrificial membrane disc (Ø6.5 at Z=3.0..3.2) -> bridges cleanly!
+    membrane = cq.Workplane("XY", origin=(0, 0, 3.0)).circle(6.5 / 2.0).extrude(0.2)
+    fixed = block.union(membrane)
+    res_good = DC.check_bridges(fixed, max_bridge_mm=10.0)
+    assert res_good["ok"] is True
+
+
+# --------------------------------------------------------------------------
+# C3 — Minimum wall / pin / floor thickness
+# --------------------------------------------------------------------------
+
+def test_c3_positive_controls():
+    e, h = 0.45, 0.2
+
+    # Clean 10 mm cube -> passes
+    cube = _box_on_bed(10, 10, 10)
+    assert DC.check_wall_thickness(cube, e=e, h=h)["ok"] is True
+
+    # 0.3 mm fin protruding 6 mm -> fails as wall
+    fin_part = cube.union(_box_on_bed(6.0, 0.3, 6.0, dx=8.0, dy=0.0, dz=0.0))
+    res_fin = DC.check_wall_thickness(fin_part, e=e, h=h)
+    assert res_fin["ok"] is False
+    assert res_fin["min_by_kind"]["wall"] == pytest.approx(0.3, abs=0.02)
+
+    # Plate with a 2.1*e wall (passes) and a 2.5*e square pin (fails)
+    plate = _box_on_bed(20, 20, 2)
+    ok_wall = _box_on_bed(2.1 * e, 10.0, 5.0, dx=-5.0, dz=2.0)
+    bad_pin = _box_on_bed(2.5 * e, 2.5 * e, 5.0, dx=5.0, dz=2.0)
+    res_wp = DC.check_wall_thickness(plate.union(ok_wall).union(bad_pin), e=e, h=h)
+    assert res_wp["ok"] is False
+    assert any(v["kind"] == "pin" for v in res_wp["violations"])
+    assert not any(v["kind"] == "wall" for v in res_wp["violations"])
+
+    # Tapering rib from 3.0 mm to 0.6 mm tip over 6 mm
+    rib = (
+        cq.Workplane("XY")
+        .polyline([(-1.5, 0), (1.5, 0), (0.3, 6.0), (-0.3, 6.0)])
+        .close()
+        .extrude(5.0)
+    )
+    res_rib = DC.check_wall_thickness(rib, e=e, h=h)
+    assert res_rib["ok"] is False
+    assert res_rib["min_by_kind"]["wall"] < 2.0 * e
+
+    # 3-layer floor (0.6 mm < 4*0.2 = 0.8) fails; 4-layer floor (0.8 mm) passes
+    cup_3 = _box_on_bed(12, 12, 5).cut(_box_on_bed(8, 8, 5, dz=0.6))
+    assert DC.check_wall_thickness(cup_3, e=e, h=h)["ok"] is False
+    cup_4 = _box_on_bed(12, 12, 5).cut(_box_on_bed(8, 8, 5, dz=0.8))
+    assert DC.check_wall_thickness(cup_4, e=e, h=h)["ok"] is True
+
+    # Twin 0.5 mm walls separated by 0.1 mm gap -> both detected at ~0.5 mm
+    twin = _box_on_bed(0.5, 6.0, 5.0, dx=-0.3).union(_box_on_bed(0.5, 6.0, 5.0, dx=0.3))
+    res_twin = DC.check_wall_thickness(twin, e=e, h=h)
+    assert res_twin["ok"] is False
+    assert res_twin["min_by_kind"]["wall"] == pytest.approx(0.5, abs=0.02)
+
+
+# --------------------------------------------------------------------------
+# C3b — Small holes
+# --------------------------------------------------------------------------
+
+def test_c3b_small_holes():
+    small = _box_on_bed(10, 10, 5).faces(">Z").workplane().hole(1.0)
+    res_bad = DC.check_small_holes(small, nozzle=0.4)
+    assert res_bad["ok"] is False
+    assert res_bad["flagged_count"] == 1
+
+    good = _box_on_bed(10, 10, 5).faces(">Z").workplane().hole(2.0)
+    res_good = DC.check_small_holes(good, nozzle=0.4)
+    assert res_good["ok"] is True
+
+
+# --------------------------------------------------------------------------
+# C4 — Layer grid
+# --------------------------------------------------------------------------
+
+def test_c4_layer_grid():
+    off_step = _box_on_bed(10, 10, 1.1)
+    res_bad = DC.check_layer_grid(off_step, h=0.2)
+    assert res_bad["ok"] is False
+    assert 1.1 in res_bad["off_grid_heights_mm"]
+
+    on_step = _box_on_bed(10, 10, 1.2)
+    res_good = DC.check_layer_grid(on_step, h=0.2)
+    assert res_good["ok"] is True
+
+
+# --------------------------------------------------------------------------
+# C5 — Floating islands
+# --------------------------------------------------------------------------
+
+def test_c5_floating_islands():
+    base = _box_on_bed(10, 10, 5)
+    hovering_low = _box_on_bed(3, 3, 2, dx=12, dz=0.1)
+    hovering_high = _box_on_bed(3, 3, 2, dx=12, dz=3.0)
+
+    assert DC.check_floating_islands(base, h=0.2)["ok"] is True
+    res_low = DC.check_floating_islands(base.add(hovering_low), h=0.2)
+    assert res_low["ok"] is False
+    assert len(res_low["islands_z"]) >= 1
+
+    res_high = DC.check_floating_islands(base.add(hovering_high), h=0.2)
+    assert res_high["ok"] is False
+
+    # Legal bridge deck on two piers has no floating islands
+    deck = _box_on_bed(14, 5, 2, dz=3.0)
+    p1 = _box_on_bed(2, 5, 3, dx=-6.0)
+    p2 = _box_on_bed(2, 5, 3, dx=6.0)
+    assert DC.check_floating_islands(deck.union(p1).union(p2), h=0.2)["ok"] is True
+
+
+# --------------------------------------------------------------------------
+# CLI (--help speed, --json pass/fail exit codes)
+# --------------------------------------------------------------------------
+
+def test_cli_help_is_fast():
+    t0 = time.monotonic()
+    proc = subprocess.run(
+        [sys.executable, "vibe_cading/tools/dfam_check.py", "--help"],
+        cwd=str(_REPO_ROOT),
+        capture_output=True,
+        text=True,
+    )
+    elapsed = time.monotonic() - t0
+    assert proc.returncode == 0
+    assert "--max-overhang" in proc.stdout
+    assert elapsed < 3.0
+
+
+def test_cli_json_pass_and_fail(tmp_path):
+    # Clean box STEP -> exit 0
+    ok_step = tmp_path / "ok.step"
+    cq.exporters.export(_box_on_bed(10, 10, 10), str(ok_step))
+    proc_ok = subprocess.run(
+        [sys.executable, "vibe_cading/tools/dfam_check.py", str(ok_step), "--json"],
+        cwd=str(_REPO_ROOT),
+        capture_output=True,
+        text=True,
+    )
+    assert proc_ok.returncode == 0
+    payload_ok = json.loads(proc_ok.stdout)
+    assert payload_ok["ok"] is True
+
+    # Cantilever STEP -> exit 1
+    bad = _box_on_bed(4, 10, 8, dx=-2.0).union(_box_on_bed(12, 10, 2, dx=6.0, dz=6.0))
+    bad_step = tmp_path / "bad.step"
+    cq.exporters.export(bad, str(bad_step))
+    proc_bad = subprocess.run(
+        [sys.executable, "vibe_cading/tools/dfam_check.py", str(bad_step), "--json"],
+        cwd=str(_REPO_ROOT),
+        capture_output=True,
+        text=True,
+    )
+    assert proc_bad.returncode == 1
+    payload_bad = json.loads(proc_bad.stdout)
+    assert payload_bad["ok"] is False
+    assert payload_bad["checks"]["c2"]["ok"] is False
+
+
+# --------------------------------------------------------------------------
+# Additional TL-review positive / negative controls
+# --------------------------------------------------------------------------
+
+def test_c3b_hole_finder_controls():
+    # 1. LegoTechnicBeam(3): 3 pin bores + 3 coaxial counterbore pairs = 6 hole groups
+    #    (all >= 4.85 mm); rounded Ø7.8 end-caps classified as bosses; C3b passes.
+    beam = LegoTechnicBeam(length_in_studs=3).solid
+    res_beam = DC.check_small_holes(beam, nozzle=0.4)
+    assert res_beam["ok"] is True
+    assert res_beam["flagged_count"] == 0
+    assert res_beam["hole_count"] == 6
+    features_beam = find_cylindrical_features_from_wp(beam)
+    end_caps = [f for f in features_beam if abs(f["diameter"] - 7.8) < 0.3]
+    assert len(end_caps) == 2
+    assert all(f["feature_type"] == "boss" for f in end_caps)
+
+    # 2. Sketch.extrude() left-handed Ø1.0 hole -> flagged by C3b
+    sk_hole = (
+        cq.Workplane("XY")
+        .sketch()
+        .rect(10.0, 10.0)
+        .circle(0.5, mode="s")
+        .finalize()
+        .extrude(5.0)
+    )
+    res_sk = DC.check_small_holes(sk_hole, nozzle=0.4)
+    assert res_sk["ok"] is False
+    assert res_sk["flagged_count"] == 1
+
+    # 3. ClearanceHole(Ø0.8 nominal -> ~1.10 mm after tolerance < 1.20 mm) cut -> flagged by C3b
+    cut_hole = _box_on_bed(10, 10, 5).cut(
+        ClearanceHole(diameter=0.8, depth=5.0).to_cutter().translate((0, 0, 5))
+    )
+    assert DC.check_small_holes(cut_hole, nozzle=0.4)["ok"] is False
+
+    # 4. Protruding Ø1.0 boss -> NOT classified as hole (negative control)
+    boss_part = _box_on_bed(10, 10, 2).union(
+        cq.Workplane("XY", origin=(0, 0, 2)).circle(0.5).extrude(4.0)
+    )
+    res_boss = DC.check_small_holes(boss_part, nozzle=0.4)
+    assert res_boss["ok"] is True
+    assert res_boss["hole_count"] == 0
+
+    # 5. Concave 90-degree r=0.5 (Ø1.0) internal vertical fillet -> skipped by min_arc_deg=175
+    inner_only = (
+        cq.Workplane("XY")
+        .polyline([(0, 0), (10, 0), (10, 4), (4, 4), (4, 10), (0, 10)])
+        .close()
+        .extrude(5.0)
+        .edges(cq.selectors.NearestToPointSelector((4.0, 4.0, 2.5)))
+        .fillet(0.5)
+    )
+    assert DC.check_small_holes(inner_only, nozzle=0.4)["ok"] is True
+    assert DC.check_small_holes(inner_only, nozzle=0.4)["hole_count"] == 0
+
+    # 6. Split left-handed 180+180 deg cylinder halves from Sketch -> kept by min_arc_deg=175
+    half_l = sk_hole.intersect(_box_on_bed(5, 10, 5, dx=-2.5)).val()
+    half_r = sk_hole.intersect(_box_on_bed(5, 10, 5, dx=2.5)).val()
+    split_compound = cq.Compound.makeCompound([half_l, half_r])
+    split_feats = find_cylindrical_features_from_wp(split_compound, min_area=0.1, min_arc_deg=175.0)
+    split_holes = [f for f in split_feats if f["feature_type"] == "hole"]
+    assert len(split_holes) == 1
+    assert split_holes[0]["diameter"] == pytest.approx(1.0, abs=0.05)
+
+
+def test_c1_teardrop_angles_and_bed_fillet():
+    block = _box_on_bed(20, 20, 20)
+    # TeardropHole(angle) slopes tangent flats at `angle` deg from vertical (+Y zenith).
+    td_pass = (
+        TeardropHole(diameter=6.0, depth=20.0, angle=30.0)
+        .to_cutter()
+        .rotate((0, 0, 0), (1, 0, 0), 90)
+        .translate((0, 0, 10))
+    )
+    td_fail = (
+        TeardropHole(diameter=6.0, depth=20.0, angle=60.0)
+        .to_cutter()
+        .rotate((0, 0, 0), (1, 0, 0), 90)
+        .translate((0, 0, 10))
+    )
+    assert DC.check_overhangs(block.cut(td_pass), max_overhang_deg=45.0)["non_bridge_area_mm2"] == pytest.approx(0.0, abs=1e-4)
+    res_fail = DC.check_overhangs(block.cut(td_fail), max_overhang_deg=45.0)
+    assert res_fail["ok"] is False
+    assert res_fail["non_bridge_area_mm2"] > 5.0
+
+    # Bed fillet violates C1 whereas bed chamfer passed above
+    filleted_box = _box_on_bed(10, 10, 8).edges("<Z").fillet(1.0)
+    res_fillet = DC.check_overhangs(filleted_box, max_overhang_deg=45.0)
+    assert res_fillet["ok"] is False
+    assert res_fillet["non_bridge_area_mm2"] > 0.0
+
+
+def test_c2_enclosed_corbel_balcony_and_alcove():
+    # 1. Enclosed 9x4 roof (max_bridge=10): full sweep picks true 4.0 mm minimum span
+    roof_pass = _box_on_bed(15, 10, 8).cut(_box_on_bed(9, 4, 6))
+    res_roof_pass = DC.check_bridges(roof_pass, max_bridge_mm=10.0)
+    assert res_roof_pass["ok"] is True
+    assert res_roof_pass["ceilings"][0]["span_mm"] == pytest.approx(4.0, abs=0.25)
+
+    # 2. Enclosed 20x15 roof (max_bridge=10): fails with minimum crossing span ~15.0 mm
+    roof_fail = _box_on_bed(26, 21, 8).cut(_box_on_bed(20, 15, 6))
+    res_roof_fail = DC.check_bridges(roof_fail, max_bridge_mm=10.0)
+    assert res_roof_fail["ok"] is False
+    assert res_roof_fail["ceilings"][0]["reason"] == "span_exceeds_limit"
+    assert res_roof_fail["ceilings"][0]["span_mm"] == pytest.approx(15.0, abs=0.25)
+
+    # 3. 45-degree corbel-supported bridge (corbel narrows cavity from ±3 at z=4 to ±2 at z=5)
+    arch_profile = [
+        (-5.0, 0.0), (5.0, 0.0), (5.0, 7.0), (-5.0, 7.0),
+    ]
+    cut_profile = [
+        (-3.0, 0.0), (3.0, 0.0), (3.0, 4.0), (2.0, 5.0), (-2.0, 5.0), (-3.0, 4.0),
+    ]
+    corbel_bridge = (
+        cq.Workplane("XZ").polyline(arch_profile).close().extrude(6.0, both=True)
+        .cut(cq.Workplane("XZ").polyline(cut_profile).close().extrude(6.0, both=True))
+    )
+    res_corbel = DC.check_bridges(corbel_bridge, max_bridge_mm=10.0)
+    assert res_corbel["ok"] is True
+    assert res_corbel["ceilings"][0]["span_mm"] == pytest.approx(4.0, abs=0.1)
+
+    # 4. Corner balcony (2 orthogonal free edges) -> free_edge_blocks_strands
+    l_walls = _box_on_bed(2, 8, 5, dx=-3.0).union(_box_on_bed(8, 2, 5, dy=-3.0))
+    balcony = l_walls.union(_box_on_bed(8, 8, 2, dz=5.0))
+    res_balcony = DC.check_bridges(balcony, max_bridge_mm=10.0)
+    assert res_balcony["ok"] is False
+    assert res_balcony["ceilings"][0]["reason"] == "free_edge_blocks_strands"
+
+    # 5. Open-front 3-wall alcove (1 free edge, supported left & right 6 mm apart) -> passes
+    alcove = _box_on_bed(10, 8, 7).cut(_box_on_bed(6, 7, 5, dy=0.5))
+    res_alcove = DC.check_bridges(alcove, max_bridge_mm=10.0)
+    assert res_alcove["ok"] is True
+    assert res_alcove["ceilings"][0]["span_mm"] == pytest.approx(6.0, abs=0.1)
+
+
+def test_c3_round_pin_and_c4_c5_topo_rotate_and_validation():
+    # C3 round Ø1.0 pin (< 3*0.45 = 1.35)
+    round_pin = _box_on_bed(10, 10, 2).union(
+        cq.Workplane("XY", origin=(0, 0, 2)).circle(0.5).extrude(5.0)
+    )
+    res_pin = DC.check_wall_thickness(round_pin, e=0.45, h=0.2)
+    assert res_pin["ok"] is False
+    assert any(v["kind"] == "pin" for v in res_pin["violations"])
+
+    # C4 first_layer_height=0.3 + strict_grid gating
+    assert DC.check_layer_grid(_box_on_bed(10, 10, 0.5), h=0.2, h0=0.3)["ok"] is True
+    off_04 = _box_on_bed(10, 10, 0.4)
+    assert DC.check_layer_grid(off_04, h=0.2, h0=0.3)["ok"] is False
+    strict_res = DC.run_dfam_check(
+        off_04, layer_height=0.2, first_layer_height=0.3, checks=["c4"], strict_grid=True
+    )
+    assert strict_res["ok"] is False
+
+    # C5 empty-slab vertical gap
+    stacked_gap = _box_on_bed(10, 10, 2).add(_box_on_bed(6, 6, 2, dz=2.5))
+    assert DC.check_floating_islands(stacked_gap, h=0.2)["ok"] is False
+
+    # Topology expected_solids
+    two_boxes = _box_on_bed(5, 5, 5, dx=-6).add(_box_on_bed(5, 5, 5, dx=6))
+    assert DC.run_dfam_check(two_boxes, checks=["topology"], expected_solids=2)["ok"] is True
+    assert DC.run_dfam_check(two_boxes, checks=["topology"], expected_solids=1)["ok"] is False
+
+    # rotate_xyz + bed_shift_z_mm exact calculation (Y in [5, 13] -> +90 around X gives zmin=5 -> shift=-5)
+    shifted = _box_on_bed(10, 8, 6, dy=9.0, dz=10.0)
+    rot_res = DC.run_dfam_check(shifted, checks=["topology"], rotate_xyz=(90.0, 0.0, 0.0))
+    assert rot_res["bbox_print_frame"]["zmin"] == pytest.approx(0.0, abs=1e-4)
+    assert rot_res["parameters"]["bed_shift_z_mm"] == pytest.approx(-5.0, abs=1e-4)
+
+    # Positive / range validation errors
+    box = _box_on_bed(10, 10, 10)
+    for bad_kwargs in (
+        {"nozzle": 0.0},
+        {"max_overhang_deg": 90.0},
+        {"max_overhang_deg": 0.0},
+        {"max_bridge_mm": -1.0},
+        {"layer_height": 0.0},
+        {"expected_solids": 0},
+        {"expected_solids": True},
+    ):
+        with pytest.raises(ValueError):
+            DC.run_dfam_check(box, checks=["topology"], **bad_kwargs)
+
+
+def test_c5_cone_tip_and_cli_error_and_teardrop_bool(tmp_path):
+    # C5 cone/pyramid tip slivers above a layer boundary must not report false islands
+    for h_cone in (2.000001, 2.0005):
+        cone = cq.Workplane("XY").add(cq.Solid.makeCone(2.0, 0.0, h_cone))
+        res_cone = DC.check_floating_islands(cone, h=0.2)
+        assert res_cone["ok"] is True
+        assert res_cone["islands_z"] == []
+
+    # TeardropHole rejects boolean angle
+    with pytest.raises(ValueError):
+        TeardropHole(diameter=5.0, depth=10.0, angle=True)
+
+    # CLI missing STEP prints error message to stderr and exits 1 without traceback
+    proc_err = subprocess.run(
+        [sys.executable, "vibe_cading/tools/dfam_check.py", str(tmp_path / "missing.step")],
+        cwd=str(_REPO_ROOT),
+        capture_output=True,
+        text=True,
+    )
+    assert proc_err.returncode == 1
+    assert "error:" in proc_err.stderr
+    assert "Traceback" not in proc_err.stderr

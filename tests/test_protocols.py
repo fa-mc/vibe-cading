@@ -83,10 +83,7 @@ _CUTTER_CASES: list[tuple[str, str, object, str, str | None]] = [
     # here so the structural-typing assertion still runs and so a future
     # fix flips the case green automatically (strict=True).
     ("vibe_cading.mechanical.holes", "TeardropHole",
-     {"diameter": 3.2, "depth": 5.0}, "cutter",
-     "Pre-existing bug: _get_teardrop_wire calls .union() on a Wire-only "
-     "Workplane (cq.Workplane raises). Not consumed by build.toml; "
-     "tracked as separate follow-up."),
+     {"diameter": 3.2, "depth": 5.0}, "cutter", None),
     ("vibe_cading.mechanical.holes", "SlottedHole",
      {"diameter": 3.2, "length": 10.0, "depth": 5.0}, "cutter", None),
     ("vibe_cading.mechanical.holes", "TaperedHole",

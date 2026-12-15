@@ -46,7 +46,6 @@ This module asserts:
 
 from __future__ import annotations
 
-import importlib
 import json
 import warnings
 
@@ -541,13 +540,14 @@ def test_deep_merge_null_leaf_in_override_only_subtree_raises():
 # --------------------------------------------------------------------------
 
 def _import_print_settings_against(tmp_path, monkeypatch):
-    """Re-import ``print_settings`` with its files re-pointed at ``tmp_path``.
+    """Re-point ``print_settings`` file resolution at ``tmp_path``.
 
-    To exercise the file-resolution chain without touching real repo files,
-    monkeypatch _resolve_shipped_file and _resolve_user_file to point to
-    tmp_path.
+    Do NOT call ``importlib.reload(print_settings_module)`` here: reloading
+    re-defines ``ToleranceProfile``, which breaks ``isinstance`` checks in
+    previously imported modules (e.g. ``vibe_cading.rc.wheels.hub_interfaces``).
+    ``monkeypatch`` plus ``_emitted_deprecations.clear()`` already isolate all
+    mutable module state.
     """
-    importlib.reload(print_settings_module)
     monkeypatch.setattr(print_settings_module, "_REPO_ROOT", tmp_path)
     monkeypatch.setattr(print_settings_module, "_resolve_shipped_file", lambda: tmp_path / "print_profiles.json" if (tmp_path / "print_profiles.json").exists() else None)
     monkeypatch.setattr(print_settings_module, "_resolve_user_file", lambda: tmp_path / "print_profiles_user.json" if (tmp_path / "print_profiles_user.json").exists() else None)

@@ -23,12 +23,13 @@ It concentrates *all* SDK ceremony so ``tools.py`` / ``context.py`` /
 ``contract.py`` stay SDK-free and unit-testable:
 
 * It builds the low-level ``mcp.server.Server``.
-* It registers the four tools from ``tools.TOOLS`` via the SDK's
+* It registers the seven tools from ``tools.TOOLS`` via the SDK's
   ``@server.list_tools()`` / ``@server.call_tool()`` decorators.
 * It owns the **one** ``try/except`` that converts a handler's plain-dict
   return or raised exception into the MCP wire envelope — a
-  ``CallToolResult`` whose ``content`` is a single ``TextContent`` wrapping
-  ``json.dumps(payload)``, with ``isError=True`` on the error path.  A Python
+  ``CallToolResult`` whose ``content[0]`` is a ``TextContent`` wrapping
+  ``json.dumps(payload)`` plus optional ``ImageContent`` blocks for inline
+  PNG/sheet renders, with ``isError=True`` on the error path.  A Python
   traceback never escapes as a transport-level crash (R9).
 
 > **SDK surface** — verified live against ``mcp 1.28.0`` (``mcp>=1,<2``):
@@ -36,13 +37,16 @@ It concentrates *all* SDK ceremony so ``tools.py`` / ``context.py`` /
 > registration (``@server.list_tools()`` returning ``list[types.Tool]``,
 > ``@server.call_tool()`` taking ``(name, arguments)`` and returning a
 > ``types.CallToolResult``); ``types.Tool`` / ``types.TextContent`` /
-> ``types.CallToolResult`` constructors.  See ``__main__.py`` for the stdio
-> bootstrap (``mcp.server.stdio.stdio_server`` + ``Server.run``).
+> ``types.ImageContent`` / ``types.CallToolResult`` constructors.  See
+> ``__main__.py`` for the stdio bootstrap (``mcp.server.stdio.stdio_server`` +
+> ``Server.run``).
 """
 
 from __future__ import annotations
 
+import base64
 import json
+from pathlib import Path
 from typing import Any
 
 from mcp.server import Server
@@ -57,12 +61,31 @@ SERVER_NAME = "vibe-cading-engine"
 def _success_result(payload: dict[str, Any]) -> types.CallToolResult:
     """Wrap a handler's plain-dict payload in the success MCP envelope.
 
-    The dict shapes documented throughout the design are the JSON *inside* this
-    one text block — a single serialization owned here, used for both success
-    and error.
+    The dict shapes documented throughout the design are the JSON *inside*
+    ``content[0]`` — a single serialization owned here, used for both success
+    and error.  When an artifact carries ``inline_attached=True`` (PNG / sheet
+    outputs under the inline cap), append a ``types.ImageContent`` block.
     """
+    content: list[types.TextContent | types.ImageContent] = [
+        types.TextContent(type="text", text=json.dumps(payload))
+    ]
+    for art in payload.get("artifacts", ()):
+        if (
+            isinstance(art, dict)
+            and art.get("inline_attached") is True
+            and art.get("format") in ("png", "sheet")
+            and art.get("path")
+        ):
+            raw = Path(art["path"]).read_bytes()
+            content.append(
+                types.ImageContent(
+                    type="image",
+                    data=base64.b64encode(raw).decode("ascii"),
+                    mimeType="image/png",
+                )
+            )
     return types.CallToolResult(
-        content=[types.TextContent(type="text", text=json.dumps(payload))],
+        content=content,
         isError=False,
     )
 
@@ -99,7 +122,7 @@ def _dispatch(handler: Any, args: dict[str, Any]) -> types.CallToolResult:
 
 
 def build_server() -> Server:
-    """Construct the MCP ``Server`` with the four engine tools registered.
+    """Construct the MCP ``Server`` with the seven engine tools registered.
 
     Returns the configured low-level ``Server``; ``__main__.py`` drives it over
     stdio.  Factored out so the smoke / contract-snapshot tests can introspect
