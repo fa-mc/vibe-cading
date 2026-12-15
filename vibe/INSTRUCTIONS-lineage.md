@@ -41,3 +41,17 @@ rules only and route narratives here, bounding the cold-start file's growth
 without touching any working rule. Retro-extraction was explicitly rejected:
 each move needs a clause-survival check, and the existing narratives are what
 stop repeats of specific, expensive geometry failures.
+
+## PR Merge After Independent Review & Green CI (Autonomous Squash-Merge)
+
+*Added 2026-12-15.* Adopted after PR #104 (`feat/agent-self-verify-tooling`):
+fresh-context TL review (`APPROVE WITH COMMENTS`) and all 5/5 GitHub Actions
+checks succeeded, yet `gh pr merge 104 --squash` failed solely because the
+repository's `main protection` ruleset requires `pull_request` review approval and
+GitHub forbids a single-maintainer author account from `--approve`-ing its own
+PR. The maintainer directed codifying the resolved workflow — post the
+independent fresh-context review summary to the PR (`gh pr review --comment`),
+verify all CI checks pass, and squash-merge using the ruleset's configured admin
+bypass (`--squash --admin`) — to minimize human-in-the-loop friction while
+strictly forbidding `--admin` from bypassing failing CI, merge conflicts, human
+change requests, or policy/release human gates.

@@ -1,6 +1,6 @@
 # Agentic Workflow
 
-This project uses a structured workflow for complex tasks. Four **Contributor Roles** are shipped as agent personas under `vibe/agents/`; backlog prioritisation (PM) is left to the human contributor, who also remains the final acceptance authority for merges and project policy above all shipped roles.
+This project uses a structured workflow for complex tasks. Four **Contributor Roles** are shipped as agent personas under `vibe/agents/`; backlog prioritisation (PM) is left to the human contributor, who holds final authority for project policy, destructive actions, and explicit human-gated decisions (while PR merges after independent fresh-context review and green CI follow [vibe/INSTRUCTIONS.md](../vibe/INSTRUCTIONS.md) §5).
 
 ## Roles
 
@@ -51,7 +51,7 @@ This project uses a structured workflow for complex tasks. Four **Contributor Ro
 
 ## Invoking Roles
 
-Each contributor role's canonical persona is tracked under `vibe/agents/` (tool-neutral). Every AI agent host loads the canonical persona file directly (via its subagent mechanism, a slash command, or an `@role` mention) — no host-specific runtime wrapper or scaffolder is required. Each persona declares an abstract capability `tier` (`strong` or `mid`) in its frontmatter, which your host maps to its own concrete models. The four roles below are shipped; **PM** (backlog prioritisation) is intentionally not shipped — the human contributor drives it. The human also remains the final acceptance authority for merges and project policy.
+Each contributor role's canonical persona is tracked under `vibe/agents/` (tool-neutral). Every AI agent host loads the canonical persona file directly (via its subagent mechanism, a slash command, or an `@role` mention) — no host-specific runtime wrapper or scaffolder is required. Each persona declares an abstract capability `tier` (`strong` or `mid`) in its frontmatter, which your host maps to its own concrete models. The four roles below are shipped; **PM** (backlog prioritisation) is intentionally not shipped — the human contributor drives it. The human retains final authority over project policy and human-gated approvals; routine PR merges follow *PR Merge After Independent Review & Green CI* in [vibe/INSTRUCTIONS.md](../vibe/INSTRUCTIONS.md) §5.
 
 | Role | Canonical persona | Tier | When to invoke |
 |---|---|---|---|
