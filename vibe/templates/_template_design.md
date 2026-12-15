@@ -146,7 +146,7 @@
 ---
 
 ## Post-Implementation Sign-Off
-<!-- Step 5 automated loop — no human input needed until Human Final Approval. -->
+<!-- Step 5 automated loop — once TL/Domain sign-offs pass, standard approved-brief PRs follow "PR Merge After Independent Review & Green CI" in vibe/INSTRUCTIONS.md §5; policy/licensing/release gates still pause for Human Final Approval. -->
 
 ### TL Review
 - [ ] **TL sign-off** — implementation matches design; tests pass; no unintended scope creep; strict-ops pass
@@ -156,6 +156,6 @@
 - [ ] **Domain expert sign-off** — data contracts, interface schemas, and domain invariants verified against Data & Interface Contracts
 - Domain expert review notes: <!-- If issues found, list them here and transition back to @developer. Leave empty when clean. -->
 
-### Human Final Approval
-- [ ] **Human approved** for merge / release
+### Human Final Approval *(required for policy/licensing/release-gated changes; skipped for standard approved-brief PRs once the independent PR review is posted and CI is green per `vibe/INSTRUCTIONS.md` §5)*
+- [ ] **Human approved** *(if gated)* / **PR Merge After Independent Review & Green CI** (`vibe/INSTRUCTIONS.md` §5)
 - Human notes: <!-- optional directions or conditions -->
