@@ -17,12 +17,14 @@
 
 from __future__ import annotations
 
+import ctypes.util
 import os
 import subprocess
 import sys
 from pathlib import Path
 
 import cadquery as cq
+import pytest
 from PIL import Image
 
 from vibe_cading.tools import model_loader, preview, render_png, section_slicer
@@ -195,3 +197,12 @@ def test_section_collision_render_size_and_expand_all(tmp_path):
     assert proc_all.returncode == 0, proc_all.stderr
     for view_name in model_loader.NAMED_VIEWS:
         assert (png_dir / f"cube_{view_name}.png").exists()
+
+
+def test_ensure_gl_backend_raises_when_missing(monkeypatch):
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.delenv("DISPLAY", raising=False)
+    monkeypatch.setattr(ctypes.util, "find_library", lambda _name: None)
+
+    with pytest.raises(RuntimeError, match="OSMesa"):
+        render_png._ensure_gl_backend()

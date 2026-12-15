@@ -31,7 +31,9 @@ Usage::
 from __future__ import annotations
 
 import argparse
+import ctypes.util
 import math
+import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -218,6 +220,22 @@ def _configure_camera_and_lights(
         ren.AddLight(light)
 
 
+def _ensure_gl_backend() -> None:
+    """Fail cleanly when no headless/X11 OpenGL library is present on Linux."""
+    if not sys.platform.startswith("linux"):
+        return
+    if (
+        os.environ.get("DISPLAY")
+        or ctypes.util.find_library("OSMesa")
+        or ctypes.util.find_library("EGL")
+    ):
+        return
+    raise RuntimeError(
+        "Headless VTK rendering on Linux requires DISPLAY (X11/Xvfb), "
+        "OSMesa (libosmesa6), or EGL (libegl1)."
+    )
+
+
 def _write_render_window(rw, out_png: Path, *, transparent: bool) -> None:
     import vtk
 
@@ -276,6 +294,7 @@ def render_png(
     for solid, rgb in norm_pieces:
         ren.AddActor(make_actor(solid, rgb))
 
+    _ensure_gl_backend()
     rw = vtk.vtkRenderWindow()
     rw.SetOffScreenRendering(1)
     if transparent:
@@ -316,6 +335,7 @@ def render_contact_sheet(
     cols = 1 if n == 1 else (2 if n <= 4 else 3)
     rows = math.ceil(n / cols)
 
+    _ensure_gl_backend()
     rw = vtk.vtkRenderWindow()
     rw.SetOffScreenRendering(1)
     rw.SetMultiSamples(8)
