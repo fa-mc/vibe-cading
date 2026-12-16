@@ -72,7 +72,8 @@ Read the adapter for the tool you are modeling in:
 | Stack | Adapter |
 |---|---|
 | CadQuery | [`references/stacks/cadquery.md`](references/stacks/cadquery.md) |
-| build123d, Blender, other | none yet — apply the rules and checks from their tool-neutral statements; if you work out a reusable idiom, propose a new adapter file |
+| build123d | [`references/stacks/build123d.md`](references/stacks/build123d.md) |
+| Blender, other | none yet — apply the rules and checks from their tool-neutral statements; if you work out a reusable idiom, propose a new adapter file |
 
 An adapter maps rules and checks to that tool's idioms where the tool needs one;
 anything it does not map is applied from its tool-neutral statement. It never adds

@@ -62,7 +62,7 @@ Design briefs live in `docs/design_plans/` (tracked in git) following [vibe/temp
 
 To keep cold-start context lean across sessions and subagents, detailed procedures live under `vibe/references/` and are loaded only when triggered (indexed in [vibe/INSTRUCTIONS.md](../vibe/INSTRUCTIONS.md)):
 
-- [vibe/references/cad-pitfalls.md](../vibe/references/cad-pitfalls.md) — OCCT/CadQuery pitfalls, multi-part assemblies, sweeps, tolerance constants.
+- [vibe/references/cad-pitfalls.md](../vibe/references/cad-pitfalls.md) — OCCT (`CadQuery` / `build123d`) pitfalls, multi-part assemblies, sweeps, tolerance constants.
 - [vibe/references/step-and-validation.md](../vibe/references/step-and-validation.md) — visual contracts, `preview.py` / Step 0 drawing orientation, STEP/STL RE tools & conformance.
 - [vibe/references/viewer-and-demos.md](../vibe/references/viewer-and-demos.md) — live OCP viewer standing push rule, `demo()`, `assemble()`.
 - [vibe/references/git-and-pr-policy.md](../vibe/references/git-and-pr-policy.md) — force-push, branch-deletion, remote-write verification, autonomous PR merge, wrap-up hygiene sweep.

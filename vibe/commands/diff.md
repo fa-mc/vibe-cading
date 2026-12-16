@@ -1,5 +1,5 @@
 ---
-description: Quantitative volume comparison between a CadQuery model and a reference STEP file
+description: Quantitative volume comparison between a parametric model (Solid) and a reference STEP file
 argument-hint: <reference.step> <module.path.ClassName> [--align-bbox] [--export]
 ---
 

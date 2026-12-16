@@ -34,11 +34,13 @@ Two mechanics keep this honest:
 
 ## Class-Scoped Demos (`--demo` and `demo()`)
 
-A class may opt into a richer multi-shape demonstration (side-by-side variants, factory configurations, helper-Workplane cuts, or `to_cutter()` overlays) by defining:
+A class may opt into a richer multi-shape demonstration (side-by-side variants, factory configurations, helper-`Solid` cuts, or `to_cutter()` overlays) by defining:
 
 ```python
+from vibe_cading.protocols import AssemblyPiece  # tuple[Solid, str, ColorSpec]
+
 @classmethod
-def demo(cls, **kwargs) -> list[tuple[cq.Workplane, str, str]]:
+def demo(cls, **kwargs) -> list[AssemblyPiece]:
     """One-line summary of what the demo demonstrates."""
     instance_a = cls.from_size("M3", length=10, head_type="socket")
     instance_b = cls.from_size("M3", length=10, head_type="flat")
@@ -56,16 +58,16 @@ python3 vibe_cading/tools/view.py vibe_cading.mechanical.joints.snap_fit.Cantile
 python3 vibe_cading/tools/view.py <Class> --demo --export tmp/demo.step
 ```
 
-Each returned tuple is `(solid, name, color)` — the same triple shape `assemble()` returns; `--params key=value` forwards as `**kwargs`.
+Each returned tuple is an `AssemblyPiece` — `(Solid, name, color)` — the same triple shape `assemble()` returns; `--params key=value` forwards as `**kwargs`.
 
-- **When to add `demo()`:** only when single-instance `view.py <ClassName> [--params ...]` is genuinely insufficient (multi-instance comparison, factory preset, helper-Workplane cut, or `.to_cutter()` overlay). Do not add trivial one-line `cls()` ceremony.
-- **Signature contract:** MUST be a `@classmethod` with exact signature `def demo(cls, **kwargs) -> list[tuple[cq.Workplane, str, str]]`. The name `demo` is reserved by `vibe_cading/tools/engine_api/extractor.py` and excluded from `engine_api.json`.
+- **When to add `demo()`:** only when single-instance `view.py <ClassName> [--params ...]` is genuinely insufficient (multi-instance comparison, factory preset, helper-`Solid` cut, or `.to_cutter()` overlay). Do not add trivial one-line `cls()` ceremony.
+- **Signature contract:** MUST be a `@classmethod` returning `list[AssemblyPiece]` (`def demo(cls, **kwargs) -> list[AssemblyPiece]`, where `AssemblyPiece = tuple[Solid, str, ColorSpec]`). The name `demo` is reserved by `vibe_cading/tools/engine_api/extractor.py` and excluded from `engine_api.json`.
 
 ---
 
 ## Assembly Modules (`--assembly` and `assemble()`)
 
-For cross-class compositions requiring positional offsets, create a dedicated assembly module (e.g. `vibe_cading/lego_adapters/poweredup_hub/assembly.py`) exposing a top-level `assemble()` returning a list of `(solid, name, color)` tuples:
+For cross-class compositions requiring positional offsets, create a dedicated assembly module (e.g. `vibe_cading/lego_adapters/poweredup_hub/assembly.py`) exposing a top-level `assemble() -> list[AssemblyPiece]` returning `(Solid, name, color)` tuples:
 
 ```bash
 python3 vibe_cading/tools/view.py --assembly vibe_cading.lego_adapters.poweredup_hub.assembly
