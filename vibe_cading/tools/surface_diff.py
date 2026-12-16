@@ -80,6 +80,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from vibe_cading.tools.model_loader import load_solid, parse_params  # noqa: E402
+from vibe_cading.tools.step_primitives import as_solid, load_step  # noqa: E402
 
 TESSELLATION_TOL = 0.03
 
@@ -96,9 +97,11 @@ class InconclusiveRegion(RuntimeError):
 # loading
 # --------------------------------------------------------------------------
 def _tris_from_shape(shape, tol: float = TESSELLATION_TOL) -> np.ndarray:
-    verts, faces = shape.tessellate(tol)
-    v = np.array([[p.x, p.y, p.z] for p in verts])
-    return v[np.array(faces)]
+    verts, faces = as_solid(shape).tessellate(tol)
+    if not verts or not faces:
+        return np.empty((0, 3, 3), dtype=float)
+    v = np.asarray(verts, dtype=float)
+    return v[np.asarray(faces)]
 
 
 def _tris_from_stl(path: Path) -> np.ndarray:
@@ -125,11 +128,9 @@ def load_triangles(source: str, params: dict | None = None) -> np.ndarray:
     if low.endswith(".stl"):
         return _tris_from_stl(Path(source))
     if low.endswith((".step", ".stp")):
-        import cadquery as cq  # noqa: PLC0415
-
-        return _tris_from_shape(cq.importers.importStep(source).val())
+        return _tris_from_shape(load_step(source).solid)
     _, solid = load_solid(source, params or {})
-    return _tris_from_shape(solid.val() if hasattr(solid, "val") else solid)
+    return _tris_from_shape(solid)
 
 
 # --------------------------------------------------------------------------

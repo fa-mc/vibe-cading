@@ -77,6 +77,18 @@ _NAMED_RGB: dict[str, tuple[float, float, float]] = {
 }
 
 
+def _import_vtk():
+    """Import ``vtk`` lazily and raise an actionable error if unavailable."""
+    try:
+        import vtk
+    except ImportError as exc:
+        raise ImportError(
+            "vtk is required for shaded PNG rendering; install vtk or the cadquery "
+            "environment to use render_png."
+        ) from exc
+    return vtk
+
+
 def resolve_color(color: Any) -> tuple[float, float, float]:
     """Convert an RGB tuple, ``#RRGGBB`` hex string, or CSS color name to ``(r, g, b)``."""
     if isinstance(color, (tuple, list)) and len(color) == 3:
@@ -92,7 +104,7 @@ def resolve_color(color: Any) -> tuple[float, float, float]:
                 int(key[5:7], 16) / 255.0,
             )
         try:
-            import vtk
+            vtk = _import_vtk()
 
             nc = vtk.vtkNamedColors()
             if nc.ColorExists(key):
@@ -103,18 +115,18 @@ def resolve_color(color: Any) -> tuple[float, float, float]:
     return _NAMED_RGB["blue"]
 
 
-def _build_polydata_normals(workplane_or_shape: Any):
-    """Tessellate a CadQuery Workplane/Shape once into a ``vtkPolyDataNormals`` filter."""
-    import vtk
-    from vibe_cading.tools.step_primitives import as_shape
+def _build_polydata_normals(solid_or_shape: Any):
+    """Tessellate a Solid or backend shape once into a ``vtkPolyDataNormals`` filter."""
+    vtk = _import_vtk()
+    from vibe_cading.tools.step_primitives import as_solid
 
-    shape = as_shape(workplane_or_shape)
+    solid = as_solid(solid_or_shape)
 
-    verts, tris = shape.tessellate(0.02, 0.2)
+    verts, tris = solid.tessellate(0.02, 0.2)
     points = vtk.vtkPoints()
     points.SetNumberOfPoints(len(verts))
-    for i, v in enumerate(verts):
-        points.SetPoint(i, v.x, v.y, v.z)
+    for i, (vx, vy, vz) in enumerate(verts):
+        points.SetPoint(i, vx, vy, vz)
     polys = vtk.vtkCellArray()
     for a, b, c in tris:
         polys.InsertNextCell(3)
@@ -136,7 +148,7 @@ def _build_polydata_normals(workplane_or_shape: Any):
 
 
 def _actor_from_normals(nrm, rgb: tuple[float, float, float]):
-    import vtk
+    vtk = _import_vtk()
 
     mapper = vtk.vtkPolyDataMapper()
     mapper.SetInputConnection(nrm.GetOutputPort())
@@ -154,7 +166,7 @@ def _actor_from_normals(nrm, rgb: tuple[float, float, float]):
 
 
 def make_actor(workplane_or_shape: Any, rgb: tuple[float, float, float]):
-    """Build a Phong-shaded VTK actor from a CadQuery Workplane or Shape."""
+    """Build a Phong-shaded VTK actor from a Solid or native shape."""
     return _actor_from_normals(_build_polydata_normals(workplane_or_shape), rgb)
 
 
@@ -180,7 +192,7 @@ def _configure_camera_and_lights(
     elevation: float | None = None,
     zoom: float = 1.02,
 ) -> None:
-    import vtk
+    vtk = _import_vtk()
 
     ren.ResetCamera()
     cam = ren.GetActiveCamera()
@@ -237,7 +249,7 @@ def _ensure_gl_backend() -> None:
 
 
 def _write_render_window(rw, out_png: Path, *, transparent: bool) -> None:
-    import vtk
+    vtk = _import_vtk()
 
     rw.Render()
     w2i = vtk.vtkWindowToImageFilter()
@@ -282,7 +294,7 @@ def render_png(
     crop: bool = True,
 ) -> Path:
     """Render one or more colored CAD pieces to a shaded PNG."""
-    import vtk
+    vtk = _import_vtk()
 
     norm_pieces = _normalize_pieces(pieces)
     ren = vtk.vtkRenderer()
@@ -324,7 +336,7 @@ def render_contact_sheet(
     zoom: float = 1.02,
 ) -> Path:
     """Render a multi-view shaded contact sheet into one PNG without Pillow."""
-    import vtk
+    vtk = _import_vtk()
 
     view_list = expand_views(views, DEFAULT_SHEET_VIEWS)
 

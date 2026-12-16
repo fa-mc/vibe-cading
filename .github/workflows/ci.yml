@@ -87,6 +87,8 @@ jobs:
         # sys.modules free of mcp / vibe_cading.mcp.*") is a meaningful no-leak
         # assertion here.  Stdlib-only; runs before CadQuery / the SDK exist.
         run: python vibe_cading/tools/check_mcp_import_isolation.py
+      - name: Backend isolation (Layer A AST + Layer B live-import)
+        run: python vibe_cading/tools/check_backend_isolation.py
       - name: MCP import isolation (grep belt-and-braces twin)
         run: |
           set -euo pipefail

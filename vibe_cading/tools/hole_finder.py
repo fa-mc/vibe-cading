@@ -49,9 +49,15 @@ from pathlib import Path
 
 import OCP.BRepAdaptor as ba
 import OCP.GeomAbs as ga
+from OCP.Bnd import Bnd_Box
+from OCP.BRepBndLib import BRepBndLib
 from OCP.BRepGProp import BRepGProp_Face
 from OCP.BRepTools import BRepTools
 from OCP.gp import gp_Pnt, gp_Vec
+from OCP.TopAbs import TopAbs_FACE
+from OCP.TopExp import TopExp
+from OCP.TopoDS import TopoDS
+from OCP.TopTools import TopTools_IndexedMapOfShape
 
 # Ensure the repo root is on sys.path so the absolute import below resolves
 # when this script is run directly (python vibe_cading/tools/<name>.py) without
@@ -61,7 +67,7 @@ sys.path.insert(0, str(REPO_ROOT))
 
 from vibe_cading.tools.step_primitives import (  # noqa: E402
     StepLoadError,
-    as_shape,
+    as_solid,
     face_area,
     load_step,
     vec3,
@@ -93,12 +99,12 @@ def _cyl_face_is_hole(face, axis_loc, axis_dir) -> bool:
     is invariant to right- vs left-handed ``gp_Cylinder`` UV frames created by
     ``Sketch.extrude()`` or boolean cuts (unlike raw ``TopAbs_REVERSED``).
     """
-    u0, u1, v0, v1 = BRepTools.UVBounds_s(face.wrapped)
+    u0, u1, v0, v1 = BRepTools.UVBounds_s(face)
     u_mid = 0.5 * (u0 + u1)
     v_mid = 0.5 * (v0 + v1)
     pt = gp_Pnt()
     nvec = gp_Vec()
-    BRepGProp_Face(face.wrapped).Normal(u_mid, v_mid, pt, nvec)
+    BRepGProp_Face(face).Normal(u_mid, v_mid, pt, nvec)
 
     dx = pt.X() - axis_loc.X()
     dy = pt.Y() - axis_loc.Y()
@@ -127,10 +133,10 @@ def _group_angular_span_deg(group: list[dict], axis_loc, axis_dir) -> float:
     intervals: list[tuple[float, float]] = []
     two_pi = 2.0 * math.pi
     for cf in group:
-        face = cf["cq_face"]
-        ad = ba.BRepAdaptor_Surface(face.wrapped)
+        face = cf["occ_face"]
+        ad = ba.BRepAdaptor_Surface(face)
         cyl = ad.Cylinder()
-        u0, u1, v0, v1 = BRepTools.UVBounds_s(face.wrapped)
+        u0, u1, v0, v1 = BRepTools.UVBounds_s(face)
         span = abs(u1 - u0)
         if span >= two_pi - 1e-3:
             return 360.0
@@ -171,27 +177,31 @@ def _group_angular_span_deg(group: list[dict], axis_loc, axis_dir) -> float:
     return min(360.0, math.degrees(total_rad))
 
 
-def find_cylindrical_features_from_wp(
-    wp,
+def find_cylindrical_features_from_solid(
+    solid_or_shape,
     grid: float | None = None,
     min_area: float = 0.5,
     min_arc_deg: float = 0.0,
 ) -> list[dict]:
-    """Detect holes and bosses on an in-memory CadQuery Workplane or Shape."""
-    import cadquery as cq
-
-    if isinstance(wp, cq.Workplane) and not wp.vals():
+    """Detect holes and bosses on an in-memory Solid or native shape."""
+    if hasattr(solid_or_shape, "vals") and not solid_or_shape.vals():
         return []
-    all_faces = as_shape(wp).Faces()
+    solid = as_solid(solid_or_shape, label="solid")
+    if solid.is_empty:
+        return []
+
+    fmap = TopTools_IndexedMapOfShape()
+    TopExp.MapShapes_s(solid.to_ocp(), TopAbs_FACE, fmap)
+    all_faces = [TopoDS.Face_s(fmap.FindKey(i)) for i in range(1, fmap.Extent() + 1)]
 
     # Collect cylindrical faces with geometry
     cyl_faces: list[dict] = []
     for i, f in enumerate(all_faces):
-        adaptor = ba.BRepAdaptor_Surface(f.wrapped)
+        adaptor = ba.BRepAdaptor_Surface(f)
         if adaptor.GetType() != ga.GeomAbs_SurfaceType.GeomAbs_Cylinder:
             continue
         cyl = adaptor.Cylinder()
-        area = face_area(f.wrapped)
+        area = face_area(f)
         # Skip tiny fillet cylinders
         if area < min_area:
             continue
@@ -202,7 +212,7 @@ def find_cylindrical_features_from_wp(
             "axis_loc": cyl.Location(),
             "is_hole": _cyl_face_is_hole(f, cyl.Location(), cyl.Axis().Direction()),
             "area": area,
-            "cq_face": f,
+            "occ_face": f,
         })
 
     # Group coaxial cylinders with the same radius
@@ -241,11 +251,13 @@ def find_cylindrical_features_from_wp(
         z_vals: list[float] = []
         total_area = 0.0
         for cf in group:
-            bb = cf["cq_face"].BoundingBox()
+            bnd = Bnd_Box()
+            BRepBndLib.AddOptimal_s(cf["occ_face"], bnd, False)
+            xmin, ymin, zmin, xmax, ymax, zmax = bnd.Get()
             # Project bbox corners onto axis direction
             for pt in [
-                (bb.xmin, bb.ymin, bb.zmin), (bb.xmax, bb.ymax, bb.zmax),
-                (bb.xmin, bb.ymin, bb.zmax), (bb.xmax, bb.ymax, bb.zmin),
+                (xmin, ymin, zmin), (xmax, ymax, zmax),
+                (xmin, ymin, zmax), (xmax, ymax, zmin),
             ]:
                 proj = (
                     (pt[0] - axis_loc.X()) * axis_dir.X()
@@ -315,6 +327,9 @@ def find_cylindrical_features_from_wp(
     return features
 
 
+find_cylindrical_features_from_wp = find_cylindrical_features_from_solid
+
+
 def find_cylindrical_features(path: str | Path, grid: float | None = None) -> list[dict]:
     """Detect holes and bosses in a STEP file.
 
@@ -333,7 +348,7 @@ def find_cylindrical_features(path: str | Path, grid: float | None = None) -> li
         ``center``, ``feature_type`` ("hole" or "boss"), ``face_indices``,
         ``area``.  If *grid* is set, adds ``grid_offset``.
     """
-    return find_cylindrical_features_from_wp(load_step(path).wp, grid=grid)
+    return find_cylindrical_features_from_solid(load_step(path).solid, grid=grid)
 
 
 def _format_table(features: list[dict]) -> str:

@@ -14,8 +14,6 @@ import argparse
 import tomllib
 from pathlib import Path
 
-import cadquery as cq
-
 # Shared model-class loader.  ``ensure_models_on_path`` inserts the repo root
 # on ``sys.path`` so that fully-qualified dotted paths in ``build.toml``
 # (e.g. ``vibe_cading.mechanical.hinge.PrintInPlaceHinge`` or
@@ -46,7 +44,7 @@ def build_all(
     overrides = ignore_overrides or {}
 
     if check_topology:
-        from vibe_cading.tools.check_topology import check_workplane
+        from vibe_cading.tools.check_topology import check_solid
 
     passed = 0
     failed = 0
@@ -62,12 +60,12 @@ def build_all(
 
         _, solid = load_solid(model, params)
 
-        cq.exporters.export(solid, str(output_path))
+        solid.export_step(output_path)
         print("ok")
 
         if check_topology:
             ignore = overrides.get(model, 0)
-            if check_workplane(model, solid, ignore=ignore):
+            if check_solid(model, solid, ignore=ignore):
                 passed += 1
             else:
                 failed += 1

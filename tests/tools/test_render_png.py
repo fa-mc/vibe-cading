@@ -23,13 +23,25 @@ import subprocess
 import sys
 from pathlib import Path
 
-import cadquery as cq
 import pytest
+from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder
+from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
 from PIL import Image
 
+from vibe_cading.geometry import Solid
 from vibe_cading.tools import model_loader, preview, render_png, section_slicer
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def _box_with_hole_solid() -> Solid:
+    box = Solid(BRepPrimAPI_MakeBox(12.0, 8.0, 5.0).Shape()).translate((-6.0, -4.0, 0.0))
+    hole = Solid(
+        BRepPrimAPI_MakeCylinder(
+            gp_Ax2(gp_Pnt(0.0, 0.0, -1.0), gp_Dir(0.0, 0.0, 1.0)), 2.0, 7.0
+        ).Shape()
+    )
+    return box.cut(hole)
 
 
 def _assert_valid_non_uniform_png(path: Path) -> None:
@@ -42,7 +54,7 @@ def _assert_valid_non_uniform_png(path: Path) -> None:
 
 def test_render_png_single_and_top_view(tmp_path, monkeypatch):
     monkeypatch.delenv("DISPLAY", raising=False)
-    box = cq.Workplane("XY").box(12, 8, 5, centered=(True, True, False)).faces(">Z").workplane().hole(4.0)
+    box = _box_with_hole_solid()
     out = tmp_path / "box_iso.png"
     render_png.render_png([(box, "royalblue")], out, view="iso_ne", size=(300, 300))
     _assert_valid_non_uniform_png(out)
@@ -53,6 +65,7 @@ def test_render_png_single_and_top_view(tmp_path, monkeypatch):
 
 
 def test_render_contact_sheet_multi_piece_and_explode(tmp_path, monkeypatch):
+    pytest.importorskip("cadquery")
     monkeypatch.delenv("DISPLAY", raising=False)
     label, pieces = model_loader.load_target_pieces(
         "vibe_cading.rc.wheels.assembly",
@@ -77,6 +90,7 @@ def test_render_contact_sheet_multi_piece_and_explode(tmp_path, monkeypatch):
 
 
 def test_preview_annotate_vs_clean_svg(tmp_path):
+    pytest.importorskip("cadquery")
     clean_dir = tmp_path / "clean"
     ann_dir = tmp_path / "ann"
     clean_paths = preview.export_previews(
@@ -104,7 +118,7 @@ def test_preview_annotate_vs_clean_svg(tmp_path):
 
 def test_preview_both_format_step_and_gen_gallery_help(tmp_path):
     step_path = tmp_path / "sample.step"
-    cq.exporters.export(cq.Workplane("XY").box(10, 10, 6), str(step_path))
+    Solid(BRepPrimAPI_MakeBox(10.0, 10.0, 6.0).Shape()).translate((-5.0, -5.0, -3.0)).export_step(step_path)
 
     env = dict(os.environ)
     env.pop("DISPLAY", None)
@@ -142,7 +156,7 @@ def test_preview_both_format_step_and_gen_gallery_help(tmp_path):
 
 
 def test_section_collision_render_size_and_expand_all(tmp_path):
-    box = cq.Workplane("XY").box(10, 10, 10, centered=(True, True, False))
+    box = Solid(BRepPrimAPI_MakeBox(10.0, 10.0, 10.0).Shape()).translate((-5.0, -5.0, 0.0))
     sec_res = section_slicer.slice_solid(box, "Z", [5.001, 5.002], tmp_path / "sec", "box")
     paths = [Path(s["svg_path"]) for s in sec_res["slices"]]
     assert len(paths) == 2
@@ -152,7 +166,7 @@ def test_section_collision_render_size_and_expand_all(tmp_path):
     assert len(model_loader.expand_views(["all"], ["top"])) == len(model_loader.NAMED_VIEWS)
 
     step_path = tmp_path / "cube.step"
-    cq.exporters.export(box, str(step_path))
+    box.export_step(step_path)
     env = dict(os.environ)
     env.pop("DISPLAY", None)
 
@@ -206,3 +220,10 @@ def test_ensure_gl_backend_raises_when_missing(monkeypatch):
 
     with pytest.raises(RuntimeError, match="OSMesa"):
         render_png._ensure_gl_backend()
+
+
+def test_render_png_missing_vtk_raises_actionable_import_error(monkeypatch, tmp_path):
+    monkeypatch.setitem(sys.modules, "vtk", None)
+    box = _box_with_hole_solid()
+    with pytest.raises(ImportError, match="vtk"):
+        render_png.render_png([(box, "blue")], tmp_path / "missing_vtk.png")

@@ -57,8 +57,15 @@ from pathlib import Path
 
 import OCP.BRepGProp as bgp
 import OCP.GProp as gprop
-from OCP.TopAbs import TopAbs_FACE, TopAbs_EDGE, TopAbs_VERTEX, TopAbs_WIRE
-from OCP.TopExp import TopExp_Explorer
+from OCP.TopAbs import (
+    TopAbs_EDGE,
+    TopAbs_FACE,
+    TopAbs_SHELL,
+    TopAbs_VERTEX,
+    TopAbs_WIRE,
+)
+from OCP.TopExp import TopExp, TopExp_Explorer
+from OCP.TopTools import TopTools_IndexedMapOfShape
 
 # Ensure the repo root is on sys.path so the absolute import below resolves
 # when this script is run directly (python vibe_cading/tools/<name>.py) without
@@ -66,7 +73,7 @@ from OCP.TopExp import TopExp_Explorer
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 
-from vibe_cading.tools.step_primitives import StepLoadError, as_shape, load_step  # noqa: E402
+from vibe_cading.tools.step_primitives import StepLoadError, as_solid, load_step  # noqa: E402
 
 
 def _count_shapes(occ_shape, shape_type) -> int:
@@ -79,22 +86,29 @@ def _count_shapes(occ_shape, shape_type) -> int:
     return n
 
 
-def summarise_workplane(wp, label: str = "<solid>") -> dict:
-    """Summarise an in-memory CadQuery Workplane or Shape into the summary dict.
+def _count_unique(occ_shape, shape_type) -> int:
+    """Count unique sub-shapes via TopTools_IndexedMapOfShape."""
+    shape_map = TopTools_IndexedMapOfShape()
+    TopExp.MapShapes_s(occ_shape, shape_type, shape_map)
+    return shape_map.Extent()
+
+
+def summarise_solid(solid_or_shape, label: str = "<solid>") -> dict:
+    """Summarise an in-memory Solid or backend shape into the summary dict.
 
     Returns the same schema as :func:`summarise_step` with ``"file": label``.
     """
-    import cadquery as cq
-
     try:
-        shape = as_shape(wp, label=label)
-    except ValueError as exc:
+        solid = as_solid(solid_or_shape, label=label)
+    except (TypeError, ValueError) as exc:
         raise StepLoadError(str(exc)) from exc
-    wp_obj = cq.Workplane(shape)
 
-    occ_compound = shape.wrapped
-    solids = wp_obj.solids().vals()
-    shells = wp_obj.shells().vals()
+    if solid.is_empty:
+        raise StepLoadError(f"Empty geometry for {label!r}")
+
+    occ_compound = solid.to_ocp()
+    solids = solid.solids()
+    n_shells = _count_unique(occ_compound, TopAbs_SHELL)
 
     n_faces = _count_shapes(occ_compound, TopAbs_FACE)
     n_edges = _count_shapes(occ_compound, TopAbs_EDGE)
@@ -102,7 +116,8 @@ def summarise_workplane(wp, label: str = "<solid>") -> dict:
     n_wires = _count_shapes(occ_compound, TopAbs_WIRE)
 
     # Overall bounding box
-    bb = shape.BoundingBox()
+    bb = solid.bounding_box()
+    bcx, bcy, bcz = bb.center
 
     # Overall volume + centre of mass
     vol_props = gprop.GProp_GProps()
@@ -114,10 +129,10 @@ def summarise_workplane(wp, label: str = "<solid>") -> dict:
     bodies = []
     for i, s in enumerate(solids):
         bp = gprop.GProp_GProps()
-        bgp.BRepGProp.VolumeProperties_s(s.wrapped, bp)
+        bgp.BRepGProp.VolumeProperties_s(s.to_ocp(), bp)
         sv = bp.Mass()
         sc = bp.CentreOfMass()
-        sbb = s.BoundingBox()
+        sbb = s.bounding_box()
         bodies.append({
             "index": i,
             "volume": round(sv, 4),
@@ -140,7 +155,7 @@ def summarise_workplane(wp, label: str = "<solid>") -> dict:
     return {
         "file": str(label),
         "solids": len(solids),
-        "shells": len(shells),
+        "shells": n_shells,
         "faces": n_faces,
         "edges": n_edges,
         "wires": n_wires,
@@ -152,9 +167,9 @@ def summarise_workplane(wp, label: str = "<solid>") -> dict:
             "xspan": round(bb.xlen, 4),
             "yspan": round(bb.ylen, 4),
             "zspan": round(bb.zlen, 4),
-            "cx": round(bb.center.x, 4),
-            "cy": round(bb.center.y, 4),
-            "cz": round(bb.center.z, 4),
+            "cx": round(bcx, 4),
+            "cy": round(bcy, 4),
+            "cz": round(bcz, 4),
         },
         "volume": round(total_volume, 4),
         "center_of_mass": {
@@ -164,6 +179,9 @@ def summarise_workplane(wp, label: str = "<solid>") -> dict:
         },
         "bodies": bodies,
     }
+
+
+summarise_workplane = summarise_solid
 
 
 def summarise_step(path: str | Path) -> dict:
@@ -191,7 +209,7 @@ def summarise_step(path: str | Path) -> dict:
     """
     path = Path(path)
     loaded = load_step(path)
-    return summarise_workplane(loaded.wp, label=str(path))
+    return summarise_solid(loaded.solid, label=str(path))
 
 
 def _format_report(info: dict) -> str:

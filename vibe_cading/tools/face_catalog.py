@@ -45,6 +45,12 @@ from pathlib import Path
 
 import OCP.BRepAdaptor as ba
 import OCP.GeomAbs as ga
+from OCP.Bnd import Bnd_Box
+from OCP.BRepBndLib import BRepBndLib
+from OCP.TopAbs import TopAbs_FACE
+from OCP.TopExp import TopExp
+from OCP.TopoDS import TopoDS
+from OCP.TopTools import TopTools_IndexedMapOfShape
 
 # Ensure the repo root is on sys.path so the absolute import below resolves
 # when this script is run directly (python vibe_cading/tools/<name>.py) without
@@ -54,7 +60,7 @@ sys.path.insert(0, str(REPO_ROOT))
 
 from vibe_cading.tools.step_primitives import (  # noqa: E402
     StepLoadError,
-    as_shape,
+    as_solid,
     face_area,
     load_step,
     vec3,
@@ -77,29 +83,35 @@ _SURFACE_TYPE_MAP = {
 }
 
 
-def _face_bbox(cq_face) -> dict:
-    bb = cq_face.BoundingBox()
+def _face_bbox(occ_face) -> dict:
+    bb = Bnd_Box()
+    BRepBndLib.AddOptimal_s(occ_face, bb, False)
+    xmin, ymin, zmin, xmax, ymax, zmax = bb.Get()
     return {
-        "xmin": round(bb.xmin, 4), "xmax": round(bb.xmax, 4),
-        "ymin": round(bb.ymin, 4), "ymax": round(bb.ymax, 4),
-        "zmin": round(bb.zmin, 4), "zmax": round(bb.zmax, 4),
+        "xmin": round(float(xmin), 4), "xmax": round(float(xmax), 4),
+        "ymin": round(float(ymin), 4), "ymax": round(float(ymax), 4),
+        "zmin": round(float(zmin), 4), "zmax": round(float(zmax), 4),
     }
 
 
-def catalog_faces_from_wp(wp) -> list[dict]:
-    """Return face descriptors for every face on an in-memory Workplane or Shape."""
-    import cadquery as cq
-
-    if isinstance(wp, cq.Workplane) and not wp.vals():
+def catalog_faces_from_solid(solid_or_shape) -> list[dict]:
+    """Return face descriptors for every face on an in-memory Solid or shape."""
+    if hasattr(solid_or_shape, "vals") and not solid_or_shape.vals():
         return []
-    faces = as_shape(wp).Faces()
+    solid = as_solid(solid_or_shape, label="solid")
+    if solid.is_empty:
+        return []
+
+    fmap = TopTools_IndexedMapOfShape()
+    TopExp.MapShapes_s(solid.to_ocp(), TopAbs_FACE, fmap)
+    faces = [TopoDS.Face_s(fmap.FindKey(i)) for i in range(1, fmap.Extent() + 1)]
 
     result: list[dict] = []
     for i, f in enumerate(faces):
-        adaptor = ba.BRepAdaptor_Surface(f.wrapped)
+        adaptor = ba.BRepAdaptor_Surface(f)
         st = adaptor.GetType()
         type_name = _SURFACE_TYPE_MAP.get(st, str(st))
-        area = round(face_area(f.wrapped), 4)
+        area = round(face_area(f), 4)
 
         entry: dict = {
             "index": i,
@@ -143,6 +155,9 @@ def catalog_faces_from_wp(wp) -> list[dict]:
     return result
 
 
+catalog_faces_from_wp = catalog_faces_from_solid
+
+
 def catalog_faces(path: str | Path) -> list[dict]:
     """Return a list of face descriptors for every face in the STEP file.
 
@@ -156,7 +171,7 @@ def catalog_faces(path: str | Path) -> list[dict]:
     - **Sphere**: ``radius``, ``center``
     - **Torus**: ``major_radius``, ``minor_radius``, ``axis``, ``location``
     """
-    return catalog_faces_from_wp(load_step(path).wp)
+    return catalog_faces_from_solid(load_step(path).solid)
 
 
 def _format_table(faces: list[dict]) -> str:

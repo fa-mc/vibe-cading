@@ -24,19 +24,21 @@ import os
 import argparse
 import tomllib
 from pathlib import Path
-import cadquery as cq
+from typing import Any
 
 # vibe_cading/tools/model_loader.py owns sys.path management.  Add REPO_ROOT
 # here so the ``from vibe_cading.tools.model_loader import …`` resolves; the
 # loader then inserts REPO_ROOT + MODELS_DIR idempotently for the model
 # imports below.
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
-from vibe_cading.tools.model_loader import instantiate, parse_params  # noqa: E402
+from vibe_cading.geometry import Solid  # noqa: E402
+from vibe_cading.tools.model_loader import instantiate, parse_params, resolve_solid  # noqa: E402
+from vibe_cading.tools.step_primitives import as_solid, load_step  # noqa: E402
 
 
-def load_target(target: str, kwargs: dict) -> cq.Workplane:
+def load_target(target: str, kwargs: dict) -> Solid:
     if target.lower().endswith(('.step', '.stp')):
-        return cq.importers.importStep(target)
+        return load_step(target).solid
 
     parts = target.split(".")
     if len(parts) < 2:
@@ -57,26 +59,28 @@ def load_target(target: str, kwargs: dict) -> cq.Workplane:
         print(f"Error instantiating {target}: {e}", file=sys.stderr)
         raise e
 
-    if hasattr(instance, "solid"):
-        return instance.solid
-    elif isinstance(instance, cq.Workplane):
-        return instance
-    else:
-        print(f"Error: Instance of {class_name} has no '.solid' property and is not a Workplane.", file=sys.stderr)
-        sys.exit(1)
+    resolved = resolve_solid(instance, missing="instance")
+    if resolved is instance:
+        try:
+            return Solid.from_native(instance)
+        except (TypeError, ValueError):
+            print(f"Error: Instance of {class_name} has no '.solid' property and is not a valid geometry object.", file=sys.stderr)
+            sys.exit(1)
+    return resolved
 
 
-def check_workplane(
+def check_solid(
     target_label: str,
-    workplane: cq.Workplane,
+    solid: Any,
     ignore: int = 0,
     export: bool = False,
 ) -> bool:
-    """Validate that *workplane* contains at most ``ignore + 1`` solid bodies.
+    """Validate that *solid* contains at most ``ignore + 1`` solid bodies.
 
     Returns True on PASS, False on FAIL.
     """
-    solids = workplane.solids().vals()
+    s = as_solid(solid, label=target_label)
+    solids = s.solids()
     num_solids = len(solids)
 
     if num_solids == 0:
@@ -90,19 +94,22 @@ def check_workplane(
         print("This typically indicates floating artifacts, failed boolean cuts, or un-merged outer components.")
         print("\nBreakdown by Volume:")
 
-        sorted_solids = sorted(enumerate(solids, 1), key=lambda x: x[1].Volume(), reverse=True)
+        sorted_solids = sorted(enumerate(solids, 1), key=lambda x: x[1].volume, reverse=True)
 
-        for idx, solid in sorted_solids:
-            vol = solid.Volume()
+        for idx, body in sorted_solids:
+            vol = body.volume
             print(f"  Solid {idx}: {vol:10.2f} mm³")
             if export:
                 out_path = f"tmp/topology_error_{target_label.split('.')[-1]}_body_{idx}.step"
-                cq.exporters.export(cq.Workplane(solid), out_path)
+                body.export_step(out_path)
                 print(f"    -> Exported: {out_path}")
         return False
 
     print(f"\n[PASS] Topology is contiguous. Found {num_solids} solid(s).")
     return True
+
+
+check_workplane = check_solid
 
 
 def parse_ignore_overrides(raw: list[str]) -> dict[str, int]:
@@ -150,7 +157,7 @@ def run_config_batch(
             print(f"::: {model} (--ignore {ignore})")
             workplane = load_target(model, params)
 
-        if check_workplane(model, workplane, ignore=ignore, export=export):
+        if check_solid(model, workplane, ignore=ignore, export=export):
             passed += 1
         else:
             failed += 1
@@ -222,7 +229,7 @@ def main() -> None:
     print(f"Loading '{args.target}'...")
     workplane = load_target(args.target, kwargs)
 
-    ok = check_workplane(args.target, workplane, ignore=args.ignore, export=args.export)
+    ok = check_solid(args.target, workplane, ignore=args.ignore, export=args.export)
     sys.exit(0 if ok else 1)
 
 

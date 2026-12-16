@@ -66,16 +66,21 @@ def _require_positive(name: str, value: float | int) -> None:
 def exact_bbox(shape_or_wp: Any) -> tuple[float, float, float, float, float, float]:
     """Return exact B-Rep bounds ``(xmin, ymin, zmin, xmax, ymax, zmax)``.
 
-    Uses ``BRepBndLib.AddOptimal_s`` so cached tessellation deflections never
-    inflate the bounding box.
+    Delegates to :meth:`Solid.bounding_box` (exact ``BRepBndLib.AddOptimal_s``).
     """
+    from vibe_cading.tools.step_primitives import as_solid
+
+    bb = as_solid(shape_or_wp, label="shape").bounding_box()
+    return (bb.xmin, bb.ymin, bb.zmin, bb.xmax, bb.ymax, bb.zmax)
+
+
+def _occ_bbox(occ_shape: Any) -> tuple[float, float, float, float, float, float]:
+    """Exact OCCT bounding box for an individual ``TopoDS_Shape`` / ``TopoDS_Face``."""
     from OCP.Bnd import Bnd_Box
     from OCP.BRepBndLib import BRepBndLib
-    from vibe_cading.tools.step_primitives import as_shape
 
-    shape = as_shape(shape_or_wp, label="shape")
     bb = Bnd_Box()
-    BRepBndLib.AddOptimal_s(shape.wrapped, bb, False)
+    BRepBndLib.AddOptimal_s(occ_shape, bb, False)
     if bb.IsVoid():
         raise ValueError("empty shape")
     return bb.Get()
@@ -86,24 +91,23 @@ def _orient_with_shift(
     rotate_xyz: tuple[float, float, float] | None = None,
     bed_z: float = 0.0,
 ) -> tuple[Any, float]:
-    """Rotate by optional ``(rx, ry, rz)``, shift minimum Z to ``bed_z``, and return ``(shape, shift_z)``."""
-    import cadquery as cq
+    """Rotate by optional ``(rx, ry, rz)``, shift minimum Z to ``bed_z``, and return ``(solid, shift_z)``."""
     from vibe_cading.tools.step_primitives import (
-        as_shape,
+        as_solid,
         rotate_xyz as _apply_rotate_xyz,
     )
 
-    shape = as_shape(shape_or_wp, label="shape")
+    solid = as_solid(shape_or_wp, label="shape")
     if rotate_xyz is not None:
-        shape = _apply_rotate_xyz(shape, rotate_xyz)
+        solid = _apply_rotate_xyz(solid, rotate_xyz)
 
-    zmin = exact_bbox(shape)[2]
+    zmin = exact_bbox(solid)[2]
     shift_z = bed_z - zmin
     if abs(shift_z) > 1e-9:
-        shape = shape.translate(cq.Vector(0.0, 0.0, shift_z))
+        solid = solid.translate((0.0, 0.0, shift_z))
     else:
         shift_z = 0.0
-    return shape, shift_z
+    return solid, shift_z
 
 
 def orient_to_print_frame(
@@ -115,16 +119,80 @@ def orient_to_print_frame(
     return _orient_with_shift(shape_or_wp, rotate_xyz=rotate_xyz, bed_z=bed_z)[0]
 
 
-def _pt_dict(vec) -> dict[str, float]:
-    return {"x": round(float(vec.x), 3), "y": round(float(vec.y), 3), "z": round(float(vec.z), 3)}
+def _pt_dict(vec: Any) -> dict[str, float]:
+    if isinstance(vec, (tuple, list)):
+        x, y, z = float(vec[0]), float(vec[1]), float(vec[2])
+    elif hasattr(vec, "x"):
+        x, y, z = float(vec.x), float(vec.y), float(vec.z)
+    else:
+        x, y, z = float(vec.X()), float(vec.Y()), float(vec.Z())
+    return {"x": round(x, 3), "y": round(y, 3), "z": round(z, 3)}
 
 
-def _assert_print_frame(shape, bed_z: float) -> None:
-    zmin = exact_bbox(shape)[2]
+def _assert_print_frame(solid: Any, bed_z: float) -> None:
+    zmin = exact_bbox(solid)[2]
     if abs(zmin - bed_z) > 1e-6:
         raise ValueError(
             f"Shape not in print frame: zmin={zmin:.6f}, expected bed_z={bed_z:.6f}"
         )
+
+
+def _iter_faces(occ_shape: Any) -> list[Any]:
+    from OCP.TopAbs import TopAbs_FACE
+    from OCP.TopExp import TopExp
+    from OCP.TopoDS import TopoDS
+    from OCP.TopTools import TopTools_IndexedMapOfShape
+
+    fmap = TopTools_IndexedMapOfShape()
+    TopExp.MapShapes_s(occ_shape, TopAbs_FACE, fmap)
+    return [TopoDS.Face_s(fmap.FindKey(i)) for i in range(1, fmap.Extent() + 1)]
+
+
+def _face_geom_type(occ_face: Any) -> tuple[str, Any]:
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    from OCP.GeomAbs import GeomAbs_SurfaceType as st
+
+    names = {
+        st.GeomAbs_Plane: "PLANE",
+        st.GeomAbs_Cylinder: "CYLINDER",
+        st.GeomAbs_Cone: "CONE",
+        st.GeomAbs_Sphere: "SPHERE",
+        st.GeomAbs_Torus: "TORUS",
+        st.GeomAbs_BezierSurface: "BEZIER",
+        st.GeomAbs_BSplineSurface: "BSPLINE",
+        st.GeomAbs_SurfaceOfRevolution: "REVOLUTION",
+        st.GeomAbs_SurfaceOfExtrusion: "EXTRUSION",
+        st.GeomAbs_OffsetSurface: "OFFSET",
+        st.GeomAbs_OtherSurface: "OTHER",
+    }
+    adaptor = BRepAdaptor_Surface(occ_face)
+    return names.get(adaptor.GetType(), "OTHER"), adaptor
+
+
+def _face_normal(occ_face: Any) -> tuple[float, float, float]:
+    """Outward unit normal at face UV midpoint (respects ``TopAbs_REVERSED``)."""
+    from OCP.BRepGProp import BRepGProp_Face
+    from OCP.BRepTools import BRepTools
+    from OCP.gp import gp_Pnt, gp_Vec
+
+    u0, u1, v0, v1 = BRepTools.UVBounds_s(occ_face)
+    pt = gp_Pnt()
+    vn = gp_Vec()
+    BRepGProp_Face(occ_face).Normal(0.5 * (u0 + u1), 0.5 * (v0 + v1), pt, vn)
+    mag = math.sqrt(vn.X() ** 2 + vn.Y() ** 2 + vn.Z() ** 2)
+    if mag == 0.0:
+        return (0.0, 0.0, 0.0)
+    return (vn.X() / mag, vn.Y() / mag, vn.Z() / mag)
+
+
+def _face_area_and_center(occ_face: Any) -> tuple[float, tuple[float, float, float]]:
+    from OCP.BRepGProp import BRepGProp
+    from OCP.GProp import GProp_GProps
+
+    props = GProp_GProps()
+    BRepGProp.SurfaceProperties_s(occ_face, props)
+    com = props.CentreOfMass()
+    return float(props.Mass()), (float(com.X()), float(com.Y()), float(com.Z()))
 
 
 # --------------------------------------------------------------------------
@@ -140,8 +208,8 @@ def check_overhangs(
     eps: float = 1e-6,
 ) -> dict[str, Any]:
     """C1 overhang check: exact for planes and Z-cones, tessellated for curves."""
-    from OCP.BRepAdaptor import BRepAdaptor_Surface
-    from vibe_cading.tools.step_primitives import as_shape
+    from vibe_cading.geometry.solid import _tessellate_occ_shape
+    from vibe_cading.tools.step_primitives import as_solid
 
     if isinstance(max_overhang_deg, bool) or not (0.0 < max_overhang_deg < 90.0):
         raise ValueError(f"max_overhang_deg must be in (0, 90), got {max_overhang_deg!r}")
@@ -149,23 +217,23 @@ def check_overhangs(
     if eps < 0:
         raise ValueError(f"eps must be >= 0, got {eps!r}")
 
-    shape = as_shape(shape_or_wp, label="shape")
-    _assert_print_frame(shape, bed_z)
+    solid = as_solid(shape_or_wp, label="shape")
+    _assert_print_frame(solid, bed_z)
 
     limit = -math.sin(math.radians(max_overhang_deg)) - eps
     non_bridge_area = 0.0
     horizontal_ceiling_area = 0.0
     regions: list[dict[str, Any]] = []
 
-    for f in shape.Faces():
-        gt = f.geomType()
+    for f in _iter_faces(solid.to_ocp()):
+        gt, adaptor = _face_geom_type(f)
         if gt == "PLANE":
-            nz = f.normalAt().z
-            cz = exact_bbox(f)[2]
+            nz = _face_normal(f)[2]
+            cz = _occ_bbox(f)[2]
             if nz < limit:
                 if nz < -0.999 and cz <= bed_z + 1e-6:
                     continue
-                area = float(f.Area())
+                area, center = _face_area_and_center(f)
                 if nz < -0.999:
                     horizontal_ceiling_area += area
                     rtype = "horizontal_ceiling"
@@ -176,42 +244,48 @@ def check_overhangs(
                     "type": rtype,
                     "area_mm2": round(area, 4),
                     "z": round(cz, 4),
-                    "center": _pt_dict(f.Center()),
+                    "center": _pt_dict(center),
                     "normal_z": round(float(nz), 4),
                 })
             continue
 
-        if gt == "CONE" and abs(BRepAdaptor_Surface(f.wrapped).Cone().Axis().Direction().Z()) > 1.0 - 1e-6:
-            nz = f.normalAt().z
+        if gt == "CONE" and abs(adaptor.Cone().Axis().Direction().Z()) > 1.0 - 1e-6:
+            nz = _face_normal(f)[2]
             if nz < limit:
-                area = float(f.Area())
+                area, center = _face_area_and_center(f)
                 non_bridge_area += area
                 regions.append({
                     "type": "CONE",
                     "area_mm2": round(area, 4),
-                    "z": round(float(f.Center().z), 4),
-                    "center": _pt_dict(f.Center()),
+                    "z": round(center[2], 4),
+                    "center": _pt_dict(center),
                     "normal_z": round(float(nz), 4),
                 })
             continue
 
-        verts, tris = f.tessellate(tol)
+        verts, tris = _tessellate_occ_shape(f, tol)
         f_area = 0.0
         sum_x = sum_y = sum_z = sum_nz = 0.0
         for a, b, c in tris:
-            pa, pb, pc = verts[a], verts[b], verts[c]
-            n = (pb - pa).cross(pc - pa)
-            twice = n.Length
-            if twice == 0:
+            ax, ay, az = verts[a]
+            bx, by, bz = verts[b]
+            cx, cy, cz = verts[c]
+            abx, aby, abz = bx - ax, by - ay, bz - az
+            acx, acy, acz = cx - ax, cy - ay, cz - az
+            nx = aby * acz - abz * acy
+            ny = abz * acx - abx * acz
+            nz_raw = abx * acy - aby * acx
+            twice = math.sqrt(nx * nx + ny * ny + nz_raw * nz_raw)
+            if twice == 0.0:
                 continue
-            on_bed = max(pa.z, pb.z, pc.z) <= bed_z + 1e-6
-            nz = n.z / twice
+            on_bed = max(az, bz, cz) <= bed_z + 1e-6
+            nz = nz_raw / twice
             if nz < limit and not on_bed:
                 tri_area = twice / 2.0
                 f_area += tri_area
-                sum_x += tri_area * (pa.x + pb.x + pc.x) / 3.0
-                sum_y += tri_area * (pa.y + pb.y + pc.y) / 3.0
-                sum_z += tri_area * (pa.z + pb.z + pc.z) / 3.0
+                sum_x += tri_area * (ax + bx + cx) / 3.0
+                sum_y += tri_area * (ay + by + cy) / 3.0
+                sum_z += tri_area * (az + bz + cz) / 3.0
                 sum_nz += tri_area * nz
         if f_area > 1e-9:
             non_bridge_area += f_area
@@ -242,17 +316,21 @@ def check_overhangs(
 # C2 — Bridge spans
 # --------------------------------------------------------------------------
 
-def _classify_edge_support(edge, face, solid_classifier, z_face: float) -> str:
-    """Classify an outer edge of horizontal face *face* as 'supported' or 'free'."""
+def _classify_edge_support(occ_edge, occ_face, solid_classifier, z_face: float) -> str:
+    """Classify an outer edge of horizontal face *occ_face* as 'supported' or 'free'."""
     from OCP.BRepAdaptor import BRepAdaptor_Curve
     from OCP.BRepClass import BRepClass_FaceClassifier
+    from OCP.BRepGProp import BRepGProp
     from OCP.gp import gp_Pnt, gp_Vec
+    from OCP.GProp import GProp_GProps
     from OCP.TopAbs import TopAbs_IN, TopAbs_OUT
 
-    adaptor = BRepAdaptor_Curve(edge.wrapped)
+    adaptor = BRepAdaptor_Curve(occ_edge)
     t0 = adaptor.FirstParameter()
     t1 = adaptor.LastParameter()
-    edge_len = float(edge.Length())
+    lprops = GProp_GProps()
+    BRepGProp.LinearProperties_s(occ_edge, lprops)
+    edge_len = float(lprops.Mass())
     if edge_len < 1e-9:
         return "free"
 
@@ -277,8 +355,8 @@ def _classify_edge_support(edge, face, solid_classifier, z_face: float) -> str:
         for probe_d in (delta, delta * 0.2):
             p_plus = gp_Pnt(pt.X() + nx * probe_d, pt.Y() + ny * probe_d, z_face)
             p_minus = gp_Pnt(pt.X() - nx * probe_d, pt.Y() - ny * probe_d, z_face)
-            fc_plus = BRepClass_FaceClassifier(face.wrapped, p_plus, 1e-7)
-            fc_minus = BRepClass_FaceClassifier(face.wrapped, p_minus, 1e-7)
+            fc_plus = BRepClass_FaceClassifier(occ_face, p_plus, 1e-7)
+            fc_minus = BRepClass_FaceClassifier(occ_face, p_minus, 1e-7)
             st_plus = fc_plus.State()
             st_minus = fc_minus.State()
             if st_plus == TopAbs_OUT and st_minus == TopAbs_IN:
@@ -301,12 +379,12 @@ def _classify_edge_support(edge, face, solid_classifier, z_face: float) -> str:
     return "supported" if supported_hits == valid_samples else "free"
 
 
-def _sample_edge_2d(edge, tag: str) -> tuple[bool, tuple[float, float] | None, list[tuple[tuple[float, float], tuple[float, float], str]]]:
+def _sample_edge_2d(occ_edge, tag: str) -> tuple[bool, tuple[float, float] | None, list[tuple[tuple[float, float], tuple[float, float], str]]]:
     """Return ``(is_line, unit_dir, tagged_2d_segments)`` for a horizontal wire edge."""
     from OCP.BRepAdaptor import BRepAdaptor_Curve
     from OCP.GeomAbs import GeomAbs_Line
 
-    adaptor = BRepAdaptor_Curve(edge.wrapped)
+    adaptor = BRepAdaptor_Curve(occ_edge)
     t0, t1 = adaptor.FirstParameter(), adaptor.LastParameter()
     ctype = adaptor.GetType()
     if ctype == GeomAbs_Line:
@@ -402,30 +480,39 @@ def check_bridges(
     bed_z: float = 0.0,
 ) -> dict[str, Any]:
     """C2 bridge legality check on all horizontal downward ceilings above the bed."""
+    from OCP.BRep import BRep_Tool
     from OCP.BRepClass3d import BRepClass3d_SolidClassifier
-    from vibe_cading.tools.step_primitives import as_shape
+    from OCP.BRepTools import BRepTools
+    from OCP.TopAbs import TopAbs_EDGE, TopAbs_WIRE
+    from OCP.TopExp import TopExp
+    from OCP.TopoDS import TopoDS
+    from OCP.TopTools import TopTools_IndexedMapOfShape
+    from vibe_cading.tools.step_primitives import as_solid
 
     _require_positive("max_bridge_mm", max_bridge_mm)
-    shape = as_shape(shape_or_wp, label="shape")
-    _assert_print_frame(shape, bed_z)
+    solid = as_solid(shape_or_wp, label="shape")
+    _assert_print_frame(solid, bed_z)
 
-    classifier = BRepClass3d_SolidClassifier(shape.wrapped)
+    classifier = BRepClass3d_SolidClassifier(solid.to_ocp())
     ceilings: list[dict[str, Any]] = []
     failed_count = 0
 
-    for f in shape.Faces():
-        if f.geomType() != "PLANE":
+    for f in _iter_faces(solid.to_ocp()):
+        gt, _adaptor = _face_geom_type(f)
+        if gt != "PLANE":
             continue
-        if f.normalAt().z >= -0.999:
+        if _face_normal(f)[2] >= -0.999:
             continue
-        z_face = exact_bbox(f)[2]
+        z_face = _occ_bbox(f)[2]
         if z_face <= bed_z + 1e-6:
             continue
 
-        area = float(f.Area())
-        center = _pt_dict(f.Center())
+        area, center_xyz = _face_area_and_center(f)
+        center = _pt_dict(center_xyz)
 
-        if len(f.innerWires()) > 0:
+        wire_map = TopTools_IndexedMapOfShape()
+        TopExp.MapShapes_s(f, TopAbs_WIRE, wire_map)
+        if wire_map.Extent() > 1:
             failed_count += 1
             ceilings.append({
                 "z": round(z_face, 4),
@@ -437,7 +524,14 @@ def check_bridges(
             })
             continue
 
-        outer_edges = f.outerWire().Edges()
+        outer_wire = BRepTools.OuterWire_s(f)
+        edge_map = TopTools_IndexedMapOfShape()
+        TopExp.MapShapes_s(outer_wire, TopAbs_EDGE, edge_map)
+        outer_edges = [
+            e
+            for e in (TopoDS.Edge_s(edge_map.FindKey(k)) for k in range(1, edge_map.Extent() + 1))
+            if not BRep_Tool.Degenerated_s(e)
+        ]
         free_dirs: list[tuple[float, float]] = []
         non_straight_free = False
         supported_count = 0
@@ -585,11 +679,10 @@ def check_wall_thickness(
     max_reported: int = 25,
 ) -> dict[str, Any]:
     """C3 exact B-Rep ray-cast wall/pin/floor thickness check."""
-    import cadquery as cq
     from OCP.gp import gp_Dir, gp_Lin, gp_Pnt
     from OCP.IntCurvesFace import IntCurvesFace_ShapeIntersector
     from OCP.IntCurveSurface import IntCurveSurface_In, IntCurveSurface_Out
-    from vibe_cading.tools.step_primitives import as_shape
+    from vibe_cading.tools.step_primitives import as_solid
 
     _require_positive("e", e)
     _require_positive("h", h)
@@ -599,7 +692,7 @@ def check_wall_thickness(
     if max_reported < 0:
         raise ValueError(f"max_reported must be >= 0, got {max_reported!r}")
 
-    shape = as_shape(shape_or_wp, label="shape")
+    solid = as_solid(shape_or_wp, label="shape")
     spacing = e if spacing is None else spacing
     threshold, pin_limit = max(3.0 * e, 4.0 * h), 3.0 * e
     thresholds = {
@@ -609,28 +702,51 @@ def check_wall_thickness(
     }
 
     ray = IntCurvesFace_ShapeIntersector()
-    ray.Load(shape.wrapped, 1e-6)
-    verts, tris = shape.tessellate(tol)
-    z_vec = cq.Vector(0, 0, 1)
+    ray.Load(solid.to_ocp(), 1e-6)
+    verts, tris = solid.tessellate(tol)
+    z_vec = (0.0, 0.0, 1.0)
+
+    def _vsub(u: tuple[float, float, float], v: tuple[float, float, float]) -> tuple[float, float, float]:
+        return (u[0] - v[0], u[1] - v[1], u[2] - v[2])
+
+    def _vadd(u: tuple[float, float, float], v: tuple[float, float, float]) -> tuple[float, float, float]:
+        return (u[0] + v[0], u[1] + v[1], u[2] + v[2])
+
+    def _vscale(u: tuple[float, float, float], s: float) -> tuple[float, float, float]:
+        return (u[0] * s, u[1] * s, u[2] * s)
+
+    def _vcross(u: tuple[float, float, float], v: tuple[float, float, float]) -> tuple[float, float, float]:
+        return (
+            u[1] * v[2] - u[2] * v[1],
+            u[2] * v[0] - u[0] * v[2],
+            u[0] * v[1] - u[1] * v[0],
+        )
+
+    def _vdot(u: tuple[float, float, float], v: tuple[float, float, float]) -> float:
+        return u[0] * v[0] + u[1] * v[1] + u[2] * v[2]
+
+    def _vlen(u: tuple[float, float, float]) -> float:
+        return math.sqrt(u[0] * u[0] + u[1] * u[1] + u[2] * u[2])
 
     min_by_kind: dict[str, float | None] = {"wall": None, "pin": None, "floor": None}
-    violations: list[tuple[float, str, Any]] = []
+    violations: list[tuple[float, str, tuple[float, float, float]]] = []
 
     for a, b, c in tris:
         pa, pb, pc = verts[a], verts[b], verts[c]
-        n = (pb - pa).cross(pc - pa)
-        if n.Length == 0:
+        n = _vcross(_vsub(pb, pa), _vsub(pc, pa))
+        nlen = _vlen(n)
+        if nlen == 0.0:
             continue
-        n = n.normalized()
+        n = _vscale(n, 1.0 / nlen)
         pa, pb, pc = max(
             ((pa, pb, pc), (pb, pc, pa), (pc, pa, pb)),
-            key=lambda t: (t[1] - t[0]).Length,
+            key=lambda t: _vlen(_vsub(t[1], t[0])),
         )
-        ab, ac = pb - pa, pc - pa
-        seg_len = ab.Length
-        e1 = ab / seg_len
-        e2 = n.cross(e1)
-        cx, cy = ac.dot(e1), ac.dot(e2)
+        ab, ac = _vsub(pb, pa), _vsub(pc, pa)
+        seg_len = _vlen(ab)
+        e1 = _vscale(ab, 1.0 / seg_len)
+        e2 = _vcross(n, e1)
+        cx, cy = _vdot(ac, e1), _vdot(ac, e2)
         if cy <= 0:
             continue
         ny = max(1, math.ceil(cy / spacing))
@@ -640,10 +756,10 @@ def check_wall_thickness(
             nx = max(1, math.ceil((x1 - x0) / spacing))
             for i in range(nx):
                 x = x0 + (x1 - x0) * (i + 0.5) / nx
-                p = pa + e1 * x + e2 * (t_y * cy)
-                d = -n
+                p = _vadd(pa, _vadd(_vscale(e1, x), _vscale(e2, t_y * cy)))
+                d = _vscale(n, -1.0)
                 ray.Perform(
-                    gp_Lin(gp_Pnt(p.x, p.y, p.z), gp_Dir(d.x, d.y, d.z)),
+                    gp_Lin(gp_Pnt(p[0], p[1], p[2]), gp_Dir(d[0], d[1], d[2])),
                     -tol - 1e-3,
                     threshold + tol + 1e-3,
                 )
@@ -668,16 +784,18 @@ def check_wall_thickness(
                 t = t_out - t_in
                 if t >= threshold:
                     continue
-                if abs(n.z) > 0.9:
+                if abs(n[2]) > 0.9:
                     kind = "floor"
                     limit_k = 4.0 * h - 1e-6
                 else:
-                    across = n.cross(z_vec).normalized()
-                    mid = p + d * ((t_in + t_out) / 2.0)
+                    across_raw = _vcross(n, z_vec)
+                    across_len = _vlen(across_raw)
+                    across = _vscale(across_raw, 1.0 / across_len) if across_len > 0 else across_raw
+                    mid = _vadd(p, _vscale(d, (t_in + t_out) / 2.0))
                     ray.Perform(
                         gp_Lin(
-                            gp_Pnt(mid.x, mid.y, mid.z),
-                            gp_Dir(across.x, across.y, across.z),
+                            gp_Pnt(mid[0], mid[1], mid[2]),
+                            gp_Dir(across[0], across[1], across[2]),
                         ),
                         -pin_limit,
                         pin_limit,
@@ -732,12 +850,12 @@ def check_small_holes(
     min_hole_factor: float = 3.0,
 ) -> dict[str, Any]:
     """C3b cylindrical small-hole check via ``hole_finder``."""
-    from vibe_cading.tools.hole_finder import find_cylindrical_features_from_wp
+    from vibe_cading.tools.hole_finder import find_cylindrical_features_from_solid
 
     _require_positive("nozzle", nozzle)
     _require_positive("min_hole_factor", min_hole_factor)
 
-    features = find_cylindrical_features_from_wp(
+    features = find_cylindrical_features_from_solid(
         wp_or_shape, min_area=0.1, min_arc_deg=175.0,
     )
     holes = [f for f in features if f["feature_type"] == "hole"]
@@ -765,20 +883,21 @@ def check_layer_grid(
     bed_z: float = 0.0,
 ) -> dict[str, Any]:
     """C4 horizontal plane Z-height check against layer grid ``h0 + k*h``."""
-    from vibe_cading.tools.step_primitives import as_shape
+    from vibe_cading.tools.step_primitives import as_solid
 
     _require_positive("h", h)
     if h0 is not None:
         _require_positive("h0", h0)
 
-    shape = as_shape(shape_or_wp, label="shape")
-    _assert_print_frame(shape, bed_z)
+    solid = as_solid(shape_or_wp, label="shape")
+    _assert_print_frame(solid, bed_z)
 
     base_z = bed_z + (h0 if h0 is not None else 0.0)
     z_heights: list[float] = []
-    for f in shape.Faces():
-        if f.geomType() == "PLANE" and abs(f.normalAt().z) > 0.999:
-            z = float(exact_bbox(f)[2])
+    for f in _iter_faces(solid.to_ocp()):
+        gt, _adaptor = _face_geom_type(f)
+        if gt == "PLANE" and abs(_face_normal(f)[2]) > 0.999:
+            z = float(_occ_bbox(f)[2])
             if z > bed_z + 1e-6:
                 z_heights.append(round(z, 4))
 
@@ -810,40 +929,39 @@ def check_floating_islands(
     bed_z: float = 0.0,
 ) -> dict[str, Any]:
     """C5 layer-by-layer floating island check using exact B-Rep bounds."""
-    import cadquery as cq
-    from vibe_cading.tools.step_primitives import as_shape
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+    from vibe_cading.geometry import Solid
+    from vibe_cading.tools.step_primitives import as_solid
 
     _require_positive("h", h)
-    shape = as_shape(shape_or_wp, label="shape")
-    _assert_print_frame(shape, bed_z)
+    solid = as_solid(shape_or_wp, label="shape")
+    _assert_print_frame(solid, bed_z)
 
-    xmin, ymin, zmin, xmax, ymax, zmax = exact_bbox(shape)
+    xmin, ymin, zmin, xmax, ymax, zmax = exact_bbox(solid)
     cx, cy = (xmin + xmax) / 2.0, (ymin + ymax) / 2.0
     xlen, ylen = xmax - xmin, ymax - ymin
 
-    def _slab(idx: int):
-        return (
-            cq.Workplane()
-            .box(xlen + 2.0, ylen + 2.0, h, centered=(True, True, False))
-            .translate((cx, cy, zmin + idx * h))
-            .val()
-        )
+    def _slab(idx: int) -> Solid:
+        sx = xlen + 2.0
+        sy = ylen + 2.0
+        box = Solid(BRepPrimAPI_MakeBox(sx, sy, h).Shape())
+        return box.translate((cx - 0.5 * sx, cy - 0.5 * sy, zmin + idx * h))
 
     found: list[float] = []
-    below = shape.intersect(_slab(0))
-    for sol in below.Solids():
+    below = solid.intersect(_slab(0))
+    for sol in below.solids():
         sol_zmin = exact_bbox(sol)[2]
         if sol_zmin > zmin + 1e-6:
             found.append(round(sol_zmin, 4))
 
     n_layers = int(math.ceil((zmax - zmin) / h))
     for i in range(1, n_layers):
-        curr = shape.intersect(_slab(i))
-        for sol in curr.Solids():
-            sol_vol = sol.Volume()
+        curr = solid.intersect(_slab(i))
+        for sol in curr.solids():
+            sol_vol = sol.volume
             if sol_vol <= 1e-12:
                 continue
-            inter_vol = sol.translate(cq.Vector(0, 0, -h)).intersect(below).Volume()
+            inter_vol = sol.translate((0.0, 0.0, -h)).intersect(below).volume
             if inter_vol < min(1e-9, 0.5 * sol_vol):
                 found.append(round(zmin + i * h, 4))
         below = curr
@@ -874,9 +992,7 @@ def run_dfam_check(
     expected_solids: int = 1,
     strict_grid: bool = False,
 ) -> dict[str, Any]:
-    """Run selected DfAM-FDM verification checks on an in-memory Workplane/Shape."""
-    import cadquery as cq
-
+    """Run selected DfAM-FDM verification checks on an in-memory Solid or shape."""
     _require_positive("nozzle", nozzle)
     _require_positive("line_width", line_width)
     _require_positive("layer_height", layer_height)
@@ -895,11 +1011,10 @@ def run_dfam_check(
     if unknown:
         raise ValueError(f"Unknown DfAM check(s): {unknown}. Valid: {list(ALL_CHECKS)}")
 
-    shape, bed_shift_z = _orient_with_shift(
+    solid, bed_shift_z = _orient_with_shift(
         wp_or_shape, rotate_xyz=rotate_xyz, bed_z=0.0,
     )
-    wp_oriented = cq.Workplane(shape)
-    bbox_vals = exact_bbox(shape)
+    bbox_vals = exact_bbox(solid)
 
     results: dict[str, Any] = {
         "parameters": {
@@ -928,7 +1043,7 @@ def run_dfam_check(
     overall_ok = True
 
     if "topology" in selected:
-        n_solids = len(shape.Solids())
+        n_solids = solid.solid_count
         topo_ok = n_solids == expected_solids and n_solids > 0
         results["checks"]["topology"] = {
             "ok": topo_ok,
@@ -939,41 +1054,41 @@ def run_dfam_check(
             overall_ok = False
 
     if "c1" in selected:
-        c1 = check_overhangs(shape, max_overhang_deg=max_overhang_deg, bed_z=0.0)
+        c1 = check_overhangs(solid, max_overhang_deg=max_overhang_deg, bed_z=0.0)
         results["checks"]["c1"] = c1
         if not c1["ok"]:
             overall_ok = False
 
     if "c2" in selected:
-        c2 = check_bridges(shape, max_bridge_mm=max_bridge_mm, bed_z=0.0)
+        c2 = check_bridges(solid, max_bridge_mm=max_bridge_mm, bed_z=0.0)
         results["checks"]["c2"] = c2
         if not c2["ok"]:
             overall_ok = False
 
     if "c3" in selected:
         c3 = check_wall_thickness(
-            shape, e=line_width, h=layer_height, spacing=spacing,
+            solid, e=line_width, h=layer_height, spacing=spacing,
         )
         results["checks"]["c3"] = c3
         if not c3["ok"]:
             overall_ok = False
 
     if "c3b" in selected:
-        c3b = check_small_holes(wp_oriented, nozzle=nozzle)
+        c3b = check_small_holes(solid, nozzle=nozzle)
         results["checks"]["c3b"] = c3b
         if not c3b["ok"]:
             overall_ok = False
 
     if "c4" in selected:
         c4 = check_layer_grid(
-            shape, h=layer_height, h0=first_layer_height, bed_z=0.0,
+            solid, h=layer_height, h0=first_layer_height, bed_z=0.0,
         )
         results["checks"]["c4"] = c4
         if strict_grid and not c4["ok"]:
             overall_ok = False
 
     if "c5" in selected:
-        c5 = check_floating_islands(shape, h=layer_height, bed_z=0.0)
+        c5 = check_floating_islands(solid, h=layer_height, bed_z=0.0)
         results["checks"]["c5"] = c5
         if not c5["ok"]:
             overall_ok = False

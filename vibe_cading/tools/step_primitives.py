@@ -13,135 +13,64 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Shared STEP-analysis primitives for the ``tools/`` CLIs.
+"""Shared STEP-analysis and pure-OCP geometry helpers for ``vibe_cading.tools``.
 
-This module concentrates the small surface (`vec3`, `face_area`,
-`load_step`) that was duplicated across seven STEP-analysis CLIs in
-``tools/``.  It is intentionally placed at flat ``tools/step_primitives.py``
-(NOT inside ``tools/engine_api/``): this module imports CadQuery and OCP
-directly, while ``tools/engine_api/extractor.py`` is required to be
-CadQuery-agnostic per ``.agents/plans/engine-api-json.md`` §1.  Physical
-separation makes that invariant enforceable by inspection
-(``grep -r "cadquery|from OCP" tools/engine_api/`` returns zero matches).
+Provides backend-neutral STEP loading (:func:`load_step` returning a
+:class:`LoadedStep` ``NamedTuple``), native-to-:class:`Solid` normalization
+(:func:`as_solid`, plus compatibility alias :data:`as_shape`), extrinsic XYZ
+rotation (:func:`rotate_xyz`), and OCP vector/face-area helpers (:func:`vec3`,
+:func:`face_area`).
 
-Public API
-----------
-``LoadedStep``
-    NamedTuple of ``(wp, shape, occ_compound)`` returned by ``load_step``.
-``StepLoadError``
-    Raised on missing / empty STEP files.  Subclass of ``OSError`` so that
-    consumers' broad ``except OSError:`` blocks catch it cleanly.
-``load_step(path)``
-    Imports a STEP file via ``cq.importers.importStep`` and returns a
-    ``LoadedStep``.
-``vec3(gp_obj)``
-    Converts ``gp_Pnt`` / ``gp_Dir`` / ``gp_Vec`` to ``{x, y, z}`` rounded
-    to 4 decimals.
-``face_area(occ_face)``
-    Surface area via ``BRepGProp.SurfaceProperties_s`` — un-rounded; callers
-    apply their own rounding precision to keep historical JSON output stable.
-
-This module imports only ``cadquery``, ``OCP.*``, and stdlib.
+Imports zero ``cadquery``, ``build123d``, or ``OCP`` packages at module load
+time; ``OCP`` is imported lazily inside functions that inspect raw OCCT handles.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple
 
-import cadquery as cq
-import OCP.BRepGProp as bgp
-import OCP.GProp as gprop
+if TYPE_CHECKING:
+    from vibe_cading.geometry import Solid
 
 
 class StepLoadError(OSError):
-    """Raised by :func:`load_step` on missing / empty STEP files.
+    """Raised by :func:`load_step` on missing / empty / invalid STEP files.
 
     Subclass of :class:`OSError` (not :class:`RuntimeError`) so that
-    consumers' broad ``except OSError:`` blocks catch this error cleanly —
-    :class:`FileNotFoundError` is itself an :class:`OSError` subclass, so
-    this places STEP-load failures in the standard I/O-error hierarchy
-    where consumer file-handling code already catches.
+    consumers' broad ``except OSError:`` blocks catch this error cleanly.
     """
 
 
 class LoadedStep(NamedTuple):
-    """Triple returned by :func:`load_step` so each consumer reaches its
-    preferred handle without re-deriving.
+    """Pair returned by :func:`load_step` so consumers reach ``Solid`` or raw OCP.
 
-    Fields
-    ------
-    wp : cq.Workplane
-        For tools that traverse via ``.faces().vals()`` or ``.solids().vals()``
-        (CadQuery-style).
-    shape : cq.Shape
-        For tools that need ``.BoundingBox()`` or ``.wrapped`` directly
-        (e.g. ``boolean_diff``).
-    occ_compound : Any
-        ``shape.wrapped`` — the underlying OCP top-level shape.  Expected
-        runtime type is ``OCP.TopoDS.TopoDS_Compound``, but may also be
-        ``TopoDS_Shape`` depending on STEP content; typed ``Any`` to match
-        runtime variability without defeating IDE / mypy analysis.
-        Consumed by tools that pass to ``TopExp_Explorer`` / ``BRepGProp``.
+    Kept as a :class:`typing.NamedTuple` so AST contract extraction leaves
+    ``engine_api.json`` unchanged.
     """
 
-    wp: cq.Workplane
-    shape: cq.Shape
+    solid: Solid
     occ_compound: Any
 
 
 def load_step(path: str | Path) -> LoadedStep:
-    """Load a STEP file and return a :class:`LoadedStep` triple.
+    """Load a STEP file via pure OCP and return a :class:`LoadedStep`."""
+    from vibe_cading.geometry import GeometryError, import_step
 
-    Parameters
-    ----------
-    path : str or Path
-        Filesystem path to the ``.step`` / ``.stp`` file.
-
-    Returns
-    -------
-    LoadedStep
-        ``(wp, shape, occ_compound)`` — see :class:`LoadedStep` for field
-        semantics.
-
-    Raises
-    ------
-    StepLoadError
-        If *path* does not exist, or if ``cq.importers.importStep``
-        returns an empty / shape-less workplane (e.g. for a zero-byte
-        ``.step`` file).  The message includes the offending path so CLI
-        ``main()`` blocks can surface it to stderr and ``sys.exit(1)``.
-    """
     p = Path(path)
-    if not p.exists():
-        raise StepLoadError(f"STEP file not found: {p}")
-
     try:
-        wp = cq.importers.importStep(str(p))
-    except Exception as exc:  # pragma: no cover — wrap any underlying load error
+        solid = import_step(p)
+    except (FileNotFoundError, GeometryError, ValueError, OSError) as exc:
         raise StepLoadError(f"Failed to load STEP file {p}: {exc}") from exc
 
-    shape = wp.val()
-    if shape is None:
-        raise StepLoadError(
-            f"STEP file {p} loaded but contains no shape (empty / unreadable)"
-        )
-
-    occ_compound = shape.wrapped
-    if occ_compound is None:
-        raise StepLoadError(
-            f"STEP file {p} loaded but underlying OCC shape is None"
-        )
-
-    return LoadedStep(wp=wp, shape=shape, occ_compound=occ_compound)
+    return LoadedStep(solid=solid, occ_compound=solid.to_ocp())
 
 
-def vec3(gp_obj) -> dict:
+def vec3(gp_obj: Any) -> dict[str, float]:
     """Convert an OCP ``gp_Pnt`` / ``gp_Dir`` / ``gp_Vec`` to ``{x, y, z}``.
 
-    Each component is rounded to 4 decimals.  The 4-decimal precision
-    matches the historical contract of the seven CLI tools and is a hard
-    constraint — changing it would alter their ``--json`` output.
+    Each component is rounded to 4 decimals, preserving the historical CLI JSON
+    precision contract.
     """
     return {
         "x": round(gp_obj.X(), 4),
@@ -150,43 +79,37 @@ def vec3(gp_obj) -> dict:
     }
 
 
-def as_shape(shape_or_wp: Any, label: str = "Workplane") -> cq.Shape:
-    """Normalize a ``cq.Workplane`` (including multi-solid) or ``cq.Shape`` to ``cq.Shape``."""
-    if isinstance(shape_or_wp, cq.Shape):
-        return shape_or_wp
-    if isinstance(shape_or_wp, cq.Workplane):
-        vals = shape_or_wp.vals()
-        if not vals:
-            raise ValueError(f"{label}: Workplane contains no geometry")
-        return vals[0] if len(vals) == 1 else cq.Compound.makeCompound(vals)
-    raise ValueError(
-        f"{label}: expected cq.Workplane or cq.Shape, got {type(shape_or_wp).__name__}"
-    )
+def as_solid(obj: Any, label: str = "shape") -> Solid:
+    """Normalize a :class:`Solid`, native backend handle, or ``TopoDS_Shape``."""
+    from vibe_cading.geometry import Solid
+
+    if isinstance(obj, Solid):
+        return obj
+    return Solid.from_native(obj)
 
 
-def rotate_xyz(shape_or_wp: Any, angles_deg: tuple[float, float, float]) -> Any:
+# Compatibility alias for external callers importing ``as_shape``.
+as_shape = as_solid
+
+
+def rotate_xyz(solid: Any, angles_deg: tuple[float, float, float]) -> Solid:
     """Apply extrinsic ``(rx, ry, rz)`` degree rotations around world X, Y, Z."""
     rx, ry, rz = angles_deg
-    obj = shape_or_wp
+    obj = as_solid(solid, label="rotate_xyz")
     if rx:
-        obj = obj.rotate((0, 0, 0), (1, 0, 0), float(rx))
+        obj = obj.rotate("X", float(rx))
     if ry:
-        obj = obj.rotate((0, 0, 0), (0, 1, 0), float(ry))
+        obj = obj.rotate("Y", float(ry))
     if rz:
-        obj = obj.rotate((0, 0, 0), (0, 0, 1), float(rz))
+        obj = obj.rotate("Z", float(rz))
     return obj
 
 
-def face_area(occ_face) -> float:
-    """Surface area of an OCC face.
+def face_area(occ_face: Any) -> float:
+    """Un-rounded surface area (mm²) of an OCC ``TopoDS_Face``."""
+    import OCP.BRepGProp as bgp
+    import OCP.GProp as gprop
 
-    Returned **un-rounded**: callers round to whichever precision their
-    historical JSON output dictates (e.g. ``face_catalog.py`` rounds to 4
-    at the call-site; ``hole_finder.py`` rounds the *summed* area at the
-    call-site).  Rounding here would force a single global precision and
-    risk a one-byte JSON regression in any consumer that rounds
-    differently.
-    """
     props = gprop.GProp_GProps()
     bgp.BRepGProp.SurfaceProperties_s(occ_face, props)
-    return props.Mass()
+    return float(props.Mass())

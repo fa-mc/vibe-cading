@@ -65,12 +65,15 @@ def _build_payload(repo_root: Path) -> dict:
         for d in (repo_root / "vibe_cading", repo_root / "parts")
         if d.exists()
     ]
-    # ``vibe_cading/mcp/`` is the MCP-server runtime entry point — it lives
-    # inside the walked ``vibe_cading`` root, so (unlike ``experiments/``)
-    # it cannot be kept out of the catalog by omission; exclude its subtree
-    # explicitly so a future *public* mcp class never leaks into the JSON.
+    # ``vibe_cading/mcp/`` and ``vibe_cading/geometry/`` live inside the
+    # walked ``vibe_cading`` root; exclude both subtrees explicitly so runtime
+    # MCP helpers and backend-neutral geometry handles never leak into the JSON.
     records = extract_classes(
-        roots, exclude=[repo_root / "vibe_cading" / "mcp"]
+        roots,
+        exclude=[
+            repo_root / "vibe_cading" / "mcp",
+            repo_root / "vibe_cading" / "geometry",
+        ],
     )
     return {
         "schema_version": SCHEMA_VERSION,

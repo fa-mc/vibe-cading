@@ -62,6 +62,7 @@ from vibe_cading.print_settings import (
     _profile_from_nested,
     get_default_profile_name,
     get_profile,
+    resolve_profile,
 )
 
 
@@ -889,6 +890,25 @@ def test_module_docstring_documents_new_contracts():
 # T18: smoke — a profile-consuming model class loads (FR3, NFC loader-runtime)
 # --------------------------------------------------------------------------
 
+def test_resolve_profile_variants(monkeypatch):
+    """PR 1 Contract 4: resolve_profile honors PRINT_PROFILE, str, passthrough, and rejects bad types."""
+    monkeypatch.setenv("PRINT_PROFILE", "cnc")
+    assert resolve_profile(None) == get_profile("cnc")
+    assert resolve_profile() == get_profile("cnc")
+
+    prof_petg = resolve_profile("petg")
+    prof_resin = resolve_profile("resin_precise")
+    assert isinstance(prof_petg, ToleranceProfile)
+    assert isinstance(prof_resin, ToleranceProfile)
+    assert prof_petg != prof_resin
+
+    # Existing ToleranceProfile passes through by identity.
+    assert resolve_profile(prof_petg) is prof_petg
+
+    with pytest.raises(TypeError):
+        resolve_profile(123)  # type: ignore[arg-type]
+
+
 def test_axle_hole_gauge_loads_under_new_loader():
     """T18 (FR3): a profile-consuming model class constructs without error.
 
@@ -897,6 +917,7 @@ def test_axle_hole_gauge_loads_under_new_loader():
     profile, and a broken loader would surface as an import or
     construction error.
     """
+    pytest.importorskip("cadquery")
     from vibe_cading.lego.axle_hole_gauge import AxleHoleGauge
 
     gauge = AxleHoleGauge()

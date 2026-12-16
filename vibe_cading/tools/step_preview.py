@@ -38,13 +38,11 @@ import argparse
 import sys
 from pathlib import Path
 
-import cadquery as cq
-
-# Re-use the named-view registry and SVG fixer from preview.py
+# Re-use the named-view registry from preview.py
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 
-from vibe_cading.tools.preview import NAMED_VIEWS, DEFAULT_VIEWS, _fix_svg_viewport
+from vibe_cading.tools.preview import DEFAULT_VIEWS, NAMED_VIEWS
 from vibe_cading.tools.step_primitives import StepLoadError, load_step
 
 
@@ -87,7 +85,7 @@ def export_step_previews(
             f"Unknown view(s): {unknown}.  Available: {list(NAMED_VIEWS.keys())}"
         )
 
-    shape: cq.Shape = load_step(step_path).shape
+    solid = load_step(step_path).solid
 
     out_dir.mkdir(parents=True, exist_ok=True)
     stem = step_path.stem
@@ -96,19 +94,13 @@ def export_step_previews(
     for view_name in requested:
         proj_dir = NAMED_VIEWS[view_name]
         svg_path = out_dir / f"{stem}_{view_name}.svg"
-        cq.exporters.export(
-            shape,
-            str(svg_path),
-            cq.exporters.ExportTypes.SVG,
-            opt={
-                "projectionDir": proj_dir,
-                "showAxes": False,
-                "strokeWidth": stroke_width,
-                "width": 400,
-                "height": 400,
-            },
+        solid.export_svg(
+            svg_path,
+            proj_dir,
+            stroke_width=stroke_width,
+            width=400,
+            height=400,
         )
-        _fix_svg_viewport(svg_path)
         written.append(svg_path)
         print(f"WROTE {svg_path}")
 

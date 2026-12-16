@@ -65,148 +65,53 @@ import sys
 from pathlib import Path
 from typing import Any
 
-import cadquery as cq
-
 REPO_ROOT  = Path(__file__).resolve().parent.parent.parent
 
 # vibe_cading/tools/model_loader.py owns sys.path management — see its module
 # docstring for the contract.  Add REPO_ROOT here so the
 # ``from vibe_cading.tools.model_loader import …`` line below resolves.
 sys.path.insert(0, str(REPO_ROOT))
-from vibe_cading.tools.model_loader import (  # noqa: E402
+from vibe_cading.geometry import Solid  # noqa: E402
+from vibe_cading.geometry.svg import (  # noqa: E402
+    DEFAULT_VIEWS,
     NAMED_VIEWS,
+    fix_svg_viewport,
+    round_svg_coords,
+)
+from vibe_cading.tools.model_loader import (  # noqa: E402
     expand_views,
     instantiate,
     load_target_pieces,
     parse_params,
-    pieces_to_workplane,
+    pieces_to_solid,
     resolve_solid,
 )
-from vibe_cading.tools.step_primitives import as_shape  # noqa: E402
-
-# Default views used when --views is not specified.
-DEFAULT_VIEWS: list[str] = ["top", "front", "left"]
+from vibe_cading.tools.step_primitives import as_solid  # noqa: E402
 
 
 def _fix_svg_viewport(svg_path: Path) -> None:
-    """Post-process a CadQuery SVG to add a ``viewBox`` that prevents
-    geometry from being clipped by the fixed-size canvas.
-
-    CadQuery's SVG exporter sets ``width``/``height`` but omits ``viewBox``.
-    When the affine transform places model geometry outside the pixel canvas
-    (common for tall or wide models), those edges are silently clipped.  This
-    function computes the actual pixel bounding box of all path data and patches
-    the ``<svg>`` element so every edge is visible.
-    """
+    """Post-process an SVG file in place to insert a fitted ``viewBox``."""
     text = svg_path.read_text(encoding="utf-8")
-
-    # CadQuery writes exactly one <g transform="scale(sx,sy) translate(tx,ty)">
-    m = re.search(
-        r'transform="scale\(([^,]+),\s*([^)]+)\)\s+translate\(([^,]+),\s*([^)]+)\)"',
-        text,
-    )
-    if not m:
-        return
-
-    sx = float(m.group(1))
-    sy = float(m.group(2))   # negative → y-axis flip
-    tx = float(m.group(3))
-    ty = float(m.group(4))
-
-    # Walk all coordinate pairs inside d="..." path attributes.
-    path_data = " ".join(re.findall(r'd="([^"]+)"', text))
-    pxs: list[float] = []
-    pys: list[float] = []
-    for xs, ys in re.findall(r"(-?[\d.]+),(-?[\d.]+)", path_data):
-        pxs.append(sx * (float(xs) + tx))
-        pys.append(sy * (float(ys) + ty))
-
-    if not pxs:
-        return
-
-    pad = 10  # pixel padding around content
-    vb_x = min(pxs) - pad
-    vb_y = min(pys) - pad
-    vb_w = max(pxs) - min(pxs) + 2 * pad
-    vb_h = max(pys) - min(pys) + 2 * pad
-
-    # Patch width, height, and insert viewBox on the <svg> element.
-    text = re.sub(r'width="[^"]+"',  f'width="{vb_w:.0f}"',  text, count=1)
-    text = re.sub(r'height="[^"]+"', f'height="{vb_h:.0f}"', text, count=1)
-    text = re.sub(
-        r"(<svg(?=\s))",
-        rf'\1 viewBox="{vb_x:.1f} {vb_y:.1f} {vb_w:.1f} {vb_h:.1f}"',
-        text,
-        count=1,
-    )
-    svg_path.write_text(text, encoding="utf-8")
+    svg_path.write_text(fix_svg_viewport(text, pad=10.0), encoding="utf-8")
 
 
-# Coordinate precision for path data, in decimal places.  3 dp at mm scale is
-# 1-micron resolution — finer than any FDM / resin process this project targets,
-# so it is below the visual and manufacturing-relevant threshold.  CadQuery emits
-# full 15-digit float repr (e.g. ``24.65397582806252``), which is pure byte-waste:
-# it inflates the file 5-10x and produces noisy, unblameable diffs with no visual
-# benefit.  Rounding to 3 dp is a "same picture, fewer digits" transform.
 _COORD_DP = 3
 
 
 def _round_svg_coords(svg_path: Path) -> None:
-    """Round path-coordinate tokens inside ``d="..."`` attributes to
-    ``_COORD_DP`` decimal places.
-
-    This is a *pure text transform* over the already-emitted SVG — it never
-    touches CadQuery geometry, the projection direction, the set of edges, or
-    the hidden-line layer.  It only shortens the decimal representation of
-    coordinates that CadQuery wrote at full float precision.
-
-    Scope is deliberately narrow:
-
-    * Only the numeric tokens *inside* ``d="..."`` are rewritten.  The
-      ``transform="scale(...) translate(...)"`` matrix coefficients and the
-      ``viewBox`` / ``width`` / ``height`` attributes are left at their original
-      precision, so the projection and framing are bit-for-bit unchanged.
-    * Integers and tokens already at or below ``_COORD_DP`` are left unchanged
-      (rounding ``2.86`` to 3 dp yields ``2.86``, not ``2.860``).
-    * Negative numbers are handled.  CadQuery *does* emit scientific-notation
-      tokens for near-zero coordinates (e.g. ``1.2543356667477765e-15``); the
-      regex matches and rounds only the *mantissa* (``-> 1.254e-15``), leaving
-      the ``e`` exponent intact.  This is harmless: such values are
-      sub-femtometre (effectively zero), the exponent is preserved, and the
-      token stays a valid float — no edge position shifts and no exponent form
-      is introduced or mangled.  A bare ``.5`` (no integer part) would be
-      skipped, but CadQuery's path emitter always writes a leading zero.
-    """
+    """Round path-coordinate decimals inside ``d="..."`` attributes in place."""
     text = svg_path.read_text(encoding="utf-8")
-
-    # Plain decimal token: optional sign, integer part, decimal point, fraction.
-    # Anchored to require a '.' so bare integers (no fractional digits) are skipped.
-    decimal_re = re.compile(r"-?\d+\.\d+")
-
-    def _round_token(match: re.Match[str]) -> str:
-        # ``f"{x:.3f}"`` then strip trailing zeros / dot so 2.860 → 2.86 and
-        # 5.000 → 5, keeping diffs minimal and matching CadQuery's own style.
-        rounded = f"{float(match.group(0)):.{_COORD_DP}f}"
-        if "." in rounded:
-            rounded = rounded.rstrip("0").rstrip(".")
-        return rounded
-
-    def _round_d_attr(d_match: re.Match[str]) -> str:
-        body = decimal_re.sub(_round_token, d_match.group(1))
-        return f'd="{body}"'
-
-    text = re.sub(r'd="([^"]*)"', _round_d_attr, text)
-    svg_path.write_text(text, encoding="utf-8")
+    svg_path.write_text(round_svg_coords(text, dp=_COORD_DP), encoding="utf-8")
 
 
-def _annotate_svg(svg_path: Path, shape: cq.Shape, name: str, view_name: str) -> None:
+def _annotate_svg(svg_path: Path, solid: Solid, name: str, view_name: str) -> None:
     """Append an opt-in extent footer label to *svg_path* (never used for contracts)."""
     text = svg_path.read_text(encoding="utf-8")
     m = re.search(r'viewBox="([^"]+)"', text)
     if not m:
         return
     vb_x, vb_y, vb_w, vb_h = (float(tok) for tok in m.group(1).split())
-    bb = shape.BoundingBox()
+    bb = solid.bounding_box()
     footer = f"{name} · {view_name} · {bb.xlen:.2f} x {bb.ylen:.2f} x {bb.zlen:.2f} mm"
     font_size = max(8.0, min(14.0, vb_w * 0.032))
     extra_h = font_size * 1.9
@@ -241,7 +146,7 @@ def export_previews_for_solid(
     output bytes match the un-annotated exporter identically.
     """
     requested = expand_views(views, DEFAULT_VIEWS)
-    shape = as_shape(solid_or_shape, label=name)
+    solid = as_solid(solid_or_shape, label=name)
 
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -250,24 +155,15 @@ def export_previews_for_solid(
     for view_name in requested:
         proj_dir = NAMED_VIEWS[view_name]
         svg_path = out_dir / f"{name}_{view_name}.svg"
-        cq.exporters.export(
-            shape,
-            str(svg_path),
-            cq.exporters.ExportTypes.SVG,
-            opt={
-                "projectionDir": proj_dir,
-                "showAxes": False,
-                "strokeWidth": 0.25,
-                "width": 400,
-                "height": 400,
-            },
+        solid.export_svg(
+            svg_path,
+            proj_dir,
+            stroke_width=0.25,
+            width=400,
+            height=400,
         )
-        _fix_svg_viewport(svg_path)
-        # Round path coords AFTER viewBox computation so the framing is derived
-        # from full-precision data and only the on-disk text is shortened.
-        _round_svg_coords(svg_path)
         if annotate:
-            _annotate_svg(svg_path, shape, name, view_name)
+            _annotate_svg(svg_path, solid, name, view_name)
         written.append(svg_path)
         if not quiet:
             print(f"WROTE {svg_path}")
@@ -408,7 +304,7 @@ def main() -> None:
         args.model, params, assembly=args.assembly, explode=args.explode
     )
     if args.format in ("svg", "both"):
-        combined = pieces_to_workplane(pieces)
+        combined = pieces_to_solid(pieces)
         export_previews_for_solid(
             combined, label, out_dir, views=args.views, annotate=args.annotate
         )
