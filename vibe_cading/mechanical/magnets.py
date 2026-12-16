@@ -16,7 +16,13 @@
 """Standard Neodymium Magnets and pocket generators."""
 
 from __future__ import annotations
+
 import cadquery as cq
+
+from vibe_cading.geometry import Solid
+from vibe_cading.print_settings import ProfileSpec, resolve_profile
+from vibe_cading.protocols import AssemblyPiece
+
 
 class DiscMagnet:
     """Standard Neodymium Disc Magnet.
@@ -33,25 +39,22 @@ class DiscMagnet:
         self.thickness = float(thickness)
 
     @property
-    def solid(self) -> cq.Workplane:
-        """The CadQuery solid representing the standard magnet body."""
-        return cq.Workplane("XY").circle(self.diameter / 2.0).extrude(self.thickness)
+    def solid(self) -> Solid:
+        """The solid representing the standard magnet body."""
+        return Solid.from_native(
+            cq.Workplane("XY").circle(self.diameter / 2.0).extrude(self.thickness)
+        )
 
-    def pocket(self, profile=None) -> cq.Workplane:
-        from vibe_cading.print_settings import get_profile
-        prof = profile or get_profile()
-        radial_clearance = prof.slip.radial
-        depth_clearance = prof.slip.axial
+    def to_cutter(self, profile: ProfileSpec = None) -> Solid:
         """Cutter tool for making a press-fit or glue-in pocket.
 
-        Parameters
-        ----------
-        radial_clearance : float
-            Extra radius. Use ~0.05mm for a tight press fit, or ~0.1mm for CA glue.
-        depth_clearance : float
-            Extra depth to ensure a flush mount.
+        Uses ``profile.slip.radial`` for extra radius and
+        ``profile.slip.axial`` for extra depth to ensure a flush mount.
         """
-        return (
+        prof = resolve_profile(profile)
+        radial_clearance = prof.slip.radial
+        depth_clearance = prof.slip.axial
+        return Solid.from_native(
             cq.Workplane("XY")
             .circle((self.diameter / 2.0) + radial_clearance)
             .extrude(self.thickness + depth_clearance)
@@ -72,19 +75,16 @@ class DiscMagnet:
         return cls(10.0, 3.0)
 
     @classmethod
-    def demo(cls, **kwargs) -> list[tuple[cq.Workplane, str, str]]:
+    def demo(cls, **kwargs) -> list[AssemblyPiece]:
         """Show a D6x3 disc and a B10x5x2 bar magnet, each with their pocket."""
         mag = cls.d6x3()
         b_mag = BarMagnet.b10x5x2()
 
         return [
-            (mag.solid.translate((-10, 0, 0)),                   "D6x3",         "silver"),
-            (mag.pocket().translate((-10, 10, 0)),               "D6x3 Pocket",  "lightgray"),
-            (b_mag.solid.translate((10, 0, 0)),                  "B10x5x2",      "silver"),
-            # Note: original block called `pocket(clearance=0.1)` but the
-            # method signature is `pocket(profile=None)` — `clearance=` was
-            # a bug.  Demo uses the default profile.
-            (b_mag.pocket().translate((10, 10, 0)), "B10x5 Pocket", "lightgray"),
+            (mag.solid.translate((-10, 0, 0)),         "D6x3",         "silver"),
+            (mag.to_cutter().translate((-10, 10, 0)),  "D6x3 Pocket",  "lightgray"),
+            (b_mag.solid.translate((10, 0, 0)),        "B10x5x2",      "silver"),
+            (b_mag.to_cutter().translate((10, 10, 0)), "B10x5 Pocket", "lightgray"),
         ]
 
 
@@ -106,19 +106,21 @@ class BarMagnet:
         self.thickness = float(thickness)
 
     @property
-    def solid(self) -> cq.Workplane:
-        return cq.Workplane("XY").rect(self.length, self.width).extrude(self.thickness)
+    def solid(self) -> Solid:
+        return Solid.from_native(
+            cq.Workplane("XY").rect(self.length, self.width).extrude(self.thickness)
+        )
 
-    def pocket(self, profile=None) -> cq.Workplane:
-        from vibe_cading.print_settings import get_profile
-        prof = profile or get_profile()
-        clearance = prof.slip.radial
-        z_clearance = prof.slip.axial
+    def to_cutter(self, profile: ProfileSpec = None) -> Solid:
         """Cutter for a glue-in pocket.
 
-        Applies a uniform clearance around the X, Y profiles, and adds Z-depth.
+        Applies a uniform clearance (``profile.slip.radial``) around the X, Y
+        profiles, and adds Z-depth (``profile.slip.axial``).
         """
-        return (
+        prof = resolve_profile(profile)
+        clearance = prof.slip.radial
+        z_clearance = prof.slip.axial
+        return Solid.from_native(
             cq.Workplane("XY")
             .rect(self.length + clearance * 2.0, self.width + clearance * 2.0)
             .extrude(self.thickness + z_clearance)

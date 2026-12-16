@@ -40,7 +40,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from vibe_cading.print_settings import ToleranceProfile, get_profile
+from vibe_cading.print_settings import ProfileSpec, resolve_profile
 
 
 @dataclass(frozen=True)
@@ -112,7 +112,7 @@ class LatchGeometry:
     ramp_angle_deg: float
 
 
-def get_latch_geometry(profile: ToleranceProfile | str | None = None) -> LatchGeometry:
+def get_latch_geometry(profile: ProfileSpec = None) -> LatchGeometry:
     """Build the frozen :class:`LatchGeometry` against a tolerance profile.
 
     The as-measured male-side numbers (barb, hook width/pitch, engagement
@@ -130,7 +130,7 @@ def get_latch_geometry(profile: ToleranceProfile | str | None = None) -> LatchGe
       running clearance during insertion/release, not a retention surface,
       so the more generous ``free`` grade applies.
     """
-    prof = get_profile(profile) if isinstance(profile, str) or profile is None else profile
+    prof = resolve_profile(profile)
 
     # Corrected round 18 (audit finding S4, folded into B1): derived from
     # the barb's own axis (Y = -32.200, radius 1.000 -> crest Y = -31.200)

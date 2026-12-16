@@ -30,8 +30,6 @@ Outputs (under ``examples/build/gear_from_iso/``):
 """
 from pathlib import Path
 
-import cadquery as cq
-
 from vibe_cading.mechanical.gears.spur import SpurGear
 
 
@@ -47,11 +45,11 @@ if __name__ == "__main__":
     step_path = out_dir / "gear_from_iso.step"
     svg_path = out_dir / "gear_from_iso.svg"
 
-    # Single-call exports — extension drives the format.
+    # Backend-neutral Solid exports — zero CadQuery import needed.
     # Export + path-print logic is duplicated by design — examples are teaching
     # artefacts; see .agents/plans/2026-05-15-examples-directory_design.md Round 1.
-    cq.exporters.export(gear.solid, str(step_path))
-    cq.exporters.export(gear.solid, str(svg_path))
+    gear.solid.export_step(step_path)
+    gear.solid.export_svg(svg_path)
 
     # str() = native separators; switch to .as_posix() if cross-platform paste-fidelity matters.
     print(f"STEP: {str(step_path.resolve())}")

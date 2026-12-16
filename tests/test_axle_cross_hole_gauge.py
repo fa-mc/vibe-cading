@@ -60,7 +60,7 @@ def _hole_wall_faces(
     hole_xs = [gauge._hole_x(i) for i in range(len(gauge.arm_widths))]
 
     per_hole: dict[float, list] = {}
-    for face in solid.faces().vals():
+    for face in solid.to_cadquery().faces().vals():
         bb = face.BoundingBox()
         if abs(bb.zlen - depth) > 1e-6:
             continue  # not a through-hole wall (label glyph or flat face)
@@ -105,7 +105,7 @@ def default_gauge() -> AxleCrossHoleGauge:
 # ── Test 1 — AxleCrossHoleGauge builds a single solid ────────────────────────
 def test_gauge_builds_single_solid(default_gauge: AxleCrossHoleGauge) -> None:
     """Default AxleCrossHoleGauge is exactly one contiguous solid."""
-    assert len(default_gauge.solid.solids().vals()) == 1
+    assert default_gauge.solid.solid_count == 1
 
 
 def test_gauge_rejects_empty_sweep() -> None:
@@ -239,7 +239,7 @@ def test_gauge_arm_width_varies_as_swept() -> None:
 
     # Collect the PLANE wall faces of each hole, keyed by hole X.
     walls: dict[float, list] = {hx: [] for hx in hole_xs}
-    for face in gauge.solid.faces().vals():
+    for face in gauge.solid.to_cadquery().faces().vals():
         if face.geomType() != "PLANE":
             continue
         bb = face.BoundingBox()

@@ -8,12 +8,13 @@ from __future__ import annotations
 
 import pytest
 
+from vibe_cading.geometry import Solid
 from vibe_cading.mechanical.nuts.metric import MetricHexNut
 from vibe_cading.print_settings import FitGrade, ToleranceProfile
 
 
-def _xy_bbox(workplane):
-    bb = workplane.val().BoundingBox()
+def _xy_bbox(solid: Solid) -> tuple[float, float]:
+    bb = solid.bounding_box()
     return bb.xlen, bb.ylen
 
 
@@ -89,7 +90,7 @@ def test_to_cutter_press_fit_accepts_str_profile_name():
     # per-call ToleranceProfile is well-formed and the cutter
     # construction completes.
     cutter = nut.to_cutter(profile="fdm_standard", fit="press")
-    bb = cutter.val().BoundingBox()
+    bb = cutter.bounding_box()
     # Sanity: produced geometry is non-degenerate.
     assert bb.xlen > 0
     assert bb.ylen > 0

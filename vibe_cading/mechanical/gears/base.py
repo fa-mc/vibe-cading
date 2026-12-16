@@ -31,10 +31,12 @@ from __future__ import annotations
 
 import math
 from abc import ABC, abstractmethod
-
-import cadquery as cq
+from typing import TYPE_CHECKING
 
 from .bore import Bore
+
+if TYPE_CHECKING:
+    from vibe_cading.geometry import Solid
 
 
 # ISO 54 / DIN 780 standard module series for spur gears (subset of common
@@ -98,8 +100,8 @@ class Gear(ABC):
 
     @property
     @abstractmethod
-    def solid(self) -> cq.Workplane:
-        """The CadQuery solid representing the generated gear."""
+    def solid(self) -> Solid:
+        """The backend-neutral solid representing the generated gear."""
         ...
 
     def center_distance_to(self, other: "Gear") -> float:
@@ -271,7 +273,7 @@ class Gear(ABC):
         bore: Bore | float,
         face_width: float,
         overcut: float = 0.1,
-    ) -> cq.Workplane:
+    ) -> Solid:
         """Return a CSG cutter representing the through-bore through a gear.
 
         Accepts either a composable :class:`Bore` instance or a plain
@@ -281,22 +283,50 @@ class Gear(ABC):
         gear faces when subtracted (per the
         ``Infinite Cutter Overcuts`` rule in ``vibe/INSTRUCTIONS.md``).
         """
-        # Lazy import — :mod:`.bore` is already imported at module scope,
-        # this is just a friendly type-narrowing branch.
-        if isinstance(bore, (int, float)):
+        from OCP.BRepBuilderAPI import (
+            BRepBuilderAPI_MakeFace,
+            BRepBuilderAPI_MakePolygon,
+        )
+        from OCP.BRepPrimAPI import BRepPrimAPI_MakePrism
+        from OCP.gp import gp_Pnt, gp_Vec
+
+        from vibe_cading.geometry import GeometryError, Solid
+
+        if isinstance(bore, (int, float)) and not isinstance(bore, bool):
             spec: Bore = _legacy_round_bore(float(bore))
         else:
             spec = bore
 
         profile = spec.profile_2d()
-        cutter = (
-            cq.Workplane("XY")
-            .polyline(profile)
-            .close()
-            .extrude(float(face_width) + 2.0 * float(overcut))
-            .translate((0, 0, -float(overcut)))
-        )
-        return cutter
+        if len(profile) < 3:
+            raise ValueError(
+                f"Bore profile must contain at least 3 points, got {len(profile)}"
+            )
+
+        z0 = -float(overcut)
+        height = float(face_width) + 2.0 * float(overcut)
+        if height <= 0.0:
+            raise ValueError(
+                "Total bore cutter height (face_width + 2 * overcut) must be "
+                f"positive, got {height}"
+            )
+
+        poly = BRepBuilderAPI_MakePolygon()
+        for x, y in profile:
+            poly.Add(gp_Pnt(float(x), float(y), z0))
+        poly.Close()
+        if not poly.IsDone():
+            raise GeometryError("Failed to build closed polygon wire for bore cutter")
+
+        face_builder = BRepBuilderAPI_MakeFace(poly.Wire(), True)
+        if not face_builder.IsDone():
+            raise GeometryError("Failed to build planar face for bore cutter")
+
+        prism = BRepPrimAPI_MakePrism(face_builder.Face(), gp_Vec(0.0, 0.0, height))
+        if not prism.IsDone():
+            raise GeometryError("Failed to extrude bore cutter prism")
+
+        return Solid(prism.Shape())
 
     # ------------------------------------------------------------------
     # Instance method: mesh two gears for visualisation (T6.4)
@@ -306,7 +336,7 @@ class Gear(ABC):
         self,
         other: "Gear",
         phase: float = 0.0,
-    ) -> tuple[cq.Workplane, cq.Workplane]:
+    ) -> tuple[Solid, Solid]:
         """Return ``(self_solid, other_solid)`` posed for visualisation.
 
         ``self`` is left at the origin; ``other`` is translated along +X by
@@ -341,12 +371,12 @@ class Gear(ABC):
         # nearest tooth pocket faces self's tip.  Then add user phase.
         half_pitch_other_deg = 180.0 / other.teeth
         other_rot = half_pitch_other_deg + 180.0 + float(phase)
-        # CadQuery uses CCW degrees about an axis; rotate about (0, 0, 0)
-        # along +Z, THEN translate to the mesh centre.
+        # Rotate CCW degrees about +Z at the origin, THEN translate to the mesh
+        # centre.
         other_solid = (
             other.solid
-            .rotate((0, 0, 0), (0, 0, 1), other_rot)
-            .translate((cd, 0, 0))
+            .rotate("Z", other_rot)
+            .translate((cd, 0.0, 0.0))
         )
         return self_solid, other_solid
 

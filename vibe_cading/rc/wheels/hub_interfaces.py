@@ -15,8 +15,9 @@
 
 """Replaceable hub-to-wheel interface protocols and standard implementations.
 
-Defines the :class:`HubInterface` runtime-checkable protocol and two concrete
-mounting standards:
+Defines the :class:`HubInterfaceSpec` (pure-data/pure-math) and
+:class:`HubInterface` (geometry-builder) runtime-checkable protocols and two
+concrete mounting standards:
 
 * :class:`Basher6BoltInterface` (``"basher_6bolt"``): Open metric 6× M3 pattern
   on a 21.0 mm bolt circle with a 2.8 mm deep 6-lobe scalloped positive torque
@@ -34,19 +35,24 @@ Coordinate convention
 * :meth:`HubInterface.build_hub_interlock` spans ``Z ∈ [-overlap, +interlock_depth]``.
 * :meth:`HubInterface.build_barrel_pocket_cutter` cuts into ``+Z`` from ``Z = 0``
   with an outward entry overcut in ``-Z``.
+
+Backend isolation
+-----------------
+Importing this module loads zero CAD kernels (no ``cadquery``, ``build123d``,
+or ``OCP``). Concrete geometry builders lazily import ``cadquery`` inside their
+method bodies and return backend-neutral :class:`~vibe_cading.geometry.Solid`.
 """
 
 from __future__ import annotations
 
 import math
-from typing import Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-import cadquery as cq
+from vibe_cading.mechanical.screws.constants import IMPERIAL_SIZES, METRIC_SIZES
+from vibe_cading.print_settings import ProfileSpec, resolve_profile
 
-from vibe_cading.mechanical.holes import ClearanceHole, CounterboreHole
-from vibe_cading.mechanical.screws.imperial import IMPERIAL_SIZES
-from vibe_cading.mechanical.screws.metric import METRIC_SIZES
-from vibe_cading.print_settings import ToleranceProfile, get_profile
+if TYPE_CHECKING:
+    from vibe_cading.geometry.solid import Solid
 
 # Entry-face outward overcut (mm) so boolean cutters never sit coincident with Z=0.
 _POCKET_ENTRY_OVERCUT: float = 0.5
@@ -58,20 +64,6 @@ _POCKET_ENTRY_OVERCUT: float = 0.5
 _MIN_COPLANAR_HEX_WALL: float = 0.95
 
 
-def resolve_profile(
-    profile: ToleranceProfile | str | None = None,
-) -> ToleranceProfile:
-    """Normalize ``None``, a profile name string, or a :class:`ToleranceProfile`.
-
-    Passing a :class:`ToleranceProfile` directly to :func:`get_profile` raises
-    ``TypeError`` (unhashable dataclass); all wheel modules funnel through this
-    helper instead.
-    """
-    if isinstance(profile, ToleranceProfile):
-        return profile
-    return get_profile(profile)
-
-
 def _build_six_lobe_prism(
     z0: float,
     height: float,
@@ -80,8 +72,12 @@ def _build_six_lobe_prism(
     valley_radius: float,
     angle_offset_deg: float,
     radial_offset: float = 0.0,
-) -> cq.Workplane:
+) -> Solid:
     """Build a 3D scalloped 6-lobe prism spanning ``[z0, z0 + height]``."""
+    import cadquery as cq
+
+    from vibe_cading.geometry.solid import Solid
+
     r_bolt = bcd / 2.0
     r_val = valley_radius + radial_offset
     r_lob = lobe_radius + radial_offset
@@ -97,12 +93,16 @@ def _build_six_lobe_prism(
             .extrude(height)
         )
         solid = solid.union(lobe)
-    return solid
+    return Solid.from_native(solid)
 
 
 @runtime_checkable
-class HubInterface(Protocol):
-    """Contract between a wheel barrel/face and a replaceable wheel hub."""
+class HubInterfaceSpec(Protocol):
+    """Pure-data dimensional and pure-math contract for a wheel hub standard.
+
+    Captures the 14 dimensional attributes and 5 kernel-free math helpers
+    shared across backends without requiring any geometry builder methods.
+    """
 
     name: str
     bolt_count: int
@@ -124,49 +124,27 @@ class HubInterface(Protocol):
         ...
 
     def bolt_clearance_diameter(
-        self, profile: ToleranceProfile | str | None = None
+        self, profile: ProfileSpec = None
     ) -> float:
         """Printed through-bolt clearance diameter (mm)."""
         ...
 
     def bolt_head_dims(
-        self, profile: ToleranceProfile | str | None = None
+        self, profile: ProfileSpec = None
     ) -> tuple[float, float]:
         """Printed ``(diameter, depth)`` for the front bolt counterbore (mm)."""
         ...
 
     def bolt_tap_diameter(
-        self, profile: ToleranceProfile | str | None = None
+        self, profile: ProfileSpec = None
     ) -> float:
         """Printed direct self-tapping pilot diameter in the Hub (mm)."""
-        ...
-
-    def build_hub_body(self, thickness: float) -> cq.Workplane:
-        """Outer hub envelope spanning ``Z ∈ [-thickness, 0]``."""
-        ...
-
-    def build_hub_interlock(self, overlap: float = 0.5) -> cq.Workplane:
-        """Positive torque clutch / center pilot spanning ``Z ∈ [-overlap, +interlock_depth]``."""
-        ...
-
-    def build_barrel_pocket_cutter(
-        self, profile: ToleranceProfile | str | None = None
-    ) -> cq.Workplane:
-        """Subtractive cutter for the rear mating recess on the Barrel."""
-        ...
-
-    def build_barrel_boss_ring(
-        self,
-        web_thickness: float,
-        profile: ToleranceProfile | str | None = None,
-    ) -> cq.Workplane:
-        """Central structural boss ring of the Barrel web spanning ``Z ∈ [0, web_thickness]``."""
         ...
 
     def check_hex_clearance(
         self,
         hex_across_flats: float,
-        profile: ToleranceProfile | str | None = None,
+        profile: ProfileSpec = None,
     ) -> tuple[bool, float]:
         """Check if ``hex_across_flats`` fits coplanar inside the bolt circle.
 
@@ -174,6 +152,33 @@ class HubInterface(Protocol):
         thinnest radial wall between the printed hex socket and either the bolt
         pilot bores or the hub outer wall.
         """
+        ...
+
+
+@runtime_checkable
+class HubInterface(HubInterfaceSpec, Protocol):
+    """Contract between a wheel barrel/face and a replaceable wheel hub."""
+
+    def build_hub_body(self, thickness: float) -> Solid:
+        """Outer hub envelope spanning ``Z ∈ [-thickness, 0]``."""
+        ...
+
+    def build_hub_interlock(self, overlap: float = 0.5) -> Solid:
+        """Positive torque clutch / center pilot spanning ``Z ∈ [-overlap, +interlock_depth]``."""
+        ...
+
+    def build_barrel_pocket_cutter(
+        self, profile: ProfileSpec = None
+    ) -> Solid:
+        """Subtractive cutter for the rear mating recess on the Barrel."""
+        ...
+
+    def build_barrel_boss_ring(
+        self,
+        web_thickness: float,
+        profile: ProfileSpec = None,
+    ) -> Solid:
+        """Central structural boss ring of the Barrel web spanning ``Z ∈ [0, web_thickness]``."""
         ...
 
 
@@ -225,13 +230,13 @@ class Basher6BoltInterface:
         ]
 
     def bolt_clearance_diameter(
-        self, profile: ToleranceProfile | str | None = None
+        self, profile: ProfileSpec = None
     ) -> float:
         tol = resolve_profile(profile)
         return self.nominal_bolt_clearance_diameter + 2.0 * tol.free.radial
 
     def bolt_head_dims(
-        self, profile: ToleranceProfile | str | None = None
+        self, profile: ProfileSpec = None
     ) -> tuple[float, float]:
         tol = resolve_profile(profile)
         return (
@@ -240,12 +245,12 @@ class Basher6BoltInterface:
         )
 
     def bolt_tap_diameter(
-        self, profile: ToleranceProfile | str | None = None
+        self, profile: ProfileSpec = None
     ) -> float:
         tol = resolve_profile(profile)
         return self.nominal_bolt_tap_diameter + 2.0 * tol.press.radial
 
-    def build_hub_body(self, thickness: float) -> cq.Workplane:
+    def build_hub_body(self, thickness: float) -> Solid:
         return _build_six_lobe_prism(
             z0=-thickness,
             height=thickness,
@@ -256,7 +261,7 @@ class Basher6BoltInterface:
             radial_offset=0.0,
         )
 
-    def build_hub_interlock(self, overlap: float = 0.5) -> cq.Workplane:
+    def build_hub_interlock(self, overlap: float = 0.5) -> Solid:
         return _build_six_lobe_prism(
             z0=-overlap,
             height=self.interlock_depth + overlap,
@@ -268,8 +273,8 @@ class Basher6BoltInterface:
         )
 
     def build_barrel_pocket_cutter(
-        self, profile: ToleranceProfile | str | None = None
-    ) -> cq.Workplane:
+        self, profile: ProfileSpec = None
+    ) -> Solid:
         tol = resolve_profile(profile)
         depth = self.interlock_depth + tol.slip.axial
         return _build_six_lobe_prism(
@@ -285,8 +290,8 @@ class Basher6BoltInterface:
     def build_barrel_boss_ring(
         self,
         web_thickness: float,
-        profile: ToleranceProfile | str | None = None,
-    ) -> cq.Workplane:
+        profile: ProfileSpec = None,
+    ) -> Solid:
         tol = resolve_profile(profile)
         return _build_six_lobe_prism(
             z0=0.0,
@@ -301,7 +306,7 @@ class Basher6BoltInterface:
     def check_hex_clearance(
         self,
         hex_across_flats: float,
-        profile: ToleranceProfile | str | None = None,
+        profile: ProfileSpec = None,
     ) -> tuple[bool, float]:
         tol = resolve_profile(profile)
         hex_flat_r = hex_across_flats / 2.0 + tol.free.radial
@@ -358,13 +363,13 @@ class SlwInterface:
         ]
 
     def bolt_clearance_diameter(
-        self, profile: ToleranceProfile | str | None = None
+        self, profile: ProfileSpec = None
     ) -> float:
         tol = resolve_profile(profile)
         return self.nominal_bolt_clearance_diameter + 2.0 * tol.free.radial
 
     def bolt_head_dims(
-        self, profile: ToleranceProfile | str | None = None
+        self, profile: ProfileSpec = None
     ) -> tuple[float, float]:
         tol = resolve_profile(profile)
         return (
@@ -373,32 +378,44 @@ class SlwInterface:
         )
 
     def bolt_tap_diameter(
-        self, profile: ToleranceProfile | str | None = None
+        self, profile: ProfileSpec = None
     ) -> float:
         tol = resolve_profile(profile)
         return self.nominal_bolt_tap_diameter + 2.0 * tol.press.radial
 
-    def build_hub_body(self, thickness: float) -> cq.Workplane:
-        return (
+    def build_hub_body(self, thickness: float) -> Solid:
+        import cadquery as cq
+
+        from vibe_cading.geometry.solid import Solid
+
+        return Solid.from_native(
             cq.Workplane("XY", origin=(0, 0, -thickness))
             .circle(self.flange_radius)
             .extrude(thickness)
         )
 
-    def build_hub_interlock(self, overlap: float = 0.5) -> cq.Workplane:
-        return (
+    def build_hub_interlock(self, overlap: float = 0.5) -> Solid:
+        import cadquery as cq
+
+        from vibe_cading.geometry.solid import Solid
+
+        return Solid.from_native(
             cq.Workplane("XY", origin=(0, 0, -overlap))
             .circle(self.pilot_diameter / 2.0)
             .extrude(self.interlock_depth + overlap)
         )
 
     def build_barrel_pocket_cutter(
-        self, profile: ToleranceProfile | str | None = None
-    ) -> cq.Workplane:
+        self, profile: ProfileSpec = None
+    ) -> Solid:
+        import cadquery as cq
+
+        from vibe_cading.geometry.solid import Solid
+
         tol = resolve_profile(profile)
         depth = self.interlock_depth + tol.slip.axial
         r = self.pilot_diameter / 2.0 + tol.slip.radial
-        return (
+        return Solid.from_native(
             cq.Workplane("XY", origin=(0, 0, -_POCKET_ENTRY_OVERCUT))
             .circle(r)
             .extrude(depth + _POCKET_ENTRY_OVERCUT)
@@ -407,10 +424,14 @@ class SlwInterface:
     def build_barrel_boss_ring(
         self,
         web_thickness: float,
-        profile: ToleranceProfile | str | None = None,
-    ) -> cq.Workplane:
+        profile: ProfileSpec = None,
+    ) -> Solid:
+        import cadquery as cq
+
+        from vibe_cading.geometry.solid import Solid
+
         tol = resolve_profile(profile)
-        return (
+        return Solid.from_native(
             cq.Workplane("XY", origin=(0, 0, 0))
             .circle(self.barrel_boss_radius + tol.slip.radial)
             .extrude(web_thickness)
@@ -419,7 +440,7 @@ class SlwInterface:
     def check_hex_clearance(
         self,
         hex_across_flats: float,
-        profile: ToleranceProfile | str | None = None,
+        profile: ProfileSpec = None,
     ) -> tuple[bool, float]:
         tol = resolve_profile(profile)
         hex_flat_r = hex_across_flats / 2.0 + tol.free.radial
@@ -457,12 +478,14 @@ def resolve_hub_interface(spec: str | HubInterface) -> HubInterface:
 
 
 def cut_bolt_clearance_circle(
-    part: cq.Workplane,
-    hub_interface: HubInterface,
+    part: Solid,
+    hub_interface: HubInterfaceSpec,
     depth: float,
-    profile: ToleranceProfile | str | None = None,
-) -> cq.Workplane:
+    profile: ProfileSpec = None,
+) -> Solid:
     """Cut the hub interface's through-bolt clearance pattern using ``ClearanceHole``."""
+    from vibe_cading.mechanical.holes import ClearanceHole
+
     tol = resolve_profile(profile)
     hole = ClearanceHole(
         diameter=hub_interface.nominal_bolt_clearance_diameter,
@@ -476,13 +499,15 @@ def cut_bolt_clearance_circle(
 
 
 def cut_bolt_counterbore_circle(
-    part: cq.Workplane,
-    hub_interface: HubInterface,
+    part: Solid,
+    hub_interface: HubInterfaceSpec,
     entry_z: float,
     shaft_depth: float,
-    profile: ToleranceProfile | str | None = None,
-) -> cq.Workplane:
+    profile: ProfileSpec = None,
+) -> Solid:
     """Cut front-entry counterbored bolt holes using ``CounterboreHole``."""
+    from vibe_cading.mechanical.holes import CounterboreHole
+
     tol = resolve_profile(profile)
     hole = CounterboreHole(
         shaft_diameter=hub_interface.nominal_bolt_clearance_diameter,

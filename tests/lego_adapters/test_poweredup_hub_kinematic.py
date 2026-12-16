@@ -59,6 +59,7 @@ import cadquery as cq
 import pytest
 
 from vibe_cading.cq_utils import rounded_box
+from vibe_cading.geometry import Solid
 from vibe_cading.lego_adapters.poweredup_hub.cover import PoweredUpHubCover
 from vibe_cading.lego_adapters.poweredup_hub.housing import PoweredUpHubHousing
 from vibe_cading.lego_adapters.poweredup_hub.latch_geometry import get_latch_geometry
@@ -67,24 +68,22 @@ from tests._geom_probe import SolidProbe
 from tests.lego_adapters._poweredup_hub_datum import xfail_cross_datum
 
 
-def _intersect_volume(a: cq.Workplane, b: cq.Workplane) -> float:
+def _intersect_volume(a: Solid, b: Solid) -> float:
     inter = a.intersect(b)
-    vals = inter.solids().vals()
-    return sum(v.Volume() for v in vals) if vals else 0.0
+    return sum(v.volume for v in inter.solids())
 
 
 # Half-space used to isolate the latch end. Deliberately enormous in X and Z:
 # it is a CLIP, and its only meaningful face is the +Y one at _LATCH_CLIP_Y.
 _LATCH_CLIP_Y = -29.0
-_LATCH_CLIP = (
+_LATCH_CLIP = Solid.from_native(
     cq.Workplane("XY")
     .box(400.0, 400.0, 400.0, centered=(True, False, True))
     .translate((0.0, _LATCH_CLIP_Y - 400.0, 0.0))
-    .val()
 )
 
 
-def _latch_only_volume(a: cq.Workplane, b: cq.Workplane) -> float:
+def _latch_only_volume(a: Solid, b: Solid) -> float:
     """Overlap volume of ``a`` and ``b`` lying at the latch end
     (Y < ``_LATCH_CLIP_Y``) -- isolates the catch's own contribution from the
     independently-verified, unrelated tongue-lap engagement at the opposite
@@ -107,11 +106,11 @@ def _latch_only_volume(a: cq.Workplane, b: cq.Workplane) -> float:
     (it reported 782.597 mm^3 at the provably-zero seated position), so an
     empty overlap returns early rather than being clipped.
     """
-    lumps = a.intersect(b).solids().vals()
+    lumps = a.intersect(b).solids()
     if not lumps:
         return 0.0
     return sum(
-        s.Volume() for v in lumps for s in v.intersect(_LATCH_CLIP).Solids()
+        s.volume for v in lumps for s in v.intersect(_LATCH_CLIP).solids()
     )
 
 
@@ -120,6 +119,9 @@ def _latch_only_volume(a: cq.Workplane, b: cq.Workplane) -> float:
 # scheme describes the lid pivoting on the tongue end while the latch end
 # is the one that moves.
 _PIVOT = (0.0, PoweredUpHubCover.TONGUE_Y_HI, PoweredUpHubCover.TIP_Z_LO)
+# Preserves the exact pre-migration axis of ``cq.Workplane.rotate(_PIVOT, (1, 0, 0), ...)``,
+# where CadQuery's second argument is ``axisEndPoint`` (direction = end - start).
+_PIVOT_ROTATE_AXIS = (1.0 - _PIVOT[0], -_PIVOT[1], -_PIVOT[2])
 
 
 def test_latch_catch_seated_interference_is_zero(
@@ -144,8 +146,8 @@ def test_latch_catch_seated_interference_is_zero(
     """
     housing = poweredup_housing
     cover = poweredup_cover
-    inter = housing.solid.intersect(cover.solid).solids().vals()
-    vol = sum(s.Volume() for s in inter) if inter else 0.0
+    inter = housing.solid.intersect(cover.solid).solids()
+    vol = sum(s.volume for s in inter)
     assert vol < 1e-6, (
         f"Cover and Housing overlap by {vol:.4f} mm^3 when seated -- they "
         "cannot be assembled. Retention must come from a catch that engages "
@@ -168,7 +170,7 @@ def test_latch_catch_rotation_release_shows_growing_interference(
     angles = (0.0, 0.5, 1.0, 2.0, 5.0, 10.0)
     volumes = []
     for angle in angles:
-        rotated = cover.solid.rotate(_PIVOT, (1, 0, 0), -angle)
+        rotated = cover.solid.rotate(_PIVOT_ROTATE_AXIS, -angle, origin=_PIVOT)
         volumes.append(_latch_only_volume(rotated, housing.solid))
     for prev, cur in zip(volumes, volumes[1:]):
         assert cur >= prev - 1e-6, f"release-path interference must not decrease: {volumes}"
@@ -191,12 +193,12 @@ def test_tongue_pull_out_interference_matches_the_working_lap_mechanism(
     housing = poweredup_housing
     cover = poweredup_cover
 
-    def tongue_volume(pulled: cq.Workplane) -> float:
+    def tongue_volume(pulled: Solid) -> float:
         inter = pulled.intersect(housing.solid)
         total = 0.0
-        for v in inter.solids().vals():
-            if v.BoundingBox().ymax > 0.0:  # tongue end only
-                total += v.Volume()
+        for v in inter.solids():
+            if v.bounding_box().ymax > 0.0:  # tongue end only
+                total += v.volume
         return total
 
     for pull in (0.3, 1.0, 1.9):
@@ -223,7 +225,7 @@ def test_latch_catch_insertion_path_is_bounded_by_the_seated_minimum(
     cover = poweredup_cover
     seated = _latch_only_volume(cover.solid, housing.solid)
     for angle in (0.1, 0.2):
-        rotated = cover.solid.rotate(_PIVOT, (1, 0, 0), angle)
+        rotated = cover.solid.rotate(_PIVOT_ROTATE_AXIS, angle, origin=_PIVOT)
         vol = _latch_only_volume(rotated, housing.solid)
         assert vol <= seated + 5.0, (
             f"insertion-direction interference at {angle} deg ({vol:.3f} mm^3) "
@@ -264,7 +266,7 @@ def test_envelope_and_single_solid_guards_hold(
     cover = poweredup_cover
     tray = poweredup_tray
 
-    bb = housing.solid.val().BoundingBox()
+    bb = housing.solid.bounding_box()
     # ROUND 88 -- the two envelope literals are RE-POINTED, not loosened.
     #
     # They were 72.000 and 71.200, bare figures from the LDraw-reference era.
@@ -313,7 +315,7 @@ def test_envelope_and_single_solid_guards_hold(
     assert abs(PoweredUpHubHousing.DECK_Z - PoweredUpHubHousing.REF_SHELL_Z) < 1e-9
 
     for part in (housing, cover, tray):
-        assert len(part.solid.solids().vals()) == 1
+        assert part.solid.solid_count == 1
 
 
 def test_thumb_pads_exist_at_their_corrected_footprint(poweredup_cover):
@@ -336,7 +338,7 @@ def test_thumb_pads_exist_at_their_corrected_footprint(poweredup_cover):
     cover = poweredup_cover
     for side in (1, -1):
         x_center = side * 12.4  # hook_pitch/2 + hook_width/2, the leg's own centre
-        probe = (
+        probe = Solid.from_native(
             cq.Workplane("XY")
             .transformed(offset=cq.Vector(x_center, -33.7, 1.0))
             .box(1, 1, 1, centered=True)
@@ -346,7 +348,9 @@ def test_thumb_pads_exist_at_their_corrected_footprint(poweredup_cover):
         )
 
 
-_LATCH_BAND = cq.Workplane("XY").box(60.0, 8.0, 16.0).translate((0.0, -32.0, 8.0))
+_LATCH_BAND = Solid.from_native(
+    cq.Workplane("XY").box(60.0, 8.0, 16.0).translate((0.0, -32.0, 8.0))
+)
 
 
 def _latch_band_interference(cover_solid, housing_solid, dz=0.0, dy=0.0):
@@ -364,8 +368,8 @@ def _latch_band_interference(cover_solid, housing_solid, dz=0.0, dy=0.0):
        2973.180 mm^3 where the true value is 0.0).
     """
     piece = cover_solid.translate((0.0, dy, dz)).intersect(_LATCH_BAND)
-    v = housing_solid.intersect(piece).solids().vals()
-    return sum(s.Volume() for s in v) if v else 0.0
+    v = housing_solid.intersect(piece).solids()
+    return sum(s.volume for s in v)
 
 
 def test_latch_retains_under_withdrawal(poweredup_housing, poweredup_cover):

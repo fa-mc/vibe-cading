@@ -14,11 +14,16 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-Reusable CadQuery geometry helpers.
+CadQuery-backend internal geometry utilities.
+
+This module is **not** part of the backend-neutral public geometry boundary:
+every helper accepts and returns ``cadquery.Workplane`` objects for use inside
+CadQuery model ``_build()`` methods.  Public callers and cross-backend code
+should use :class:`vibe_cading.geometry.Solid` instead.
 
 All functions are pure (no side-effects) and return a new solid or a modified
-Workplane.  Import selectively — nothing here depends on project-specific
-constants.
+Workplane (or ``None`` where noted).  Import selectively — nothing here depends
+on project-specific constants.
 
 Post Round 6.1 single-caller audit (see
 ``.agents/plans/2026-05-13-pre-oss-models-structure_design.md``) this module

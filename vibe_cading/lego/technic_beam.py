@@ -14,8 +14,11 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 
+from __future__ import annotations
+
 import cadquery as cq
 
+from vibe_cading.geometry import Solid
 from vibe_cading.lego.constants import (
     BEAM_END_RADIUS,
     BEAM_THICKNESS,
@@ -25,6 +28,7 @@ from vibe_cading.lego.constants import (
 )
 from vibe_cading.lego.cutters.hole_mouth_selector import _HoleMouthSelector
 from vibe_cading.lego.cutters.technic_pin_hole import TechnicPinHole
+from vibe_cading.protocols import AssemblyPiece
 
 
 def stadium_beam_body(length_mm: float, thickness: float = BEAM_THICKNESS) -> cq.Workplane:
@@ -112,10 +116,9 @@ class LegoTechnicBeam:
         self.length_in_studs: int = length_in_studs
         self.length_mm: float = length_in_studs * STUD_PITCH
 
-        self._solid: cq.Workplane | None = None
-        self._solid = self._build()
+        self._solid: Solid = self._build()
 
-    def _build(self) -> cq.Workplane:
+    def _build(self) -> Solid:
         """Build the beam: 2D-sketch stadium body → through-cutter pass → lead-in chamfer."""
         length_mm = self.length_mm
 
@@ -137,7 +140,11 @@ class LegoTechnicBeam:
         # 1.0 mm counterbore well inset from each Z face.
         cutter_depth = BEAM_WIDTH + 2 * TechnicPinHole._ENTRY_OVERCUT
         # Profile-awareness inherited from TechnicPinHole.standard default fit="slip".
-        cutter = TechnicPinHole.standard(depth=cutter_depth).to_cutter()
+        cutter = (
+            TechnicPinHole.standard(depth=cutter_depth)
+            .to_cutter()
+            .to_cadquery()
+        )
 
         positions = [
             (STUD_PITCH * i + STUD_PITCH / 2, 0.0)
@@ -199,15 +206,15 @@ class LegoTechnicBeam:
             f"disconnected faces."
         )
 
-        return body
+        return Solid.from_native(body)
 
     @property
-    def solid(self) -> cq.Workplane:
-        """The finished beam body as a CadQuery Workplane."""
+    def solid(self) -> Solid:
+        """The finished beam body as a backend-neutral solid."""
         return self._solid
 
     @classmethod
-    def demo(cls, **kwargs) -> list[tuple[cq.Workplane, str, str]]:
+    def demo(cls, **kwargs) -> list[AssemblyPiece]:
         """Three beams side-by-side: 3-stud, 5-stud, 9-stud, separated along Y for clarity."""
         # 12 mm clear gap > 0 by a comfortable margin; (BEAM_WIDTH + 12) centre-to-centre.
         spacing_y = BEAM_WIDTH + 12.0

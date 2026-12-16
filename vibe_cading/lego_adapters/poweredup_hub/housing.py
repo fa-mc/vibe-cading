@@ -58,6 +58,7 @@ import math
 import cadquery as cq
 
 from vibe_cading.cq_utils import cylinder, rounded_box
+from vibe_cading.geometry import Solid
 from vibe_cading.lego.constants import STUD_PITCH
 from vibe_cading.lego.cutters.technic_pin_hole import TechnicPinHole
 from vibe_cading.lego_adapters.poweredup_hub.battery_tray import (
@@ -68,7 +69,7 @@ from vibe_cading.lego_adapters.poweredup_hub.latch_geometry import (
     LatchGeometry,
     get_latch_geometry,
 )
-from vibe_cading.print_settings import ToleranceProfile, get_profile
+from vibe_cading.print_settings import ProfileSpec, ToleranceProfile, resolve_profile
 
 
 class PoweredUpHubHousing:
@@ -1972,11 +1973,8 @@ class PoweredUpHubHousing:
         (25.260, WALL_X_OUTER_LOWER),
     )
 
-    def __init__(self, profile: ToleranceProfile | str | None = None) -> None:
-        if profile is None or isinstance(profile, str):
-            prof = get_profile(profile) if isinstance(profile, str) else get_profile()
-        else:
-            prof = profile
+    def __init__(self, profile: ProfileSpec = None) -> None:
+        prof = resolve_profile(profile)
         self._profile = prof
         self._latch = get_latch_geometry(prof)
         # Round 18, S7: add a running-clearance allowance to the tongue
@@ -1988,13 +1986,13 @@ class PoweredUpHubHousing:
         # 49.546 mm^3 -- see TONGUE_INNER_Y_UPPER's own note.
         self._tongue_inner_y_upper = self.TONGUE_INNER_Y_UPPER + prof.free.radial
 
-        self._solid = self._build()
+        self._solid: Solid = self._build()
 
     # ------------------------------------------------------------------
     # Top-level assembly
     # ------------------------------------------------------------------
 
-    def _build(self) -> cq.Workplane:
+    def _build(self) -> Solid:
         body = self._build_side_wall(+1).union(self._build_side_wall(-1))
         body = body.union(self._build_latch_wall())
         body = body.union(self._build_tongue_wall())
@@ -2045,7 +2043,7 @@ class PoweredUpHubHousing:
         # and for which OTHER constants had to be back-compensated because
         # they anchor to a cross-part ground-truth Y position directly.
         body = body.translate((0.0, self.SHELL_Y_OFFSET, 0.0))
-        return body
+        return Solid.from_native(body)
 
     # ------------------------------------------------------------------
     # Side walls (X-direction, stepped)
@@ -3137,7 +3135,7 @@ class PoweredUpHubHousing:
         through = TechnicPinHole.standard(
             depth=self.ARM_THICKNESS + 2 * TechnicPinHole._ENTRY_OVERCUT,
             profile=self._profile,
-        ).to_cutter()
+        ).to_cutter().to_cadquery()
         for x in (hole_xs[0], hole_xs[-1]):
             arm = arm.cut(through.translate((x, 0.0, -TechnicPinHole._ENTRY_OVERCUT)))
 
@@ -3446,6 +3444,7 @@ class PoweredUpHubHousing:
                 counterbore_ends="entry",
             )
             .to_cutter()
+            .to_cadquery()
             .rotate((0, 0, 0), (1, 0, 0), 90)
             .translate((hole_x_local, boss_tip, mid_z))
         )
@@ -4187,5 +4186,5 @@ class PoweredUpHubHousing:
         )
 
     @property
-    def solid(self) -> cq.Workplane:
+    def solid(self) -> Solid:
         return self._solid

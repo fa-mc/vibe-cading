@@ -57,6 +57,9 @@ import warnings
 
 import cadquery as cq
 
+from vibe_cading.geometry import Solid
+from vibe_cading.protocols import AssemblyPiece
+
 from .base import Gear
 from .bore import Bore
 
@@ -229,14 +232,14 @@ class BevelGear(Gear):
         self.virtual_teeth: float = self.teeth / math.cos(delta)
 
         # Build the solid and cache it.
-        self._solid: cq.Workplane = self._build()
+        self._solid: Solid = self._build()
 
     @property
-    def solid(self) -> cq.Workplane:
-        """The CadQuery solid representing the generated bevel gear."""
+    def solid(self) -> Solid:
+        """The backend-neutral solid representing the generated bevel gear."""
         return self._solid
 
-    def _build(self) -> cq.Workplane:
+    def _build(self) -> Solid:
         """Build the bevel gear solid via a scaled-section ruled loft.
 
         Pipeline:
@@ -286,7 +289,7 @@ class BevelGear(Gear):
         # bore_cutter already adds ±overcut at both ends, ensuring clean
         # breakthrough at Z=0 (heel) and Z=_axial_height (toe).
         if self.bore is not None:
-            gear = gear.cut(Gear.bore_cutter(self.bore, self._axial_height))
+            gear = gear.cut(Gear.bore_cutter(self.bore, self._axial_height).to_cadquery())
 
         # Step 6: Topology guard.
         assert len(gear.solids().vals()) == 1, (
@@ -294,13 +297,13 @@ class BevelGear(Gear):
             f"got {len(gear.solids().vals())} pieces. "
             "Check the loft wires for open/mismatched profiles."
         )
-        return gear
+        return Solid.from_native(gear)
 
     def mesh_with(
         self,
         other: "Gear",
         phase: float = 0.0,
-    ) -> tuple[cq.Workplane, cq.Workplane]:
+    ) -> tuple[Solid, Solid]:
         """Return ``(self_solid, other_solid)`` posed for bevel-pair visualisation.
 
         Bevel gears mesh at coincident pitch apexes (not at a center-to-center
@@ -345,7 +348,7 @@ class BevelGear(Gear):
 
         Returns
         -------
-        tuple[cq.Workplane, cq.Workplane]
+        tuple[Solid, Solid]
             ``(self_solid, other_solid)`` posed for preview / assembly.
 
         Notes
@@ -370,7 +373,7 @@ class BevelGear(Gear):
         half_pitch_other_deg = 180.0 / other.teeth
         phase_rot = half_pitch_other_deg + 180.0 + float(phase)
 
-        other_solid = other.solid.rotate((0, 0, 0), (0, 0, 1), phase_rot)
+        other_solid = other.solid.rotate("Z", phase_rot)
 
         # Step 2: Translate other so its apex coincides with self's apex.
         # Both apexes must land at (0, 0, self.pitch_apex_z).
@@ -379,9 +382,9 @@ class BevelGear(Gear):
         # We need: after translation, other's apex is at self.pitch_apex_z.
         # => translate Z by (self.pitch_apex_z - other_apex_z).
         dz = self.pitch_apex_z - other_apex_z
-        other_solid = other_solid.translate((0, 0, dz))
+        other_solid = other_solid.translate((0.0, 0.0, dz))
 
-        # Step 3: Rotate the mate about the apex point along +X axis
+        # Step 3: Rotate the mate about the apex-anchored +X axis
         # by (180° - shaft_angle).
         # Reasoning: other's axis currently points in +Z (same as self's).
         # We want it to point at angle Σ = shaft_angle from +Z.
@@ -389,21 +392,17 @@ class BevelGear(Gear):
         # axis from +Z to the angle Σ in the XZ plane.
         # For Σ=90°: rotate 90° → mate axis points in +X (canonical right-angle drive).
         # For Σ=45°: rotate 135° → mate axis points at 45° from +Z.
-        # ``cq.Workplane.rotate(axisStart, axisEnd, angle)`` defines the
-        # rotation axis as the LINE THROUGH TWO POINTS — not a point + a
-        # direction vector.  The tilt axis is the +X-direction line *through
-        # the apex*, so the end point must share the apex's Z; passing a bare
-        # ``(1, 0, 0)`` would define a skew diagonal from the apex down to
-        # Z=0 and leave the mate almost coincident with ``self`` (collision).
-        apex = (0, 0, self.pitch_apex_z)
-        apex_plus_x = (1, 0, self.pitch_apex_z)
+        # Passing ``origin=apex`` anchors the +X rotation line at the pitch apex
+        # rather than at the global origin (which would leave the mate colliding
+        # with ``self``).
+        apex = (0.0, 0.0, self.pitch_apex_z)
         tilt_angle = 180.0 - self.shaft_angle
-        other_solid = other_solid.rotate(apex, apex_plus_x, tilt_angle)
+        other_solid = other_solid.rotate("X", tilt_angle, origin=apex)
 
         return self_solid, other_solid
 
     @classmethod
-    def demo(cls, **kwargs) -> list[tuple[cq.Workplane, str, str]]:
+    def demo(cls, **kwargs) -> list[AssemblyPiece]:
         """Show a meshing 90° miter bevel pair posed at the shaft angle.
 
         Constructs a miter pair (module=2, teeth=20/20, face_width=6, bore=5)

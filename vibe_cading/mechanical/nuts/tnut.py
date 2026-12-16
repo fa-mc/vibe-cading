@@ -22,6 +22,10 @@ from typing import Literal
 
 import cadquery as cq
 
+from vibe_cading.geometry import Solid
+from vibe_cading.print_settings import ProfileSpec, resolve_profile
+from vibe_cading.protocols import AssemblyPiece
+
 class TNut:
     """Standard sliding/hammer T-Nut for 2020 V-Slot Aluminum Extrusions."""
     DIMENSIONS = {
@@ -54,7 +58,7 @@ class TNut:
         )
 
     @property
-    def solid(self) -> cq.Workplane:
+    def solid(self) -> Solid:
         base = cq.Workplane("XY").rect(self.width, self.length).extrude(self.base_thickness)
         step = (cq.Workplane("XY").transformed(offset=cq.Vector(0, 0, self.base_thickness))
                 .rect(self.step_width, self.length).extrude(self.step_height))
@@ -63,18 +67,17 @@ class TNut:
             hole_cutter = cq.Workplane("XY").circle(self.thread_diameter / 2.0).extrude(self.thickness + 2.0)
             hole_cutter = hole_cutter.translate((0, 0, -1.0))
             solid = solid.cut(hole_cutter)
-        return solid
+        return Solid.from_native(solid)
 
-    def to_cutter(self, profile=None) -> cq.Workplane:
+    def to_cutter(self, profile: ProfileSpec = None) -> Solid:
         """Boolean-subtraction tool for trapping the T-nut.
 
-        :param profile: Optional :class:`ToleranceProfile`.  Reads
-            ``profile.free.radial`` for the lateral pocket inflation and
-            ``profile.free.axial`` for the depth inflation (per side).
-            Defaults to ``get_profile()`` so call-time callers can omit.
+        :param profile: Optional :class:`ToleranceProfile`, profile name
+            string, or ``None`` (resolved via :func:`resolve_profile`).
+            Reads ``profile.free.radial`` for the lateral pocket inflation
+            and ``profile.free.axial`` for the depth inflation (per side).
         """
-        from vibe_cading.print_settings import get_profile
-        prof = profile if profile is not None else get_profile()
+        prof = resolve_profile(profile)
         radial_allowance = prof.free.radial
         depth_allowance = prof.free.axial
         w_allow = self.width + (radial_allowance * 2)
@@ -83,16 +86,15 @@ class TNut:
         base = cq.Workplane("XY").rect(w_allow, l_allow).extrude(self.base_thickness + (depth_allowance/2))
         step = (cq.Workplane("XY").transformed(offset=cq.Vector(0, 0, self.base_thickness + (depth_allowance/2)))
                 .rect(step_w_allow, l_allow).extrude(self.step_height + (depth_allowance/2)))
-        return base.union(step)
+        return Solid.from_native(base.union(step))
 
-    def to_captive_slot(self, slot_length: float, profile=None) -> cq.Workplane:
+    def to_captive_slot(self, slot_length: float, profile: ProfileSpec = None) -> Solid:
         """T-nut-specific extension: returns a captive sliding-slot cutter.
 
         Not part of :class:`NutProtocol` — it's a nut-family-specific
         convenience for trapping the T-nut into a sliding channel.
         """
-        from vibe_cading.print_settings import get_profile
-        prof = profile if profile is not None else get_profile()
+        prof = resolve_profile(profile)
         radial_allowance = prof.free.radial
         depth_allowance = prof.free.axial
         w_allow = self.width + (radial_allowance * 2)
@@ -100,15 +102,15 @@ class TNut:
         base_h = self.base_thickness + (depth_allowance/2)
         step_h = self.step_height + (depth_allowance/2)
 
-        pocket = self.to_cutter(profile=prof)
+        pocket = self.to_cutter(profile=prof).to_cadquery()
         chan_base = (cq.Workplane("XY").transformed(offset=cq.Vector(0, -slot_length/2, 0))
                      .rect(w_allow, slot_length).extrude(base_h))
         chan_step = (cq.Workplane("XY").transformed(offset=cq.Vector(0, -slot_length/2, base_h))
                      .rect(step_w_allow, slot_length).extrude(step_h))
-        return pocket.union(chan_base).union(chan_step)
+        return Solid.from_native(pocket.union(chan_base).union(chan_step))
 
     @classmethod
-    def demo(cls, **kwargs) -> list[tuple[cq.Workplane, str, str]]:
+    def demo(cls, **kwargs) -> list[AssemblyPiece]:
         """Show an M4 T-nut beside its 15 mm captive-slot cutter."""
         tnut = cls.from_size("M4")
         return [

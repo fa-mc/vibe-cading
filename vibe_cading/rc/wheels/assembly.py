@@ -25,18 +25,18 @@ Note on multi-body composition
 ------------------------------
 :class:`RcWheel` composes the monolithic printable 1-piece :class:`WheelRim`
 (tire barrel + pluggable :class:`WheelFace`) and the replaceable :class:`WheelHub`
-into a **2-body ``cq.Compound``** (never ``.union()``) for live previews, visual
-contracts, and exploded inspection. Each part prints and exports independently
-via :class:`WheelRim` and :class:`WheelHub`.
+into a **2-body compound :class:`~vibe_cading.geometry.Solid`** (never ``.union()``)
+for live previews, visual contracts, and exploded inspection. Each part prints and
+exports independently via :class:`WheelRim` and :class:`WheelHub`.
 """
 
 from __future__ import annotations
 
 from typing import Any, Literal
 
-import cadquery as cq
-
-from vibe_cading.print_settings import ToleranceProfile
+from vibe_cading.geometry import Solid
+from vibe_cading.print_settings import ProfileSpec
+from vibe_cading.protocols import AssemblyPiece
 from vibe_cading.rc.wheels.faces import WheelFace
 from vibe_cading.rc.wheels.hub import WheelHub
 from vibe_cading.rc.wheels.hub_interfaces import HubInterface, resolve_hub_interface
@@ -77,7 +77,7 @@ class RcWheel:
         assembly inspection (default ``0.0``).
     spec : WheelSpec | None
         Optional explicit :class:`WheelSpec`.
-    profile : ToleranceProfile | str | None
+    profile : ProfileSpec
         Tolerance profile name or instance.
     **spec_overrides
         Optional individual :class:`WheelSpec` field overrides.
@@ -101,7 +101,7 @@ class RcWheel:
         vented: bool = False,
         exploded: float = 0.0,
         spec: WheelSpec | None = None,
-        profile: ToleranceProfile | str | None = None,
+        profile: ProfileSpec = None,
         **spec_overrides: Any,
     ) -> None:
         if exploded < 0.0:
@@ -135,16 +135,15 @@ class RcWheel:
         )
         self._solid = self._build_compound()
 
-    def _build_compound(self) -> cq.Workplane:
+    def _build_compound(self) -> Solid:
         hub_z = -self.exploded
-        compound = cq.Compound.makeCompound([
-            self.rim.solid.val(),
-            self.hub.solid.translate((0.0, 0.0, hub_z)).val(),
-        ])
-        return cq.Workplane("XY").newObject([compound])
+        return Solid.compound((
+            self.rim.solid,
+            self.hub.solid.translate((0.0, 0.0, hub_z)),
+        ))
 
     @property
-    def solid(self) -> cq.Workplane:
+    def solid(self) -> Solid:
         """2-body compound of monolithic Rim and positioned Hub."""
         return self._solid
 
@@ -166,9 +165,9 @@ def assemble(
     vented: bool = False,
     exploded: float = 0.0,
     spec: WheelSpec | None = None,
-    profile: ToleranceProfile | str | None = None,
+    profile: ProfileSpec = None,
     **spec_overrides: Any,
-) -> list[tuple[cq.Workplane, str, str]]:
+) -> list[AssemblyPiece]:
     """Build colour-coded ``(solid, name, color)`` tuples for ``view.py --assembly``."""
     wheel = RcWheel(
         preset=preset,

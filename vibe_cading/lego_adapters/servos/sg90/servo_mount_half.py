@@ -63,10 +63,13 @@ Top Face LEGO holes (Technic pin and axle grid)
     These holes cut downwards from Z = 21.2 down to Z = 13.2.
 """
 
+from __future__ import annotations
+
 import math
 
 import cadquery as cq
 
+from vibe_cading.geometry import Solid
 from vibe_cading.lego.constants import PIN_HOLE_DIAMETER, STUD_PITCH
 from vibe_cading.lego.cutters.technic_axle_hole import TechnicAxleHole
 from vibe_cading.lego.cutters.technic_pin_hole import TechnicPinHole
@@ -115,7 +118,7 @@ def _build_countersunk_screw_cutter(
         head_type="cone",
         head_angle=desired_angle,
         profile=_ZERO_TOL,
-    ).to_cutter()
+    ).to_cutter().to_cadquery()
     cutter = raw_cutter.mirror("XY").translate(center)
 
     cx, cy, cz = center
@@ -256,7 +259,7 @@ class ServoCase:
         self.top_plate_z = top_plate_z
         self.top_pin_positions = top_pin_positions
 
-        self._solid = self._build()
+        self._solid: Solid = self._build()
 
     # ── helpers ─────────────────────────────────────────────────────────────
 
@@ -266,14 +269,14 @@ class ServoCase:
 
     # ── build pipeline ───────────────────────────────────────────────────────
 
-    def _build(self) -> cq.Workplane:
+    def _build(self) -> Solid:
         part = self._outer_shell()
         part = self._cut_shaft_hole(part)
         part = self._cut_servo_cavity(part)
         part = self._cut_pin_holes(part)
         part = self._cut_bottom_screw(part)
         part = self._cut_top_holes(part)
-        return part
+        return Solid.from_native(part)
 
     # ── 1. Outer shell ───────────────────────────────────────────────────────
 
@@ -302,6 +305,7 @@ class ServoCase:
         # signature reads that clearance off ``self.cutter_clearance``.
         servo_cutter = (
             servo_ref.to_cutter()
+            .to_cadquery()
             .translate((0, self.servo_center_y, z_shift))
         )
         return part.cut(servo_cutter)
@@ -320,7 +324,7 @@ class ServoCase:
         # The standard TechnicPinHole has counterbores on both ends, which would pierce
         # and scar the inner servo cavity walls because it intersects the collar space.
         # Profile-awareness inherited from TechnicPinHole.__init__ default fit="slip".
-        base_bore = TechnicPinHole(depth=STUD_PITCH, counterbore_depth=0.0).solid
+        base_bore = TechnicPinHole(depth=STUD_PITCH, counterbore_depth=0.0).solid.to_cadquery()
         cb_bottom = cylinder(TECHNIC_PIN_CB_DIAMETER / 2, TECHNIC_PIN_CB_DEPTH, center=(0, 0, 0))
         cutter = base_bore.union(cb_bottom)
 
@@ -370,8 +374,8 @@ class ServoCase:
         z0 = self.top_plate_z
         depth = self.total_height - z0
 
-        pin_cutter = TechnicPinHole.standard(depth=depth).solid
-        axle_cutter = TechnicAxleHole(depth=depth).solid
+        pin_cutter = TechnicPinHole.standard(depth=depth).solid.to_cadquery()
+        axle_cutter = TechnicAxleHole(depth=depth).solid.to_cadquery()
 
         axle_positions = [
             (0.0,  2.4), (0.0, -13.6),
@@ -383,5 +387,5 @@ class ServoCase:
         return part
 
     @property
-    def solid(self) -> cq.Workplane:
+    def solid(self) -> Solid:
         return self._solid

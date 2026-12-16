@@ -21,9 +21,9 @@ the test body, never as bare literals — a hardcoded ``4.72`` would silently
 pass if the OD formula's sign flipped *and* someone edited the constant.
 """
 
-import cadquery as cq
 import pytest
 
+from vibe_cading.geometry import Solid
 from vibe_cading.lego.constants import BEAM_THICKNESS, PIN_HOLE_DIAMETER
 from vibe_cading.lego.cutters.technic_pin_hole import (
     TECHNIC_PIN_CB_DEPTH,
@@ -47,7 +47,7 @@ def test_barrel_od_and_xy_centring(flange):
     expected_od = PIN_HOLE_DIAMETER - 2 * prof.press.radial
     assert abs(b.od - expected_od) < 1e-9
 
-    bbox = b.solid.val().BoundingBox()
+    bbox = b.solid.bounding_box()
     if not flange:
         # Unflanged: the barrel is the only feature, so the overall bbox
         # width equals the barrel OD directly.
@@ -55,7 +55,7 @@ def test_barrel_od_and_xy_centring(flange):
     else:
         # Flanged: the widest cross-section is the flange (Ø7.0), not the
         # barrel — verify the barrel's own cross-section directly instead.
-        section = b.solid.section(height=b.length / 2)
+        section = b.solid.to_cadquery().section(height=b.length / 2)
         barrel_width = max(w.BoundingBox().xlen for w in section.wires().vals())
         assert abs(barrel_width - expected_od) < 1e-6
 
@@ -98,7 +98,7 @@ def test_profile_resolution_instance_string_none():
     b_none = TechnicPinHoleBushing(profile=None)
 
     assert abs(b_instance.od - b_string.od) < 1e-9
-    assert isinstance(b_none.solid, cq.Workplane)
+    assert isinstance(b_none.solid, Solid)
 
 
 def test_negative_press_radial_yields_true_interference():
@@ -126,7 +126,7 @@ def test_bore_diameter_matches_m3_clearance_convention():
     expected_as_cut_bore = m3_clearance + 2 * prof.slip.radial
 
     # Verified from the through-hole cross-section.
-    section = b.solid.section(height=b.barrel_length / 2)
+    section = b.solid.to_cadquery().section(height=b.barrel_length / 2)
     bore_wire = min(section.wires().vals(), key=lambda w: w.BoundingBox().xlen)
     measured_bore = bore_wire.BoundingBox().xlen
     assert abs(measured_bore - expected_as_cut_bore) < 1e-6
@@ -202,7 +202,7 @@ def test_length_override_produces_exact_total_span():
     # docstring's Origin/datum section — so the overall bbox height, not
     # bbox.zmax alone, must equal `length`.
     b = TechnicPinHoleBushing(length=15.6, profile="fdm_standard")
-    bbox = b.solid.val().BoundingBox()
+    bbox = b.solid.bounding_box()
     assert abs((bbox.zmax - bbox.zmin) - 15.6) < 1e-6
     # Flanged by default: the flange consumes the first flange_thickness mm.
     assert abs(bbox.zmin - (-b.flange_thickness)) < 1e-6
@@ -211,7 +211,7 @@ def test_length_override_produces_exact_total_span():
 
 def test_length_override_unflanged_zmax_equals_length():
     b = TechnicPinHoleBushing(length=15.6, flange=False, profile="fdm_standard")
-    bbox = b.solid.val().BoundingBox()
+    bbox = b.solid.bounding_box()
     assert abs(bbox.zmax - 15.6) < 1e-6
     assert abs(bbox.zmin - 0.0) < 1e-6
 
@@ -240,9 +240,9 @@ def test_solid_is_workplane_idempotent_single_solid():
     b = TechnicPinHoleBushing(profile="fdm_standard")
     s1 = b.solid
     s2 = b.solid
-    assert isinstance(s1, cq.Workplane)
-    assert isinstance(s2, cq.Workplane)
-    assert len(s1.solids().vals()) == 1
+    assert isinstance(s1, Solid)
+    assert isinstance(s2, Solid)
+    assert s1.solid_count == 1
 
 
 # ── Row 7: profile default resolves with no explicit argument ───────────────
@@ -250,7 +250,7 @@ def test_solid_is_workplane_idempotent_single_solid():
 
 def test_default_construction_resolves_profile_without_raising():
     b = TechnicPinHoleBushing()
-    assert isinstance(b.solid, cq.Workplane)
+    assert isinstance(b.solid, Solid)
 
 
 # ── Row 9: total-span invariance under the flange flag ──────────────────────
@@ -274,22 +274,24 @@ def test_total_span_invariant_under_flange_flag():
     b_unflanged = TechnicPinHoleBushing(length=length, flange=False, profile=prof)
 
     for b in (b_flanged, b_unflanged):
-        bbox = b.solid.val().BoundingBox()
+        bbox = b.solid.bounding_box()
         # Total Z-span is `length` in both configurations...
         assert abs((bbox.zmax - bbox.zmin) - length) < 1e-6
         # ...but the barrel's own extent (zmax, since flange only ever
         # occupies Z <= 0) is NOT invariant — it shrinks by flange_thickness
         # when the flange is nested inside the same total span.
-    assert abs(b_flanged.solid.val().BoundingBox().zmax - (length - flange_thickness)) < 1e-6
-    assert abs(b_unflanged.solid.val().BoundingBox().zmax - length) < 1e-6
+    assert abs(b_flanged.solid.bounding_box().zmax - (length - flange_thickness)) < 1e-6
+    assert abs(b_unflanged.solid.bounding_box().zmax - length) < 1e-6
 
-    assert abs(b_flanged.solid.val().BoundingBox().zmin - (-flange_thickness)) < 1e-6
-    assert abs(b_unflanged.solid.val().BoundingBox().zmin - 0.0) < 1e-6
+    assert abs(b_flanged.solid.bounding_box().zmin - (-flange_thickness)) < 1e-6
+    assert abs(b_unflanged.solid.bounding_box().zmin - 0.0) < 1e-6
 
     # Cross-section near each barrel's own mid-span has the same outer
     # radius in both — the OD formula itself is unaffected by the flange.
-    section_flanged = b_flanged.solid.section(height=(length - flange_thickness) / 2)
-    section_unflanged = b_unflanged.solid.section(height=length / 2)
+    section_flanged = b_flanged.solid.to_cadquery().section(
+        height=(length - flange_thickness) / 2
+    )
+    section_unflanged = b_unflanged.solid.to_cadquery().section(height=length / 2)
     outer_flanged = max(w.BoundingBox().xlen for w in section_flanged.wires().vals())
     outer_unflanged = max(w.BoundingBox().xlen for w in section_unflanged.wires().vals())
     assert abs(outer_flanged - outer_unflanged) < 1e-6
@@ -325,7 +327,7 @@ def test_default_flange_thickness_fits_under_counterbore_depth():
 def test_oversized_flange_od_warns_but_does_not_raise():
     with pytest.warns(UserWarning, match="counterbore diameter"):
         b = TechnicPinHoleBushing(flange_od=TECHNIC_PIN_CB_DIAMETER, profile="fdm_standard")
-    assert isinstance(b.solid, cq.Workplane)
+    assert isinstance(b.solid, Solid)
 
 
 def test_overthick_flange_warns_but_does_not_raise():
@@ -333,7 +335,7 @@ def test_overthick_flange_warns_but_does_not_raise():
         b = TechnicPinHoleBushing(
             flange_thickness=TECHNIC_PIN_CB_DEPTH + 0.5, profile="fdm_standard"
         )
-    assert isinstance(b.solid, cq.Workplane)
+    assert isinstance(b.solid, Solid)
 
 
 def test_flange_od_leq_od_raises():

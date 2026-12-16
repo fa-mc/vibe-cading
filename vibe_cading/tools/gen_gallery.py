@@ -17,7 +17,7 @@
 
 For each gallery model this renders a shaded PNG thumbnail (VTK offscreen, at the
 canonical three-quarter view — ~30 deg azimuth, per-part elevation) and exports an
-interactive STL (``cq.exporters``) that GitHub's native 3D viewer can rotate. The
+interactive STL (via :meth:`Solid.export_stl`) that GitHub's native 3D viewer can rotate. The
 README wraps each ``sample-<name>.png`` thumbnail in a link to ``sample-<name>.stl``.
 
 **These assets are decorative and regenerate-on-demand.** VTK/OCCT tessellation is
@@ -79,11 +79,10 @@ def _render_png(pieces: list, elevation: float, out_png: Path, zoom: float = 1.0
 def _gallery_jobs() -> list:
     """The gallery spec: ``(name, png_pieces, stl_solid, elevation)`` per sample.
 
-    ``png_pieces`` is a list of ``(workplane, rgb)`` (two entries for the two-part
+    ``png_pieces`` is a list of ``(solid, rgb)`` (two entries for the two-part
     servo and hinge); ``stl_solid`` is the single (possibly compound) solid exported
     for the interactive viewer.
     """
-    from vibe_cading.geometry import Solid
     from vibe_cading.mechanical.gears.helical import HelicalGear
     from vibe_cading.lego.technic_l_liftarm import LegoTechnicLLiftarm
     from vibe_cading.lego_adapters.servos.sg90.servo_mount import (
@@ -106,18 +105,18 @@ def _gallery_jobs() -> list:
     hinge = PrintInPlaceHinge(angle=35)  # shown open; screw_holes=True by default
 
     return [
-        ("gear", [(Solid.from_native(gear.solid), _BLUE)], Solid.from_native(gear.solid), 25.0),
-        ("lliftarm", [(Solid.from_native(lift.solid), _RED)], Solid.from_native(lift.solid), 27.0),
+        ("gear", [(gear.solid, _BLUE)], gear.solid, 25.0),
+        ("lliftarm", [(lift.solid, _RED)], lift.solid, 27.0),
         (
             "servo",
-            [(Solid.from_native(base.solid), _GREEN), (Solid.from_native(clamp.solid), _ORANGE)],
-            Solid.from_native(servo_assembly.solid),
+            [(base.solid, _GREEN), (clamp.solid, _ORANGE)],
+            servo_assembly.solid,
             23.0,
         ),
         (
             "hinge",
-            [(Solid.from_native(hinge.leaf_a), _PURPLE), (Solid.from_native(hinge.leaf_b), _AMBER)],
-            Solid.from_native(hinge.solid),
+            [(hinge.leaf_a, _PURPLE), (hinge.leaf_b, _AMBER)],
+            hinge.solid,
             35.0,
         ),
     ]

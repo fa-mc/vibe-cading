@@ -39,6 +39,7 @@ that question, unmodified.
 import cadquery as cq
 
 from vibe_cading.cq_utils import rounded_box
+from vibe_cading.geometry import Solid
 from vibe_cading.print_settings import get_profile
 from tests._geom_probe import SolidProbe
 from vibe_cading.lego_adapters.poweredup_hub.battery_tray import (
@@ -54,9 +55,9 @@ def test_single_solid(poweredup_tray):
     walls -- see *U shape*), so a regression in its seam overlaps shows up
     here as a body count of 2 or 3, not as a silent sliver.
     """
-    solids = poweredup_tray.solid.solids().vals()
+    solids = poweredup_tray.solid.solids()
     assert len(solids) == 1, f"expected one contiguous tray, got {len(solids)}"
-    assert solids[0].isValid()
+    assert solids[0].to_cadquery().val().isValid()
 
 
 def test_strap_corridor_is_cut_clear_through_the_floor(poweredup_tray_fdm):
@@ -73,11 +74,13 @@ def test_strap_corridor_is_cut_clear_through_the_floor(poweredup_tray_fdm):
     tray = poweredup_tray_fdm.solid
     z_mid = (T.STRAP_CAP_THICKNESS + T.FLOOR_THICKNESS) / 2.0
 
-    control = rounded_box(
-        width=2.0, depth=2.0, height=0.4, corner_r=0.0,
-        center=(0.0, T.STRAP_CAP_Y_HALF + 3.0, z_mid),
+    control = Solid.from_native(
+        rounded_box(
+            width=2.0, depth=2.0, height=0.4, corner_r=0.0,
+            center=(0.0, T.STRAP_CAP_Y_HALF + 3.0, z_mid),
+        )
     )
-    assert tray.intersect(control).solids().vals(), (
+    assert tray.intersect(control).solids(), (
         "positive control failed: no floor material outboard of the corridor"
     )
 
@@ -85,11 +88,13 @@ def test_strap_corridor_is_cut_clear_through_the_floor(poweredup_tray_fdm):
     # channel height and the full floor height (it is cut CLEAR through).
     for x in (0.0, T.STRAP_HOLDER_X - 2.0, -(T.STRAP_HOLDER_X - 2.0)):
         for z in (z_mid, T.FLOOR_THICKNESS - 0.2):
-            probe = rounded_box(
-                width=1.0, depth=T.STRAP_WIDTH - 1.0, height=0.1, corner_r=0.0,
-                center=(x, 0.0, z),
+            probe = Solid.from_native(
+                rounded_box(
+                    width=1.0, depth=T.STRAP_WIDTH - 1.0, height=0.1, corner_r=0.0,
+                    center=(x, 0.0, z),
+                )
             )
-            assert not tray.intersect(probe).solids().vals(), (
+            assert not tray.intersect(probe).solids(), (
                 f"corridor is blocked at x={x}, z={z}"
             )
 
@@ -108,16 +113,18 @@ def test_strap_corridor_ends_outboard_of_the_pack(poweredup_tray_fdm):
     pack_x_half = 32.0 / 2.0
 
     bb = tray.intersect(
-        rounded_box(
-            width=2 * T.WALL_INNER_X, depth=T.STRAP_WIDTH - 1.0,
-            height=0.2, corner_r=0.0,
-            center=(0.0, 0.0, T.FLOOR_THICKNESS - 0.2),
+        Solid.from_native(
+            rounded_box(
+                width=2 * T.WALL_INNER_X, depth=T.STRAP_WIDTH - 1.0,
+                height=0.2, corner_r=0.0,
+                center=(0.0, 0.0, T.FLOOR_THICKNESS - 0.2),
+            )
         )
     )
     # Slicing the floor along the corridor's own Y band leaves only the
     # material OUTBOARD of the corridor's two ends, so its inner edges are
     # the corridor ends themselves.
-    xs = sorted(s.BoundingBox().xmin for s in bb.solids().vals())
+    xs = sorted(s.bounding_box().xmin for s in bb.solids())
     assert len(xs) == 2, f"expected floor on both sides of the corridor, got {len(xs)}"
     corridor_end = min(abs(x) for x in xs)
     assert corridor_end > pack_x_half, (
@@ -138,14 +145,16 @@ def test_floor_is_flush_with_the_bottom_rim(poweredup_tray_fdm):
     tray = poweredup_tray_fdm.solid
     y_outboard = T.STRAP_CAP_Y_HALF + 3.0
 
-    at_the_rim = rounded_box(
-        width=2.0, depth=2.0, height=0.1, corner_r=0.0,
-        center=(0.0, y_outboard, 0.0),
+    at_the_rim = Solid.from_native(
+        rounded_box(
+            width=2.0, depth=2.0, height=0.1, corner_r=0.0,
+            center=(0.0, y_outboard, 0.0),
+        )
     )
-    assert tray.intersect(at_the_rim).solids().vals(), (
+    assert tray.intersect(at_the_rim).solids(), (
         "the floor does not reach the Z = 0 bottom rim -- a standoff is back"
     )
-    assert abs(tray.val().BoundingBox().zmin) < 1e-6
+    assert abs(tray.bounding_box().zmin) < 1e-6
 
 
 def test_cap_rebate_thins_the_floor_flanks_without_holing_them(poweredup_tray_fdm):
@@ -160,18 +169,22 @@ def test_cap_rebate_thins_the_floor_flanks_without_holing_them(poweredup_tray_fd
     tray = poweredup_tray_fdm.solid
     y_flank = (T.STRAP_WIDTH / 2.0 + T.STRAP_CAP_Y_HALF) / 2.0
 
-    above = rounded_box(
-        width=2.0, depth=2.0, height=0.1, corner_r=0.0,
-        center=(0.0, y_flank, (T.STRAP_CAP_Z + T.FLOOR_THICKNESS) / 2.0),
+    above = Solid.from_native(
+        rounded_box(
+            width=2.0, depth=2.0, height=0.1, corner_r=0.0,
+            center=(0.0, y_flank, (T.STRAP_CAP_Z + T.FLOOR_THICKNESS) / 2.0),
+        )
     )
-    assert not tray.intersect(above).solids().vals(), (
+    assert not tray.intersect(above).solids(), (
         "the cap rebate is missing -- the cap would stand proud of the floor"
     )
-    below = rounded_box(
-        width=2.0, depth=2.0, height=0.1, corner_r=0.0,
-        center=(0.0, y_flank, T.STRAP_CAP_Z / 2.0),
+    below = Solid.from_native(
+        rounded_box(
+            width=2.0, depth=2.0, height=0.1, corner_r=0.0,
+            center=(0.0, y_flank, T.STRAP_CAP_Z / 2.0),
+        )
     )
-    assert tray.intersect(below).solids().vals(), (
+    assert tray.intersect(below).solids(), (
         "the rebate cut clear through the flank -- it is a blind pocket, and "
         "what is left below it is the ledge the cap glues onto"
     )
@@ -195,13 +208,15 @@ def test_the_rebate_opens_upward_so_nothing_bridges(poweredup_tray_fdm):
     tray = poweredup_tray_fdm.solid
     y_flank = (T.STRAP_WIDTH / 2.0 + T.STRAP_CAP_Y_HALF) / 2.0
 
-    column = rounded_box(
-        width=1.0, depth=1.0, height=T.STRAP_CAP_Z, corner_r=0.0,
-        center=(0.0, y_flank, 0.0),
+    column = Solid.from_native(
+        rounded_box(
+            width=1.0, depth=1.0, height=T.STRAP_CAP_Z, corner_r=0.0,
+            center=(0.0, y_flank, 0.0),
+        )
     )
-    solids = tray.intersect(column).solids().vals()
+    solids = tray.intersect(column).solids()
     assert solids, "positive control failed: nothing under the rebate at all"
-    filled = sum(s.Volume() for s in solids)
+    filled = sum(s.volume for s in solids)
     assert abs(filled - 1.0 * 1.0 * T.STRAP_CAP_Z) < 1e-6, (
         f"the column under the rebate is only {filled:.3f} mm^3 of a "
         f"possible {T.STRAP_CAP_Z:.3f} -- the rebate is not resting on "
@@ -226,13 +241,15 @@ def test_cap_rebate_stays_clear_of_the_side_walls(poweredup_tray_fdm):
 
     tray = poweredup_tray_fdm.solid
     section = tray.intersect(
-        rounded_box(
-            width=2 * T.WALL_OUTER_X, depth=2.0, height=0.1, corner_r=0.0,
-            center=(0.0, y_half - 1.0, T.STRAP_CAP_Z + T.STRAP_CAP_THICKNESS / 2.0),
+        Solid.from_native(
+            rounded_box(
+                width=2 * T.WALL_OUTER_X, depth=2.0, height=0.1, corner_r=0.0,
+                center=(0.0, y_half - 1.0, T.STRAP_CAP_Z + T.STRAP_CAP_THICKNESS / 2.0),
+            )
         )
     )
     widths = [
-        s.BoundingBox().xmax - s.BoundingBox().xmin for s in section.solids().vals()
+        s.bounding_box().xmax - s.bounding_box().xmin for s in section.solids()
     ]
     assert widths, "positive control failed: no material at the wall's own Z"
     assert max(widths) >= T.WALL_THICKNESS - 1e-6, (
@@ -250,13 +267,15 @@ def test_open_at_both_ends(poweredup_tray):
     """
     T = PoweredUpHubBatteryTray
     tray = poweredup_tray.solid
-    probe = rounded_box(
-        width=2 * T.WALL_OUTER_X + 4.0, depth=0.5, height=30.0,
-        corner_r=0.0, center=(-T.WALL_OUTER_X - 2.0, 0.0, -1.0),
+    probe = Solid.from_native(
+        rounded_box(
+            width=2 * T.WALL_OUTER_X + 4.0, depth=0.5, height=30.0,
+            corner_r=0.0, center=(-T.WALL_OUTER_X - 2.0, 0.0, -1.0),
+        )
     )
     for y_sign, label in ((-1, "latch (-Y)"), (1, "tongue (+Y)")):
         beyond = probe.translate((0.0, y_sign * (abs(T.WALL_Y_HI) + 1.0), 0.0))
-        hit = tray.intersect(beyond).solids().vals()
+        hit = tray.intersect(beyond).solids()
         assert not hit, f"found material beyond the {label} end -- U is not open there"
 
 
@@ -269,14 +288,16 @@ def test_side_walls_span_the_open_length_and_carry_the_tab(poweredup_tray):
     tray = poweredup_tray.solid
     z = T.WALL_Z_HI / 2.0
     for x_sign in (1, -1):
-        slab = cq.Workplane("XY").box(0.4, 0.4, 0.4).translate(
-            (x_sign * (T.WALL_OUTER_X - 0.4), T.WALL_Y_LO + 0.5, z)
+        slab = Solid.from_native(
+            cq.Workplane("XY").box(0.4, 0.4, 0.4).translate(
+                (x_sign * (T.WALL_OUTER_X - 0.4), T.WALL_Y_LO + 0.5, z)
+            )
         )
-        assert tray.intersect(slab).solids().vals(), (
+        assert tray.intersect(slab).solids(), (
             f"no wall material near Y = WALL_Y_LO on the {'X+' if x_sign > 0 else 'X-'} side"
         )
         slab2 = slab.translate((0.0, T.WALL_Y_HI - T.WALL_Y_LO - 1.0, 0.0))
-        assert tray.intersect(slab2).solids().vals(), (
+        assert tray.intersect(slab2).solids(), (
             f"no wall material near Y = WALL_Y_HI on the {'X+' if x_sign > 0 else 'X-'} side"
         )
 
@@ -404,7 +425,7 @@ def test_seats_against_housing_and_cover_with_zero_interference(
     )
 
     for name, other in (("Housing", housing), ("Cover", cover)):
-        vol = sum(s.Volume() for s in tray.intersect(other).solids().vals())
+        vol = sum(s.volume for s in tray.intersect(other).solids())
         assert vol < 1e-6, f"Tray interferes with {name} by {vol:.4f} mm^3"
 
 
@@ -416,7 +437,7 @@ def test_default_preserving_profile_kwarg():
     prof = get_profile("fdm_standard")
     a = PoweredUpHubBatteryTray(profile=prof)
     b = PoweredUpHubBatteryTray(profile="fdm_standard")
-    assert abs(a.solid.val().Volume() - b.solid.val().Volume()) < 1e-9
+    assert abs(a.solid.volume - b.solid.volume) < 1e-9
 
 
 def _z_runs(shape, x, y, z_hi, step=0.1):
@@ -518,7 +539,7 @@ def test_the_floating_region_check_can_actually_see_one():
         width=band_w, depth=10.0, height=6.0, corner_r=0.0,
         center=(band_x, 0.0, T.WALL_Z_HI),
     )
-    defect = floor.union(wall).union(band).val()
+    defect = Solid.from_native(floor.union(wall).union(band))
     z_hi = T.WALL_Z_HI + 8.0
 
     broken = _z_runs(defect, band_x, 0.0, z_hi)
@@ -559,8 +580,8 @@ def test_tray_is_reversible_in_y(poweredup_tray):
     cy = (T.WALL_Y_LO + T.WALL_Y_HI) / 2.0
 
     def mismatch(a, b):
-        return (sum(s.Volume() for s in a.cut(b).solids().vals())
-                + sum(s.Volume() for s in b.cut(a).solids().vals()))
+        return (sum(s.volume for s in a.cut(b).solids())
+                + sum(s.volume for s in b.cut(a).solids()))
 
     displaced = mismatch(t, t.translate((0.0, 1.0, 0.0)))
     assert displaced > 100.0, (
@@ -569,7 +590,7 @@ def test_tray_is_reversible_in_y(poweredup_tray):
         f"and the verdict below would be meaningless"
     )
 
-    flipped = t.rotate((0, cy, 0), (0, cy, 1), 180)
+    flipped = t.rotate("Z", 180.0, origin=(0.0, cy, 0.0))
     got = mismatch(t, flipped)
     assert got < 1e-6, (
         f"flipping the tray end-for-end leaves {got:.4f} mm^3 of mismatch -- "
@@ -593,7 +614,7 @@ def test_tray_trapezoid_relief_is_a_through_cut(poweredup_tray):
     probe, not a through cut.
     """
     T = PoweredUpHubBatteryTray
-    v = poweredup_tray.solid.val()
+    probe = SolidProbe(poweredup_tray.solid)
     yc = T.TAB_Y_CENTER
     z_in = (T.TRAPEZOID_RELIEF_Z_LO + T.WALL_Z_HI) / 2.0
     z_below = T.TRAPEZOID_RELIEF_Z_LO - 1.0
@@ -601,7 +622,7 @@ def test_tray_trapezoid_relief_is_a_through_cut(poweredup_tray):
     def material_across_wall(z):
         x = T.WALL_INNER_X
         while x <= T.WALL_OUTER_X:
-            if v.isInside(cq.Vector(x, yc, z), tolerance=1e-9):
+            if probe.contains((x, yc, z), tol=1e-9):
                 return True
             x += 0.005
         return False

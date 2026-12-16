@@ -24,13 +24,14 @@ covered by the rest of the suite passing unchanged.
 
 import pytest
 
+from vibe_cading.geometry import Solid
 from vibe_cading.lego.axle_hole_gauge import AxleHoleGauge
 from vibe_cading.lego.cutters.technic_axle_hole import TechnicAxleHole
 from vibe_cading.print_settings import FitGrade, ToleranceProfile, get_profile
 
 
-def _xy_bbox(workplane):
-    bb = workplane.val().BoundingBox()
+def _xy_bbox(solid: Solid) -> tuple[float, float]:
+    bb = solid.bounding_box()
     return bb.xlen, bb.ylen
 
 
@@ -38,7 +39,7 @@ def _xy_bbox(workplane):
 def test_gauge_builds_single_solid() -> None:
     """Default AxleHoleGauge is exactly one contiguous solid."""
     gauge = AxleHoleGauge()
-    assert len(gauge.solid.solids().vals()) == 1
+    assert gauge.solid.solid_count == 1
 
 
 # ── Test 2 — one through-hole per swept diameter ─────────────────────────────
@@ -51,7 +52,7 @@ def test_gauge_hole_count_matches_sweep() -> None:
     """
     gauge = AxleHoleGauge()
     hole_dias = []
-    for face in gauge.solid.faces().vals():
+    for face in gauge.solid.to_cadquery().faces().vals():
         if face.geomType() == "CYLINDER":
             bb = face.BoundingBox()
             assert bb.zlen == pytest.approx(gauge.depth, abs=1e-6), (
@@ -65,7 +66,7 @@ def test_gauge_holes_form_single_row() -> None:
     """All hole centres share one Y coordinate (single row along X)."""
     gauge = AxleHoleGauge()
     centre_ys = set()
-    for face in gauge.solid.faces().vals():
+    for face in gauge.solid.to_cadquery().faces().vals():
         if face.geomType() == "CYLINDER":
             bb = face.BoundingBox()
             centre_ys.add(round((bb.ymin + bb.ymax) / 2.0, 3))

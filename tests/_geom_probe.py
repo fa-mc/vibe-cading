@@ -35,38 +35,39 @@ from __future__ import annotations
 import math
 from typing import Union
 
-import cadquery as cq
 from OCP.BRepClass3d import BRepClass3d_SolidClassifier
 from OCP.BRepIntCurveSurface import BRepIntCurveSurface_Inter
-from OCP.TopAbs import TopAbs_IN, TopAbs_ON
+from OCP.TopAbs import TopAbs_IN, TopAbs_ON, TopAbs_SOLID
+from OCP.TopExp import TopExp_Explorer
 from OCP.gp import gp_Dir, gp_Lin, gp_Pnt
 
+from vibe_cading.geometry import Solid
 
-ShapeLike = Union[cq.Workplane, cq.Shape, "SolidProbe"]
+
+ShapeLike = Union[Solid, "SolidProbe"]
 
 
 class SolidProbe:
-    """Reusable analytic ray/point probe bound to an immutable CadQuery solid."""
+    """Reusable analytic ray/point probe bound to an immutable :class:`Solid`."""
 
-    def __init__(self, shape: cq.Workplane | cq.Shape) -> None:
-        if isinstance(shape, cq.Workplane):
-            val = shape.val()
-            if not isinstance(val, cq.Shape):
-                raise TypeError(f"Expected Workplane containing a Shape, got {type(val).__name__}")
-            self._shape: cq.Shape = val
-        elif isinstance(shape, cq.Shape):
-            self._shape = shape
-        else:
-            raise TypeError(f"Expected cq.Workplane or cq.Shape, got {type(shape).__name__}")
+    def __init__(self, shape: Solid) -> None:
+        if not isinstance(shape, Solid):
+            raise TypeError(f"Expected Solid, got {type(shape).__name__}")
+        self._solid: Solid = shape
+        self._occ_shape = shape.to_ocp()
 
         # Construct one OCCT classifier per solid (1 for contiguous parts, >1
         # for disconnected compounds such as synthetic floating-region tests)
         # so repeated point classifications amortize topology setup.
-        # Keep empty for solid-less shapes (e.g. empty Compound) because
+        # Keep empty for solid-less shapes (e.g. Solid.empty()) because
         # BRepClass3d_SolidClassifier on an empty compound classifies points as
         # TopAbs_IN/TopAbs_ON everywhere.
-        solids = self._shape.Solids()
-        self._classifiers = [BRepClass3d_SolidClassifier(s.wrapped) for s in solids]
+        self._classifiers: list[BRepClass3d_SolidClassifier] = []
+        if not shape.is_empty:
+            exp = TopExp_Explorer(self._occ_shape, TopAbs_SOLID)
+            while exp.More():
+                self._classifiers.append(BRepClass3d_SolidClassifier(exp.Current()))
+                exp.Next()
 
     @classmethod
     def ensure(cls, obj: ShapeLike) -> "SolidProbe":
@@ -74,8 +75,8 @@ class SolidProbe:
         return obj if isinstance(obj, cls) else cls(obj)
 
     @property
-    def shape(self) -> cq.Shape:
-        return self._shape
+    def solid(self) -> Solid:
+        return self._solid
 
     def contains(self, point: tuple[float, float, float], tol: float = 1e-7) -> bool:
         """Return True if *point* lies inside or on the boundary of any solid."""
@@ -106,7 +107,7 @@ class SolidProbe:
         edges, tangent touches, and multi-shell intersections never cause
         parity flips.
         """
-        if t_max <= t_min:
+        if t_max <= t_min or self._solid.is_empty:
             return []
 
         ox, oy, oz = float(origin[0]), float(origin[1]), float(origin[2])
@@ -118,7 +119,7 @@ class SolidProbe:
 
         line = gp_Lin(gp_Pnt(ox, oy, oz), gp_Dir(ux, uy, uz))
         inter = BRepIntCurveSurface_Inter()
-        inter.Init(self._shape.wrapped, line, tol)
+        inter.Init(self._occ_shape, line, tol)
 
         raw_hits: list[float] = []
         pad = max(tol * 10.0, 1e-5)

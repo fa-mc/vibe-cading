@@ -43,13 +43,13 @@ from typing import Any, Literal
 
 import cadquery as cq
 
-from vibe_cading.print_settings import ToleranceProfile
+from vibe_cading.geometry import Solid
+from vibe_cading.print_settings import ProfileSpec, resolve_profile
 from vibe_cading.rc.wheels.hub_interfaces import (
     HubInterface,
     cut_bolt_clearance_circle,
     cut_bolt_counterbore_circle,
     resolve_hub_interface,
-    resolve_profile,
 )
 from vibe_cading.rc.wheels.specs import (
     WheelSpec,
@@ -96,7 +96,7 @@ class MonsterBeetleFace:
         through-clearance bores so proud scale heads clamp on the flat face.
     spec : WheelSpec | None
         Optional explicit :class:`WheelSpec`.
-    profile : ToleranceProfile | str | None
+    profile : ProfileSpec
         Tolerance profile name or instance.
     **spec_overrides
         Optional individual :class:`WheelSpec` field overrides.
@@ -119,7 +119,7 @@ class MonsterBeetleFace:
         collar_height: float = 0.0,
         recess_bolts: bool = False,
         spec: WheelSpec | None = None,
-        profile: ToleranceProfile | str | None = None,
+        profile: ProfileSpec = None,
         **spec_overrides: Any,
     ) -> None:
         if hole_count < 0:
@@ -164,9 +164,9 @@ class MonsterBeetleFace:
                 )
 
         self._solid = self.build_web_solid(outer_overlap=0.0, rear_gusset=None)
-        assert len(self._solid.solids().vals()) == 1, (
+        assert self._solid.solid_count == 1, (
             f"MonsterBeetleFace: expected single contiguous solid, got "
-            f"{len(self._solid.solids().vals())} pieces"
+            f"{self._solid.solid_count} pieces"
         )
 
     @property
@@ -182,8 +182,8 @@ class MonsterBeetleFace:
     def build_web_solid(
         self,
         outer_overlap: float = 0.6,
-        rear_gusset: cq.Workplane | None = None,
-    ) -> cq.Workplane:
+        rear_gusset: Solid | None = None,
+    ) -> Solid:
         """Build the monolithic face web spanning ``Z ∈ [0, web_thickness + collar_height]``."""
         s = self._spec
         tol = self._prof
@@ -229,7 +229,7 @@ class MonsterBeetleFace:
         )
 
         if rear_gusset is not None:
-            part = part.union(rear_gusset)
+            part = part.union(rear_gusset.to_cadquery())
 
         # Dual Monster Beetle cutout rings cut BEFORE barrel shell union so
         # outer half-circles terminate flush against the unbroken inner barrel wall.
@@ -350,17 +350,16 @@ class MonsterBeetleFace:
 
         # Functional front-entry lug-bolt bores (proud heads by default, or counterbored)
         entry_z = t + h_col
+        solid = Solid.from_native(part)
         if self.recess_bolts:
-            part = cut_bolt_counterbore_circle(
-                part, self._hub, entry_z=entry_z, shaft_depth=entry_z, profile=tol
+            return cut_bolt_counterbore_circle(
+                solid, self._hub, entry_z=entry_z, shaft_depth=entry_z, profile=tol
             )
-        else:
-            part = cut_bolt_clearance_circle(
-                part, self._hub, depth=entry_z, profile=tol
-            )
-        return part
+        return cut_bolt_clearance_circle(
+            solid, self._hub, depth=entry_z, profile=tol
+        )
 
     @property
-    def solid(self) -> cq.Workplane:
-        """Standalone CadQuery solid of the face disc (``Z = 0`` bottom datum)."""
+    def solid(self) -> Solid:
+        """Standalone solid of the face disc (``Z = 0`` bottom datum)."""
         return self._solid

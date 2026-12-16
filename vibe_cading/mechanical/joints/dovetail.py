@@ -13,9 +13,13 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+from __future__ import annotations
+
 import cadquery as cq
 
-from vibe_cading.print_settings import ToleranceProfile
+from vibe_cading.geometry import Solid
+from vibe_cading.print_settings import ProfileSpec, resolve_profile
+from vibe_cading.protocols import AssemblyPiece
 
 
 class DovetailJoint:
@@ -56,7 +60,7 @@ class DovetailJoint:
         self.length = length
         self.clearance = clearance
 
-    def male(self, overlap: float = 1.0) -> cq.Workplane:
+    def male(self, overlap: float = 1.0) -> Solid:
         """Generates the male dovetail pin."""
         nh = self.neck_width / 2.0
         th = self.tail_width / 2.0
@@ -71,19 +75,20 @@ class DovetailJoint:
             .lineTo(-nh, 0.0)
             .close()
         )
-        return profile.extrude(self.length)
+        return Solid.from_native(profile.extrude(self.length))
 
-    def to_cutter(self, profile: ToleranceProfile | None = None) -> cq.Workplane:
+    def to_cutter(self, profile: ProfileSpec = None) -> Solid:
         """Generates the female dovetail socket as a cutting tool.
 
         The entry overlap is baked at ``_CUTTER_ENTRY_OVERLAP`` (1 mm),
         matching the historical ``female(overlap=1.0)`` default.
 
-        :param profile: Currently unused — dovetail clearance is owned
+        :param profile: Validated via :func:`resolve_profile` for
+            ``CutterProtocol`` conformance; dovetail clearance is owned
             by the ``clearance`` constructor argument since the joint
-            tolerance is a geometric (not manufacturing) concern.  The
-            argument is accepted to satisfy ``CutterProtocol``.
+            tolerance is a geometric (not manufacturing) concern.
         """
+        resolve_profile(profile)
         overlap = self._CUTTER_ENTRY_OVERLAP
         # Add clearance directly to the profile bounds
         nh = (self.neck_width / 2.0) + self.clearance
@@ -100,10 +105,10 @@ class DovetailJoint:
             .lineTo(-nh, 0.0)
             .close()
         )
-        return socket.extrude(self.length)
+        return Solid.from_native(socket.extrude(self.length))
 
     @property
-    def solid(self) -> cq.Workplane:
+    def solid(self) -> Solid:
         """Single-instance solid view — returns the male pin with the
         joint's default attachment overlap (1 mm).
 
@@ -115,18 +120,22 @@ class DovetailJoint:
         return self.male()
 
     @classmethod
-    def demo(cls, **kwargs) -> list[tuple[cq.Workplane, str, str]]:
+    def demo(cls, **kwargs) -> list[AssemblyPiece]:
         """Show a male pin (block + male overlap) and female socket (block - female cavity)."""
         joint = cls(
             neck_width=4.0, tail_width=6.0, depth=4.0,
             length=10.0, clearance=0.1,
         )
 
-        base = cq.Workplane("XY").rect(20, 10).extrude(10).translate((0, -5, 0))
+        base = Solid.from_native(
+            cq.Workplane("XY").rect(20, 10).extrude(10).translate((0, -5, 0))
+        )
         pin = joint.male(overlap=2.0)
         male_part = base.union(pin)
 
-        receiver = cq.Workplane("XY").rect(20, 10).extrude(10).translate((0, 5, 0))
+        receiver = Solid.from_native(
+            cq.Workplane("XY").rect(20, 10).extrude(10).translate((0, 5, 0))
+        )
         socket = joint.to_cutter()
         female_part = receiver.cut(socket)
 

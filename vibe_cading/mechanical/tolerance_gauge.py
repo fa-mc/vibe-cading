@@ -17,14 +17,20 @@
 Physical test blocks for tuning generic FDM printer tolerances.
 """
 
+from __future__ import annotations
+
 from typing import Sequence
+
 import cadquery as cq
 
-from vibe_cading.mechanical.screws.metric import MetricMachineScrew
-from vibe_cading.mechanical.bearings import Bearing
-from vibe_cading.lego.cutters.technic_pin_hole import TechnicPinHole
-from vibe_cading.lego.constants import PIN_HOLE_DIAMETER
 from vibe_cading.cq_utils import cylinder
+from vibe_cading.geometry import Solid
+from vibe_cading.lego.constants import PIN_HOLE_DIAMETER
+from vibe_cading.lego.cutters.technic_pin_hole import TechnicPinHole
+from vibe_cading.mechanical.bearings import Bearing
+from vibe_cading.mechanical.screws.metric import MetricMachineScrew
+from vibe_cading.print_settings import FitGrade, ToleranceProfile
+
 
 class ToleranceGauge:
     """Parametric block to test clearance tuning for FDM printers."""
@@ -34,9 +40,9 @@ class ToleranceGauge:
         self.base_thickness = 8.0
         self.x_spacing = 14.0
         self.y_spacing = 12.0
-        self._solid = self._build()
+        self._solid: Solid = self._build()
 
-    def _build(self) -> cq.Workplane:
+    def _build(self) -> Solid:
         num_cols = len(self.offsets)
         width = num_cols * self.x_spacing
         length = 4 * self.y_spacing + 12.0  # 4 rows, + extra padding
@@ -73,24 +79,22 @@ class ToleranceGauge:
             # plumbing, so we build a single-grade tolerance profile per
             # column with the offset on ``free.radial`` and 1.0 mm head
             # recess on ``free.axial`` (matching the pre-Phase-5 literal).
-            # ``ToleranceProfile`` / ``FitGrade`` re-imported in the next
-            # block for the bearing-pocket row; kept local-import there
-            # for parity with the original structure.
-            from vibe_cading.print_settings import ToleranceProfile as _TP, FitGrade as _FG
             m3 = MetricMachineScrew.from_size("M3", length=12.0, head_type="socket")
-            m3_prof = _TP(
+            m3_prof = ToleranceProfile(
                 name=f"gauge_offset_{offset}",
-                free=_FG(radial=offset, axial=1.0),
-                slip=_FG(radial=0.0, axial=0.0),
-                press=_FG(radial=0.0, axial=0.0),
+                free=FitGrade(radial=offset, axial=1.0),
+                slip=FitGrade(radial=0.0, axial=0.0),
+                press=FitGrade(radial=0.0, axial=0.0),
             )
-            m3_cutter = m3.to_cutter(profile=m3_prof, fit="clearance")
-            m3_cutter = m3_cutter.translate((x, y_coords[0], self.base_thickness))
+            m3_cutter = (
+                m3.to_cutter(profile=m3_prof, fit="clearance")
+                .translate((x, y_coords[0], self.base_thickness))
+                .to_cadquery()
+            )
             cutters.append(m3_cutter)
 
             # 2. Row 2 (y_coords[1]): MR85 Bearing outer pocket (8mm OD, 2.5mm thick)
             brg = Bearing(inner_diameter=5.0, outer_diameter=8.0, thickness=2.5)
-            from vibe_cading.print_settings import ToleranceProfile, FitGrade
             # ``Bearing.outer_pocket`` reads ``profile.press.radial``, so put
             # the swept offset on that grade's radial slot; the rest are zero.
             p = ToleranceProfile(
@@ -99,10 +103,13 @@ class ToleranceGauge:
                 slip=FitGrade(radial=0.0, axial=0.0),
                 press=FitGrade(radial=offset, axial=0.0),
             )
-            brg_pocket = brg.outer_pocket(profile=p)
             # Pocket goes from Z=0 to 2.5. Translate to top surface.
             pocket_z = self.base_thickness - 2.5
-            brg_pocket = brg_pocket.translate((x, y_coords[1], pocket_z))
+            brg_pocket = (
+                brg.outer_pocket(profile=p)
+                .translate((x, y_coords[1], pocket_z))
+                .to_cadquery()
+            )
             
             # Add a 4mm through-hole underneath the pocket to push the bearing out
             push_hole = cylinder(radius=2.0, height=pocket_z + 0.1, center=(0, 0, 0)).translate((x, y_coords[1], 0))
@@ -127,8 +134,11 @@ class ToleranceGauge:
             # in TechnicPinHole.__init__ (no profile widening applied on top), so
             # each column prints the exact bore its ``+offset`` label advertises.
             pin_dia = PIN_HOLE_DIAMETER + 2 * offset
-            pin_cutter = TechnicPinHole(depth=self.base_thickness, diameter=pin_dia).solid
-            pin_cutter = pin_cutter.translate((x, y_coords[3], 0))
+            pin_cutter = (
+                TechnicPinHole(depth=self.base_thickness, diameter=pin_dia)
+                .solid.translate((x, y_coords[3], 0))
+                .to_cadquery()
+            )
             cutters.append(pin_cutter)
 
             # Label (Debossed on Top surface)
@@ -168,8 +178,8 @@ class ToleranceGauge:
             # Combine all text solids into one Compound before cutting
             base = base.cut(all_labels.combine())
 
-        return base
+        return Solid.from_native(base)
 
     @property
-    def solid(self) -> cq.Workplane:
+    def solid(self) -> Solid:
         return self._solid

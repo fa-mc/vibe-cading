@@ -154,9 +154,10 @@ from __future__ import annotations
 import cadquery as cq
 
 from vibe_cading.cq_utils import cylinder
+from vibe_cading.geometry import Solid
 from vibe_cading.mechanical.holes import CounterboreHole
 from vibe_cading.mechanical.screws.metric import METRIC_SIZES, MetricMachineScrew
-from vibe_cading.print_settings import get_profile
+from vibe_cading.print_settings import ProfileSpec, resolve_profile
 
 # ── Main body (measured; corrected 2026-08-31 — footprint was wrongly
 # 58.5x40.86; length overridden by the user 2026-09-01, see module note) ────
@@ -320,14 +321,15 @@ class Arrma223sEscMount:
         also the amount added on top of ``base_thickness`` to form the
         plate's full ``body_thickness``. Independent of
         ``base_thickness``.
-    material : str | None
-        Tolerance profile name resolved via
-        :func:`vibe_cading.print_settings.get_profile` (shipped keys:
+    material : ProfileSpec
+        Tolerance profile or profile name resolved via
+        :func:`vibe_cading.print_settings.resolve_profile` (shipped keys:
         ``fdm_standard`` / ``resin_precise`` / ``cnc`` / ``petg``, plus
         any user-defined ``print_profiles_user.json`` entry). Defaults to
         ``"petg"`` — this mount sits next to a motor/ESC, and PETG's heat
         resistance matters more here than for a generic part; pass an
-        explicit name (or ``None`` to defer to the project's configured
+        explicit name, :class:`~vibe_cading.print_settings.ToleranceProfile`
+        (or ``None`` to defer to the project's configured
         ``PRINT_PROFILE`` env default) to calibrate for a different
         printer/material.
     """
@@ -336,12 +338,12 @@ class Arrma223sEscMount:
         self,
         base_thickness: float = DEFAULT_BASE_THICKNESS,
         accessory_thickness: float = DEFAULT_ACCESSORY_THICKNESS,
-        material: str | None = "petg",
+        material: ProfileSpec = "petg",
     ) -> None:
         self.base_thickness = float(base_thickness)
         self.accessory_thickness = float(accessory_thickness)
         self.material = material
-        self._profile = get_profile(material)
+        self._profile = resolve_profile(material)
 
         # Hole 1 is a counterbore whose head-clearance bore runs the full
         # base_thickness, leaving the top accessory_thickness band as the
@@ -476,7 +478,7 @@ class Arrma223sEscMount:
             head_depth=head_depth,
             head_type="cylinder",
             profile=self._profile,
-        ).to_cutter(profile=self._profile)
+        ).to_cutter(profile=self._profile).to_cadquery()
         cutter = cutter.rotate((0, 0, 0), (1, 0, 0), 180)
         cx, cy = HOLE1_CENTER
         return cutter.translate((cx, cy, 0.0))
@@ -636,7 +638,7 @@ class Arrma223sEscMount:
         """
         cutter = MetricMachineScrew.from_size(
             "M3", length=self.body_thickness, head_type="pan"
-        ).to_cutter(profile=self._profile, fit="clearance")
+        ).to_cutter(profile=self._profile, fit="clearance").to_cadquery()
         cx, cy = center
         return cutter.translate((cx, cy, self.body_thickness))
 
@@ -663,7 +665,7 @@ class Arrma223sEscMount:
 
     # ── Build ────────────────────────────────────────────────────────────
 
-    def _build(self) -> cq.Workplane:
+    def _build(self) -> Solid:
         part = self._main_body()
         part = part.union(self._south_ear())
         part = part.union(self._arm())
@@ -681,9 +683,9 @@ class Arrma223sEscMount:
             "Arrma223sEscMount: expected a single contiguous solid — check "
             "ear/arm overlap with the main body and hole/recess depths."
         )
-        return part
+        return Solid.from_native(part)
 
     @property
-    def solid(self) -> cq.Workplane:
-        """The CadQuery solid. Z=0 is the shared chassis-mating face."""
+    def solid(self) -> Solid:
+        """The ESC mount solid. Z=0 is the shared chassis-mating face."""
         return self._solid

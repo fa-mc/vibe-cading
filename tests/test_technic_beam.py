@@ -28,7 +28,7 @@ from vibe_cading.lego.technic_beam import LegoTechnicBeam
 
 def test_bounding_box_5stud() -> None:
     """FR5 / FR11 — N=5 beam has bb (40, 7.8, 7.8) mm."""
-    bb = LegoTechnicBeam(length_in_studs=5).solid.val().BoundingBox()
+    bb = LegoTechnicBeam(length_in_studs=5).solid.bounding_box()
     assert bb.xlen == pytest.approx(40.0, abs=0.01)
     assert bb.ylen == pytest.approx(7.8, abs=0.01)
     assert bb.zlen == pytest.approx(7.8, abs=0.01)
@@ -43,4 +43,4 @@ def test_zero_length_raises_valueerror() -> None:
 def test_single_solid_5stud() -> None:
     """FR16 — finished beam is exactly one solid (no wafers, no detached pieces)."""
     beam = LegoTechnicBeam(length_in_studs=5)
-    assert len(beam.solid.solids().vals()) == 1
+    assert beam.solid.solid_count == 1

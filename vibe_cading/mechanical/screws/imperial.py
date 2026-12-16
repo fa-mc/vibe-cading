@@ -13,17 +13,15 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+from __future__ import annotations
+
 from typing import Literal
 
 import cadquery as cq
 
-IMPERIAL_SIZES = {
-    "4-40": {"major_dia": 2.845, "socket_head_dia": 5.2, "socket_head_h": 2.8, "flat_head_dia": 5.7, "flat_head_h": 1.7, "pan_head_dia": 5.5, "pan_head_h": 2.0},
-    "6-32": {"major_dia": 3.505, "socket_head_dia": 5.7, "socket_head_h": 3.5, "flat_head_dia": 7.1, "flat_head_h": 2.1, "pan_head_dia": 7.0, "pan_head_h": 2.5},
-    "8-32": {"major_dia": 4.166, "socket_head_dia": 6.8, "socket_head_h": 4.1, "flat_head_dia": 8.5, "flat_head_h": 2.5, "pan_head_dia": 8.0, "pan_head_h": 3.0},
-    "10-24": {"major_dia": 4.826, "socket_head_dia": 7.9, "socket_head_h": 4.8, "flat_head_dia": 9.8, "flat_head_h": 2.9, "pan_head_dia": 9.5, "pan_head_h": 3.4},
-    "1/4-20": {"major_dia": 6.350, "socket_head_dia": 9.5, "socket_head_h": 6.3, "flat_head_dia": 13.0, "flat_head_h": 3.9, "pan_head_dia": 12.5, "pan_head_h": 4.4},
-}
+from vibe_cading.geometry import Solid
+from vibe_cading.mechanical.screws.constants import IMPERIAL_SIZES
+from vibe_cading.print_settings import ProfileSpec, resolve_profile
 
 class ImperialMachineScrew:
     """Standard Unified Thread Standard (UTS) Imperial machine screws."""
@@ -80,7 +78,7 @@ class ImperialMachineScrew:
         )
 
     @property
-    def solid(self) -> cq.Workplane:
+    def solid(self) -> Solid:
         if self.head_type == "flat":
             r1 = self.head_diameter / 2.0
             r2 = self.major_diameter / 2.0
@@ -98,13 +96,14 @@ class ImperialMachineScrew:
         shaft_len = self.length - self.head_height if self.head_type == "flat" else self.length
         shaft = cq.Workplane("XY").transformed(offset=cq.Vector(0, 0, shaft_z)).circle(self.major_diameter / 2.0).extrude(-shaft_len)
 
-        return head.union(shaft)
+        return Solid.from_native(head.union(shaft))
 
-    def to_cutter(self, profile=None, fit: str = "clearance") -> cq.Workplane:
+    def to_cutter(self, profile: ProfileSpec = None, fit: str = "clearance") -> Solid:
         """Boolean-subtraction tool for the imperial machine screw.
 
-        :param profile: Optional :class:`ToleranceProfile`.  Forwarded to
-            the underlying :class:`CounterboreHole`.
+        :param profile: Optional :class:`ToleranceProfile`, profile name
+            string, or ``None`` (resolved via :func:`resolve_profile`).
+            Forwarded to the underlying :class:`CounterboreHole`.
         :param fit: ``"clearance"`` (free-pass), ``"tap"`` (tight,
             tapped), or ``"interference"`` (press fit).  Imperial sizes
             don't ship explicit clearance / tap drill data so we derive
@@ -125,8 +124,7 @@ class ImperialMachineScrew:
             )
 
         from vibe_cading.mechanical.holes import CounterboreHole
-        from vibe_cading.print_settings import get_profile
-        prof = profile if profile is not None else get_profile()
+        prof = resolve_profile(profile)
 
         hole = CounterboreHole(
             shaft_diameter=shaft_dia,
@@ -137,5 +135,5 @@ class ImperialMachineScrew:
             head_angle=self.head_angle if self.head_type == "flat" else 90.0,
             profile=prof,
         )
-        return hole.to_cutter()
+        return Solid.from_native(hole.to_cutter())
 

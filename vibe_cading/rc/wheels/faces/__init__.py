@@ -13,42 +13,57 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Interchangeable RC wheel face styles and registry."""
+"""Interchangeable RC wheel face styles and registry (lazy-loaded)."""
 
 from __future__ import annotations
 
+import importlib
 from collections.abc import Callable
+from typing import TYPE_CHECKING, Any
 
-from vibe_cading.print_settings import ToleranceProfile
-from vibe_cading.rc.wheels.faces.monster_beetle import MonsterBeetleFace
-from vibe_cading.rc.wheels.faces.protocol import WheelFace
-from vibe_cading.rc.wheels.hub_interfaces import HubInterface
-from vibe_cading.rc.wheels.specs import WheelSpec
+if TYPE_CHECKING:
+    from vibe_cading.print_settings import ProfileSpec
+    from vibe_cading.rc.wheels.faces.monster_beetle import MonsterBeetleFace
+    from vibe_cading.rc.wheels.faces.protocol import WheelFace
+    from vibe_cading.rc.wheels.hub_interfaces import HubInterface
+    from vibe_cading.rc.wheels.specs import WheelSpec
 
-WHEEL_FACES: dict[str, Callable[..., WheelFace]] = {
-    "monster_beetle": MonsterBeetleFace,
-}
+
+def _get_wheel_faces() -> dict[str, Callable[..., WheelFace]]:
+    """Lazily populate and return the wheel-face registry."""
+    existing = globals().get("WHEEL_FACES")
+    if existing is not None:
+        return existing
+    mod = importlib.import_module("vibe_cading.rc.wheels.faces.monster_beetle")
+    faces: dict[str, Callable[..., WheelFace]] = {
+        "monster_beetle": mod.MonsterBeetleFace,
+    }
+    globals()["WHEEL_FACES"] = faces
+    return faces
 
 
 def resolve_wheel_face(
     face: str | WheelFace,
     spec: WheelSpec,
     hub_interface: HubInterface,
-    profile: ToleranceProfile | str | None = None,
+    profile: ProfileSpec = None,
 ) -> WheelFace:
     """Resolve a face registry name or validate a pre-built :class:`WheelFace`."""
     if isinstance(face, str):
+        wheel_faces = _get_wheel_faces()
         key = face.lower()
-        if key not in WHEEL_FACES:
+        if key not in wheel_faces:
             raise ValueError(
                 f"Unknown wheel face {face!r}. "
-                f"Available: {sorted(WHEEL_FACES.keys())}"
+                f"Available: {sorted(wheel_faces.keys())}"
             )
-        return WHEEL_FACES[key](
+        return wheel_faces[key](
             spec=spec,
             hub_interface=hub_interface,
             profile=profile,
         )
+    from vibe_cading.rc.wheels.faces.protocol import WheelFace
+
     if not isinstance(face, WheelFace):
         raise TypeError(
             f"face must be a registry name or WheelFace implementation "
@@ -73,3 +88,23 @@ __all__ = [
     "WheelFace",
     "resolve_wheel_face",
 ]
+
+
+def __getattr__(name: str) -> Any:
+    if name == "WHEEL_FACES":
+        return _get_wheel_faces()
+    if name == "MonsterBeetleFace":
+        mod = importlib.import_module("vibe_cading.rc.wheels.faces.monster_beetle")
+        val = mod.MonsterBeetleFace
+        globals()["MonsterBeetleFace"] = val
+        return val
+    if name == "WheelFace":
+        mod = importlib.import_module("vibe_cading.rc.wheels.faces.protocol")
+        val = mod.WheelFace
+        globals()["WheelFace"] = val
+        return val
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__() -> list[str]:
+    return sorted(set(globals()) | set(__all__))

@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.1",
+  "schema_version": "1.2",
   "classes": [
     {
       "module": "parts.arrma_vorteks_223s.motor_mount_plate",
@@ -50,7 +50,7 @@
             },
             {
               "name": "material",
-              "type": "str",
+              "type": "ProfileSpec",
               "required": false,
               "default": "'PLA'",
               "units": null,
@@ -60,7 +60,10 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ]
     },
     {
       "module": "vibe_cading.lego.axle_cross_hole_gauge",
@@ -84,7 +87,7 @@
             },
             {
               "name": "profile",
-              "type": "ToleranceProfile | None",
+              "type": "ProfileSpec",
               "required": false,
               "default": "None",
               "units": null,
@@ -139,7 +142,10 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ]
     },
     {
       "module": "vibe_cading.lego.axle_hole_gauge",
@@ -200,7 +206,10 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ]
     },
     {
       "module": "vibe_cading.lego.block",
@@ -249,7 +258,7 @@
             },
             {
               "name": "profile",
-              "type": "ToleranceProfile | None",
+              "type": "ProfileSpec",
               "required": false,
               "default": "None",
               "units": null,
@@ -281,7 +290,7 @@
             },
             {
               "name": "profile",
-              "type": "ToleranceProfile | None",
+              "type": "ProfileSpec",
               "required": false,
               "default": "None",
               "units": null,
@@ -313,7 +322,7 @@
             },
             {
               "name": "profile",
-              "type": "ToleranceProfile | None",
+              "type": "ProfileSpec",
               "required": false,
               "default": "None",
               "units": null,
@@ -345,7 +354,7 @@
             },
             {
               "name": "profile",
-              "type": "ToleranceProfile | None",
+              "type": "ProfileSpec",
               "required": false,
               "default": "None",
               "units": null,
@@ -355,7 +364,10 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ]
     },
     {
       "module": "vibe_cading.lego.cutters.technic_axle_hole",
@@ -395,7 +407,7 @@
             },
             {
               "name": "profile",
-              "type": "ToleranceProfile | None",
+              "type": "ProfileSpec",
               "required": false,
               "default": "None",
               "units": null,
@@ -423,7 +435,11 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid",
+        "cutter"
+      ]
     },
     {
       "module": "vibe_cading.lego.cutters.technic_pin_hole",
@@ -505,7 +521,7 @@
             },
             {
               "name": "profile",
-              "type": "ToleranceProfile | str | None",
+              "type": "ProfileSpec",
               "required": false,
               "default": "None",
               "units": null,
@@ -515,7 +531,11 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid",
+        "cutter"
+      ]
     },
     {
       "module": "vibe_cading.lego.gears.gear_28t",
@@ -530,7 +550,10 @@
           "params": []
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ]
     },
     {
       "module": "vibe_cading.lego.technic_axle",
@@ -582,7 +605,10 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ]
     },
     {
       "module": "vibe_cading.lego.technic_beam",
@@ -606,7 +632,10 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ]
     },
     {
       "module": "vibe_cading.lego.technic_beam_perp",
@@ -651,7 +680,7 @@
             },
             {
               "name": "profile",
-              "type": "ToleranceProfile | str | None",
+              "type": "ProfileSpec",
               "required": false,
               "default": "None",
               "units": null,
@@ -661,7 +690,10 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ]
     },
     {
       "module": "vibe_cading.lego.technic_l_liftarm",
@@ -707,7 +739,7 @@
             },
             {
               "name": "profile",
-              "type": "'ToleranceProfile | str | None'",
+              "type": "ProfileSpec",
               "required": false,
               "default": "None",
               "units": null,
@@ -717,13 +749,16 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ]
     },
     {
       "module": "vibe_cading.lego_adapters.axle_hex_hub.axle_hex_hub_adapter",
       "name": "AxleHexHubAdapter",
       "fqn": "vibe_cading.lego_adapters.axle_hex_hub.axle_hex_hub_adapter.AxleHexHubAdapter",
-      "doc": "Fused axle-compression-collet + hex-insert-hub single-print body.\n\nParameters\n----------\ncollet_od : float\n    Forwarded to :class:`AxleCompressionCollet`. Default 10.0 mm.\ncollet_height : float\n    Forwarded to :class:`AxleCompressionCollet` as its own axial height,\n    and used here to compute the flush-join translation. Default\n    10.0 mm.\nslot_count : int\n    Forwarded to :class:`AxleCompressionCollet`. Default 2.\nslot_angles : tuple[float, ...]\n    Forwarded to :class:`AxleCompressionCollet`. Default (0.0, 180.0).\nslot_width : float\n    Forwarded to :class:`AxleCompressionCollet`. Default 0.6 mm.\nslot_depth : float\n    Forwarded to :class:`AxleCompressionCollet`. Default 7.5 mm.\nslot_fillet : float\n    Forwarded to :class:`AxleCompressionCollet`. Default 0.5 mm.\nstop_ring_offset : float\n    Forwarded to :class:`AxleCompressionCollet`. Default 6.5 mm.\nstop_ring_height : float\n    Forwarded to :class:`AxleCompressionCollet`. Default 1.0 mm.\nstop_ring_od : float\n    Forwarded to :class:`AxleCompressionCollet`. Default 11.0 mm.\ndent_diameter : float\n    Forwarded to :class:`AxleCompressionCollet`. Default 2.0 mm.\ndent_depth : float\n    Forwarded to :class:`AxleCompressionCollet`. Default 0.5 mm.\ndent_z : float\n    Forwarded to :class:`AxleCompressionCollet`. Default 3.5 mm.\ndent_angles : tuple[float, ...] | None\n    Forwarded to :class:`AxleCompressionCollet`. Default\n    ``(90.0, 270.0)`` -- 90 deg off the slots.\naxle_bore_extra_clearance : float\n    Forwarded to :class:`AxleCompressionCollet`. Default 0.1 mm\n    (Round 5 -- extra radial allowance on top of ``free.radial``).\nhex_across_flats : float\n    Forwarded to :class:`HexInsertHub`. Default 12.0 mm.\nhex_thickness : float\n    Forwarded to :class:`HexInsertHub` as its own axial thickness.\n    Default 6.0 mm.\nhex_chamfer : float\n    Forwarded to :class:`HexInsertHub`. Default 0.5 mm.\ninsert_diameter : float\n    Forwarded to :class:`HexInsertHub`. Default 5.0 mm.\ninsert_length : float\n    Forwarded to :class:`HexInsertHub`. Default 5.0 mm (D6, Round 3).\noverlap_eps : float\n    Fixed boolean-robustness overlap (mm) applied at the flush join\n    between the two components. Default 0.02 mm -- not profile-derived,\n    since this is not a printed-vs-printed mating fit.\nprofile : str | None\n    Tolerance profile name from ``print_profiles.json``, forwarded to\n    both component classes so the whole fused body reads one consistent\n    tolerance profile. ``None`` uses the globally-configured default.",
+      "doc": "Fused axle-compression-collet + hex-insert-hub single-print body.\n\nParameters\n----------\ncollet_od : float\n    Forwarded to :class:`AxleCompressionCollet`. Default 10.0 mm.\ncollet_height : float\n    Forwarded to :class:`AxleCompressionCollet` as its own axial height,\n    and used here to compute the flush-join translation. Default\n    10.0 mm.\nslot_count : int\n    Forwarded to :class:`AxleCompressionCollet`. Default 2.\nslot_angles : tuple[float, ...]\n    Forwarded to :class:`AxleCompressionCollet`. Default (0.0, 180.0).\nslot_width : float\n    Forwarded to :class:`AxleCompressionCollet`. Default 0.6 mm.\nslot_depth : float\n    Forwarded to :class:`AxleCompressionCollet`. Default 7.5 mm.\nslot_fillet : float\n    Forwarded to :class:`AxleCompressionCollet`. Default 0.5 mm.\nstop_ring_offset : float\n    Forwarded to :class:`AxleCompressionCollet`. Default 6.5 mm.\nstop_ring_height : float\n    Forwarded to :class:`AxleCompressionCollet`. Default 1.0 mm.\nstop_ring_od : float\n    Forwarded to :class:`AxleCompressionCollet`. Default 11.0 mm.\ndent_diameter : float\n    Forwarded to :class:`AxleCompressionCollet`. Default 2.0 mm.\ndent_depth : float\n    Forwarded to :class:`AxleCompressionCollet`. Default 0.5 mm.\ndent_z : float\n    Forwarded to :class:`AxleCompressionCollet`. Default 3.5 mm.\ndent_angles : tuple[float, ...] | None\n    Forwarded to :class:`AxleCompressionCollet`. Default\n    ``(90.0, 270.0)`` -- 90 deg off the slots.\naxle_bore_extra_clearance : float\n    Forwarded to :class:`AxleCompressionCollet`. Default 0.1 mm\n    (Round 5 -- extra radial allowance on top of ``free.radial``).\nhex_across_flats : float\n    Forwarded to :class:`HexInsertHub`. Default 12.0 mm.\nhex_thickness : float\n    Forwarded to :class:`HexInsertHub` as its own axial thickness.\n    Default 6.0 mm.\nhex_chamfer : float\n    Forwarded to :class:`HexInsertHub`. Default 0.5 mm.\ninsert_diameter : float\n    Forwarded to :class:`HexInsertHub`. Default 5.0 mm.\ninsert_length : float\n    Forwarded to :class:`HexInsertHub`. Default 5.0 mm (D6, Round 3).\noverlap_eps : float\n    Fixed boolean-robustness overlap (mm) applied at the flush join\n    between the two components. Default 0.02 mm -- not profile-derived,\n    since this is not a printed-vs-printed mating fit.\nprofile : ProfileSpec\n    Tolerance profile (``ToleranceProfile``, profile name from\n    ``print_profiles.json``, or ``None``), forwarded to both component\n    classes so the whole fused body reads one consistent tolerance\n    profile. ``None`` uses the globally-configured default.",
       "constructors": [
         {
           "kind": "init",
@@ -921,7 +956,7 @@
             },
             {
               "name": "profile",
-              "type": "str | None",
+              "type": "ProfileSpec",
               "required": false,
               "default": "None",
               "units": null,
@@ -931,13 +966,16 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ]
     },
     {
       "module": "vibe_cading.lego_adapters.axle_hex_hub.compression_collet",
       "name": "AxleCompressionCollet",
       "fqn": "vibe_cading.lego_adapters.axle_hex_hub.compression_collet.AxleCompressionCollet",
-      "doc": "Slotted collet cylinder carrying a keyed Technic-axle through-bore.\n\nParameters\n----------\ncollet_od : float\n    Nominal cylinder outer diameter (mm).  Default 10.0 mm -- must slip\n    through a 10 mm ID off-the-shelf compression collar (D2).  The\n    *printed* OD is shrunk by ``2 * profile.slip.radial`` (Round 4 --\n    tightened from ``free`` to ``slip`` to remove the play reported on\n    the printed part) -- see :attr:`_od_printed`.\nheight : float\n    Axial height of the cylinder (mm).  Default 10.0 mm.  The keyed\n    axle bore is always cut to exactly this depth (D3b) -- there is no\n    separate bore-depth parameter, since ``bore_depth == height`` by\n    construction.\nslot_count : int\n    Number of collet slots.  Default 2 (D4).  Must equal\n    ``len(slot_angles)`` -- kept as an explicit, self-validating\n    parameter (Explicit Public APIs) rather than silently derived, so a\n    caller who edits one without the other gets a clear error instead of\n    a silently mismatched part.\nslot_angles : tuple[float, ...]\n    Angular position (degrees, measured from +X) of each slot, aligned\n    with the keyed bore's arm-tip axis.  Default ``(0.0, 180.0)`` (D4).\nslot_width : float\n    Tangential width of each slot (mm).  Default 0.6 mm (D4, Round 4 --\n    narrowed from 1.0 mm).\nslot_depth : float\n    Axial depth of each slot, measured from the open (``Z = 0``) face\n    (mm).  Default 7.5 mm (D4, Round 3 -- rescaled proportionally,\n    0.75 x height, for the 10 mm collet), leaving a solid base ring of\n    ``height - slot_depth`` (2.5 mm nominal) that anchors the flexing\n    fingers to the joint end.\nslot_fillet : float\n    Root-fillet radius (mm) at each slot's blind (``Z = slot_depth``)\n    end.  Default 0.5 mm (D4) -- stress-concentration relief for the\n    cantilevered finger.  Implemented as a round-nosed cap on the slot\n    *cutter* itself (a clean primitive union of a box + half-cylinder,\n    rotated into place) rather than a post-cut ``.fillet()`` call on\n    freshly-cut internal edges -- the latter is a known-fragile OCCT\n    operation on concave geometry; the former is a reliable boolean of\n    clean primitives (see module docstring / Known Modelling Pitfalls).\nstop_ring_offset : float\n    Axial distance (mm) from the open (``Z = 0``, shaft-entry) end to\n    the *near* face of the raised stop ring.  Default 6.5 mm (Round 4,\n    explicit user requirement).  The ring limits how far an\n    off-the-shelf compression collar can be pushed onto the collet.\nstop_ring_height : float\n    Axial thickness of the stop ring (mm).  Default 1.0 mm -- kept\n    small per the user's own framing (\"the collar has 10 mm ID so the\n    ring doesn't have to be large\").\nstop_ring_od : float\n    Outer diameter of the stop ring (mm).  Default 11.0 mm -- 1.0 mm\n    (diametral) proud of the collar's 10 mm ID, printed at raw nominal\n    with no fit-grade shrink (this is a hard mechanical stop, not a\n    mating/sliding fit, so it deliberately does *not* read a tolerance\n    profile).\ndent_diameter : float\n    Diameter (mm) of each grub-screw locating dimple.  Default 2.0 mm.\ndent_depth : float\n    Depth (mm) each dimple cuts into the nominal OD surface.  Default\n    0.5 mm -- shallow enough not to meaningfully weaken the collet\n    wall at that cross-section.\ndent_z : float\n    Axial position (mm) of each dimple's centre, measured from the\n    open (``Z = 0``) end.  Default 3.5 mm -- derived from the actual\n    6 mm-tall compression collar: pushed until its leading face meets\n    the stop ring at ``stop_ring_offset`` (6.5 mm), the collar spans\n    ``[0.5, 6.5]``, and its grub screw sits at the collar's own\n    mid-height -- 3 mm in from either end, i.e. 3 mm from the ring.\ndent_angles : tuple[float, ...] | None\n    Angular position (degrees) of each dimple.  Default\n    ``(90.0, 270.0)`` -- 90 deg off the collet slots (``slot_angles``,\n    default ``(0.0, 180.0)``), i.e. on solid, unslotted wall rather\n    than straddling the split (corrected in Round 4: an earlier\n    assumption placed the dimples directly over the slots, which the\n    human explicitly rejected -- the grub screws seat on the intact\n    wall between the two flexing fingers, not on the split itself).\n    Pass ``None`` to instead reuse ``slot_angles`` verbatim, or any\n    other explicit tuple for a different collar's screw layout.\naxle_bore_extra_clearance : float\n    Additional radial allowance (mm) added on top of the ``free``\n    grade's own ``radial`` value, for the axle bore only.  Default\n    0.1 mm (Round 5 -- ``free`` is already the loosest named fit\n    grade, so a human report of \"still too tight\" can't be answered\n    by picking a looser grade name; this is a local, per-bore bump on\n    top of it, applied via a one-off :class:`ToleranceProfile` copy so\n    it does not affect the collet OD's own ``slip`` fit or any other\n    ``free``-fit consumer elsewhere in the library). Set to 0.0 to\n    fall back to the profile's bare ``free.radial`` value.\nprofile : str | None\n    Tolerance profile name from ``print_profiles.json`` (Material-Specific\n    Tolerances convention).  ``None`` uses the globally-configured\n    default.  The axle bore uses ``free`` fit grade (D5) -- a Lego axle\n    passes through loosely, no press/snug-fit function; the outer OD\n    shrink reads ``slip.radial`` (Round 4).",
+      "doc": "Slotted collet cylinder carrying a keyed Technic-axle through-bore.\n\nParameters\n----------\ncollet_od : float\n    Nominal cylinder outer diameter (mm).  Default 10.0 mm -- must slip\n    through a 10 mm ID off-the-shelf compression collar (D2).  The\n    *printed* OD is shrunk by ``2 * profile.slip.radial`` (Round 4 --\n    tightened from ``free`` to ``slip`` to remove the play reported on\n    the printed part) -- see :attr:`_od_printed`.\nheight : float\n    Axial height of the cylinder (mm).  Default 10.0 mm.  The keyed\n    axle bore is always cut to exactly this depth (D3b) -- there is no\n    separate bore-depth parameter, since ``bore_depth == height`` by\n    construction.\nslot_count : int\n    Number of collet slots.  Default 2 (D4).  Must equal\n    ``len(slot_angles)`` -- kept as an explicit, self-validating\n    parameter (Explicit Public APIs) rather than silently derived, so a\n    caller who edits one without the other gets a clear error instead of\n    a silently mismatched part.\nslot_angles : tuple[float, ...]\n    Angular position (degrees, measured from +X) of each slot, aligned\n    with the keyed bore's arm-tip axis.  Default ``(0.0, 180.0)`` (D4).\nslot_width : float\n    Tangential width of each slot (mm).  Default 0.6 mm (D4, Round 4 --\n    narrowed from 1.0 mm).\nslot_depth : float\n    Axial depth of each slot, measured from the open (``Z = 0``) face\n    (mm).  Default 7.5 mm (D4, Round 3 -- rescaled proportionally,\n    0.75 x height, for the 10 mm collet), leaving a solid base ring of\n    ``height - slot_depth`` (2.5 mm nominal) that anchors the flexing\n    fingers to the joint end.\nslot_fillet : float\n    Root-fillet radius (mm) at each slot's blind (``Z = slot_depth``)\n    end.  Default 0.5 mm (D4) -- stress-concentration relief for the\n    cantilevered finger.  Implemented as a round-nosed cap on the slot\n    *cutter* itself (a clean primitive union of a box + half-cylinder,\n    rotated into place) rather than a post-cut ``.fillet()`` call on\n    freshly-cut internal edges -- the latter is a known-fragile OCCT\n    operation on concave geometry; the former is a reliable boolean of\n    clean primitives (see module docstring / Known Modelling Pitfalls).\nstop_ring_offset : float\n    Axial distance (mm) from the open (``Z = 0``, shaft-entry) end to\n    the *near* face of the raised stop ring.  Default 6.5 mm (Round 4,\n    explicit user requirement).  The ring limits how far an\n    off-the-shelf compression collar can be pushed onto the collet.\nstop_ring_height : float\n    Axial thickness of the stop ring (mm).  Default 1.0 mm -- kept\n    small per the user's own framing (\"the collar has 10 mm ID so the\n    ring doesn't have to be large\").\nstop_ring_od : float\n    Outer diameter of the stop ring (mm).  Default 11.0 mm -- 1.0 mm\n    (diametral) proud of the collar's 10 mm ID, printed at raw nominal\n    with no fit-grade shrink (this is a hard mechanical stop, not a\n    mating/sliding fit, so it deliberately does *not* read a tolerance\n    profile).\ndent_diameter : float\n    Diameter (mm) of each grub-screw locating dimple.  Default 2.0 mm.\ndent_depth : float\n    Depth (mm) each dimple cuts into the nominal OD surface.  Default\n    0.5 mm -- shallow enough not to meaningfully weaken the collet\n    wall at that cross-section.\ndent_z : float\n    Axial position (mm) of each dimple's centre, measured from the\n    open (``Z = 0``) end.  Default 3.5 mm -- derived from the actual\n    6 mm-tall compression collar: pushed until its leading face meets\n    the stop ring at ``stop_ring_offset`` (6.5 mm), the collar spans\n    ``[0.5, 6.5]``, and its grub screw sits at the collar's own\n    mid-height -- 3 mm in from either end, i.e. 3 mm from the ring.\ndent_angles : tuple[float, ...] | None\n    Angular position (degrees) of each dimple.  Default\n    ``(90.0, 270.0)`` -- 90 deg off the collet slots (``slot_angles``,\n    default ``(0.0, 180.0)``), i.e. on solid, unslotted wall rather\n    than straddling the split (corrected in Round 4: an earlier\n    assumption placed the dimples directly over the slots, which the\n    human explicitly rejected -- the grub screws seat on the intact\n    wall between the two flexing fingers, not on the split itself).\n    Pass ``None`` to instead reuse ``slot_angles`` verbatim, or any\n    other explicit tuple for a different collar's screw layout.\naxle_bore_extra_clearance : float\n    Additional radial allowance (mm) added on top of the ``free``\n    grade's own ``radial`` value, for the axle bore only.  Default\n    0.1 mm (Round 5 -- ``free`` is already the loosest named fit\n    grade, so a human report of \"still too tight\" can't be answered\n    by picking a looser grade name; this is a local, per-bore bump on\n    top of it, applied via a one-off :class:`ToleranceProfile` copy so\n    it does not affect the collet OD's own ``slip`` fit or any other\n    ``free``-fit consumer elsewhere in the library). Set to 0.0 to\n    fall back to the profile's bare ``free.radial`` value.\nprofile : ProfileSpec\n    Tolerance profile (``ToleranceProfile``, profile name from\n    ``print_profiles.json``, or ``None``).  ``None`` uses the\n    globally-configured default.  The axle bore uses ``free`` fit grade\n    (D5) -- a Lego axle passes through loosely, no press/snug-fit\n    function; the outer OD shrink reads ``slip.radial`` (Round 4).",
       "constructors": [
         {
           "kind": "init",
@@ -1081,7 +1119,7 @@
             },
             {
               "name": "profile",
-              "type": "str | None",
+              "type": "ProfileSpec",
               "required": false,
               "default": "None",
               "units": null,
@@ -1091,13 +1129,16 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ]
     },
     {
       "module": "vibe_cading.lego_adapters.axle_hex_hub.hex_insert_hub",
       "name": "HexInsertHub",
       "fqn": "vibe_cading.lego_adapters.axle_hex_hub.hex_insert_hub.HexInsertHub",
-      "doc": "12 mm hex prism with a parametrized heat-set-insert pocket.\n\nParameters\n----------\nhex_across_flats : float\n    Hex outer profile measured flat-to-flat (mm).  Default 12.0 mm,\n    matching :class:`~vibe_cading.rc.hex_hub_bearing.hex_hub_nut.HexHubNut`\n    / :class:`~vibe_cading.rc.freespin_hex_hub.FreespinHexHub`'s\n    established RC-hex-part convention.\nthickness : float\n    Axial thickness of the hex prism (mm).  Default 6.0 mm.\nhex_chamfer : float\n    Chamfer size applied to all sharp hex edges (mm).  Default 0.5 mm,\n    matching the same RC-hex-part family convention.\ninsert_diameter : float\n    Heat-set-insert pocket diameter (mm), raw nominal -- no profile\n    allowance, since heat-set inserts rely on knurl-bite into the\n    plastic rather than a designed cold mechanical fit (D6).  Default\n    5.0 mm, matching the user's on-hand M3-class inserts.\ninsert_length : float\n    Heat-set-insert pocket depth (mm).  Constructor parameter -- one of\n    3.0 / 4.0 / 5.0 mm are the user's on-hand physical options; default\n    5.0 mm (D6, Round 3 -- the human's final choice, prioritizing\n    thread-engagement / pull-out and torque-out holding power over\n    floor-margin conservatism).  3.0 mm and 4.0 mm remain fully valid,\n    equally-safe ``--params`` overrides for a user who prefers more\n    floor margin.\nprofile : str | None\n    Tolerance profile name from ``print_profiles.json``.  ``None`` uses\n    the globally-configured default.  Currently only consulted for\n    forward-compatibility / consistency with the sibling component --\n    the insert pocket itself takes no profile-driven allowance (D6).\n\nRaises\n------\nValueError\n    If ``thickness - insert_length < MIN_INSERT_FLOOR_MARGIN`` -- a\n    defensive floor-thickness guard (D6/D7, Post-Fix Hardening).  Not\n    expected to fire for any of the three intended insert-length\n    options (1.0 - 3.0 mm computed margin, all well above the 0.5 mm\n    floor); it exists to catch a future pathological parameter override.",
+      "doc": "12 mm hex prism with a parametrized heat-set-insert pocket.\n\nParameters\n----------\nhex_across_flats : float\n    Hex outer profile measured flat-to-flat (mm).  Default 12.0 mm,\n    matching :class:`~vibe_cading.rc.hex_hub_bearing.hex_hub_nut.HexHubNut`\n    / :class:`~vibe_cading.rc.freespin_hex_hub.FreespinHexHub`'s\n    established RC-hex-part convention.\nthickness : float\n    Axial thickness of the hex prism (mm).  Default 6.0 mm.\nhex_chamfer : float\n    Chamfer size applied to all sharp hex edges (mm).  Default 0.5 mm,\n    matching the same RC-hex-part family convention.\ninsert_diameter : float\n    Heat-set-insert pocket diameter (mm), raw nominal -- no profile\n    allowance, since heat-set inserts rely on knurl-bite into the\n    plastic rather than a designed cold mechanical fit (D6).  Default\n    5.0 mm, matching the user's on-hand M3-class inserts.\ninsert_length : float\n    Heat-set-insert pocket depth (mm).  Constructor parameter -- one of\n    3.0 / 4.0 / 5.0 mm are the user's on-hand physical options; default\n    5.0 mm (D6, Round 3 -- the human's final choice, prioritizing\n    thread-engagement / pull-out and torque-out holding power over\n    floor-margin conservatism).  3.0 mm and 4.0 mm remain fully valid,\n    equally-safe ``--params`` overrides for a user who prefers more\n    floor margin.\nprofile : ProfileSpec\n    Tolerance profile (``ToleranceProfile``, profile name from\n    ``print_profiles.json``, or ``None``).  ``None`` uses the\n    globally-configured default.  Currently only consulted for\n    forward-compatibility / consistency with the sibling component --\n    the insert pocket itself takes no profile-driven allowance (D6).\n\nRaises\n------\nValueError\n    If ``thickness - insert_length < MIN_INSERT_FLOOR_MARGIN`` -- a\n    defensive floor-thickness guard (D6/D7, Post-Fix Hardening).  Not\n    expected to fire for any of the three intended insert-length\n    options (1.0 - 3.0 mm computed margin, all well above the 0.5 mm\n    floor); it exists to catch a future pathological parameter override.",
       "constructors": [
         {
           "kind": "init",
@@ -1151,7 +1192,7 @@
             },
             {
               "name": "profile",
-              "type": "str | None",
+              "type": "ProfileSpec",
               "required": false,
               "default": "None",
               "units": null,
@@ -1161,7 +1202,10 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ]
     },
     {
       "module": "vibe_cading.lego_adapters.axle_to_pin_bore_adapter",
@@ -1195,7 +1239,10 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ]
     },
     {
       "module": "vibe_cading.lego_adapters.poweredup_hub.battery_tray",
@@ -1210,7 +1257,7 @@
           "params": [
             {
               "name": "profile",
-              "type": "ToleranceProfile | str | None",
+              "type": "ProfileSpec",
               "required": false,
               "default": "None",
               "units": null,
@@ -1235,7 +1282,10 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ]
     },
     {
       "module": "vibe_cading.lego_adapters.poweredup_hub.battery_tray_cap",
@@ -1250,7 +1300,7 @@
           "params": [
             {
               "name": "profile",
-              "type": "ToleranceProfile | str | None",
+              "type": "ProfileSpec",
               "required": false,
               "default": "None",
               "units": null,
@@ -1260,7 +1310,10 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ]
     },
     {
       "module": "vibe_cading.lego_adapters.poweredup_hub.cover",
@@ -1275,7 +1328,7 @@
           "params": [
             {
               "name": "profile",
-              "type": "ToleranceProfile | str | None",
+              "type": "ProfileSpec",
               "required": false,
               "default": "None",
               "units": null,
@@ -1309,7 +1362,10 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ]
     },
     {
       "module": "vibe_cading.lego_adapters.poweredup_hub.housing",
@@ -1324,7 +1380,7 @@
           "params": [
             {
               "name": "profile",
-              "type": "ToleranceProfile | str | None",
+              "type": "ProfileSpec",
               "required": false,
               "default": "None",
               "units": null,
@@ -1349,7 +1405,10 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ]
     },
     {
       "module": "vibe_cading.lego_adapters.poweredup_hub.latch_geometry",
@@ -1469,7 +1528,8 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": null,
+      "capabilities": []
     },
     {
       "module": "vibe_cading.lego_adapters.servos.sg90.servo_mount",
@@ -1484,7 +1544,10 @@
           "params": []
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ]
     },
     {
       "module": "vibe_cading.lego_adapters.servos.sg90.servo_mount",
@@ -1680,7 +1743,10 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ]
     },
     {
       "module": "vibe_cading.lego_adapters.servos.sg90.servo_mount",
@@ -1714,7 +1780,10 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ]
     },
     {
       "module": "vibe_cading.lego_adapters.servos.sg90.servo_mount_half",
@@ -1901,7 +1970,10 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ]
     },
     {
       "module": "vibe_cading.lego_adapters.servos.shaft",
@@ -1971,7 +2043,11 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid",
+        "cutter"
+      ]
     },
     {
       "module": "vibe_cading.lego_adapters.servos.shaft_body",
@@ -2050,7 +2126,10 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ]
     },
     {
       "module": "vibe_cading.lego_adapters.servos.shaft_crown",
@@ -2165,7 +2244,10 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ]
     },
     {
       "module": "vibe_cading.lego_adapters.technic_axle_to_bearing_sleeve",
@@ -2217,13 +2299,16 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ]
     },
     {
       "module": "vibe_cading.lego_adapters.technic_pin_hole_bushing",
       "name": "TechnicPinHoleBushing",
       "fqn": "vibe_cading.lego_adapters.technic_pin_hole_bushing.TechnicPinHoleBushing",
-      "doc": "Plain round bushing that fits into a real Lego Technic pin hole.\n\nA two-cylinder union (barrel + optional retaining flange) with a single\nclearance through-bore, bridging a real Lego Technic pin hole\n(``PIN_HOLE_DIAMETER`` = 4.8 mm) to a machine screw \u2014 M3 by default, or\nany size via ``bore_nominal_diameter`` (e.g.\n``MetricMachineScrew.from_size(\"M2\", length=1.0).clearance_diameter``\nfor an M2 variant). Every diameter is derived from ``PIN_HOLE_DIAMETER``\n/ the screw's clearance catalog entry and the active\n:class:`~vibe_cading.print_settings.ToleranceProfile` \u2014 nothing here is\na hardcoded magic number.\n\nOrigin / datum\n---------------\n``(0, 0, 0)`` is the boundary between the barrel and the optional\nflange, with the bore axis on ``+Z``. ``length`` is the TOTAL axial\nspan of the whole part \u2014 barrel plus flange combined, when the flange\nis enabled \u2014 chosen so that a caller sets ``length`` to the target\ninsertion depth (e.g. one beam thickness) and gets exactly that depth\nback, regardless of the ``flange`` flag. Concretely: the optional\nflange occupies ``Z in [-flange_thickness, 0]`` (nested inside the\nreal beam's own counterbore recess, see *Flange* below \u2014 it is NOT\nextra length beyond the beam), and the barrel occupies\n``Z in [0, length - flange_thickness]`` when ``flange=True`` or\n``Z in [0, length]`` when ``flange=False``. Either way the total\nZ-span (``bbox.zmax - bbox.zmin``) equals ``length``.\n\n**This means the barrel's own Z-extent is NOT invariant under the**\n**``flange`` flag** \u2014 toggling ``flange`` off at a fixed ``length``\nmakes the barrel ``flange_thickness`` mm longer, because that length\nis no longer reserved for the nested flange. This is deliberate: a\ncaller reasons about ``length`` as \"how deep a hole this bushing\nfills,\" and that quantity \u2014 not the barrel-only length \u2014 is what must\nstay invariant against the beam it is sized for.\n\nOuter-diameter formula (male fit \u2014 sign is NEGATED vs. female holes)\n----------------------------------------------------------------------\n``OD = PIN_HOLE_DIAMETER - 2 * getattr(profile, fit).radial``, default\n``fit=\"slip\"`` (see *Why the default is `slip`, not `press`* below).\nThe sign is the opposite of every existing ``fit`` consumer in this\ncodebase (e.g. ``TechnicPinHole``'s ``PIN_HOLE_DIAMETER + 2 *\ngrade.radial``), and that is correct: every existing consumer sizes a\nprinted VOID against a rigid real part, so \"widen the hole\" is \"add\nmaterial removal\". This class sizes a printed PEG against a rigid\nreal hole, so \"add material removal\" instead *shrinks* the peg \u2014\nhence the ``-`` sign. Subtraction is also the only sign that preserves\ngrade monotonicity (shipped ``fdm_standard``: ``press.radial=0.04 <\nslip.radial=0.05 < free.radial=0.15``, so subtraction gives ``press``\nOD (4.72) > ``slip`` OD (4.70) > ``free`` OD (4.50) \u2014 \"press\" is\nalways the largest / tightest peg, matching\n``docs/print-tolerances.md``, regardless of which grade the *default*\nhappens to be. Addition would invert this ordering.\n\n**Why the default is `slip`, not `press` \u2014 measured, not assumed.**\nAn earlier revision defaulted to ``fit=\"press\"``, reasoning that a\nfriction-fit bushing *should* want the tightest grade. A printed and\nmeasured M3 unit (PETG, `fdm_standard`-equivalent calibration)\ncontradicted that: the OD landed within measurement error of the\n*modelled* 4.72 mm target \u2014 0.08 mm **under** the 4.8 mm nominal pin\nhole \u2014 and it spun freely, exactly what \"under nominal\" predicts.\n``press`` at the shipped radial values does not model genuine\ninterference on this printer; it models a fit that behaves like\n``slip``. Rather than ship a `press` label a calibrated user will\nreliably find loose, the default is `slip` \u2014 the grade whose *name*\nmatches the measured behavior. A user who wants to chase true\ninterference can still pass ``fit=\"press\"`` explicitly and calibrate\na **negative** ``press.radial`` (see\n:func:`~vibe_cading.print_settings.get_profile`) \u2014 but that is now an\nopt-in, not the default promise.\n\nBore\n----\nThe bore is an M3 clearance hole sized as\n``bore_nominal_diameter + 2 * getattr(profile, bore_fit).radial``\n(ordinary female/void sign convention \u2014 unlike ``fit`` above, this is\nNOT inverted). It is cut with a hand-rolled through-hole cutter\n(same ``_THROUGH_OVERCUT`` convention as\n:class:`~vibe_cading.mechanical.holes.ClearanceHole`, but with a\ncaller-selectable grade \u2014 ``ClearanceHole`` itself hardcodes\n``free.radial`` with no override), never\n``MetricMachineScrew.to_cutter()``, which delegates to a counterbore\ncutter that would blow a \u00d85.5 mm x 3.0 mm-deep crater through this\npart's thin flange and barrel.\n\n``fit`` and ``bore_fit`` are INDEPENDENT \u2014 ``fit`` governs the OD only,\n``bore_fit`` governs the bore only. Default ``bore_fit=\"slip\"``: a\nscrew must still pass through *freely* (this is a clearance hole, not\na thread), but \"slip\" removes the rattle \"free\" leaves at the default\nM3 nominal. At defaults (OD 4.72, bore ``3.2 + 2*0.05`` = 3.30 on\n``fdm_standard``) this leaves a 0.71 mm wall \u2014 a user needing a\nthicker wall still calibrates the profile or ``bore_nominal_diameter``\ndownward, exactly as before, just against ``bore_fit``'s grade instead\nof an unconditional ``free``.\n\n``bore_nominal_diameter``, when given, replaces only the *nominal*\ncatalog diameter (e.g. M3's 3.2 -> M4's 4.3); profile widening via\n``bore_fit``'s grade always applies on top \u2014 unlike ``TechnicPinHole``'s\n``diameter=`` override, which wins as-is with no profile widening (that\ncarve-out exists solely for ``ToleranceGauge``, which has no analogue\nhere).\n\nFlange\n------\nA single optional retaining flange (default enabled, \u00d85.5 x 0.8 mm)\nsits strictly at ``Z <= 0``, nested inside the real beam's own\ncounterbore recess \u2014 its thickness is carved out of ``length``, not\nadded on top of it (see *Origin / datum* above). The default OD is\nthe midpoint between\n``PIN_HOLE_DIAMETER`` (4.8 mm) and the standard Technic pin-hole\ncounterbore diameter (``TECHNIC_PIN_CB_DIAMETER`` = 6.2 mm, from\n:mod:`vibe_cading.lego.cutters.technic_pin_hole`): wide enough that it\ncannot pass through the pin hole itself (it catches on the step\nbetween the through-hole and the counterbore), but narrow enough that\nit sinks *below* the beam's flat outer face into that counterbore\nrecess rather than standing proud on top of it. The default\n``flange_thickness`` (0.8 mm) is likewise kept under\n``TECHNIC_PIN_CB_DEPTH`` (1.0 mm) so the flange face never protrudes\npast the beam's outer face. It is deliberately NOT profile-widened \u2014\nit is a free-standing face touching nothing dimensionally critical, and\nthe fit against the counterbore step is not itself a friction fit.\n\nParameters\n----------\nlength:\n    TOTAL axial length of the whole part (mm) \u2014 barrel plus flange\n    combined when ``flange=True`` (the flange is nested within this\n    span, not additional to it; see *Origin / datum* above). Must be\n    strictly greater than ``flange_thickness`` when ``flange=True``.\n    Default ``BEAM_THICKNESS`` (7.8 mm) \u2014 one beam's worth of\n    insertion depth.\nfit:\n    Tolerance fit grade selector for the barrel OUTER diameter only \u2014\n    ``\"free\"`` / ``\"slip\"`` / ``\"press\"``. Default ``\"slip\"`` \u2014 see\n    *Why the default is `slip`, not `press`* above; pass\n    ``fit=\"press\"`` (with a calibrated negative ``press.radial``) if\n    you want to chase genuine interference instead. Independent of\n    ``bore_fit`` (see *Bore* above).\nbore_fit:\n    Tolerance fit grade selector for the BORE only \u2014 ``\"free\"`` /\n    ``\"slip\"`` / ``\"press\"``. Default ``\"slip\"`` (snug clearance\n    around the M3 screw shaft, no rattle). Ordinary female/void sign\n    convention (NOT inverted like ``fit``). Independent of ``fit``.\nflange:\n    Whether to add the retaining flange below ``Z=0``. Default\n    ``True``.\nflange_od:\n    Flange outer diameter (mm). Must be strictly greater than the\n    barrel OD or it cannot act as an axial stop. Default is the\n    midpoint between ``PIN_HOLE_DIAMETER`` and\n    ``TECHNIC_PIN_CB_DIAMETER`` (5.5 mm) \u2014 see *Flange* above.\nflange_thickness:\n    Flange axial thickness (mm). Must be strictly positive when\n    ``flange=True``. Default 0.8 mm, kept under\n    ``TECHNIC_PIN_CB_DEPTH`` (1.0 mm) \u2014 see *Flange* above.\nbore_nominal_diameter:\n    Explicit override for the bore's *nominal* (pre-profile) diameter\n    (mm). When ``None`` (the default), the nominal is\n    ``MetricMachineScrew.from_size(\"M3\").clearance_diameter`` (3.2 mm).\n    Profile widening via ``free.radial`` always applies on top of\n    whichever nominal is in effect.\nprofile:\n    Manufacturing tolerance profile. Accepts a\n    :class:`~vibe_cading.print_settings.ToleranceProfile` instance, a\n    string profile name (resolved via\n    :func:`~vibe_cading.print_settings.get_profile`), or ``None`` to\n    resolve the process-global default profile (honouring the\n    ``PRINT_PROFILE`` env override).",
+      "doc": "Plain round bushing that fits into a real Lego Technic pin hole.\n\nA two-cylinder union (barrel + optional retaining flange) with a single\nclearance through-bore, bridging a real Lego Technic pin hole\n(``PIN_HOLE_DIAMETER`` = 4.8 mm) to a machine screw \u2014 M3 by default, or\nany size via ``bore_nominal_diameter`` (e.g.\n``MetricMachineScrew.from_size(\"M2\", length=1.0).clearance_diameter``\nfor an M2 variant). Every diameter is derived from ``PIN_HOLE_DIAMETER``\n/ the screw's clearance catalog entry and the active\n:class:`~vibe_cading.print_settings.ToleranceProfile` \u2014 nothing here is\na hardcoded magic number.\n\nOrigin / datum\n---------------\n``(0, 0, 0)`` is the boundary between the barrel and the optional\nflange, with the bore axis on ``+Z``. ``length`` is the TOTAL axial\nspan of the whole part \u2014 barrel plus flange combined, when the flange\nis enabled \u2014 chosen so that a caller sets ``length`` to the target\ninsertion depth (e.g. one beam thickness) and gets exactly that depth\nback, regardless of the ``flange`` flag. Concretely: the optional\nflange occupies ``Z in [-flange_thickness, 0]`` (nested inside the\nreal beam's own counterbore recess, see *Flange* below \u2014 it is NOT\nextra length beyond the beam), and the barrel occupies\n``Z in [0, length - flange_thickness]`` when ``flange=True`` or\n``Z in [0, length]`` when ``flange=False``. Either way the total\nZ-span (``bbox.zmax - bbox.zmin``) equals ``length``.\n\n**This means the barrel's own Z-extent is NOT invariant under the**\n**``flange`` flag** \u2014 toggling ``flange`` off at a fixed ``length``\nmakes the barrel ``flange_thickness`` mm longer, because that length\nis no longer reserved for the nested flange. This is deliberate: a\ncaller reasons about ``length`` as \"how deep a hole this bushing\nfills,\" and that quantity \u2014 not the barrel-only length \u2014 is what must\nstay invariant against the beam it is sized for.\n\nOuter-diameter formula (male fit \u2014 sign is NEGATED vs. female holes)\n----------------------------------------------------------------------\n``OD = PIN_HOLE_DIAMETER - 2 * getattr(profile, fit).radial``, default\n``fit=\"slip\"`` (see *Why the default is `slip`, not `press`* below).\nThe sign is the opposite of every existing ``fit`` consumer in this\ncodebase (e.g. ``TechnicPinHole``'s ``PIN_HOLE_DIAMETER + 2 *\ngrade.radial``), and that is correct: every existing consumer sizes a\nprinted VOID against a rigid real part, so \"widen the hole\" is \"add\nmaterial removal\". This class sizes a printed PEG against a rigid\nreal hole, so \"add material removal\" instead *shrinks* the peg \u2014\nhence the ``-`` sign. Subtraction is also the only sign that preserves\ngrade monotonicity (shipped ``fdm_standard``: ``press.radial=0.04 <\nslip.radial=0.05 < free.radial=0.15``, so subtraction gives ``press``\nOD (4.72) > ``slip`` OD (4.70) > ``free`` OD (4.50) \u2014 \"press\" is\nalways the largest / tightest peg, matching\n``docs/print-tolerances.md``, regardless of which grade the *default*\nhappens to be. Addition would invert this ordering.\n\n**Why the default is `slip`, not `press` \u2014 measured, not assumed.**\nAn earlier revision defaulted to ``fit=\"press\"``, reasoning that a\nfriction-fit bushing *should* want the tightest grade. A printed and\nmeasured M3 unit (PETG, `fdm_standard`-equivalent calibration)\ncontradicted that: the OD landed within measurement error of the\n*modelled* 4.72 mm target \u2014 0.08 mm **under** the 4.8 mm nominal pin\nhole \u2014 and it spun freely, exactly what \"under nominal\" predicts.\n``press`` at the shipped radial values does not model genuine\ninterference on this printer; it models a fit that behaves like\n``slip``. Rather than ship a `press` label a calibrated user will\nreliably find loose, the default is `slip` \u2014 the grade whose *name*\nmatches the measured behavior. A user who wants to chase true\ninterference can still pass ``fit=\"press\"`` explicitly and calibrate\na **negative** ``press.radial`` (see\n:mod:`~vibe_cading.print_settings`) \u2014 but that is now an\nopt-in, not the default promise.\n\nBore\n----\nThe bore is an M3 clearance hole sized as\n``bore_nominal_diameter + 2 * getattr(profile, bore_fit).radial``\n(ordinary female/void sign convention \u2014 unlike ``fit`` above, this is\nNOT inverted). It is cut with a hand-rolled through-hole cutter\n(same ``_THROUGH_OVERCUT`` convention as\n:class:`~vibe_cading.mechanical.holes.ClearanceHole`, but with a\ncaller-selectable grade \u2014 ``ClearanceHole`` itself hardcodes\n``free.radial`` with no override), never\n``MetricMachineScrew.to_cutter()``, which delegates to a counterbore\ncutter that would blow a \u00d85.5 mm x 3.0 mm-deep crater through this\npart's thin flange and barrel.\n\n``fit`` and ``bore_fit`` are INDEPENDENT \u2014 ``fit`` governs the OD only,\n``bore_fit`` governs the bore only. Default ``bore_fit=\"slip\"``: a\nscrew must still pass through *freely* (this is a clearance hole, not\na thread), but \"slip\" removes the rattle \"free\" leaves at the default\nM3 nominal. At defaults (OD 4.72, bore ``3.2 + 2*0.05`` = 3.30 on\n``fdm_standard``) this leaves a 0.71 mm wall \u2014 a user needing a\nthicker wall still calibrates the profile or ``bore_nominal_diameter``\ndownward, exactly as before, just against ``bore_fit``'s grade instead\nof an unconditional ``free``.\n\n``bore_nominal_diameter``, when given, replaces only the *nominal*\ncatalog diameter (e.g. M3's 3.2 -> M4's 4.3); profile widening via\n``bore_fit``'s grade always applies on top \u2014 unlike ``TechnicPinHole``'s\n``diameter=`` override, which wins as-is with no profile widening (that\ncarve-out exists solely for ``ToleranceGauge``, which has no analogue\nhere).\n\nFlange\n------\nA single optional retaining flange (default enabled, \u00d85.5 x 0.8 mm)\nsits strictly at ``Z <= 0``, nested inside the real beam's own\ncounterbore recess \u2014 its thickness is carved out of ``length``, not\nadded on top of it (see *Origin / datum* above). The default OD is\nthe midpoint between\n``PIN_HOLE_DIAMETER`` (4.8 mm) and the standard Technic pin-hole\ncounterbore diameter (``TECHNIC_PIN_CB_DIAMETER`` = 6.2 mm, from\n:mod:`vibe_cading.lego.cutters.technic_pin_hole`): wide enough that it\ncannot pass through the pin hole itself (it catches on the step\nbetween the through-hole and the counterbore), but narrow enough that\nit sinks *below* the beam's flat outer face into that counterbore\nrecess rather than standing proud on top of it. The default\n``flange_thickness`` (0.8 mm) is likewise kept under\n``TECHNIC_PIN_CB_DEPTH`` (1.0 mm) so the flange face never protrudes\npast the beam's outer face. It is deliberately NOT profile-widened \u2014\nit is a free-standing face touching nothing dimensionally critical, and\nthe fit against the counterbore step is not itself a friction fit.\n\nParameters\n----------\nlength:\n    TOTAL axial length of the whole part (mm) \u2014 barrel plus flange\n    combined when ``flange=True`` (the flange is nested within this\n    span, not additional to it; see *Origin / datum* above). Must be\n    strictly greater than ``flange_thickness`` when ``flange=True``.\n    Default ``BEAM_THICKNESS`` (7.8 mm) \u2014 one beam's worth of\n    insertion depth.\nfit:\n    Tolerance fit grade selector for the barrel OUTER diameter only \u2014\n    ``\"free\"`` / ``\"slip\"`` / ``\"press\"``. Default ``\"slip\"`` \u2014 see\n    *Why the default is `slip`, not `press`* above; pass\n    ``fit=\"press\"`` (with a calibrated negative ``press.radial``) if\n    you want to chase genuine interference instead. Independent of\n    ``bore_fit`` (see *Bore* above).\nbore_fit:\n    Tolerance fit grade selector for the BORE only \u2014 ``\"free\"`` /\n    ``\"slip\"`` / ``\"press\"``. Default ``\"slip\"`` (snug clearance\n    around the M3 screw shaft, no rattle). Ordinary female/void sign\n    convention (NOT inverted like ``fit``). Independent of ``fit``.\nflange:\n    Whether to add the retaining flange below ``Z=0``. Default\n    ``True``.\nflange_od:\n    Flange outer diameter (mm). Must be strictly greater than the\n    barrel OD or it cannot act as an axial stop. Default is the\n    midpoint between ``PIN_HOLE_DIAMETER`` and\n    ``TECHNIC_PIN_CB_DIAMETER`` (5.5 mm) \u2014 see *Flange* above.\nflange_thickness:\n    Flange axial thickness (mm). Must be strictly positive when\n    ``flange=True``. Default 0.8 mm, kept under\n    ``TECHNIC_PIN_CB_DEPTH`` (1.0 mm) \u2014 see *Flange* above.\nbore_nominal_diameter:\n    Explicit override for the bore's *nominal* (pre-profile) diameter\n    (mm). When ``None`` (the default), the nominal is\n    ``MetricMachineScrew.from_size(\"M3\").clearance_diameter`` (3.2 mm).\n    Profile widening via ``free.radial`` always applies on top of\n    whichever nominal is in effect.\nprofile:\n    Manufacturing tolerance profile. Accepts a\n    :class:`~vibe_cading.print_settings.ToleranceProfile` instance, a\n    string profile name (resolved via\n    :func:`~vibe_cading.print_settings.resolve_profile`), or ``None`` to\n    resolve the process-global default profile (honouring the\n    ``PRINT_PROFILE`` env override).",
       "constructors": [
         {
           "kind": "init",
@@ -2311,7 +2396,7 @@
             },
             {
               "name": "profile",
-              "type": "ToleranceProfile | str | None",
+              "type": "ProfileSpec",
               "required": false,
               "default": "None",
               "units": null,
@@ -2321,13 +2406,16 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ]
     },
     {
       "module": "vibe_cading.mechanical.bearings",
       "name": "Bearing",
       "fqn": "vibe_cading.mechanical.bearings.Bearing",
-      "doc": "Parametric radial ball bearing.\n\nGenerates representations of standard bearings and provides\nsubtractive cutter tools to create housing pockets with\nappropriate clearances for 3D printed press-fits.\n\nParameters\n----------\ninner_diameter : float\n    Inside diameter (shaft hole size).\nouter_diameter : float\n    Outside diameter.\nthickness : float\n    Axial width of the bearing.\nflange_diameter : float | None\n    Outside diameter of the flange (if it is a flanged bearing).\nflange_thickness : float | None\n    Thickness of the flange.",
+      "doc": "Parametric radial ball bearing.\n\nGenerates representations of standard bearings and provides\nsubtractive cutter tools to create housing pockets with\nappropriate clearances for 3D printed press-fits.\n\nImplements :class:`~vibe_cading.protocols.PartProtocol` (``.solid -> Solid``)\nand deliberately exposes a **multi-cutter API** (:meth:`outer_pocket`,\n:meth:`shaft_cutter`) outside single-cutter\n:class:`~vibe_cading.protocols.CutterProtocol` because a bearing has two\ndistinct mating interfaces (outer housing bore and inner shaft pass-through).\n\nParameters\n----------\ninner_diameter : float\n    Inside diameter (shaft hole size).\nouter_diameter : float\n    Outside diameter.\nthickness : float\n    Axial width of the bearing.\nflange_diameter : float | None\n    Outside diameter of the flange (if it is a flanged bearing).\nflange_thickness : float | None\n    Thickness of the flange.",
       "constructors": [
         {
           "kind": "init",
@@ -2415,7 +2503,10 @@
           "params": []
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ]
     },
     {
       "module": "vibe_cading.mechanical.calibration.m3_clearance_gauge",
@@ -2476,7 +2567,10 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ]
     },
     {
       "module": "vibe_cading.mechanical.calibration.m3_nut_pocket_gauge",
@@ -2537,7 +2631,10 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ]
     },
     {
       "module": "vibe_cading.mechanical.enclosures.knob",
@@ -2616,7 +2713,10 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ]
     },
     {
       "module": "vibe_cading.mechanical.enclosures.pcb_standoff",
@@ -2672,11 +2772,23 @@
               "units": "mm",
               "allowed_values": null,
               "value_doc": null
+            },
+            {
+              "name": "profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
             }
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ]
     },
     {
       "module": "vibe_cading.mechanical.enclosures.ventilation",
@@ -2737,7 +2849,11 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid",
+        "cutter"
+      ]
     },
     {
       "module": "vibe_cading.mechanical.enclosures.ventilation",
@@ -2807,7 +2923,11 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid",
+        "cutter"
+      ]
     },
     {
       "module": "vibe_cading.mechanical.enclosures.zip_tie",
@@ -2877,7 +2997,10 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ]
     },
     {
       "module": "vibe_cading.mechanical.gears.bevel",
@@ -2961,7 +3084,10 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ]
     },
     {
       "module": "vibe_cading.mechanical.gears.bore",
@@ -2993,7 +3119,8 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": null,
+      "capabilities": []
     },
     {
       "module": "vibe_cading.mechanical.gears.bore",
@@ -3017,7 +3144,8 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": null,
+      "capabilities": []
     },
     {
       "module": "vibe_cading.mechanical.gears.bore",
@@ -3057,7 +3185,8 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": null,
+      "capabilities": []
     },
     {
       "module": "vibe_cading.mechanical.gears.bore",
@@ -3081,7 +3210,8 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": null,
+      "capabilities": []
     },
     {
       "module": "vibe_cading.mechanical.gears.helical",
@@ -3165,7 +3295,10 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ]
     },
     {
       "module": "vibe_cading.mechanical.gears.rack",
@@ -3222,7 +3355,10 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ]
     },
     {
       "module": "vibe_cading.mechanical.gears.spur",
@@ -3289,7 +3425,10 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ]
     },
     {
       "module": "vibe_cading.mechanical.hinge",
@@ -3394,7 +3533,7 @@
             },
             {
               "name": "profile",
-              "type": "ToleranceProfile",
+              "type": "ProfileSpec",
               "required": false,
               "default": "None",
               "units": null,
@@ -3404,7 +3543,10 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ]
     },
     {
       "module": "vibe_cading.mechanical.holes",
@@ -3435,9 +3577,9 @@
             },
             {
               "name": "profile",
-              "type": "ToleranceProfile | str",
+              "type": "ProfileSpec",
               "required": false,
-              "default": "'fdm_standard'",
+              "default": "None",
               "units": null,
               "allowed_values": null,
               "value_doc": null
@@ -3445,7 +3587,11 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid",
+        "cutter"
+      ]
     },
     {
       "module": "vibe_cading.mechanical.holes",
@@ -3476,9 +3622,9 @@
             },
             {
               "name": "profile",
-              "type": "ToleranceProfile | str",
+              "type": "ProfileSpec",
               "required": false,
-              "default": "'fdm_standard'",
+              "default": "None",
               "units": null,
               "allowed_values": null,
               "value_doc": null
@@ -3486,7 +3632,11 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid",
+        "cutter"
+      ]
     },
     {
       "module": "vibe_cading.mechanical.holes",
@@ -3551,9 +3701,9 @@
             },
             {
               "name": "profile",
-              "type": "ToleranceProfile | str",
+              "type": "ProfileSpec",
               "required": false,
-              "default": "'fdm_standard'",
+              "default": "None",
               "units": null,
               "allowed_values": null,
               "value_doc": null
@@ -3561,7 +3711,11 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid",
+        "cutter"
+      ]
     },
     {
       "module": "vibe_cading.mechanical.holes",
@@ -3608,9 +3762,9 @@
             },
             {
               "name": "profile",
-              "type": "ToleranceProfile | str",
+              "type": "ProfileSpec",
               "required": false,
-              "default": "'fdm_standard'",
+              "default": "None",
               "units": null,
               "allowed_values": null,
               "value_doc": null
@@ -3618,7 +3772,11 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid",
+        "cutter"
+      ]
     },
     {
       "module": "vibe_cading.mechanical.holes",
@@ -3657,9 +3815,9 @@
             },
             {
               "name": "profile",
-              "type": "ToleranceProfile | str",
+              "type": "ProfileSpec",
               "required": false,
-              "default": "'fdm_standard'",
+              "default": "None",
               "units": null,
               "allowed_values": null,
               "value_doc": null
@@ -3667,7 +3825,11 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid",
+        "cutter"
+      ]
     },
     {
       "module": "vibe_cading.mechanical.holes",
@@ -3706,9 +3868,9 @@
             },
             {
               "name": "profile",
-              "type": "ToleranceProfile | str",
+              "type": "ProfileSpec",
               "required": false,
-              "default": "'fdm_standard'",
+              "default": "None",
               "units": null,
               "allowed_values": null,
               "value_doc": null
@@ -3716,7 +3878,11 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid",
+        "cutter"
+      ]
     },
     {
       "module": "vibe_cading.mechanical.holes",
@@ -3756,9 +3922,9 @@
             },
             {
               "name": "profile",
-              "type": "ToleranceProfile | str",
+              "type": "ProfileSpec",
               "required": false,
-              "default": "'fdm_standard'",
+              "default": "None",
               "units": null,
               "allowed_values": null,
               "value_doc": null
@@ -3766,7 +3932,11 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid",
+        "cutter"
+      ]
     },
     {
       "module": "vibe_cading.mechanical.inserts",
@@ -3902,7 +4072,10 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".to_cutter()",
+      "capabilities": [
+        "cutter"
+      ]
     },
     {
       "module": "vibe_cading.mechanical.joints.dovetail",
@@ -3959,7 +4132,12 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid",
+        "cutter",
+        "male"
+      ]
     },
     {
       "module": "vibe_cading.mechanical.joints.snap_fit",
@@ -4038,7 +4216,12 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid",
+        "cutter",
+        "male"
+      ]
     },
     {
       "module": "vibe_cading.mechanical.magnets",
@@ -4084,7 +4267,11 @@
           "params": []
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid",
+        "cutter"
+      ]
     },
     {
       "module": "vibe_cading.mechanical.magnets",
@@ -4134,7 +4321,11 @@
           "params": []
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid",
+        "cutter"
+      ]
     },
     {
       "module": "vibe_cading.mechanical.nuts.metric",
@@ -4198,7 +4389,11 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid",
+        "cutter"
+      ]
     },
     {
       "module": "vibe_cading.mechanical.nuts.metric",
@@ -4261,7 +4456,11 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid",
+        "cutter"
+      ]
     },
     {
       "module": "vibe_cading.mechanical.nuts.metric",
@@ -4324,7 +4523,11 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid",
+        "cutter"
+      ]
     },
     {
       "module": "vibe_cading.mechanical.nuts.tnut",
@@ -4408,7 +4611,11 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid",
+        "cutter"
+      ]
     },
     {
       "module": "vibe_cading.mechanical.screws.drives",
@@ -4440,7 +4647,10 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".to_cutter()",
+      "capabilities": [
+        "cutter"
+      ]
     },
     {
       "module": "vibe_cading.mechanical.screws.drives",
@@ -4501,7 +4711,10 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".to_cutter()",
+      "capabilities": [
+        "cutter"
+      ]
     },
     {
       "module": "vibe_cading.mechanical.screws.drives",
@@ -4541,7 +4754,10 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".to_cutter()",
+      "capabilities": [
+        "cutter"
+      ]
     },
     {
       "module": "vibe_cading.mechanical.screws.drives",
@@ -4606,7 +4822,10 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".to_cutter()",
+      "capabilities": [
+        "cutter"
+      ]
     },
     {
       "module": "vibe_cading.mechanical.screws.imperial",
@@ -4746,7 +4965,11 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid",
+        "cutter"
+      ]
     },
     {
       "module": "vibe_cading.mechanical.screws.metric",
@@ -4911,7 +5134,11 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid",
+        "cutter"
+      ]
     },
     {
       "module": "vibe_cading.mechanical.screws.plastics",
@@ -5065,7 +5292,11 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid",
+        "cutter"
+      ]
     },
     {
       "module": "vibe_cading.mechanical.screws.setscrew",
@@ -5168,7 +5399,11 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid",
+        "cutter"
+      ]
     },
     {
       "module": "vibe_cading.mechanical.screws.wood",
@@ -5233,7 +5468,11 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid",
+        "cutter"
+      ]
     },
     {
       "module": "vibe_cading.mechanical.standoffs",
@@ -5348,7 +5587,11 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid",
+        "cutter"
+      ]
     },
     {
       "module": "vibe_cading.mechanical.tolerance_gauge",
@@ -5373,7 +5616,10 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ]
     },
     {
       "module": "vibe_cading.print_settings",
@@ -5415,7 +5661,8 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": null,
+      "capabilities": []
     },
     {
       "module": "vibe_cading.print_settings",
@@ -5463,13 +5710,14 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": null,
+      "capabilities": []
     },
     {
       "module": "vibe_cading.rc.arrma_223s_esc_mount",
       "name": "Arrma223sEscMount",
       "fqn": "vibe_cading.rc.arrma_223s_esc_mount.Arrma223sEscMount",
-      "doc": "ESC/receiver-box mount plate for the Arrma 223S platform, replacing\nthe stock BLX185 3S motor plate.\n\n(0, 0, 0) is the shared mating face that contacts the chassis rail.\n``body_thickness`` (the plate's own full thickness, extruded from\nZ=0) is a *derived*, read-only property \u2014 ``base_thickness +\naccessory_thickness`` \u2014 NOT a constructor parameter. The arm and\nsouth ear occupy only the plate's own top ``accessory_thickness``\nband (Z \u2208 [base_thickness, body_thickness]), flush with the plate's\ntop face; they do not extend past it (see the module docstring's\n2026-09-01 correction note for the full rationale \u2014 the accessory\nthickness is added ON TOP OF the base thickness, not stacked as a\nseparate perched layer).\n\nParameters\n----------\nbase_thickness : float\n    Plate slab's own base thickness (mm) before the accessory band\n    is added on top. Independent of ``accessory_thickness``.\naccessory_thickness : float\n    Thickness (mm) of the top band the arm and south ear occupy;\n    also the amount added on top of ``base_thickness`` to form the\n    plate's full ``body_thickness``. Independent of\n    ``base_thickness``.\nmaterial : str | None\n    Tolerance profile name resolved via\n    :func:`vibe_cading.print_settings.get_profile` (shipped keys:\n    ``fdm_standard`` / ``resin_precise`` / ``cnc`` / ``petg``, plus\n    any user-defined ``print_profiles_user.json`` entry). Defaults to\n    ``\"petg\"`` \u2014 this mount sits next to a motor/ESC, and PETG's heat\n    resistance matters more here than for a generic part; pass an\n    explicit name (or ``None`` to defer to the project's configured\n    ``PRINT_PROFILE`` env default) to calibrate for a different\n    printer/material.",
+      "doc": "ESC/receiver-box mount plate for the Arrma 223S platform, replacing\nthe stock BLX185 3S motor plate.\n\n(0, 0, 0) is the shared mating face that contacts the chassis rail.\n``body_thickness`` (the plate's own full thickness, extruded from\nZ=0) is a *derived*, read-only property \u2014 ``base_thickness +\naccessory_thickness`` \u2014 NOT a constructor parameter. The arm and\nsouth ear occupy only the plate's own top ``accessory_thickness``\nband (Z \u2208 [base_thickness, body_thickness]), flush with the plate's\ntop face; they do not extend past it (see the module docstring's\n2026-09-01 correction note for the full rationale \u2014 the accessory\nthickness is added ON TOP OF the base thickness, not stacked as a\nseparate perched layer).\n\nParameters\n----------\nbase_thickness : float\n    Plate slab's own base thickness (mm) before the accessory band\n    is added on top. Independent of ``accessory_thickness``.\naccessory_thickness : float\n    Thickness (mm) of the top band the arm and south ear occupy;\n    also the amount added on top of ``base_thickness`` to form the\n    plate's full ``body_thickness``. Independent of\n    ``base_thickness``.\nmaterial : ProfileSpec\n    Tolerance profile or profile name resolved via\n    :func:`vibe_cading.print_settings.resolve_profile` (shipped keys:\n    ``fdm_standard`` / ``resin_precise`` / ``cnc`` / ``petg``, plus\n    any user-defined ``print_profiles_user.json`` entry). Defaults to\n    ``\"petg\"`` \u2014 this mount sits next to a motor/ESC, and PETG's heat\n    resistance matters more here than for a generic part; pass an\n    explicit name, :class:`~vibe_cading.print_settings.ToleranceProfile`\n    (or ``None`` to defer to the project's configured\n    ``PRINT_PROFILE`` env default) to calibrate for a different\n    printer/material.",
       "constructors": [
         {
           "kind": "init",
@@ -5496,7 +5744,7 @@
             },
             {
               "name": "material",
-              "type": "str | None",
+              "type": "ProfileSpec",
               "required": false,
               "default": "'petg'",
               "units": null,
@@ -5506,13 +5754,16 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ]
     },
     {
       "module": "vibe_cading.rc.arrma_granite_wing_spacer",
       "name": "ArrmaGraniteWingSpacer",
       "fqn": "vibe_cading.rc.arrma_granite_wing_spacer.ArrmaGraniteWingSpacer",
-      "doc": "Crack-resistant Open-X wing-mount spacer for Arrma Granite stand plates.\n\nCombines two full-thickness ``Z \u2208 [0, thickness]`` ``R3`` rounded-rectangle\nend columns matched to the ``33.0 \u00d7 14.0 mm`` Arrma stand plates centered at\n``(\u00b1hole_spacing / 2, 0)``, intersecting diagonal X-arms across the open\ncenter gap, and a compact central spine carrying a ``+Z`` Y-direction\nkeyway groove. Origin ``(0, 0, 0)`` lies at the geometric center of the flat\ncounterbore mating face (the print bed plane ``Z = 0``).\n\nParameters\n----------\nthickness : float\n    Primary spacer thickness between the two mating faces (mm). Default ``20.0``.\nhole_spacing : float\n    Center-to-center spacing along X between the two mounting holes (mm). Default ``40.0``.\nwidth : float\n    Overall outer width along X spanning both stand columns (mm). Default ``54.0``.\nheight : float\n    Overall outer length along Y matching each stand pad (mm). Default ``33.0``.\nend_corner_radius : float\n    Plan-view corner fillet radius on each ``33 \u00d7 14 mm`` end column (mm). Default ``3.0``.\nscrew_size : Literal[\"M2\", \"M2.5\", \"M3\", \"M4\", \"M5\"]\n    Metric fastener size controlling clearance bore diameter via\n    ``METRIC_SIZES`` and ``profile.free.radial``.\n    Allowed values: ``\"M2\"``, ``\"M2.5\"``, ``\"M3\"``, ``\"M4\"``, ``\"M5\"``.\nboss_diameter : float\n    Nominal outer diameter of each raised ``+Z`` locating boss (mm). Default ``7.0``.\nboss_height : float\n    Height of each ``+Z`` locating boss above ``Z = thickness`` (mm). Default ``2.0``.\narm_width : float\n    In-plane structural width of each diagonal X-brace arm (mm). Default ``4.5``.\ncenter_spine_width : float\n    Center spine width along X at ``X = 0`` (mm). Default ``7.0``.\ncenter_spine_length : float\n    Center spine span along Y carrying the ``+Z`` Y-groove over the empty\n    underside (mm). Default ``22.0``.\ncenter_groove_width : float\n    Width along X of the recessed ``+Z`` center Y-direction groove (mm). Default ``2.5``.\ncenter_groove_depth : float\n    Depth along ``-Z`` from ``Z = thickness`` of the center Y-direction groove\n    (mm; set ``0.0`` to omit). Default ``4.5``.\ngroove_chamfer : float\n    45-degree entry bevel along the ``+Z`` mouth of the center groove (mm). Default ``0.3``.\narm_fillet : float\n    Vertical ``|Z`` blend radius at outer X-arm intersections with the center spine\n    and end columns (mm). Default ``2.0``.\nwindow_fillet : float\n    Vertical ``|Z`` blend radius inside the left and right triangular side\n    cutouts (mm). Default ``2.0``.\nbed_chamfer : float\n    45-degree elephant's-foot chamfer at ``Z = 0`` outer, window, and\n    counterbore mouths (mm). Default ``0.4``.\ntop_chamfer : float\n    45-degree edge chamfer on the ``Z = thickness`` outer and window rims (mm). Default ``0.4``.\nboss_chamfer : float\n    45-degree outer lead-in chamfer at the top of each ``+Z`` locating boss (mm). Default ``0.3``.\nbore_chamfer : float\n    45-degree chamfer at the ``+Z`` exit of each through-bore (mm). Default ``0.2``.\nlayer_height : float\n    Target FDM layer height ``h`` used to size OH5 bridging steps (mm). Default ``0.2``.\nenable_honeycomb : bool\n    Open the vertical Z-walls with an FDM self-supporting regular flat-top\n    hexagon honeycomb lattice (horizontal top/bottom edges parallel to ``Y``\n    on end columns and parallel to the arm axis on diagonal X-arms; ``30\u00b0``\n    angled side walls; 32 cells total at 20 mm thickness) when ``True``.\n    Default ``True``.\nhoneycomb_deck : float\n    Solid top and bottom horizontal deck thickness above/below Z-wall\n    honeycomb cells (mm). Default ``3.0``.\nhoneycomb_wall : float\n    Minimum solid wall thickness preserved between adjacent honeycomb\n    cells (mm). Default ``1.6``.\nhoneycomb_web_thickness : float\n    Solid inner X-wall thickness retained at each end column behind the\n    recessed end-lobe honeycomb cells (mm). Default ``2.6``.\ncounterbore_bridge : Literal[\"stepped\", \"membrane\", \"none\"]\n    DfAM OH5 strategy for the downward-facing counterbore step at\n    ``Z = counterbore_depth``: ``\"stepped\"`` (OH5(b) two-layer slot-then-square\n    bridge), ``\"membrane\"`` (OH5(a) single-layer sacrificial plug), or\n    ``\"none\"`` (plain annular step).\nprofile : ToleranceProfile | str | None\n    Tolerance profile or profile name passed to\n    :func:`vibe_cading.print_settings.get_profile`. ``None`` uses the\n    active project default (``PRINT_PROFILE`` env or ``\"fdm_standard\"``).",
+      "doc": "Crack-resistant Open-X wing-mount spacer for Arrma Granite stand plates.\n\nCombines two full-thickness ``Z \u2208 [0, thickness]`` ``R3`` rounded-rectangle\nend columns matched to the ``33.0 \u00d7 14.0 mm`` Arrma stand plates centered at\n``(\u00b1hole_spacing / 2, 0)``, intersecting diagonal X-arms across the open\ncenter gap, and a compact central spine carrying a ``+Z`` Y-direction\nkeyway groove. Origin ``(0, 0, 0)`` lies at the geometric center of the flat\ncounterbore mating face (the print bed plane ``Z = 0``).\n\nParameters\n----------\nthickness : float\n    Primary spacer thickness between the two mating faces (mm). Default ``20.0``.\nhole_spacing : float\n    Center-to-center spacing along X between the two mounting holes (mm). Default ``40.0``.\nwidth : float\n    Overall outer width along X spanning both stand columns (mm). Default ``54.0``.\nheight : float\n    Overall outer length along Y matching each stand pad (mm). Default ``33.0``.\nend_corner_radius : float\n    Plan-view corner fillet radius on each ``33 \u00d7 14 mm`` end column (mm). Default ``3.0``.\nscrew_size : Literal[\"M2\", \"M2.5\", \"M3\", \"M4\", \"M5\"]\n    Metric fastener size controlling clearance bore diameter via\n    ``METRIC_SIZES`` and ``profile.free.radial``.\n    Allowed values: ``\"M2\"``, ``\"M2.5\"``, ``\"M3\"``, ``\"M4\"``, ``\"M5\"``.\nboss_diameter : float\n    Nominal outer diameter of each raised ``+Z`` locating boss (mm). Default ``7.0``.\nboss_height : float\n    Height of each ``+Z`` locating boss above ``Z = thickness`` (mm). Default ``2.0``.\narm_width : float\n    In-plane structural width of each diagonal X-brace arm (mm). Default ``4.5``.\ncenter_spine_width : float\n    Center spine width along X at ``X = 0`` (mm). Default ``7.0``.\ncenter_spine_length : float\n    Center spine span along Y carrying the ``+Z`` Y-groove over the empty\n    underside (mm). Default ``22.0``.\ncenter_groove_width : float\n    Width along X of the recessed ``+Z`` center Y-direction groove (mm). Default ``2.5``.\ncenter_groove_depth : float\n    Depth along ``-Z`` from ``Z = thickness`` of the center Y-direction groove\n    (mm; set ``0.0`` to omit). Default ``4.5``.\ngroove_chamfer : float\n    45-degree entry bevel along the ``+Z`` mouth of the center groove (mm). Default ``0.3``.\narm_fillet : float\n    Vertical ``|Z`` blend radius at outer X-arm intersections with the center spine\n    and end columns (mm). Default ``2.0``.\nwindow_fillet : float\n    Vertical ``|Z`` blend radius inside the left and right triangular side\n    cutouts (mm). Default ``2.0``.\nbed_chamfer : float\n    45-degree elephant's-foot chamfer at ``Z = 0`` outer, window, and\n    counterbore mouths (mm). Default ``0.4``.\ntop_chamfer : float\n    45-degree edge chamfer on the ``Z = thickness`` outer and window rims (mm). Default ``0.4``.\nboss_chamfer : float\n    45-degree outer lead-in chamfer at the top of each ``+Z`` locating boss (mm). Default ``0.3``.\nbore_chamfer : float\n    45-degree chamfer at the ``+Z`` exit of each through-bore (mm). Default ``0.2``.\nlayer_height : float\n    Target FDM layer height ``h`` used to size OH5 bridging steps (mm). Default ``0.2``.\nenable_honeycomb : bool\n    Open the vertical Z-walls with an FDM self-supporting regular flat-top\n    hexagon honeycomb lattice (horizontal top/bottom edges parallel to ``Y``\n    on end columns and parallel to the arm axis on diagonal X-arms; ``30\u00b0``\n    angled side walls; 32 cells total at 20 mm thickness) when ``True``.\n    Default ``True``.\nhoneycomb_deck : float\n    Solid top and bottom horizontal deck thickness above/below Z-wall\n    honeycomb cells (mm). Default ``3.0``.\nhoneycomb_wall : float\n    Minimum solid wall thickness preserved between adjacent honeycomb\n    cells (mm). Default ``1.6``.\nhoneycomb_web_thickness : float\n    Solid inner X-wall thickness retained at each end column behind the\n    recessed end-lobe honeycomb cells (mm). Default ``2.6``.\ncounterbore_bridge : Literal[\"stepped\", \"membrane\", \"none\"]\n    DfAM OH5 strategy for the downward-facing counterbore step at\n    ``Z = counterbore_depth``: ``\"stepped\"`` (OH5(b) two-layer slot-then-square\n    bridge), ``\"membrane\"`` (OH5(a) single-layer sacrificial plug), or\n    ``\"none\"`` (plain annular step).\nprofile : ProfileSpec\n    Tolerance profile or profile name resolved via\n    :func:`vibe_cading.print_settings.resolve_profile`. ``None`` uses the\n    active project default (``PRINT_PROFILE`` env or ``\"fdm_standard\"``).",
       "constructors": [
         {
           "kind": "init",
@@ -5775,7 +6026,7 @@
             },
             {
               "name": "profile",
-              "type": "ToleranceProfile | str | None",
+              "type": "ProfileSpec",
               "required": false,
               "default": "None",
               "units": null,
@@ -5785,13 +6036,16 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ]
     },
     {
       "module": "vibe_cading.rc.freespin_hex_hub",
       "name": "FreespinHexHub",
       "fqn": "vibe_cading.rc.freespin_hex_hub.FreespinHexHub",
-      "doc": "12 mm hex free-spinning wheel hub for RC front axles (non-driven).\n\n.. deprecated::\n    Superseded by\n    :class:`vibe_cading.rc.hex_hub_bearing.hex_hub_with_bearing.HexHubWithBearing`.\n    Kept for backward compatibility with its existing ``build.toml``\n    registration; may be removed in a future release. Instantiating\n    this class emits a :class:`DeprecationWarning`.\n\nThe hub body rotates freely around a fixed stub axle on two MR85-2RS\nball bearings, one seated in each end face.  This is the standard\nfront-wheel arrangement on 2WD RWD 1:10-scale RC cars: the axle is\nstatic and the hub (with wheel attached) spins on the bearings.\n\nThe outer profile is a hexagonal prism \u2014 the \"12 mm hex\" interface\naccepted by most 1:10-scale RC wheels.\n\nParameters\n----------\nhex_across_flats : float\n    Hex outer profile measured flat-to-flat (mm).  Default 12.0 mm\n    matches the standard RC 1:10-scale wheel hex mounting system.\nheight : float\n    Total axial length of the hub (mm).  Default 16.0 mm.\nbearing_od : float\n    Outer diameter of the bearing (mm).  Default 8.0 mm for MR85-2RS.\nbearing_width : float\n    Axial width of the bearing (mm).  Default 2.5 mm for MR85-2RS.\nbore_diameter : float\n    Centre bore diameter (mm).  Provides free running clearance around\n    the fixed stub axle; default 6.0 mm gives ~0.5 mm radial clearance\n    on a 5 mm axle.  The bore does *not* transmit torque.\nhex_chamfer : float\n    Chamfer size applied to all sharp edges of the hex prism (mm).\n    Breaks the 6 vertical corners and the 12 perimeter edges on the\n    top and bottom faces.  Default 0.5 mm.\nprofile : str | None\n    Tolerance profile name from ``print_profiles.json``.  ``None``\n    uses the globally-configured default (``PRINT_PROFILE``\n    env var, falling back to ``fdm_standard``).\n\n    The bearing pocket uses **free_fit** radial clearance so the\n    bearing drops in and pops out by hand on a typical FDM print.\n    Switch to ``slip_fit`` for a snugger seat, or ``press_fit`` for\n    an interference fit.",
+      "doc": "12 mm hex free-spinning wheel hub for RC front axles (non-driven).\n\n.. deprecated::\n    Superseded by\n    :class:`vibe_cading.rc.hex_hub_bearing.hex_hub_with_bearing.HexHubWithBearing`.\n    Kept for backward compatibility with its existing ``build.toml``\n    registration; may be removed in a future release. Instantiating\n    this class emits a :class:`DeprecationWarning`.\n\nThe hub body rotates freely around a fixed stub axle on two MR85-2RS\nball bearings, one seated in each end face.  This is the standard\nfront-wheel arrangement on 2WD RWD 1:10-scale RC cars: the axle is\nstatic and the hub (with wheel attached) spins on the bearings.\n\nThe outer profile is a hexagonal prism \u2014 the \"12 mm hex\" interface\naccepted by most 1:10-scale RC wheels.\n\nParameters\n----------\nhex_across_flats : float\n    Hex outer profile measured flat-to-flat (mm).  Default 12.0 mm\n    matches the standard RC 1:10-scale wheel hex mounting system.\nheight : float\n    Total axial length of the hub (mm).  Default 16.0 mm.\nbearing_od : float\n    Outer diameter of the bearing (mm).  Default 8.0 mm for MR85-2RS.\nbearing_width : float\n    Axial width of the bearing (mm).  Default 2.5 mm for MR85-2RS.\nbore_diameter : float\n    Centre bore diameter (mm).  Provides free running clearance around\n    the fixed stub axle; default 6.0 mm gives ~0.5 mm radial clearance\n    on a 5 mm axle.  The bore does *not* transmit torque.\nhex_chamfer : float\n    Chamfer size applied to all sharp edges of the hex prism (mm).\n    Breaks the 6 vertical corners and the 12 perimeter edges on the\n    top and bottom faces.  Default 0.5 mm.\nprofile : ProfileSpec\n    Tolerance profile or profile name resolved via\n    :func:`vibe_cading.print_settings.resolve_profile`. ``None``\n    uses the globally-configured default (``PRINT_PROFILE``\n    env var, falling back to ``fdm_standard``).\n\n    The bearing pocket uses **free_fit** radial clearance so the\n    bearing drops in and pops out by hand on a typical FDM print.\n    Switch to ``slip_fit`` for a snugger seat, or ``press_fit`` for\n    an interference fit.",
       "constructors": [
         {
           "kind": "init",
@@ -5854,7 +6108,7 @@
             },
             {
               "name": "profile",
-              "type": "str | None",
+              "type": "ProfileSpec",
               "required": false,
               "default": "None",
               "units": null,
@@ -5864,13 +6118,16 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ]
     },
     {
       "module": "vibe_cading.rc.hex_hub_bearing.bearing_hex_housing",
       "name": "BearingHexHousing",
       "fqn": "vibe_cading.rc.hex_hub_bearing.bearing_hex_housing.BearingHexHousing",
-      "doc": "Cylindrical housing sized to free-fit-house one MR85-2RS bearing.\n\nParameters\n----------\nhousing_od : float\n    Outer diameter of the housing cylinder (mm).  Default 12.0 mm.\nbearing_id : float\n    Bearing inner (shaft) diameter (mm).  Default 5.0 mm for MR85-2RS.\n    Not consumed by the housing's own cut geometry (the housing only\n    cuts the bearing's OD envelope) \u2014 recorded because it fully\n    identifies the bearing and is forwarded to :class:`Bearing`.\nbearing_od : float\n    Bearing outer diameter (mm).  Default 8.0 mm for MR85-2RS \u2014\n    the nominal size the housing's pocket is cut around.\nbearing_width : float\n    Axial width of the bearing (mm), also the housing's own total\n    height (design brief: matches the bearing width exactly, so the\n    bearing sits flush both faces with no overhang).  Default 2.5 mm.\nprofile : str | None\n    Tolerance profile name from ``print_profiles.json``.  ``None``\n    uses the globally-configured default.  The bearing pocket uses\n    ``free`` fit grade, radial + axial \u2014 this bearing is intended to\n    be user-replaceable (drop-in/pop-out by hand), matching the same\n    fit grade as the hex-side bearing pocket added to\n    :class:`~vibe_cading.rc.hex_hub_bearing.hex_hub_nut.HexHubNut` so\n    both ends of the assembly seat the identical bearing the same way.",
+      "doc": "Cylindrical housing sized to free-fit-house one MR85-2RS bearing.\n\nParameters\n----------\nhousing_od : float\n    Outer diameter of the housing cylinder (mm).  Default 12.0 mm.\nbearing_id : float\n    Bearing inner (shaft) diameter (mm).  Default 5.0 mm for MR85-2RS.\n    Not consumed by the housing's own cut geometry (the housing only\n    cuts the bearing's OD envelope) \u2014 recorded because it fully\n    identifies the bearing and is forwarded to :class:`Bearing`.\nbearing_od : float\n    Bearing outer diameter (mm).  Default 8.0 mm for MR85-2RS \u2014\n    the nominal size the housing's pocket is cut around.\nbearing_width : float\n    Axial width of the bearing (mm), also the housing's own total\n    height (design brief: matches the bearing width exactly, so the\n    bearing sits flush both faces with no overhang).  Default 2.5 mm.\nprofile : ProfileSpec\n    Tolerance profile or profile name resolved via\n    :func:`vibe_cading.print_settings.resolve_profile`. ``None``\n    uses the globally-configured default.  The bearing pocket uses\n    ``free`` fit grade, radial + axial \u2014 this bearing is intended to\n    be user-replaceable (drop-in/pop-out by hand), matching the same\n    fit grade as the hex-side bearing pocket added to\n    :class:`~vibe_cading.rc.hex_hub_bearing.hex_hub_nut.HexHubNut` so\n    both ends of the assembly seat the identical bearing the same way.",
       "constructors": [
         {
           "kind": "init",
@@ -5915,7 +6172,7 @@
             },
             {
               "name": "profile",
-              "type": "str | None",
+              "type": "ProfileSpec",
               "required": false,
               "default": "None",
               "units": null,
@@ -5925,13 +6182,16 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ]
     },
     {
       "module": "vibe_cading.rc.hex_hub_bearing.hex_hub_nut",
       "name": "HexHubNut",
       "fqn": "vibe_cading.rc.hex_hub_bearing.hex_hub_nut.HexHubNut",
-      "doc": "12 mm hex wheel-hub adapter nut with a free-fit through-bore and a\nblind hex-side bearing pocket.\n\nParameters\n----------\nhex_across_flats : float\n    Hex outer profile measured flat-to-flat (mm).  Default 12.0 mm \u2014\n    the standard RC 1:10-scale wheel hex mounting convention.\nthickness : float\n    Axial thickness of the hex prism (mm).  Default 6.0 mm.\nbore_diameter : float\n    Nominal centre bore diameter (mm) for the shaft/axle to pass\n    through.  Default 6.0 mm (design brief D8, Round 4 correction \u2014\n    was 4.0 mm).  The *printed* bore is wider \u2014 see :attr:`_bore_dia`.\n    Note (design brief D8, revised Round 4): this now matches\n    :class:`~vibe_cading.rc.freespin_hex_hub.FreespinHexHub`'s\n    established convention \u2014 a generous free-running-clearance bore\n    around a single uniform 5 mm-nominal stub axle.  The MR85-2RS\n    bearing that :class:`BearingHexHousing` seats carries the axle via\n    its 5 mm ID (a slip fit on the bearing's *inner* race); this bore\n    never contacts the axle at all, it just needs clearance to pass\n    through.  There is no stepped/shouldered-shaft assumption.\nbearing_od : float\n    Outer diameter of the hex-side bearing (mm).  Default 8.0 mm for\n    MR85-2RS \u2014 the same bearing seated on the shaft side by\n    :class:`BearingHexHousing`.\nbearing_width : float\n    Axial width of the hex-side bearing (mm).  Default 2.5 mm for\n    MR85-2RS.  Only used to size the pocket's depth (see\n    :attr:`_pocket_depth`) \u2014 this pocket is blind, so unlike\n    :class:`BearingHexHousing` it does not also set the part's own\n    overall thickness.\nhex_chamfer : float\n    Chamfer size applied to all sharp hex edges (mm).  Default 0.5 mm,\n    matching :class:`~vibe_cading.rc.freespin_hex_hub.FreespinHexHub`'s\n    existing default for visual/print-edge consistency across the\n    RC-hex-part family.\nprofile : str | None\n    Tolerance profile name from ``print_profiles.json``.  ``None``\n    uses the globally-configured default.  The through-bore and the\n    bearing pocket both use ``free`` fit grade \u2014 the shaft/axle passes\n    through loosely (design brief D5), and the bearing drops in/pops\n    out by hand rather than being press-fit, matching the shaft-side\n    bearing's fit grade so both ends of the assembly seat the\n    identical bearing the same way.",
+      "doc": "12 mm hex wheel-hub adapter nut with a free-fit through-bore and a\nblind hex-side bearing pocket.\n\nParameters\n----------\nhex_across_flats : float\n    Hex outer profile measured flat-to-flat (mm).  Default 12.0 mm \u2014\n    the standard RC 1:10-scale wheel hex mounting convention.\nthickness : float\n    Axial thickness of the hex prism (mm).  Default 6.0 mm.\nbore_diameter : float\n    Nominal centre bore diameter (mm) for the shaft/axle to pass\n    through.  Default 6.0 mm (design brief D8, Round 4 correction \u2014\n    was 4.0 mm).  The *printed* bore is wider \u2014 see :attr:`_bore_dia`.\n    Note (design brief D8, revised Round 4): this now matches\n    :class:`~vibe_cading.rc.freespin_hex_hub.FreespinHexHub`'s\n    established convention \u2014 a generous free-running-clearance bore\n    around a single uniform 5 mm-nominal stub axle.  The MR85-2RS\n    bearing that :class:`BearingHexHousing` seats carries the axle via\n    its 5 mm ID (a slip fit on the bearing's *inner* race); this bore\n    never contacts the axle at all, it just needs clearance to pass\n    through.  There is no stepped/shouldered-shaft assumption.\nbearing_od : float\n    Outer diameter of the hex-side bearing (mm).  Default 8.0 mm for\n    MR85-2RS \u2014 the same bearing seated on the shaft side by\n    :class:`BearingHexHousing`.\nbearing_width : float\n    Axial width of the hex-side bearing (mm).  Default 2.5 mm for\n    MR85-2RS.  Only used to size the pocket's depth (see\n    :attr:`_pocket_depth`) \u2014 this pocket is blind, so unlike\n    :class:`BearingHexHousing` it does not also set the part's own\n    overall thickness.\nhex_chamfer : float\n    Chamfer size applied to all sharp hex edges (mm).  Default 0.5 mm,\n    matching :class:`~vibe_cading.rc.freespin_hex_hub.FreespinHexHub`'s\n    existing default for visual/print-edge consistency across the\n    RC-hex-part family.\nprofile : ProfileSpec\n    Tolerance profile or profile name resolved via\n    :func:`vibe_cading.print_settings.resolve_profile`. ``None``\n    uses the globally-configured default.  The through-bore and the\n    bearing pocket both use ``free`` fit grade \u2014 the shaft/axle passes\n    through loosely (design brief D5), and the bearing drops in/pops\n    out by hand rather than being press-fit, matching the shaft-side\n    bearing's fit grade so both ends of the assembly seat the\n    identical bearing the same way.",
       "constructors": [
         {
           "kind": "init",
@@ -5994,7 +6254,7 @@
             },
             {
               "name": "profile",
-              "type": "str | None",
+              "type": "ProfileSpec",
               "required": false,
               "default": "None",
               "units": null,
@@ -6004,13 +6264,16 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ]
     },
     {
       "module": "vibe_cading.rc.hex_hub_bearing.hex_hub_with_bearing",
       "name": "HexHubWithBearing",
       "fqn": "vibe_cading.rc.hex_hub_bearing.hex_hub_with_bearing.HexHubWithBearing",
-      "doc": "Fused hex-hub-nut + bearing-housing single-print body.\n\nParameters\n----------\nhex_across_flats : float\n    Forwarded to :class:`HexHubNut`. Default 12.0 mm.\nthickness : float\n    Forwarded to :class:`HexHubNut` as its axial thickness. Default 6.0 mm.\nbore_diameter : float\n    Forwarded to :class:`HexHubNut` as its nominal through-bore diameter.\n    Default 6.0 mm (design brief D8, Round 4 correction \u2014 was 4.0 mm).\nhex_chamfer : float\n    Forwarded to :class:`HexHubNut`. Default 0.5 mm.\nhousing_od : float\n    Forwarded to :class:`~vibe_cading.rc.hex_hub_bearing.bearing_hex_housing.BearingHexHousing`.\n    Default 12.0 mm.\nbearing_id : float\n    Forwarded to the housing. Default 5.0 mm (MR85-2RS).  Not forwarded\n    to the nut's own hex-side pocket, which (like the housing's own\n    pocket) only cuts the bearing's OD envelope.\nbearing_od : float\n    Forwarded to *both* the housing and the nut's hex-side bearing\n    pocket, so both ends of the fused body seat the identical bearing.\n    Default 8.0 mm (MR85-2RS).\nbearing_width : float\n    Forwarded to the housing as its own total height, and used here to\n    compute the flush-join translation. Also forwarded to the nut's\n    hex-side pocket, which is blind and uses this only to size the\n    pocket's depth (it does not affect the nut's own thickness).\n    Default 2.5 mm (MR85-2RS).\noverlap_eps : float\n    Fixed boolean-robustness overlap (mm) applied at the flush join\n    between the two components (design brief D2a). Default 0.02 mm --\n    not profile-derived, since this is not a printed-vs-printed mating\n    fit.\nprofile : str | None\n    Tolerance profile name from ``print_profiles.json``, forwarded to\n    both component classes so the whole fused body reads one consistent\n    tolerance profile. ``None`` uses the globally-configured default.",
+      "doc": "Fused hex-hub-nut + bearing-housing single-print body.\n\nParameters\n----------\nhex_across_flats : float\n    Forwarded to :class:`HexHubNut`. Default 12.0 mm.\nthickness : float\n    Forwarded to :class:`HexHubNut` as its axial thickness. Default 6.0 mm.\nbore_diameter : float\n    Forwarded to :class:`HexHubNut` as its nominal through-bore diameter.\n    Default 6.0 mm (design brief D8, Round 4 correction \u2014 was 4.0 mm).\nhex_chamfer : float\n    Forwarded to :class:`HexHubNut`. Default 0.5 mm.\nhousing_od : float\n    Forwarded to :class:`~vibe_cading.rc.hex_hub_bearing.bearing_hex_housing.BearingHexHousing`.\n    Default 12.0 mm.\nbearing_id : float\n    Forwarded to the housing. Default 5.0 mm (MR85-2RS).  Not forwarded\n    to the nut's own hex-side pocket, which (like the housing's own\n    pocket) only cuts the bearing's OD envelope.\nbearing_od : float\n    Forwarded to *both* the housing and the nut's hex-side bearing\n    pocket, so both ends of the fused body seat the identical bearing.\n    Default 8.0 mm (MR85-2RS).\nbearing_width : float\n    Forwarded to the housing as its own total height, and used here to\n    compute the flush-join translation. Also forwarded to the nut's\n    hex-side pocket, which is blind and uses this only to size the\n    pocket's depth (it does not affect the nut's own thickness).\n    Default 2.5 mm (MR85-2RS).\noverlap_eps : float\n    Fixed boolean-robustness overlap (mm) applied at the flush join\n    between the two components (design brief D2a). Default 0.02 mm --\n    not profile-derived, since this is not a printed-vs-printed mating\n    fit.\nprofile : ProfileSpec\n    Tolerance profile or profile name forwarded to both component\n    classes so the whole fused body reads one consistent tolerance\n    profile. ``None`` uses the globally-configured default.",
       "constructors": [
         {
           "kind": "init",
@@ -6100,7 +6363,7 @@
             },
             {
               "name": "profile",
-              "type": "str | None",
+              "type": "ProfileSpec",
               "required": false,
               "default": "None",
               "units": null,
@@ -6110,7 +6373,10 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ]
     },
     {
       "module": "vibe_cading.rc.servo.sg90",
@@ -6279,13 +6545,17 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid",
+        "cutter"
+      ]
     },
     {
       "module": "vibe_cading.rc.wheels.assembly",
       "name": "RcWheel",
       "fqn": "vibe_cading.rc.wheels.assembly.RcWheel",
-      "doc": "2-piece parametric RC wheel preview/contract composite (2-body compound).\n\nOrigin ``(0, 0, 0)`` lies on the rotation axis at the Rim\u2013Hub mating\nplane. Use ``.rim`` and ``.hub`` for individual single-solid STL/STEP\nexports; ``.solid`` returns a 2-body compound for previewing and visual\ncontracts.\n\nParameters\n----------\npreset : str\n    Category preset (default ``\"2.2_mt\"``).\nhub_interface : str | HubInterface\n    Hub mounting standard (``\"basher_6bolt\"`` or ``\"slw\"``, or custom).\nface : str | WheelFace\n    Wheel face registry name (``\"monster_beetle\"``) or pre-built\n    :class:`WheelFace` instance defining the rim face style.\nhex_across_flats : float\n    Axle hex flat-to-flat size in mm (default ``14.0``).\nwheel_offset : float\n    Track offset in mm relative to rim mid-plane (default ``0.0``).\nhub_height : float | None\n    Direct inboard hub height (length) in mm below ``Z = 0`` (default\n    ``None``, deriving ``-z_mid() + wheel_offset``). Mutually exclusive\n    with a non-zero ``wheel_offset``.\nvented : bool\n    Cut radial air-vent holes through the rim drum (default ``False``).\n    Pass ``True`` to enable rim vent holes when not venting tires instead.\nexploded : float\n    Axial explosion separation in mm applied to Hub (``-exploded``) for\n    assembly inspection (default ``0.0``).\nspec : WheelSpec | None\n    Optional explicit :class:`WheelSpec`.\nprofile : ToleranceProfile | str | None\n    Tolerance profile name or instance.\n**spec_overrides\n    Optional individual :class:`WheelSpec` field overrides.",
+      "doc": "2-piece parametric RC wheel preview/contract composite (2-body compound).\n\nOrigin ``(0, 0, 0)`` lies on the rotation axis at the Rim\u2013Hub mating\nplane. Use ``.rim`` and ``.hub`` for individual single-solid STL/STEP\nexports; ``.solid`` returns a 2-body compound for previewing and visual\ncontracts.\n\nParameters\n----------\npreset : str\n    Category preset (default ``\"2.2_mt\"``).\nhub_interface : str | HubInterface\n    Hub mounting standard (``\"basher_6bolt\"`` or ``\"slw\"``, or custom).\nface : str | WheelFace\n    Wheel face registry name (``\"monster_beetle\"``) or pre-built\n    :class:`WheelFace` instance defining the rim face style.\nhex_across_flats : float\n    Axle hex flat-to-flat size in mm (default ``14.0``).\nwheel_offset : float\n    Track offset in mm relative to rim mid-plane (default ``0.0``).\nhub_height : float | None\n    Direct inboard hub height (length) in mm below ``Z = 0`` (default\n    ``None``, deriving ``-z_mid() + wheel_offset``). Mutually exclusive\n    with a non-zero ``wheel_offset``.\nvented : bool\n    Cut radial air-vent holes through the rim drum (default ``False``).\n    Pass ``True`` to enable rim vent holes when not venting tires instead.\nexploded : float\n    Axial explosion separation in mm applied to Hub (``-exploded``) for\n    assembly inspection (default ``0.0``).\nspec : WheelSpec | None\n    Optional explicit :class:`WheelSpec`.\nprofile : ProfileSpec\n    Tolerance profile name or instance.\n**spec_overrides\n    Optional individual :class:`WheelSpec` field overrides.",
       "constructors": [
         {
           "kind": "init",
@@ -6382,7 +6652,7 @@
             },
             {
               "name": "profile",
-              "type": "ToleranceProfile | str | None",
+              "type": "ProfileSpec",
               "required": false,
               "default": "None",
               "units": null,
@@ -6392,13 +6662,16 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ]
     },
     {
       "module": "vibe_cading.rc.wheels.faces.monster_beetle",
       "name": "MonsterBeetleFace",
       "fqn": "vibe_cading.rc.wheels.faces.monster_beetle.MonsterBeetleFace",
-      "doc": "Authentic Monster Beetle 6-half-circle + 6-round-hole wheel face.\n\nOrigin ``(0, 0, 0)`` lies on the rotation axis at the Barrel\u2013Hub mating\nplane. Calls :meth:`build_web_solid` to supply the structural face web\nfused monolithically into :class:`WheelRim`.\n\nParameters\n----------\npreset : str\n    Named category preset from :data:`WHEEL_PRESETS` (default ``\"2.2_mt\"``).\nhub_interface : str | HubInterface\n    Hub mounting standard (``\"basher_6bolt\"`` or ``\"slw\"``, or custom).\nhole_count : int\n    Number of cutouts per ring (default ``6``, yielding 6 outer half-circles\n    and 6 staggered inner full round holes; pass ``0`` for a solid dish).\nouter_hole_diameter : float | None\n    Diameter of the outer semicircular rim-wall cutouts in mm. ``None``\n    scales proportionally (10.60 mm on ``2.2_mt``); pass ``0.0`` to omit.\ninner_hole_diameter : float | None\n    Diameter of the inner staggered full round cutouts in mm. ``None``\n    scales proportionally (6.40 mm on ``2.2_mt`` at ``R = 15.80 mm``); pass\n    ``0.0`` to omit.\ncollar_height : float\n    Height of an optional raised central lug-bolt collar above the dish\n    floor in mm (default ``0.0`` for flush M3/nut seating matching the\n    genuine flat Tamiya Monster Beetle dish).\nrecess_bolts : bool\n    If ``True``, cut cylindrical head counterbores around the front lug\n    bolts (requires thicker web); default ``False`` drills clean\n    through-clearance bores so proud scale heads clamp on the flat face.\nspec : WheelSpec | None\n    Optional explicit :class:`WheelSpec`.\nprofile : ToleranceProfile | str | None\n    Tolerance profile name or instance.\n**spec_overrides\n    Optional individual :class:`WheelSpec` field overrides.",
+      "doc": "Authentic Monster Beetle 6-half-circle + 6-round-hole wheel face.\n\nOrigin ``(0, 0, 0)`` lies on the rotation axis at the Barrel\u2013Hub mating\nplane. Calls :meth:`build_web_solid` to supply the structural face web\nfused monolithically into :class:`WheelRim`.\n\nParameters\n----------\npreset : str\n    Named category preset from :data:`WHEEL_PRESETS` (default ``\"2.2_mt\"``).\nhub_interface : str | HubInterface\n    Hub mounting standard (``\"basher_6bolt\"`` or ``\"slw\"``, or custom).\nhole_count : int\n    Number of cutouts per ring (default ``6``, yielding 6 outer half-circles\n    and 6 staggered inner full round holes; pass ``0`` for a solid dish).\nouter_hole_diameter : float | None\n    Diameter of the outer semicircular rim-wall cutouts in mm. ``None``\n    scales proportionally (10.60 mm on ``2.2_mt``); pass ``0.0`` to omit.\ninner_hole_diameter : float | None\n    Diameter of the inner staggered full round cutouts in mm. ``None``\n    scales proportionally (6.40 mm on ``2.2_mt`` at ``R = 15.80 mm``); pass\n    ``0.0`` to omit.\ncollar_height : float\n    Height of an optional raised central lug-bolt collar above the dish\n    floor in mm (default ``0.0`` for flush M3/nut seating matching the\n    genuine flat Tamiya Monster Beetle dish).\nrecess_bolts : bool\n    If ``True``, cut cylindrical head counterbores around the front lug\n    bolts (requires thicker web); default ``False`` drills clean\n    through-clearance bores so proud scale heads clamp on the flat face.\nspec : WheelSpec | None\n    Optional explicit :class:`WheelSpec`.\nprofile : ProfileSpec\n    Tolerance profile name or instance.\n**spec_overrides\n    Optional individual :class:`WheelSpec` field overrides.",
       "constructors": [
         {
           "kind": "init",
@@ -6486,7 +6759,7 @@
             },
             {
               "name": "profile",
-              "type": "ToleranceProfile | str | None",
+              "type": "ProfileSpec",
               "required": false,
               "default": "None",
               "units": null,
@@ -6496,13 +6769,16 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ]
     },
     {
       "module": "vibe_cading.rc.wheels.hub",
       "name": "WheelHub",
       "fqn": "vibe_cading.rc.wheels.hub.WheelHub",
-      "doc": "Parametric replaceable hex hub for the 2-piece RC wheel.\n\nOrigin ``(0, 0, 0)`` lies on the rotation axis at the Rim\u2013Hub mating\nshoulder plane. The M4 wheel locknut seats directly on the Hub at\n``nut_seat_z`` (invariant ``3.2 mm`` axial clamping floor above the axle\nhex roof across all wheel offsets).\n\nParameters\n----------\nhex_across_flats : float\n    Axle hex flat-to-flat size in mm (default ``14.0``; supports ``12.0``,\n    ``14.0``, or custom sizes).\nwheel_offset : float\n    Track offset in mm relative to rim mid-plane (default ``0.0``).\n    Positive values widen vehicle track; negative values tuck the wheel in.\nhub_height : float | None\n    Direct inboard hub body height (length) in mm measured from the\n    ``Z = 0`` Rim\u2013Hub mating shoulder to the hex back face (default\n    ``None``, deriving ``-z_mid() + wheel_offset``). Matches Vanquish SLW\n    style hub sizing; mutually exclusive with a non-zero ``wheel_offset``.\nhex_depth : float | None\n    Nominal axle hex socket depth in mm (default ``None``, using\n    ``hub_interface.default_hex_depth``: ``5.5`` on ``\"basher_6bolt\"``,\n    ``4.5`` on ``\"slw\"``).\nhub_interface : str | HubInterface\n    Wheel-side mounting standard (``\"basher_6bolt\"`` or ``\"slw\"``, or custom).\npreset : str\n    Wheel preset supplying the zero-offset mid-plane reference\n    (default ``\"2.2_mt\"``).\naxle_bore_diameter : float\n    Nominal stub-axle clearance bore diameter in mm (default ``5.2`` for a\n    standard 5 mm / M4 RC stub axle).\nspec : WheelSpec | None\n    Optional explicit :class:`WheelSpec`.\nprofile : ToleranceProfile | str | None\n    Tolerance profile name or instance.\n**spec_overrides\n    Optional individual :class:`WheelSpec` field overrides.",
+      "doc": "Parametric replaceable hex hub for the 2-piece RC wheel.\n\nOrigin ``(0, 0, 0)`` lies on the rotation axis at the Rim\u2013Hub mating\nshoulder plane. The M4 wheel locknut seats directly on the Hub at\n``nut_seat_z`` (invariant ``3.2 mm`` axial clamping floor above the axle\nhex roof across all wheel offsets).\n\nParameters\n----------\nhex_across_flats : float\n    Axle hex flat-to-flat size in mm (default ``14.0``; supports ``12.0``,\n    ``14.0``, or custom sizes).\nwheel_offset : float\n    Track offset in mm relative to rim mid-plane (default ``0.0``).\n    Positive values widen vehicle track; negative values tuck the wheel in.\nhub_height : float | None\n    Direct inboard hub body height (length) in mm measured from the\n    ``Z = 0`` Rim\u2013Hub mating shoulder to the hex back face (default\n    ``None``, deriving ``-z_mid() + wheel_offset``). Matches Vanquish SLW\n    style hub sizing; mutually exclusive with a non-zero ``wheel_offset``.\nhex_depth : float | None\n    Nominal axle hex socket depth in mm (default ``None``, using\n    ``hub_interface.default_hex_depth``: ``5.5`` on ``\"basher_6bolt\"``,\n    ``4.5`` on ``\"slw\"``).\nhub_interface : str | HubInterface\n    Wheel-side mounting standard (``\"basher_6bolt\"`` or ``\"slw\"``, or custom).\npreset : str\n    Wheel preset supplying the zero-offset mid-plane reference\n    (default ``\"2.2_mt\"``).\naxle_bore_diameter : float\n    Nominal stub-axle clearance bore diameter in mm (default ``5.2`` for a\n    standard 5 mm / M4 RC stub axle).\nspec : WheelSpec | None\n    Optional explicit :class:`WheelSpec`.\nprofile : ProfileSpec\n    Tolerance profile name or instance.\n**spec_overrides\n    Optional individual :class:`WheelSpec` field overrides.",
       "constructors": [
         {
           "kind": "init",
@@ -6590,7 +6866,7 @@
             },
             {
               "name": "profile",
-              "type": "ToleranceProfile | str | None",
+              "type": "ProfileSpec",
               "required": false,
               "default": "None",
               "units": null,
@@ -6600,13 +6876,16 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ]
     },
     {
       "module": "vibe_cading.rc.wheels.rim",
       "name": "WheelRim",
       "fqn": "vibe_cading.rc.wheels.rim.WheelRim",
-      "doc": "Monolithic 1-piece printable RC wheel rim (barrel + pluggable face).\n\nOrigin ``(0, 0, 0)`` lies on the wheel rotation axis at the Rim\u2013Hub\nmating plane. Fuses a tire-holding outer barrel (2-step glue beads) with\na :class:`WheelFace` structural web and a rear :class:`HubInterface`\ninterlock pocket.\n\nParameters\n----------\npreset : str\n    Named category preset from :data:`WHEEL_PRESETS` (default ``\"2.2_mt\"``).\nhub_interface : str | HubInterface\n    Hub mounting standard (``\"basher_6bolt\"`` or ``\"slw\"``, or a custom\n    :class:`HubInterface` instance).\nface : str | WheelFace\n    Wheel face registry name (``\"monster_beetle\"``) or pre-built\n    :class:`WheelFace` instance defining the rim styling.\nvented : bool\n    Cut radial air-vent holes through the barrel drum (default ``False``).\n    Pass ``True`` to build a vented barrel when not venting tires instead.\nspec : WheelSpec | None\n    Optional explicit :class:`WheelSpec` (mutually exclusive with a\n    non-default ``preset``).\nprofile : ToleranceProfile | str | None\n    Tolerance profile name or instance (defaults to global ``PRINT_PROFILE``\n    / ``fdm_standard``).\n**spec_overrides\n    Optional individual :class:`WheelSpec` field overrides (e.g.\n    ``outer_bead_diameter=56.0, width=50.0`` for caliper-measured tires).",
+      "doc": "Monolithic 1-piece printable RC wheel rim (barrel + pluggable face).\n\nOrigin ``(0, 0, 0)`` lies on the wheel rotation axis at the Rim\u2013Hub\nmating plane. Fuses a tire-holding outer barrel (2-step glue beads) with\na :class:`WheelFace` structural web and a rear :class:`HubInterface`\ninterlock pocket.\n\nParameters\n----------\npreset : str\n    Named category preset from :data:`WHEEL_PRESETS` (default ``\"2.2_mt\"``).\nhub_interface : str | HubInterface\n    Hub mounting standard (``\"basher_6bolt\"`` or ``\"slw\"``, or a custom\n    :class:`HubInterface` instance).\nface : str | WheelFace\n    Wheel face registry name (``\"monster_beetle\"``) or pre-built\n    :class:`WheelFace` instance defining the rim styling.\nvented : bool\n    Cut radial air-vent holes through the barrel drum (default ``False``).\n    Pass ``True`` to build a vented barrel when not venting tires instead.\nspec : WheelSpec | None\n    Optional explicit :class:`WheelSpec` (mutually exclusive with a\n    non-default ``preset``).\nprofile : ProfileSpec\n    Tolerance profile name or instance (defaults to global ``PRINT_PROFILE``\n    / ``fdm_standard``).\n**spec_overrides\n    Optional individual :class:`WheelSpec` field overrides (e.g.\n    ``outer_bead_diameter=56.0, width=50.0`` for caliper-measured tires).",
       "constructors": [
         {
           "kind": "init",
@@ -6667,7 +6946,7 @@
             },
             {
               "name": "profile",
-              "type": "ToleranceProfile | str | None",
+              "type": "ProfileSpec",
               "required": false,
               "default": "None",
               "units": null,
@@ -6677,7 +6956,10 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ]
     },
     {
       "module": "vibe_cading.rc.wheels.specs",
@@ -6828,7 +7110,8 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": null,
+      "capabilities": []
     },
     {
       "module": "vibe_cading.tools.check_visual_contract_freshness",
@@ -6884,7 +7167,8 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": null,
+      "capabilities": []
     },
     {
       "module": "vibe_cading.tools.engine_api.extractor",
@@ -6944,11 +7228,21 @@
               "units": null,
               "allowed_values": null,
               "value_doc": null
+            },
+            {
+              "name": "capabilities",
+              "type": "list[str]",
+              "required": false,
+              "default": "field(default_factory=list)",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
             }
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": null,
+      "capabilities": []
     },
     {
       "module": "vibe_cading.tools.engine_api.extractor",
@@ -6997,7 +7291,8 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": null,
+      "capabilities": []
     },
     {
       "module": "vibe_cading.tools.engine_api.extractor",
@@ -7073,7 +7368,8 @@
           ]
         }
       ],
-      "result_accessor": ".solid"
+      "result_accessor": null,
+      "capabilities": []
     },
     {
       "module": "vibe_cading.tools.surface_diff",
@@ -7129,7 +7425,8 @@
           ]
         }
       ],
-      "result_accessor": null
+      "result_accessor": null,
+      "capabilities": []
     },
     {
       "module": "vibe_cading.tools.surface_diff",
@@ -7187,7 +7484,8 @@
           ]
         }
       ],
-      "result_accessor": null
+      "result_accessor": null,
+      "capabilities": []
     }
   ]
 }

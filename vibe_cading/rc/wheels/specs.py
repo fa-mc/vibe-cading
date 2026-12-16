@@ -29,7 +29,7 @@ from dataclasses import dataclass, fields, replace
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from vibe_cading.rc.wheels.hub_interfaces import HubInterface
+    from vibe_cading.rc.wheels.hub_interfaces import HubInterfaceSpec
 
 DEFAULT_PRESET: str = "2.2_mt"
 
@@ -269,7 +269,7 @@ def resolve_wheel_spec(
     return replace(base, **overrides)
 
 
-def validate_spec_with_hub(spec: WheelSpec, hub_interface: HubInterface) -> None:
+def validate_spec_with_hub(spec: WheelSpec, hub_interface: HubInterfaceSpec) -> None:
     """Validate cross-contract geometric compatibility between rim and hub.
 
     Ensures the barrel's inner bore clears the hub interface's central boss

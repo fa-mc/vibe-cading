@@ -391,7 +391,7 @@ def render_contact_sheet(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Render shaded PNGs or multi-view contact sheets of a CadQuery model, assembly, or STEP file.",
+        description="Render shaded PNGs or multi-view contact sheets of a vibe-cading model, assembly, or STEP file.",
     )
     parser.add_argument("target", help="Dotted module.ClassName, assembly module, or .step file")
     parser.add_argument("--params", nargs="*", default=[], metavar="key=value",

@@ -20,6 +20,7 @@ from __future__ import annotations
 import math
 import cadquery as cq
 
+from vibe_cading.geometry import Solid
 from vibe_cading.lego.cutters.technic_axle_hole import TechnicAxleHole
 from experiments.slipper_gear.curves import tapered_arm_profile
 
@@ -100,12 +101,12 @@ class SlipperSpring:
         # so that the true mathematical length respects the semicircle tip radius.
         self.sweep_angle = raw_sweep_rad
 
-        self._solid = self._build()
+        self._solid: Solid = self._build()
         # assert len(self._solid.solids().vals()) == 1, "Expected single solid spring, got multiple pieces (floating root artefact)."
 
 
     @property
-    def solid(self) -> cq.Workplane:
+    def solid(self) -> Solid:
         return self._solid
 
     def _arm_profile(self, n_points: int | None = None) -> list[tuple[float, float]]:
@@ -129,7 +130,7 @@ class SlipperSpring:
             b_out=self.arm_pitch  # Need to thread this through to override auto-calculated b!
         )
 
-    def _build(self) -> cq.Workplane:
+    def _build(self) -> Solid:
         fw = self.plate_thickness
 
         # 1. Base hub and Arms
@@ -150,7 +151,7 @@ class SlipperSpring:
 
         # 2. Add Lego Technic axle hole
         axle_fw = fw + 2.0
-        axle_tool = TechnicAxleHole(depth=axle_fw).solid.translate((0, 0, -1.0))
+        axle_tool = TechnicAxleHole(depth=axle_fw).solid.to_cadquery().translate((0, 0, -1.0))
 
         hub = hub.cut(axle_tool)
 
@@ -158,4 +159,4 @@ class SlipperSpring:
         from experiments.slipper_gear.curves import fillet_z_edges
         hub = fillet_z_edges(hub, self.hub_r - 0.5, self.hub_r + 1.5, 0.8)
 
-        return hub
+        return Solid.from_native(hub)

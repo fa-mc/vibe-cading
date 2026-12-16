@@ -23,6 +23,10 @@ from typing import Literal
 
 import cadquery as cq
 
+from vibe_cading.geometry import Solid
+from vibe_cading.print_settings import ProfileSpec, ToleranceProfile, resolve_profile
+from vibe_cading.protocols import AssemblyPiece
+
 class MetricHexNut:
     """Standard Metric Hex Nut generator (ISO 4032 / DIN 934)."""
     DIMENSIONS = {
@@ -49,23 +53,23 @@ class MetricHexNut:
         return cls(width_flats=dims["width_flats"], thickness=dims["thickness"], thread_diameter=dims.get("thread_diameter", float(size[1:])))
 
     @property
-    def solid(self) -> cq.Workplane:
+    def solid(self) -> Solid:
         base = cq.Workplane("XY").polygon(6, self.radius * 2).extrude(self.thickness)
         if self.thread_diameter > 0.0:
             hole_cutter = cq.Workplane("XY").circle(self.thread_diameter / 2.0).extrude(self.thickness + 2.0)
             hole_cutter = hole_cutter.translate((0, 0, -1.0))
             base = base.cut(hole_cutter)
-        return base
+        return Solid.from_native(base)
 
-    def to_cutter(self, profile=None, fit: str = "captive") -> cq.Workplane:
+    def to_cutter(self, profile: ProfileSpec = None, fit: str = "captive") -> Solid:
         """Generate a pocket cutter for this nut.
 
         Parameters
         ----------
         profile:
             Active :class:`~vibe_cading.print_settings.ToleranceProfile`,
-            or ``None`` to resolve via
-            :func:`~vibe_cading.print_settings.get_profile`.
+            profile name string, or ``None`` to resolve via
+            :func:`~vibe_cading.print_settings.resolve_profile`.
         fit:
             ``"captive"`` (default) sizes the pocket from
             ``profile.free.radial`` — loose enough for hand-insertion
@@ -89,20 +93,7 @@ class MetricHexNut:
         ``python3 tools/calibrate.py press``) before relying on a
         press joint in a finished part.
         """
-        from vibe_cading.print_settings import (
-            ToleranceProfile,
-            get_profile,
-        )
-        # Type-narrow: accept the same ``profile`` shapes that the
-        # ``fit="captive"`` branch accepts (None or str profile name)
-        # before the synthesis path dereferences ``prof.press``.
-        # Without this, ``fit="press"`` + str profile name would
-        # ``AttributeError`` at ``prof.press`` below — silent-until-trigger
-        # for a future caller. See design Open Concern OC3 (2026-05-25).
-        if profile is None or isinstance(profile, str):
-            prof = get_profile(profile)
-        else:
-            prof = profile
+        prof = resolve_profile(profile)
         if fit == "captive":
             # Bit-exact backwards-compat: pass the resolved profile
             # straight through. ``CaptiveNutPocket`` reads
@@ -142,21 +133,21 @@ class MetricHexNut:
         # up by its thickness so it sits at Z=0 and goes to +h.
         # ``CaptiveNutPocket`` is blind-class (no terminal/entry
         # overcut) — this consumer owns any host-body overcut.
-        return pocket.to_cutter().translate(
+        return Solid.from_native(pocket.to_cutter()).translate(
             (0, 0, self.thickness + depth_allowance)
         )
 
-    def to_captive_slot(self, slot_length: float, radial_allowance: float = 0.15, depth_allowance: float = 0.2) -> cq.Workplane:
+    def to_captive_slot(self, slot_length: float, radial_allowance: float = 0.15, depth_allowance: float = 0.2) -> Solid:
         r = self.radius + radial_allowance
         h = self.thickness + depth_allowance
         base = cq.Workplane("XY").polygon(6, r * 2).extrude(h)
         chan_width = self.width_flats + (radial_allowance * 2)
         channel = (cq.Workplane("XY").transformed(offset=cq.Vector(0, -slot_length/2, 0))
                    .rect(chan_width, slot_length).extrude(h))
-        return base.union(channel)
+        return Solid.from_native(base.union(channel))
 
     @classmethod
-    def demo(cls, **kwargs) -> list[tuple[cq.Workplane, str, str]]:
+    def demo(cls, **kwargs) -> list[AssemblyPiece]:
         """Show M3 hex / nyloc / square nuts side-by-side."""
         hex_nut = cls.from_size("M3")
         nyloc_nut = MetricNylocNut.from_size("M3")
@@ -211,27 +202,26 @@ class MetricSquareNut:
         return cls(width_flats=dims["width_flats"], thickness=dims["thickness"], thread_diameter=dims.get("thread_diameter", float(size[1:])))
 
     @property
-    def solid(self) -> cq.Workplane:
+    def solid(self) -> Solid:
         base = cq.Workplane("XY").rect(self.width_flats, self.width_flats).extrude(self.thickness)
         if self.thread_diameter > 0.0:
             hole_cutter = cq.Workplane("XY").circle(self.thread_diameter / 2.0).extrude(self.thickness + 2.0)
             hole_cutter = hole_cutter.translate((0, 0, -1.0))
             base = base.cut(hole_cutter)
-        return base
+        return Solid.from_native(base)
 
-    def to_cutter(self, profile = None) -> cq.Workplane:
-        from vibe_cading.print_settings import get_profile
-        prof = profile or get_profile()
+    def to_cutter(self, profile: ProfileSpec = None) -> Solid:
+        prof = resolve_profile(profile)
         radial_allowance = prof.free.radial
         depth_allowance = prof.free.axial
         w = self.width_flats + (radial_allowance * 2)
         h = self.thickness + depth_allowance
-        return cq.Workplane("XY").rect(w, w).extrude(h)
+        return Solid.from_native(cq.Workplane("XY").rect(w, w).extrude(h))
 
-    def to_captive_slot(self, slot_length: float, radial_allowance: float = 0.15, depth_allowance: float = 0.2) -> cq.Workplane:
+    def to_captive_slot(self, slot_length: float, radial_allowance: float = 0.15, depth_allowance: float = 0.2) -> Solid:
         w = self.width_flats + (radial_allowance * 2)
         h = self.thickness + depth_allowance
         base = cq.Workplane("XY").rect(w, w).extrude(h)
         channel = (cq.Workplane("XY").transformed(offset=cq.Vector(0, -slot_length/2, 0))
                    .rect(w, slot_length).extrude(h))
-        return base.union(channel)
+        return Solid.from_native(base.union(channel))

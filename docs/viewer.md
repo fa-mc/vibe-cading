@@ -51,6 +51,10 @@ python3 vibe_cading/tools/view.py vibe_cading.mechanical.gears.spur.SpurGear \
 ```
 
 The model appears in the browser tab. `--demo` and `--assembly` work identically.
+Models expose a backend-neutral [`vibe_cading.geometry.Solid`](../vibe_cading/geometry/solid.py)
+via `.solid` (or `list[AssemblyPiece]` of `(Solid, name, color)` tuples for
+`--demo` and `--assembly`); `view.py` unwraps each `Solid` via `.to_ocp()` for
+`ocp_vscode` without importing `cadquery`.
 
 ---
 
@@ -109,11 +113,14 @@ how to start one. It deliberately does *not* proceed silently; before this guard
 existed it printed `Showing <Class>` and exited 0 having transmitted nothing.
 This holds for a dead `OCP_PORT` too: the port is probed, not just resolved.
 
-**`--export` is exempt.** The STEP file is written before the viewer is needed,
-so with no viewer the export still succeeds and exits 0 — it only warns on
-stderr that nothing was displayed. Headless export therefore stays usable in
-scripts and `&&` chains (e.g. the calibration-gauge step in
-[print-tolerances.md](print-tolerances.md)).
+**`--export` is exempt (and preserves multi-body compounds).** The STEP file is
+written before the viewer is needed, so with no viewer (or even without
+`ocp_vscode` installed) the export still succeeds and exits 0 — it only warns on
+stderr that nothing was displayed. For multi-model views, `--demo`, and
+`--assembly`, `--export` writes all pieces as a multi-body STEP compound via
+`Solid.compound(...)` (never a boolean union), preserving individual solid
+counts. Headless export therefore stays usable in scripts and `&&` chains (e.g.
+the calibration-gauge step in [print-tolerances.md](print-tolerances.md)).
 
 ---
 

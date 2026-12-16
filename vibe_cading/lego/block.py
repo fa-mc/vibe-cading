@@ -14,8 +14,11 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 
+from __future__ import annotations
+
 import cadquery as cq
 
+from vibe_cading.geometry import Solid
 from vibe_cading.lego.constants import (
     BLOCK_PLAY,
     BLOCK_ROOF,
@@ -26,7 +29,8 @@ from vibe_cading.lego.constants import (
     STUD_HEIGHT,
     STUD_PITCH,
 )
-from vibe_cading.print_settings import ToleranceProfile, get_profile
+from vibe_cading.print_settings import ProfileSpec, ToleranceProfile, resolve_profile
+from vibe_cading.protocols import AssemblyPiece
 
 # Entry overcut for the clutch bore: extend the bore below the Z=0 rim so its
 # entry face is not coincident with the body bottom face. Coincident boolean
@@ -93,7 +97,7 @@ class LegoBlock:
         studs_y: int,
         plates: int = PLATES_PER_BRICK,
         studded: bool = True,
-        profile: ToleranceProfile | None = None,
+        profile: ProfileSpec = None,
     ) -> None:
         if studs_x < 1 or studs_y < 1:
             raise ValueError(
@@ -118,30 +122,30 @@ class LegoBlock:
         # seize on a real stud.  Sourced from STUD_DIAMETER + 2*slip.radial but
         # held as its own attribute so tuning the clutch never resizes the studs.
         # Mirrors LegoTechnicBeam / TechnicPinHole, the codebase's mating-bore idiom.
-        self._profile: ToleranceProfile = profile or get_profile()
+        self._profile: ToleranceProfile = resolve_profile(profile)
         self.clutch_bore_diameter: float = (
             STUD_DIAMETER + 2 * self._profile.slip.radial
         )
 
-        self._solid: cq.Workplane = self._build()
+        self._solid: Solid = self._build()
 
     # ── Convenience factories (the common family members) ─────────────────────
     @classmethod
     def brick(cls, studs_x: int, studs_y: int,
-              profile: ToleranceProfile | None = None) -> "LegoBlock":
+              profile: ProfileSpec = None) -> LegoBlock:
         """A standard 3-plate-tall studded brick (9.6 mm body)."""
         return cls(studs_x, studs_y, plates=cls.PLATES_PER_BRICK,
                    studded=True, profile=profile)
 
     @classmethod
     def plate(cls, studs_x: int, studs_y: int,
-              profile: ToleranceProfile | None = None) -> "LegoBlock":
+              profile: ProfileSpec = None) -> LegoBlock:
         """A 1-plate-tall studded plate (3.2 mm body)."""
         return cls(studs_x, studs_y, plates=1, studded=True, profile=profile)
 
     @classmethod
     def tile(cls, studs_x: int, studs_y: int,
-             profile: ToleranceProfile | None = None) -> "LegoBlock":
+             profile: ProfileSpec = None) -> LegoBlock:
         """A 1-plate-tall smooth tile (3.2 mm body, no studs)."""
         return cls(studs_x, studs_y, plates=1, studded=False, profile=profile)
 
@@ -193,7 +197,7 @@ class LegoBlock:
         )
         return body.union(tubes).cut(bores)
 
-    def _build(self) -> cq.Workplane:
+    def _build(self) -> Solid:
         """Body box → hollow underside → clutch tubes → optional studs."""
         cavity_h = self.height - BLOCK_ROOF  # always > 0 (min height 3.2 > roof 1.0)
 
@@ -235,15 +239,15 @@ class LegoBlock:
             f"{self.studs_x}x{self.studs_y} plates={self.plates} "
             f"studded={self.studded}."
         )
-        return body
+        return Solid.from_native(body)
 
     @property
-    def solid(self) -> cq.Workplane:
-        """The finished block body as a CadQuery Workplane."""
+    def solid(self) -> Solid:
+        """The finished block body as a backend-neutral solid."""
         return self._solid
 
     @classmethod
-    def demo(cls, **kwargs) -> list[tuple[cq.Workplane, str, str]]:
+    def demo(cls, **kwargs) -> list[AssemblyPiece]:
         """One generator, four parameter sets: brick / plate / tile / 1xN.
 
         Shows the three height/top variants at a shared 2x3 footprint plus a
@@ -255,11 +259,11 @@ class LegoBlock:
             (cls.tile(2, 3), "tile(2x3)", "tomato"),
             (cls.brick(1, 4), "brick(1x4)", "seagreen"),
         ]
-        placed: list[tuple[cq.Workplane, str, str]] = []
+        placed: list[AssemblyPiece] = []
         cursor = 0.0
         for block, name, color in members:
-            bb = block.solid.val().BoundingBox()
+            bb = block.solid.bounding_box()
             dx = cursor + bb.xlen / 2 + 4.0  # 4 mm clear gap between members
-            placed.append((block.solid.translate((dx, 0, 0)), name, color))
+            placed.append((block.solid.translate((dx, 0.0, 0.0)), name, color))
             cursor = dx + bb.xlen / 2
         return placed

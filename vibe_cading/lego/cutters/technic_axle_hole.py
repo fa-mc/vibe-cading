@@ -13,15 +13,20 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+from __future__ import annotations
+
 from typing import Literal
 
 import cadquery as cq
+
 from vibe_cading.cq_utils import axle_cross_section
-from vibe_cading.print_settings import ToleranceProfile, get_profile
+from vibe_cading.geometry import Solid
 from vibe_cading.lego.constants import (
-    AXLE_HOLE_TIP_TO_TIP,
     AXLE_HOLE_ARM_WIDTH,
+    AXLE_HOLE_TIP_TO_TIP,
 )
+from vibe_cading.print_settings import ProfileSpec, resolve_profile
+from vibe_cading.protocols import AssemblyPiece
 
 
 # Per-value glosses for the engine_api `value_doc` field (schema 1.1).
@@ -125,7 +130,7 @@ class TechnicAxleHole:
         self,
         depth: float,
         fit: Literal["free", "slip", "press"] = "slip",
-        profile: ToleranceProfile | None = None,
+        profile: ProfileSpec = None,
         convex_radius: float = DEFAULT_CONVEX_RADIUS,
         concave_radius: float = DEFAULT_CONCAVE_RADIUS,
     ):
@@ -133,11 +138,11 @@ class TechnicAxleHole:
         self.convex_radius = convex_radius
         self.concave_radius = concave_radius
 
-        profile = profile or get_profile()
+        resolved_profile = resolve_profile(profile)
         # Pick the radial allowance off the requested fit grade.
         # ``fit`` is one of "free" / "slip" / "press" → maps directly to
         # the matching FitGrade on the nested ``ToleranceProfile``.
-        grade = getattr(profile, fit)
+        grade = getattr(resolved_profile, fit)
 
         # AXLE_HOLE_* are fixed real-Lego nominals (no clearance baked in),
         # so the fit grade is applied as a plain absolute clearance —
@@ -152,9 +157,9 @@ class TechnicAxleHole:
         # cnc) → arm reduces to nominal + 2*radial in that case.
         self.ARM_WIDTH = AXLE_HOLE_ARM_WIDTH + (2 * grade.radial) + (2 * grade.slot)
 
-        self._solid = self._build()
+        self._solid: Solid = self._build()
 
-    def _build(self) -> cq.Workplane:
+    def _build(self) -> Solid:
         """Build the + cross solid using the axle hole dimensions."""
         tip = self.TIP_TO_TIP
         arm = self.ARM_WIDTH
@@ -181,30 +186,33 @@ class TechnicAxleHole:
         if self.convex_radius > 0:
             cross = cross.edges("|Z").fillet(self.convex_radius)
 
-        return cross
+        return Solid.from_native(cross)
 
-    def to_cutter(self, profile: ToleranceProfile | None = None) -> cq.Workplane:
+    def to_cutter(self, profile: ProfileSpec = None) -> Solid:
         """Return the + cross cutter solid for boolean subtraction.
 
         The tolerance profile is consulted at constructor time (via the
         ``fit`` argument) and baked into the geometry.  The call-time
         ``profile`` argument is accepted to satisfy
-        :class:`vibe_cading.mechanical.protocols.CutterProtocol` but
-        does not re-resolve clearance — pass a different ``profile``
-        to ``__init__`` if you need a non-default machine profile.
+        :class:`vibe_cading.protocols.CutterProtocol` (validated via
+        :func:`resolve_profile` when supplied) but does not re-resolve
+        clearance — pass a different ``profile`` to ``__init__`` if you
+        need a non-default machine profile.
         """
+        if profile is not None:
+            resolve_profile(profile)
         return self._solid
 
     @property
-    def solid(self) -> cq.Workplane:
+    def solid(self) -> Solid:
         """Legacy alias for :pymeth:`to_cutter` — returns the cutter solid."""
         return self._solid
 
     @classmethod
-    def demo(cls, **kwargs) -> list[tuple[cq.Workplane, str, str]]:
+    def demo(cls, **kwargs) -> list[AssemblyPiece]:
         """Show a depth-8 axle hole cut into a small Ø8 cylinder."""
         depth = 8.0
         hole_cutter = cls(depth=depth).to_cutter()
         main_body = cq.Workplane("XY").circle(8.0 / 2).extrude(depth)
-        part = main_body.cut(hole_cutter)
-        return [(part, "TechnicAxleHole demo", "tan")]
+        part = main_body.cut(hole_cutter.to_cadquery())
+        return [(Solid.from_native(part), "TechnicAxleHole demo", "tan")]

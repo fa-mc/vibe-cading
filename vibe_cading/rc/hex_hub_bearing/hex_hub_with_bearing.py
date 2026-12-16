@@ -57,8 +57,8 @@ fused body seats two user-replaceable bearings the same way at each end.
 
 from __future__ import annotations
 
-import cadquery as cq
-
+from vibe_cading.geometry import Solid
+from vibe_cading.print_settings import ProfileSpec
 from vibe_cading.rc.hex_hub_bearing.bearing_hex_housing import BearingHexHousing
 from vibe_cading.rc.hex_hub_bearing.hex_hub_nut import HexHubNut
 
@@ -99,10 +99,10 @@ class HexHubWithBearing:
         between the two components (design brief D2a). Default 0.02 mm --
         not profile-derived, since this is not a printed-vs-printed mating
         fit.
-    profile : str | None
-        Tolerance profile name from ``print_profiles.json``, forwarded to
-        both component classes so the whole fused body reads one consistent
-        tolerance profile. ``None`` uses the globally-configured default.
+    profile : ProfileSpec
+        Tolerance profile or profile name forwarded to both component
+        classes so the whole fused body reads one consistent tolerance
+        profile. ``None`` uses the globally-configured default.
     """
 
     def __init__(
@@ -116,12 +116,12 @@ class HexHubWithBearing:
         bearing_od: float = 8.0,
         bearing_width: float = 2.5,
         overlap_eps: float = 0.02,
-        profile: str | None = None,
+        profile: ProfileSpec = None,
     ) -> None:
         self.overlap_eps = float(overlap_eps)
-        # Forward the same `profile` argument (name or None) to both
-        # components so they each resolve an identical ToleranceProfile and
-        # the whole fused body reads one consistent tolerance profile.
+        # Forward the same `profile` argument (name, ToleranceProfile, or None)
+        # to both components so they each resolve an identical ToleranceProfile
+        # and the whole fused body reads one consistent tolerance profile.
         # Sub-component objects are the single source of truth for their own
         # dimensions (read via self.hex_nut / self.housing) rather than also
         # duplicating each forwarded value as a flattened wrapper attribute
@@ -142,19 +142,19 @@ class HexHubWithBearing:
             bearing_width=bearing_width,
             profile=profile,
         )
-        self._solid = self._build()
+        self._solid: Solid = self._build()
 
     # ── Build ───────────────────────────────────────────────────────────
 
-    def _build(self) -> cq.Workplane:
+    def _build(self) -> Solid:
         # HexHubNut needs no translation -- its own local Z = 0 (bottom
         # face) already sits at the assembly's Z = 0.
-        nut = self.hex_nut.solid
+        nut = self.hex_nut.solid.to_cadquery()
 
         # BearingHexHousing is translated so its top face lands overlap_eps
         # past global Z = 0, rather than exactly coincident with it (design
         # brief Assembly Datum / D2a).
-        housing_positioned = self.housing.solid.translate(
+        housing_positioned = self.housing.solid.to_cadquery().translate(
             (0, 0, -self.housing.bearing_width + self.overlap_eps)
         )
 
@@ -165,11 +165,11 @@ class HexHubWithBearing:
             ".union() between HexHubNut and BearingHexHousing did not "
             "produce a single contiguous body. Check overlap_eps."
         )
-        return fused
+        return Solid.from_native(fused)
 
     @property
-    def solid(self) -> cq.Workplane:
-        """The fused CadQuery solid.  Z = 0 is the flush join between the
+    def solid(self) -> Solid:
+        """The fused solid.  Z = 0 is the flush join between the
         hex-nut and housing regions (see module docstring for the full
         coordinate span)."""
         return self._solid

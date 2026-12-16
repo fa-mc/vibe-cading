@@ -60,8 +60,9 @@ import dataclasses
 
 import cadquery as cq
 
+from vibe_cading.geometry import Solid
 from vibe_cading.lego.cutters.technic_axle_hole import TechnicAxleHole
-from vibe_cading.print_settings import get_profile
+from vibe_cading.print_settings import ProfileSpec, resolve_profile
 
 
 class AxleCompressionCollet:
@@ -155,12 +156,12 @@ class AxleCompressionCollet:
         it does not affect the collet OD's own ``slip`` fit or any other
         ``free``-fit consumer elsewhere in the library). Set to 0.0 to
         fall back to the profile's bare ``free.radial`` value.
-    profile : str | None
-        Tolerance profile name from ``print_profiles.json`` (Material-Specific
-        Tolerances convention).  ``None`` uses the globally-configured
-        default.  The axle bore uses ``free`` fit grade (D5) -- a Lego axle
-        passes through loosely, no press/snug-fit function; the outer OD
-        shrink reads ``slip.radial`` (Round 4).
+    profile : ProfileSpec
+        Tolerance profile (``ToleranceProfile``, profile name from
+        ``print_profiles.json``, or ``None``).  ``None`` uses the
+        globally-configured default.  The axle bore uses ``free`` fit grade
+        (D5) -- a Lego axle passes through loosely, no press/snug-fit
+        function; the outer OD shrink reads ``slip.radial`` (Round 4).
     """
 
     def __init__(
@@ -180,7 +181,7 @@ class AxleCompressionCollet:
         dent_z: float = 3.5,
         dent_angles: tuple[float, ...] | None = (90.0, 270.0),
         axle_bore_extra_clearance: float = 0.1,
-        profile: str | None = None,
+        profile: ProfileSpec = None,
     ) -> None:
         if len(slot_angles) != slot_count:
             raise ValueError(
@@ -205,8 +206,8 @@ class AxleCompressionCollet:
             else tuple(float(a) for a in dent_angles)
         )
         self.axle_bore_extra_clearance = float(axle_bore_extra_clearance)
-        self._prof = get_profile(profile)
-        self._solid = self._build()
+        self._prof = resolve_profile(profile)
+        self._solid: Solid = self._build()
 
     # ── Derived geometry ────────────────────────────────────────────────
 
@@ -308,7 +309,7 @@ class AxleCompressionCollet:
         )
         return cutter.rotate((0, 0, 0), (0, 0, 1), angle_deg)
 
-    def _build(self) -> cq.Workplane:
+    def _build(self) -> Solid:
         # ── 1. Plain cylinder (Z = 0 -> height) ─────────────────────────
         part = cq.Workplane("XY").circle(self._od_printed / 2.0).extrude(self.height)
 
@@ -323,7 +324,7 @@ class AxleCompressionCollet:
         # raw `_prof`, so this bore alone gets the Round 5 clearance bump.
         bore = TechnicAxleHole(
             depth=self.height, fit="free", profile=self._bore_profile
-        ).to_cutter()
+        ).to_cutter().to_cadquery()
         part = part.cut(bore)
 
         # ── 4. Collet slots, aligned with the bore's arm-tip axis (D4) ──
@@ -338,11 +339,11 @@ class AxleCompressionCollet:
             "AxleCompressionCollet: expected a single contiguous solid "
             "after the bore, slot, and dimple cuts."
         )
-        return part
+        return Solid.from_native(part)
 
     @property
-    def solid(self) -> cq.Workplane:
-        """The CadQuery solid.  Z = 0 is the open, slotted (axle-entry)
+    def solid(self) -> Solid:
+        """The collet solid.  Z = 0 is the open, slotted (axle-entry)
         face; Z = height is the solid, unslotted face that mates with
         HexInsertHub."""
         return self._solid

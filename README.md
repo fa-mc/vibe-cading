@@ -11,7 +11,7 @@
   <img alt="Built with CadQuery" src="https://img.shields.io/badge/CAD-CadQuery-orange.svg">
 </p>
 
-Built on [CadQuery](https://cadquery.readthedocs.io/), **every part is a Python class
+Built on OpenCASCADE (via a backend-agnostic `vibe_cading.geometry.Solid` public API currently backed by [CadQuery](https://cadquery.readthedocs.io/)), **every part is a Python class
 whose geometry regenerates from typed parameters** — change a number, get a new part.
 Standard families (screws, gears, nuts) build straight from real-world size tables.
 And it's designed to be driven by humans *and* AI agents.
@@ -49,12 +49,11 @@ Each part is a few lines of Python. The geometry is a function of the parameters
 so a part is never a static shape — it's a generator:
 
 ```python
-import cadquery as cq
 from vibe_cading.mechanical.gears.spur import SpurGear
 
 # Parameters drive the geometry — change teeth, get a new gear.
 gear = SpurGear.from_iso(module=1.0, teeth=20, face_width=5.0)
-cq.exporters.export(gear.solid, "gear.step")   # extension picks the format
+gear.solid.export_step("gear.step")   # backend-neutral Solid export
 ```
 
 ---

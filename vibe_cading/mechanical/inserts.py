@@ -26,7 +26,9 @@ from typing import Literal
 
 import cadquery as cq
 
-from vibe_cading.print_settings import ToleranceProfile
+from vibe_cading.geometry import Solid
+from vibe_cading.print_settings import ProfileSpec, resolve_profile
+from vibe_cading.protocols import AssemblyPiece
 
 
 class HeatSetInsert:
@@ -75,13 +77,14 @@ class HeatSetInsert:
         self.through_hole = through_hole
         self.clearance_diameter = clearance_diameter
 
-    def to_cutter(self, profile: ToleranceProfile | None = None) -> cq.Workplane:
+    def to_cutter(self, profile: ProfileSpec = None) -> Solid:
         """Generate a boolean cutter for the insert pocket.
 
-        :param profile: Currently unused — insert dimensions are
-            constructor-driven (top_diameter / bot_diameter / depth).  The
-            argument is accepted to satisfy ``CutterProtocol``.
+        :param profile: Validated via :func:`resolve_profile` for
+            ``CutterProtocol`` conformance; insert dimensions are
+            constructor-driven (top_diameter / bot_diameter / depth).
         """
+        resolve_profile(profile)
         # Tapered loft for the insert
         pocket = (
             cq.Workplane("XY")
@@ -101,7 +104,7 @@ class HeatSetInsert:
             )
             pocket = pocket.union(shaft)
 
-        return pocket
+        return Solid.from_native(pocket)
 
     # --- Standard Presets ---
 
@@ -138,7 +141,7 @@ class HeatSetInsert:
         return cls(through_hole=through_hole, clearance_diameter=clearance_diameter, **profiles[size])
 
     @classmethod
-    def demo(cls, **kwargs) -> list[tuple[cq.Workplane, str, str]]:
+    def demo(cls, **kwargs) -> list[AssemblyPiece]:
         """Show a generic insert next to Voron M3 and Ruthex M4 cutters."""
         # 1. Custom generic insert (blind)
         custom = cls(top_diameter=4.5, bot_diameter=4.0, depth=4.0)

@@ -24,6 +24,9 @@ from __future__ import annotations
 
 import cadquery as cq
 
+from vibe_cading.geometry import Solid
+from vibe_cading.protocols import AssemblyPiece
+
 from .base import Gear
 from .bore import Bore
 
@@ -75,14 +78,14 @@ class SpurGear(Gear):
     ) -> None:
         super().__init__(module, teeth, face_width, bore, pressure_angle)
         self._n_flank = int(n_flank)
-        self._solid = self._build()
+        self._solid: Solid = self._build()
 
     @property
-    def solid(self) -> cq.Workplane:
-        """The CadQuery solid."""
+    def solid(self) -> Solid:
+        """The backend-neutral solid representing the generated gear."""
         return self._solid
 
-    def _build(self) -> cq.Workplane:
+    def _build(self) -> Solid:
         pts = Gear.gear_blank_with_teeth_2d(
             module=self.module,
             teeth=self.teeth,
@@ -98,12 +101,12 @@ class SpurGear(Gear):
         )
 
         if self.bore is not None:
-            gear = gear.cut(Gear.bore_cutter(self.bore, self.face_width))
+            gear = gear.cut(Gear.bore_cutter(self.bore, self.face_width).to_cadquery())
 
-        return gear
+        return Solid.from_native(gear)
 
     @classmethod
-    def demo(cls, **kwargs) -> list[tuple[cq.Workplane, str, str]]:
+    def demo(cls, **kwargs) -> list[AssemblyPiece]:
         """Show an m=2, z=20, fw=8, bore=5 spur gear."""
         g = cls(module=2, teeth=20, face_width=8, bore=5)
         return [(g.solid, "SpurGear", "gold")]

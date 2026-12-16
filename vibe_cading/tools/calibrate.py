@@ -159,7 +159,7 @@ def _load_knob_runtime(knob: str) -> _KnobRuntime:
             DEFAULT_DIAMETERS,
             MThreeClearanceGauge,
         )
-        from vibe_cading.mechanical.screws.metric import METRIC_SIZES
+        from vibe_cading.mechanical.screws.constants import METRIC_SIZES
         return _KnobRuntime(
             knob="free",
             gauge=MThreeClearanceGauge,
@@ -709,7 +709,7 @@ def _run_one_knob(
 
     # 6. Render and confirm.
     nominal_source = {
-        "free": "vibe_cading/mechanical/screws/metric.py:23",
+        "free": "vibe_cading/mechanical/screws/constants.py",
         "press": "vibe_cading/mechanical/nuts/metric.py:28",
         "slip": "vibe_cading/lego/constants.py:91",
     }[knob]

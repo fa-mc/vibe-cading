@@ -1,6 +1,6 @@
 # Screws and Standard Fasteners
 
-This document explains how to use the procedural screw models to generate hardware and boolean cutting tools (holes) in your CadQuery designs.
+This document explains how to use the procedural screw models to generate hardware and boolean cutting tools (holes) in your parametric designs.
 
 ## Overview
 
@@ -8,7 +8,7 @@ The screw system provides generic standard fasteners (Machine Screws, Wood Screw
 
 ### Key Concepts
 
-1.  **Simplified Geometry:** The screw models generate simplified 3D shapes (cylinders instead of true helical threads). This ensures boolean operations (cuts and unions) in CadQuery remain fast and mathematically stable.
+1.  **Simplified Geometry:** The screw models generate simplified 3D shapes (cylinders instead of true helical threads) returned as backend-neutral [`vibe_cading.geometry.Solid`](../vibe_cading/geometry/solid.py) values. This ensures boolean operations (cuts and unions) remain fast and mathematically stable.
 2.  **`to_cutter()`:** The primary use of a screw object is to call its `.to_cutter()` method. This generates the negative volume needed to subtract the screw's shape from your part.
 3.  **Coordinate Z=0 is the Mating Surface:** For all screws, Z=0 represents the surface of the part the screw is entering.
     *   For a **countersunk (flat) head**, the top of the head is at Z=0. The head extends down into the part (-Z).
@@ -60,10 +60,13 @@ The `fit` parameter determines how tight the hole is:
 
 ```python
 import cadquery as cq
+from vibe_cading.geometry import Solid
 from vibe_cading.mechanical.screws import MetricMachineScrew
 
-# 1. We have a 10mm thick plate
-plate = cq.Workplane("XY").box(20, 20, 10).translate((0, 0, -5)) # Surface at Z=0
+# 1. We have a 10mm thick plate wrapped as a backend-neutral Solid
+plate = Solid.from_native(
+    cq.Workplane("XY").box(20, 20, 10).translate((0, 0, -5))  # Surface at Z=0
+)
 
 # 2. We want to put an M3 socket cap screw through it
 m3_screw = MetricMachineScrew.from_size("M3", length=15, head_type="socket")
@@ -79,27 +82,28 @@ plate_with_hole = plate.cut(cutter)
 
 For parts intended to be 3D printed, different materials shrink or bridge differently, resulting in undersized holes (especially in PETG or ASA).
 
-`to_cutter()` accepts a `profile` keyword that carries the radial and axial allowances together.  Pass a named profile from `print_profiles.json` (the global default is configured via the `PRINT_PROFILE` env var) or construct a `ToleranceProfile` literal in code.  The profile's `free.radial` slot drives shaft inflation and `free.axial` drives the head recess depth — no separate `radial_allowance` / `head_recess_depth` floats are required.
+`to_cutter()` accepts a `profile: ProfileSpec = None` keyword that carries the radial and axial allowances together. Pass a named profile from `print_profiles.json` (e.g. `"petg"`), a `ToleranceProfile` instance, or omit it (`None`, the default) to resolve the active `PRINT_PROFILE` env var / `"fdm_standard"` via `resolve_profile()`. The profile's `free.radial` slot drives shaft inflation and `free.axial` drives the head recess depth — no separate `radial_allowance` / `head_recess_depth` floats are required.
 
 ```python
 import cadquery as cq
+from vibe_cading.geometry import Solid
 from vibe_cading.mechanical.screws import MetricMachineScrew
-from vibe_cading.print_settings import get_profile
+from vibe_cading.print_settings import ProfileSpec, resolve_profile
 
 class MyPlate:
-    def __init__(self, profile: str = "fdm_standard") -> None:
-        # 1. Resolve the named tolerance profile for the target material.
+    def __init__(self, profile: ProfileSpec = None) -> None:
+        # 1. Resolve the tolerance profile (ToleranceProfile | str | None).
         #    The profile encapsulates all radial / axial allowances; no need
         #    to thread individual floats through call sites.
-        self.profile = get_profile(profile)
+        self.profile = resolve_profile(profile)
 
-    def _build(self) -> cq.Workplane:
+    def _build(self) -> Solid:
         screw = MetricMachineScrew.from_size("M3", length=12, head_type="flat")
 
-        # 2. Pass the profile straight to to_cutter().
+        # 2. Pass the profile straight to to_cutter() (returns Solid).
         cutter = screw.to_cutter(profile=self.profile, fit="clearance")
-
-        # ... logic to cut plate ...
+        plate = Solid.from_native(cq.Workplane("XY").box(20, 20, 6))
+        return plate.cut(cutter)
 ```
 
 For a one-off override, construct a `ToleranceProfile` directly:

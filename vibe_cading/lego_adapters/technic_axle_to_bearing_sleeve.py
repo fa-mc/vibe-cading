@@ -14,8 +14,11 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 
+from __future__ import annotations
+
 import cadquery as cq
 
+from vibe_cading.geometry import Solid
 from vibe_cading.lego.cutters.technic_axle_hole import TechnicAxleHole
 
 
@@ -65,9 +68,9 @@ class TechnicAxleToBearingSleeve:
         self.flange_od = flange_od
         self.flange_thickness = flange_thickness
 
-        self._solid = self._build()
+        self._solid: Solid = self._build()
 
-    def _build(self) -> cq.Workplane:
+    def _build(self) -> Solid:
         """Construct the sleeve solid."""
         # 1. Retaining flange disc at the base
         part = (
@@ -88,10 +91,10 @@ class TechnicAxleToBearingSleeve:
         # 3. Cut the cross-axle bore using TechnicAxleHole
         total_height = self.flange_thickness + self.length
         bore = TechnicAxleHole(depth=total_height)
-        part = part.cut(bore.solid)
+        part = part.cut(bore.solid.to_cadquery())
 
-        return part
+        return Solid.from_native(part)
 
     @property
-    def solid(self) -> cq.Workplane:
+    def solid(self) -> Solid:
         return self._solid

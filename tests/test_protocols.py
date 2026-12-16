@@ -13,45 +13,50 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Protocol structural-typing + default-arg-callable regression tests.
+"""Protocol structural-typing, signature, and strict-Solid regression tests.
 
-Design reference: §Tests T4, §Success Criteria 6 in
-``.agents/plans/2026-05-13-pre-oss-models-structure_design.md``.
+Design references:
+- PR 2 Contract 3 & Tests #11 (`T11`) in
+  ``docs/design_plans/2026-12-15-backend-agnostic-api_design.md``.
+- Original Phase-5 protocol tests in
+  ``.agents/plans/2026-05-13-pre-oss-models-structure_design.md``.
 
-For every concrete class that claims to implement one of the family
-protocols (``CutterProtocol`` / ``ScrewProtocol`` / ``NutProtocol`` /
-``JointProtocol``), this test module asserts two invariants:
-
-1. **Structural typing** — ``isinstance(instance, <Protocol>)`` is True.
-   This catches missing methods on the contract surface.
-2. **Default-arg callable** — ``instance.to_cutter()`` (no profile
-   argument) returns a non-None ``cq.Workplane``.  This is the regression
-   gate that would have caught the Phase-5 ``MetricMachineScrew`` bug
-   (B1 in the TL review): the protocol advertises ``profile=None`` as
-   the default, so concrete classes MUST actually function with the
-   documented default.
-
-The case list is intentionally exhaustive across the directories
-enumerated in the TL review's B3 (screws/, nuts/, joints/, holes/,
-drives/, ventilation/, gears/, lego/cutters/, lego_adapters/servos/,
-rc/servo/, mechanical/inserts.py, mechanical/standoffs.py).  A class
-absent from this list is either: (a) not a cutter producer (no
-``to_cutter`` method — e.g. ``Bearing`` uses ``outer_pocket`` /
-``shaft_cutter``; magnets use ``pocket``); or (b) a pure positive solid
-(``EscMount``, ``FreespinHexHub``, etc.).
+Asserts:
+1. **Canonical protocol re-export identity** — legacy family paths re-export
+   the exact protocol classes from ``vibe_cading.protocols``.
+2. **Structural typing** — ``isinstance(instance, <Protocol>)`` across every
+   concrete cutter, screw, nut, joint, drive, magnet, shaft, bearing, hub
+   interface, and wheel face.
+3. **Uniform ``profile=None`` signature** — ``inspect.signature(inst.to_cutter)``
+   declares parameter ``profile`` defaulting to ``None`` on every cutter class.
+4. **Strict ``Solid`` returns + ``ToleranceProfile`` / ``str`` acceptance** —
+   every ``.to_cutter()``, ``.solid``, ``.male()``, ``to_captive_slot()``,
+   hub-interface builder, and wheel-face builder returns a strict
+   :class:`vibe_cading.geometry.Solid` (zero unwrapped ``cq.Workplane``).
+5. **OQ3 drift guards** — ``DiscMagnet`` and ``BarMagnet`` expose
+   ``.to_cutter()`` and have no ``.pocket`` method; ``Bearing`` implements
+   ``PartProtocol`` and documents its multi-cutter API (``outer_pocket``,
+   ``shaft_cutter``, ``blind_pocket_dims``) outside single-cutter
+   ``CutterProtocol``.
 """
 
 from __future__ import annotations
 
 import importlib
+import inspect
 
-import cadquery as cq
 import pytest
 
-from vibe_cading.mechanical.joints.protocol import JointProtocol
-from vibe_cading.mechanical.nuts.protocol import NutProtocol
-from vibe_cading.mechanical.protocols import CutterProtocol
-from vibe_cading.mechanical.screws.protocol import ScrewProtocol
+from vibe_cading.geometry import Solid
+from vibe_cading.print_settings import get_profile
+from vibe_cading.protocols import (
+    CutterProtocol,
+    FastenerDrive,
+    JointProtocol,
+    NutProtocol,
+    PartProtocol,
+    ScrewProtocol,
+)
 
 
 def _instantiate(module_path: str, class_name: str, ctor):
@@ -63,11 +68,11 @@ def _instantiate(module_path: str, class_name: str, ctor):
 
 
 # Case spec: (module, name, ctor_kwargs_or_factory_spec, family, xfail_reason)
-# ``family`` is one of {"cutter", "screw", "nut", "joint"} and selects
-# which family protocol to additionally check on top of CutterProtocol.
+# ``family`` is one of {"cutter", "drive", "magnet", "screw", "nut", "joint"}
+# and selects which family protocol to additionally check on top of CutterProtocol.
 # ``xfail_reason`` is None when the class is healthy, or a string when a
 # known pre-existing bug prevents ``.to_cutter()`` from succeeding with
-# defaults — see the TeardropHole / Keyhole notes below.
+# defaults — see the Keyhole note below.
 _CUTTER_CASES: list[tuple[str, str, object, str, str | None]] = [
     # Holes — CutterProtocol
     ("vibe_cading.mechanical.holes", "ClearanceHole",
@@ -75,13 +80,6 @@ _CUTTER_CASES: list[tuple[str, str, object, str, str | None]] = [
     ("vibe_cading.mechanical.holes", "CounterboreHole",
      {"shaft_diameter": 3.2, "shaft_depth": 5.0,
       "head_diameter": 5.5, "head_depth": 3.0}, "cutter", None),
-    # TeardropHole / Keyhole have a pre-existing latent bug in their 2D
-    # wire helper (``polyline().close().union(circle)``) that pre-dates
-    # the Phase 1-7 refactor.  Neither class is consumed by build.toml,
-    # so the bug never trips at build time.  Tracked as a separate
-    # follow-up (B1-class regression in TeardropHole / Keyhole); xfail
-    # here so the structural-typing assertion still runs and so a future
-    # fix flips the case green automatically (strict=True).
     ("vibe_cading.mechanical.holes", "TeardropHole",
      {"diameter": 3.2, "depth": 5.0}, "cutter", None),
     ("vibe_cading.mechanical.holes", "SlottedHole",
@@ -97,15 +95,15 @@ _CUTTER_CASES: list[tuple[str, str, object, str, str | None]] = [
      "tracked as separate follow-up."),
     ("vibe_cading.mechanical.holes", "CaptiveNutPocket",
      {"width_across_flats": 5.5, "thickness": 2.4}, "cutter", None),
-    # Drives — CutterProtocol
+    # Drives — FastenerDrive + CutterProtocol
     ("vibe_cading.mechanical.screws.drives", "HexDrive",
-     {"across_flats": 2.5, "depth": 1.5}, "cutter", None),
+     {"across_flats": 2.5, "depth": 1.5}, "drive", None),
     ("vibe_cading.mechanical.screws.drives", "SlottedDrive",
-     {"length": 4.0, "width": 1.0, "depth": 1.0}, "cutter", None),
+     {"length": 4.0, "width": 1.0, "depth": 1.0}, "drive", None),
     ("vibe_cading.mechanical.screws.drives", "PhillipsDrive",
-     {"diameter": 4.5, "width": 1.0, "depth": 1.0}, "cutter", None),
+     {"diameter": 4.5, "width": 1.0, "depth": 1.0}, "drive", None),
     ("vibe_cading.mechanical.screws.drives", "TorxDrive",
-     {"point_to_point_diameter": 2.8, "depth": 1.5}, "cutter", None),
+     {"point_to_point_diameter": 2.8, "depth": 1.5}, "drive", None),
     # Ventilation — CutterProtocol (dataclasses, all defaults work)
     ("vibe_cading.mechanical.enclosures.ventilation",
      "HexVentilationGrille", {}, "cutter", None),
@@ -124,17 +122,16 @@ _CUTTER_CASES: list[tuple[str, str, object, str, str | None]] = [
     ("vibe_cading.mechanical.standoffs", "HexStandoff",
      {"width_flats": 5.5, "length": 10.0, "nominal_diameter": 3.0},
      "cutter", None),
-    # Lego-adapter servo Shaft (cutter has a custom signature with
-    # ``clearance``/``extend_up``/``extend_down`` rather than ``profile``,
-    # but ``to_cutter()`` with NO args satisfies the protocol contract
-    # and the no-args call shape that B1's regression gate exercises).
+    # Magnets — PartProtocol + CutterProtocol (.pocket() removed in 0.5.0)
+    ("vibe_cading.mechanical.magnets", "DiscMagnet",
+     {"diameter": 6.0, "thickness": 2.0}, "magnet", None),
+    ("vibe_cading.mechanical.magnets", "BarMagnet",
+     {"length": 10.0, "width": 5.0, "thickness": 2.0}, "magnet", None),
+    # Lego-adapter servo Shaft — PartProtocol + CutterProtocol (profile=None)
     ("vibe_cading.lego_adapters.servos.shaft", "Shaft", {}, "cutter", None),
     # RC servo wrapper — CutterProtocol
     ("vibe_cading.rc.servo.sg90", "Sg90Servo", {}, "cutter", None),
-    # Screws — ScrewProtocol + CutterProtocol.  The metric case is the
-    # B1 regression gate: this exact call (``MetricMachineScrew.from_size
-    # ('M3', length=15).to_cutter(fit='clearance')``) was the failing
-    # repro in the TL review.
+    # Screws — ScrewProtocol + PartProtocol + CutterProtocol
     ("vibe_cading.mechanical.screws.metric", "MetricMachineScrew",
      ("from_size", {"size": "M3", "length": 10}), "screw", None),
     ("vibe_cading.mechanical.screws.wood", "WoodScrew",
@@ -145,7 +142,7 @@ _CUTTER_CASES: list[tuple[str, str, object, str, str | None]] = [
      ("from_size", {"size": "M3", "length": 6}), "screw", None),
     ("vibe_cading.mechanical.screws.imperial", "ImperialMachineScrew",
      ("from_size", {"size": "4-40", "length": 0.5}), "screw", None),
-    # Nuts — NutProtocol + CutterProtocol
+    # Nuts — NutProtocol + PartProtocol + CutterProtocol
     ("vibe_cading.mechanical.nuts.metric", "MetricHexNut",
      {"width_flats": 5.5, "thickness": 2.4}, "nut", None),
     ("vibe_cading.mechanical.nuts.metric", "MetricNylocNut",
@@ -163,21 +160,57 @@ _CUTTER_CASES: list[tuple[str, str, object, str, str | None]] = [
      {}, "joint", None),
 ]
 
+_HEALTHY_CUTTER_CASES = [c for c in _CUTTER_CASES if c[4] is None]
+_DRIVE_CASES = [c for c in _CUTTER_CASES if c[3] == "drive"]
+_MAGNET_CASES = [c for c in _CUTTER_CASES if c[3] == "magnet"]
+_SCREW_CASES = [c for c in _CUTTER_CASES if c[3] == "screw"]
+_NUT_CASES = [c for c in _CUTTER_CASES if c[3] == "nut"]
+_JOINT_CASES = [c for c in _CUTTER_CASES if c[3] == "joint"]
+
 
 def _case_id(case):
     """pytest test-id helper — show just the class name."""
     return case[1]
 
 
+# --------------------------------------------------------------------------
+# Canonical protocol re-export identity
+# --------------------------------------------------------------------------
+
+def test_protocol_reexport_identity():
+    """Backwards-compatible family re-exports reference the canonical objects."""
+    from vibe_cading.mechanical.joints.protocol import (
+        JointProtocol as ReexportedJointProtocol,
+    )
+    from vibe_cading.mechanical.nuts.protocol import (
+        NutProtocol as ReexportedNutProtocol,
+    )
+    from vibe_cading.mechanical.protocols import (
+        CutterProtocol as ReexportedCutterProtocol,
+        PartProtocol as ReexportedPartProtocol,
+    )
+    from vibe_cading.mechanical.screws.drives import (
+        FastenerDrive as ReexportedFastenerDrive,
+    )
+    from vibe_cading.mechanical.screws.protocol import (
+        ScrewProtocol as ReexportedScrewProtocol,
+    )
+
+    assert ReexportedPartProtocol is PartProtocol
+    assert ReexportedCutterProtocol is CutterProtocol
+    assert ReexportedScrewProtocol is ScrewProtocol
+    assert ReexportedNutProtocol is NutProtocol
+    assert ReexportedJointProtocol is JointProtocol
+    assert ReexportedFastenerDrive is FastenerDrive
+
+
+# --------------------------------------------------------------------------
+# CutterProtocol structural typing, signature, and Solid return checks
+# --------------------------------------------------------------------------
+
 @pytest.mark.parametrize("case", _CUTTER_CASES, ids=_case_id)
 def test_isinstance_cutter_protocol(case):
-    """Every concrete cutter-producing class satisfies ``CutterProtocol``.
-
-    ``isinstance`` with a ``@runtime_checkable`` Protocol only checks
-    method *presence* (PEP 544); signature drift is caught by static
-    type-checkers, not this test.  But presence alone is sufficient to
-    catch a forgotten ``to_cutter`` method on a new family member.
-    """
+    """Every concrete cutter-producing class satisfies ``CutterProtocol``."""
     module_path, class_name, ctor, _family, _xfail = case
     inst = _instantiate(module_path, class_name, ctor)
     assert isinstance(inst, CutterProtocol), (
@@ -187,16 +220,24 @@ def test_isinstance_cutter_protocol(case):
 
 
 @pytest.mark.parametrize("case", _CUTTER_CASES, ids=_case_id)
-def test_to_cutter_default_args(case, request):
-    """``to_cutter()`` with NO arguments returns a non-None ``cq.Workplane``.
+def test_to_cutter_signature_has_profile_default_none(case):
+    """Every ``to_cutter`` declares parameter ``profile`` defaulting to ``None``."""
+    module_path, class_name, ctor, _family, _xfail = case
+    inst = _instantiate(module_path, class_name, ctor)
+    sig = inspect.signature(inst.to_cutter)
+    assert "profile" in sig.parameters, (
+        f"{class_name}.to_cutter() missing 'profile' parameter "
+        f"(signature: {sig})"
+    )
+    assert sig.parameters["profile"].default is None, (
+        f"{class_name}.to_cutter() 'profile' default is "
+        f"{sig.parameters['profile'].default!r}, expected None"
+    )
 
-    This is the **B1 regression gate**.  The protocol documents
-    ``profile=None`` as the default; concrete implementations MUST
-    function on that default, not crash inside an unwrapped
-    ``profile.free.radial`` lookup.  Phase 5's ``MetricMachineScrew``
-    bug was exactly this failure mode — caught by hand-probe, missed by
-    CI because this test did not exist.
-    """
+
+@pytest.mark.parametrize("case", _CUTTER_CASES, ids=_case_id)
+def test_to_cutter_default_args(case, request):
+    """``to_cutter()`` with NO arguments returns a strict ``Solid``."""
     module_path, class_name, ctor, _family, xfail_reason = case
     if xfail_reason is not None:
         request.node.add_marker(
@@ -204,10 +245,29 @@ def test_to_cutter_default_args(case, request):
         )
     inst = _instantiate(module_path, class_name, ctor)
     cutter = inst.to_cutter()
-    assert cutter is not None, f"{class_name}.to_cutter() returned None"
-    assert isinstance(cutter, cq.Workplane), (
+    assert isinstance(cutter, Solid), (
         f"{class_name}.to_cutter() returned "
-        f"{type(cutter).__name__}, expected cq.Workplane"
+        f"{type(cutter).__name__}, expected Solid"
+    )
+
+
+@pytest.mark.parametrize("case", _HEALTHY_CUTTER_CASES, ids=_case_id)
+def test_to_cutter_accepts_tolerance_profile_and_str(case):
+    """Every healthy cutter accepts both a ``ToleranceProfile`` and a ``str`` name."""
+    module_path, class_name, ctor, _family, _xfail = case
+    inst = _instantiate(module_path, class_name, ctor)
+    prof = get_profile("fdm_standard")
+
+    cutter_prof = inst.to_cutter(profile=prof)
+    assert isinstance(cutter_prof, Solid), (
+        f"{class_name}.to_cutter(profile=ToleranceProfile) returned "
+        f"{type(cutter_prof).__name__}, expected Solid"
+    )
+
+    cutter_str = inst.to_cutter(profile="cnc")
+    assert isinstance(cutter_str, Solid), (
+        f"{class_name}.to_cutter(profile='cnc') returned "
+        f"{type(cutter_str).__name__}, expected Solid"
     )
 
 
@@ -215,31 +275,38 @@ def test_to_cutter_default_args(case, request):
 # Family-specific protocol checks
 # --------------------------------------------------------------------------
 
-_SCREW_CASES = [c for c in _CUTTER_CASES if c[3] == "screw"]
-_NUT_CASES = [c for c in _CUTTER_CASES if c[3] == "nut"]
-_JOINT_CASES = [c for c in _CUTTER_CASES if c[3] == "joint"]
+@pytest.mark.parametrize("case", _DRIVE_CASES, ids=_case_id)
+def test_isinstance_fastener_drive_protocol(case):
+    """All 4 concrete drive classes satisfy ``FastenerDrive``."""
+    module_path, class_name, ctor, _family, _xfail = case
+    inst = _instantiate(module_path, class_name, ctor)
+    assert isinstance(inst, FastenerDrive), (
+        f"{class_name} does not satisfy FastenerDrive"
+    )
 
 
 @pytest.mark.parametrize("case", _SCREW_CASES, ids=_case_id)
 def test_isinstance_screw_protocol(case):
-    """Every concrete screw class satisfies ``ScrewProtocol``."""
+    """Every concrete screw class satisfies ``ScrewProtocol`` and ``PartProtocol``."""
     module_path, class_name, ctor, _family, _xfail = case
     inst = _instantiate(module_path, class_name, ctor)
     assert isinstance(inst, ScrewProtocol), (
         f"{class_name} does not satisfy ScrewProtocol — "
         "missing ``.solid`` property or ``.to_cutter(profile, fit)`` method?"
     )
+    assert isinstance(inst, PartProtocol)
 
 
 @pytest.mark.parametrize("case", _NUT_CASES, ids=_case_id)
 def test_isinstance_nut_protocol(case):
-    """Every concrete nut class satisfies ``NutProtocol``."""
+    """Every concrete nut class satisfies ``NutProtocol`` and ``PartProtocol``."""
     module_path, class_name, ctor, _family, _xfail = case
     inst = _instantiate(module_path, class_name, ctor)
     assert isinstance(inst, NutProtocol), (
         f"{class_name} does not satisfy NutProtocol — "
         "missing ``.solid`` property or ``.to_cutter(profile)`` method?"
     )
+    assert isinstance(inst, PartProtocol)
 
 
 @pytest.mark.parametrize("case", _JOINT_CASES, ids=_case_id)
@@ -254,34 +321,176 @@ def test_isinstance_joint_protocol(case):
 
 
 # --------------------------------------------------------------------------
-# Family ``.solid`` accessor check (positive-side contract)
+# Positive-side ``.solid`` / ``.male()`` / ``.to_captive_slot()`` Solid checks
 # --------------------------------------------------------------------------
 
-@pytest.mark.parametrize("case", _SCREW_CASES + _NUT_CASES, ids=_case_id)
+@pytest.mark.parametrize(
+    "case", _SCREW_CASES + _NUT_CASES + _MAGNET_CASES, ids=_case_id
+)
 def test_family_solid_accessor(case):
-    """Every screw / nut exposes a non-None ``.solid`` workplane.
-
-    Joints expose ``.male()`` instead of ``.solid`` per the joint
-    convention, so they are excluded from this check.
-    """
+    """Every screw, nut, and magnet satisfies ``PartProtocol`` and returns ``Solid``."""
     module_path, class_name, ctor, _family, _xfail = case
     inst = _instantiate(module_path, class_name, ctor)
+    assert isinstance(inst, PartProtocol)
     solid = inst.solid
-    assert solid is not None, f"{class_name}.solid returned None"
-    assert isinstance(solid, cq.Workplane), (
-        f"{class_name}.solid returned {type(solid).__name__}, "
-        "expected cq.Workplane"
+    assert isinstance(solid, Solid), (
+        f"{class_name}.solid returned {type(solid).__name__}, expected Solid"
     )
 
 
 @pytest.mark.parametrize("case", _JOINT_CASES, ids=_case_id)
-def test_joint_male_accessor(case):
-    """Every joint exposes a non-None ``.male(overlap=1.0)`` workplane."""
+def test_joint_male_and_solid_accessors(case):
+    """Every joint exposes strict ``Solid`` from both ``.male()`` and ``.solid``."""
     module_path, class_name, ctor, _family, _xfail = case
     inst = _instantiate(module_path, class_name, ctor)
     male = inst.male()
-    assert male is not None, f"{class_name}.male() returned None"
-    assert isinstance(male, cq.Workplane), (
-        f"{class_name}.male() returned {type(male).__name__}, "
-        "expected cq.Workplane"
+    assert isinstance(male, Solid), (
+        f"{class_name}.male() returned {type(male).__name__}, expected Solid"
     )
+    solid = inst.solid
+    assert isinstance(solid, Solid), (
+        f"{class_name}.solid returned {type(solid).__name__}, expected Solid"
+    )
+
+
+def test_nut_to_captive_slot_returns_solid():
+    """``to_captive_slot()`` returns ``Solid`` on hex, square, and T-nuts."""
+    from vibe_cading.mechanical.nuts.metric import MetricHexNut, MetricSquareNut
+    from vibe_cading.mechanical.nuts.tnut import TNut
+
+    hex_slot = MetricHexNut.from_size("M3").to_captive_slot(10.0)
+    assert isinstance(hex_slot, Solid)
+
+    sq_slot = MetricSquareNut.from_size("M3").to_captive_slot(10.0)
+    assert isinstance(sq_slot, Solid)
+
+    tnut = TNut.from_size("M4")
+    sig = inspect.signature(tnut.to_captive_slot)
+    assert "profile" in sig.parameters
+    assert sig.parameters["profile"].default is None
+
+    prof = get_profile("fdm_standard")
+    tnut_default = tnut.to_captive_slot(10.0)
+    tnut_prof = tnut.to_captive_slot(10.0, profile=prof)
+    tnut_str = tnut.to_captive_slot(10.0, profile="cnc")
+    assert isinstance(tnut_default, Solid)
+    assert isinstance(tnut_prof, Solid)
+    assert isinstance(tnut_str, Solid)
+    assert tnut_prof.bounding_box().xlen > tnut_str.bounding_box().xlen
+
+
+# --------------------------------------------------------------------------
+# OQ3 drift guards: Magnets, Bearing, Shaft, HubInterface, WheelFace
+# --------------------------------------------------------------------------
+
+def test_magnets_have_no_pocket_method():
+    """OQ3: ``DiscMagnet`` and ``BarMagnet`` dropped ``.pocket()`` for ``.to_cutter()``."""
+    from vibe_cading.mechanical.magnets import BarMagnet, DiscMagnet
+
+    disc = DiscMagnet(6.0, 2.0)
+    bar = BarMagnet(10.0, 5.0, 2.0)
+    assert not hasattr(disc, "pocket")
+    assert not hasattr(bar, "pocket")
+    assert isinstance(disc, PartProtocol) and isinstance(disc, CutterProtocol)
+    assert isinstance(bar, PartProtocol) and isinstance(bar, CutterProtocol)
+    assert isinstance(disc.solid, Solid) and isinstance(disc.to_cutter(), Solid)
+    assert isinstance(bar.solid, Solid) and isinstance(bar.to_cutter(), Solid)
+
+
+def test_bearing_part_protocol_and_multi_cutter_api():
+    """OQ3: ``Bearing`` is a documented multi-cutter component outside ``CutterProtocol``."""
+    from vibe_cading.mechanical.bearings import Bearing
+
+    brg = Bearing.b608()
+    prof = get_profile("fdm_standard")
+
+    assert isinstance(brg, PartProtocol)
+    assert not isinstance(brg, CutterProtocol)
+    assert isinstance(brg.solid, Solid)
+
+    assert isinstance(brg.outer_pocket(), Solid)
+    assert isinstance(brg.outer_pocket(profile=prof), Solid)
+    assert isinstance(brg.outer_pocket(profile="cnc"), Solid)
+
+    assert isinstance(brg.shaft_cutter(), Solid)
+    assert isinstance(brg.shaft_cutter(profile=prof), Solid)
+    assert isinstance(brg.shaft_cutter(profile="cnc"), Solid)
+
+    dims_prof = Bearing.blind_pocket_dims(22.0, 7.0, profile=prof)
+    dims_str = Bearing.blind_pocket_dims(22.0, 7.0, profile="cnc")
+    assert len(dims_prof) == 2 and all(isinstance(v, float) for v in dims_prof)
+    assert len(dims_str) == 2 and all(isinstance(v, float) for v in dims_str)
+    assert dims_prof[0] > dims_str[0]
+
+
+def test_shaft_part_and_cutter_protocol():
+    """OQ3: ``Shaft`` satisfies both ``PartProtocol`` and ``CutterProtocol``."""
+    from vibe_cading.lego_adapters.servos.shaft import Shaft
+
+    shaft = Shaft()
+    prof = get_profile("fdm_standard")
+
+    assert isinstance(shaft, PartProtocol)
+    assert isinstance(shaft, CutterProtocol)
+    assert isinstance(shaft.solid, Solid)
+
+    cutter_prof = shaft.to_cutter(profile=prof)
+    cutter_str = shaft.to_cutter(profile="cnc")
+    assert isinstance(cutter_prof, Solid)
+    assert isinstance(cutter_str, Solid)
+    assert cutter_prof.bounding_box().xlen > cutter_str.bounding_box().xlen
+
+
+@pytest.mark.parametrize(
+    "iface_name",
+    ["basher_6bolt", "slw"],
+)
+def test_hub_interface_protocols(iface_name):
+    """Every shipped hub interface satisfies ``HubInterfaceSpec`` and ``HubInterface``."""
+    from vibe_cading.rc.wheels.hub_interfaces import (
+        HUB_INTERFACES,
+        HubInterface,
+        HubInterfaceSpec,
+    )
+
+    assert iface_name in HUB_INTERFACES
+    iface = HUB_INTERFACES[iface_name]()
+    prof = get_profile("fdm_standard")
+
+    assert isinstance(iface, HubInterfaceSpec)
+    assert isinstance(iface, HubInterface)
+
+    assert isinstance(iface.build_hub_body(6.0), Solid)
+    assert isinstance(iface.build_hub_interlock(), Solid)
+    assert isinstance(iface.build_barrel_pocket_cutter(), Solid)
+    assert isinstance(iface.build_barrel_pocket_cutter(profile=prof), Solid)
+    assert isinstance(iface.build_barrel_pocket_cutter(profile="cnc"), Solid)
+    assert isinstance(iface.build_barrel_boss_ring(6.0), Solid)
+    assert isinstance(iface.build_barrel_boss_ring(6.0, profile=prof), Solid)
+    assert isinstance(iface.build_barrel_boss_ring(6.0, profile="cnc"), Solid)
+
+
+def test_all_registered_hub_interfaces_covered():
+    """Guard against adding a new hub interface without protocol test coverage."""
+    from vibe_cading.rc.wheels.hub_interfaces import (
+        HUB_INTERFACES,
+        HubInterface,
+        HubInterfaceSpec,
+    )
+
+    for name, cls in HUB_INTERFACES.items():
+        iface = cls()
+        assert isinstance(iface, HubInterfaceSpec), f"{name} fails HubInterfaceSpec"
+        assert isinstance(iface, HubInterface), f"{name} fails HubInterface"
+
+
+def test_wheel_face_protocol():
+    """``MonsterBeetleFace`` satisfies ``WheelFace`` and ``PartProtocol`` with ``Solid`` returns."""
+    from vibe_cading.rc.wheels.faces.monster_beetle import MonsterBeetleFace
+    from vibe_cading.rc.wheels.faces.protocol import WheelFace
+
+    face = MonsterBeetleFace()
+    assert isinstance(face, WheelFace)
+    assert isinstance(face, PartProtocol)
+    assert isinstance(face.solid, Solid)
+    assert isinstance(face.build_web_solid(), Solid)

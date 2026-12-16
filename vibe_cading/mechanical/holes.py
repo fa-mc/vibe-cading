@@ -28,30 +28,19 @@ contract explicit at the class definition site rather than living in a
 caller-supplied keyword argument (per design §Phase 4).
 """
 
+from __future__ import annotations
+
 import math
+
 import cadquery as cq
-from vibe_cading.print_settings import ToleranceProfile, get_profile
+
+from vibe_cading.geometry import Solid
+from vibe_cading.print_settings import ProfileSpec, ToleranceProfile, resolve_profile
 
 # Class-level overcut bake — extend cutters this far past entry/terminal
 # faces for through-holes.  100 mm is the historical default and is
 # guaranteed to clear any reasonable host-body wall thickness.
 _THROUGH_OVERCUT: float = 100.0
-
-
-def _resolve_profile(profile: ToleranceProfile | str | None,
-                     fallback: ToleranceProfile | str) -> ToleranceProfile:
-    """Resolve a constructor / call-time profile spec to a concrete profile.
-
-    Accepts ``None`` (use ``fallback``), a profile name string, or an
-    already-built ``ToleranceProfile``.  Keeps every hole class' tolerance
-    plumbing identical — the constructor stores the spec, ``.tolerance``
-    resolves it lazily, and ``to_cutter(profile=...)`` overrides for the
-    duration of one call.
-    """
-    spec = fallback if profile is None else profile
-    if isinstance(spec, str):
-        return get_profile(spec)
-    return spec
 
 
 class ClearanceHole:
@@ -68,30 +57,30 @@ class ClearanceHole:
         self,
         diameter: float,
         depth: float,
-        profile: ToleranceProfile | str = "fdm_standard"
+        profile: ProfileSpec = None,
     ):
         self.diameter = diameter
         self.depth = depth
-        self._profile = profile
+        self._profile: ProfileSpec = profile
 
     @property
     def tolerance(self) -> ToleranceProfile:
-        if isinstance(self._profile, str):
-            return get_profile(self._profile)
-        return self._profile
+        return resolve_profile(self._profile)
 
     @property
-    def solid(self) -> cq.Workplane:
+    def solid(self) -> Solid:
         """Returns the positive hole geometry."""
         r = (self.diameter / 2.0) + self.tolerance.free.radial
-        return cq.Workplane("XY", origin=(0, 0, -self.depth)).circle(r).extrude(self.depth)
+        return Solid.from_native(
+            cq.Workplane("XY", origin=(0, 0, -self.depth)).circle(r).extrude(self.depth)
+        )
 
-    def to_cutter(self, profile: ToleranceProfile | str | None = None) -> cq.Workplane:
+    def to_cutter(self, profile: ProfileSpec = None) -> Solid:
         """Boolean-subtraction tool with through-hole overcut on both faces."""
-        tol = _resolve_profile(profile, self._profile)
+        tol = resolve_profile(self._profile if profile is None else profile)
         r = (self.diameter / 2.0) + tol.free.radial
         overcut = _THROUGH_OVERCUT  # baked per-class (_THROUGH = True)
-        return (
+        return Solid.from_native(
             cq.Workplane("XY", origin=(0, 0, -(self.depth + overcut)))
             .circle(r)
             .extrude(self.depth + 2 * overcut)
@@ -116,7 +105,7 @@ class CounterboreHole:
         head_depth: float,
         head_type: str = "cylinder",
         head_angle: float = 90.0,
-        profile: ToleranceProfile | str = "fdm_standard"
+        profile: ProfileSpec = None,
     ):
         self.shaft_diameter = shaft_diameter
         self.shaft_depth = shaft_depth
@@ -124,22 +113,21 @@ class CounterboreHole:
         self.head_depth = head_depth
         self.head_type = head_type
         self.head_angle = head_angle
-        self._profile = profile
+        self._profile: ProfileSpec = profile
 
     @property
     def tolerance(self) -> ToleranceProfile:
-        if isinstance(self._profile, str):
-            return get_profile(self._profile)
-        return self._profile
+        return resolve_profile(self._profile)
 
     @property
-    def solid(self) -> cq.Workplane:
+    def solid(self) -> Solid:
         """Positive representation of the hole, anchored at Z=0."""
-        shaft_r = (self.shaft_diameter / 2.0) + self.tolerance.free.radial
+        tol = self.tolerance
+        shaft_r = (self.shaft_diameter / 2.0) + tol.free.radial
         shaft = cq.Workplane("XY", origin=(0, 0, -self.shaft_depth)).circle(shaft_r).extrude(self.shaft_depth)
 
-        head_r = (self.head_diameter / 2.0) + max(0.0, self.tolerance.free.radial)
-        z_recess = -self.tolerance.free.axial
+        head_r = (self.head_diameter / 2.0) + max(0.0, tol.free.radial)
+        z_recess = -tol.free.axial
 
         if self.head_type == "cone":
             angle_rad = math.radians(self.head_angle / 2.0)
@@ -157,11 +145,11 @@ class CounterboreHole:
                 .extrude(self.head_depth)
             )
 
-        return shaft.union(head)
+        return Solid.from_native(shaft.union(head))
 
-    def to_cutter(self, profile: ToleranceProfile | str | None = None) -> cq.Workplane:
+    def to_cutter(self, profile: ProfileSpec = None) -> Solid:
         """Boolean-subtraction tool with through-hole overcut on the shaft side."""
-        tol = _resolve_profile(profile, self._profile)
+        tol = resolve_profile(self._profile if profile is None else profile)
         overcut = _THROUGH_OVERCUT  # baked per-class
         shaft_r = (self.shaft_diameter / 2.0) + tol.free.radial
         shaft = (
@@ -195,7 +183,7 @@ class CounterboreHole:
             head_overcut = cq.Workplane("XY", origin=(0, 0, z_recess)).circle(head_r).extrude(overcut)
             head = head_body.union(head_overcut)
 
-        return shaft.union(head)
+        return Solid.from_native(shaft.union(head))
 
 
 class TeardropHole:
@@ -208,20 +196,18 @@ class TeardropHole:
         diameter: float,
         depth: float,
         angle: float = 45.0,
-        profile: ToleranceProfile | str = "fdm_standard"
+        profile: ProfileSpec = None,
     ):
         if isinstance(angle, bool) or not (0.0 < angle < 90.0):
             raise ValueError(f"TeardropHole angle must satisfy 0 < angle < 90, got {angle!r}")
         self.diameter = diameter
         self.depth = depth
         self.angle = angle
-        self._profile = profile
+        self._profile: ProfileSpec = profile
 
     @property
     def tolerance(self) -> ToleranceProfile:
-        if isinstance(self._profile, str):
-            return get_profile(self._profile)
-        return self._profile
+        return resolve_profile(self._profile)
 
     def _get_teardrop_wire(self, tol: ToleranceProfile) -> cq.Workplane:
         """Generates a single closed 2D teardrop profile on XY (apex along +Y)."""
@@ -240,13 +226,15 @@ class TeardropHole:
         )
 
     @property
-    def solid(self) -> cq.Workplane:
-        return self._get_teardrop_wire(self.tolerance).extrude(self.depth).translate((0, 0, -self.depth))
+    def solid(self) -> Solid:
+        return Solid.from_native(
+            self._get_teardrop_wire(self.tolerance).extrude(self.depth).translate((0, 0, -self.depth))
+        )
 
-    def to_cutter(self, profile: ToleranceProfile | str | None = None) -> cq.Workplane:
-        tol = _resolve_profile(profile, self._profile)
+    def to_cutter(self, profile: ProfileSpec = None) -> Solid:
+        tol = resolve_profile(self._profile if profile is None else profile)
         overcut = _THROUGH_OVERCUT  # baked per-class
-        return (
+        return Solid.from_native(
             self._get_teardrop_wire(tol)
             .extrude(self.depth + 2 * overcut)
             .translate((0, 0, -(self.depth + overcut)))
@@ -267,32 +255,32 @@ class SlottedHole:
         diameter: float,
         length: float,
         depth: float,
-        profile: ToleranceProfile | str = "fdm_standard"
+        profile: ProfileSpec = None,
     ):
         self.diameter = diameter
         self.length = length
         self.depth = depth
-        self._profile = profile
+        self._profile: ProfileSpec = profile
 
     @property
     def tolerance(self) -> ToleranceProfile:
-        if isinstance(self._profile, str):
-            return get_profile(self._profile)
-        return self._profile
+        return resolve_profile(self._profile)
 
     @property
-    def solid(self) -> cq.Workplane:
+    def solid(self) -> Solid:
         r = (self.diameter / 2.0) + self.tolerance.free.radial
         # CadQuery slot2D takes overall length and diameter
         slot_len = max(self.length, self.diameter)  # Prevent invalid slots where length < diameter
-        return cq.Workplane("XY", origin=(0, 0, -self.depth)).slot2D(slot_len, r * 2).extrude(self.depth)
+        return Solid.from_native(
+            cq.Workplane("XY", origin=(0, 0, -self.depth)).slot2D(slot_len, r * 2).extrude(self.depth)
+        )
 
-    def to_cutter(self, profile: ToleranceProfile | str | None = None) -> cq.Workplane:
-        tol = _resolve_profile(profile, self._profile)
+    def to_cutter(self, profile: ProfileSpec = None) -> Solid:
+        tol = resolve_profile(self._profile if profile is None else profile)
         overcut = _THROUGH_OVERCUT  # baked per-class
         r = (self.diameter / 2.0) + tol.free.radial
         slot_len = max(self.length, self.diameter)
-        return (
+        return Solid.from_native(
             cq.Workplane("XY", origin=(0, 0, -(self.depth + overcut)))
             .slot2D(slot_len, r * 2)
             .extrude(self.depth + 2 * overcut)
@@ -314,30 +302,31 @@ class TaperedHole:
         top_diameter: float,
         bottom_diameter: float,
         depth: float,
-        profile: ToleranceProfile | str = "fdm_standard"
+        profile: ProfileSpec = None,
     ):
         self.top_diameter = top_diameter
         self.bottom_diameter = bottom_diameter
         self.depth = depth
-        self._profile = profile
+        self._profile: ProfileSpec = profile
 
     @property
     def tolerance(self) -> ToleranceProfile:
-        if isinstance(self._profile, str):
-            return get_profile(self._profile)
-        return self._profile
+        return resolve_profile(self._profile)
 
     @property
-    def solid(self) -> cq.Workplane:
-        top_r = (self.top_diameter / 2.0) + self.tolerance.free.radial
-        bot_r = (self.bottom_diameter / 2.0) + self.tolerance.free.radial
-        return (cq.Workplane("XY", origin=(0, 0, -self.depth))
-                .circle(bot_r).workplane(offset=self.depth).circle(top_r).loft())
+    def solid(self) -> Solid:
+        tol = self.tolerance
+        top_r = (self.top_diameter / 2.0) + tol.free.radial
+        bot_r = (self.bottom_diameter / 2.0) + tol.free.radial
+        return Solid.from_native(
+            cq.Workplane("XY", origin=(0, 0, -self.depth))
+            .circle(bot_r).workplane(offset=self.depth).circle(top_r).loft()
+        )
 
-    def to_cutter(self, profile: ToleranceProfile | str | None = None) -> cq.Workplane:
+    def to_cutter(self, profile: ProfileSpec = None) -> Solid:
         # For the cutter, we must extend the top and bottom cones straight out
         # rather than just lofting the overcuts, to avoid unintended scaling.
-        tol = _resolve_profile(profile, self._profile)
+        tol = resolve_profile(self._profile if profile is None else profile)
         overcut = _THROUGH_OVERCUT  # baked per-class
         top_r = (self.top_diameter / 2.0) + tol.free.radial
         bot_r = (self.bottom_diameter / 2.0) + tol.free.radial
@@ -348,7 +337,7 @@ class TaperedHole:
         top_overcut = cq.Workplane("XY", origin=(0, 0, 0)).circle(top_r).extrude(overcut)
         bot_overcut = cq.Workplane("XY", origin=(0, 0, -self.depth - overcut)).circle(bot_r).extrude(overcut)
 
-        return main_cone.union(top_overcut).union(bot_overcut)
+        return Solid.from_native(main_cone.union(top_overcut).union(bot_overcut))
 
 
 class Keyhole:
@@ -367,19 +356,17 @@ class Keyhole:
         shaft_diameter: float,
         length: float,
         depth: float,
-        profile: ToleranceProfile | str = "fdm_standard"
+        profile: ProfileSpec = None,
     ):
         self.head_diameter = head_diameter
         self.shaft_diameter = shaft_diameter
         self.length = length
         self.depth = depth
-        self._profile = profile
+        self._profile: ProfileSpec = profile
 
     @property
     def tolerance(self) -> ToleranceProfile:
-        if isinstance(self._profile, str):
-            return get_profile(self._profile)
-        return self._profile
+        return resolve_profile(self._profile)
 
     def _get_keyhole_wire(self, tol: ToleranceProfile) -> cq.Workplane:
         head_r = (self.head_diameter / 2.0) + tol.free.radial
@@ -395,13 +382,15 @@ class Keyhole:
         return entry.union(slot)
 
     @property
-    def solid(self) -> cq.Workplane:
-        return self._get_keyhole_wire(self.tolerance).extrude(self.depth).translate((0, 0, -self.depth))
+    def solid(self) -> Solid:
+        return Solid.from_native(
+            self._get_keyhole_wire(self.tolerance).extrude(self.depth).translate((0, 0, -self.depth))
+        )
 
-    def to_cutter(self, profile: ToleranceProfile | str | None = None) -> cq.Workplane:
-        tol = _resolve_profile(profile, self._profile)
+    def to_cutter(self, profile: ProfileSpec = None) -> Solid:
+        tol = resolve_profile(self._profile if profile is None else profile)
         overcut = _THROUGH_OVERCUT  # baked per-class
-        return (
+        return Solid.from_native(
             self._get_keyhole_wire(tol)
             .extrude(self.depth + 2 * overcut)
             .translate((0, 0, -(self.depth + overcut)))
@@ -430,29 +419,31 @@ class CaptiveNutPocket:
         self,
         width_across_flats: float,
         thickness: float,
-        profile: ToleranceProfile | str = "fdm_standard"
+        profile: ProfileSpec = None,
     ):
         self.width_across_flats = width_across_flats
         self.thickness = thickness
-        self._profile = profile
+        self._profile: ProfileSpec = profile
 
     @property
     def tolerance(self) -> ToleranceProfile:
-        if isinstance(self._profile, str):
-            return get_profile(self._profile)
-        return self._profile
+        return resolve_profile(self._profile)
 
     @property
-    def solid(self) -> cq.Workplane:
+    def solid(self) -> Solid:
         # CadQuery's polygon(6, diameter) defines a *circumscribed* circle diameter.
         # Width Across Flats (WAF) = inscribed circle diameter
         # → circumscribed diameter = WAF / cos(30 degrees).
         r_inscribed = (self.width_across_flats / 2.0) + self.tolerance.free.radial
         r_circumscribed = r_inscribed / math.cos(math.radians(30))
 
-        return cq.Workplane("XY", origin=(0, 0, -self.thickness)).polygon(6, r_circumscribed * 2).extrude(self.thickness)
+        return Solid.from_native(
+            cq.Workplane("XY", origin=(0, 0, -self.thickness))
+            .polygon(6, r_circumscribed * 2)
+            .extrude(self.thickness)
+        )
 
-    def to_cutter(self, profile: ToleranceProfile | str | None = None) -> cq.Workplane:
+    def to_cutter(self, profile: ProfileSpec = None) -> Solid:
         """Blind-pocket cutter — exactly bounded between Z=-thickness and Z=0.
 
         Per the blind-pocket policy, this method bakes zero overcut on
@@ -460,11 +451,11 @@ class CaptiveNutPocket:
         (e.g. :class:`MetricHexNut.to_cutter`) are responsible for any
         additional clearance on whichever face exits the host body.
         """
-        tol = _resolve_profile(profile, self._profile)
+        tol = resolve_profile(self._profile if profile is None else profile)
         r_inscribed = (self.width_across_flats / 2.0) + tol.free.radial
         r_circumscribed = r_inscribed / math.cos(math.radians(30))
 
-        return (
+        return Solid.from_native(
             cq.Workplane("XY", origin=(0, 0, -self.thickness))
             .polygon(6, r_circumscribed * 2)
             .extrude(self.thickness)

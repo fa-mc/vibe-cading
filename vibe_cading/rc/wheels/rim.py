@@ -35,12 +35,12 @@ from typing import Any, Literal
 
 import cadquery as cq
 
-from vibe_cading.print_settings import ToleranceProfile
+from vibe_cading.geometry import Solid
+from vibe_cading.print_settings import ProfileSpec, resolve_profile
 from vibe_cading.rc.wheels.faces import WheelFace, resolve_wheel_face
 from vibe_cading.rc.wheels.hub_interfaces import (
     HubInterface,
     resolve_hub_interface,
-    resolve_profile,
 )
 from vibe_cading.rc.wheels.specs import (
     WheelSpec,
@@ -76,7 +76,7 @@ class WheelRim:
     spec : WheelSpec | None
         Optional explicit :class:`WheelSpec` (mutually exclusive with a
         non-default ``preset``).
-    profile : ToleranceProfile | str | None
+    profile : ProfileSpec
         Tolerance profile name or instance (defaults to global ``PRINT_PROFILE``
         / ``fdm_standard``).
     **spec_overrides
@@ -98,7 +98,7 @@ class WheelRim:
         face: str | WheelFace = "monster_beetle",
         vented: bool = False,
         spec: WheelSpec | None = None,
-        profile: ToleranceProfile | str | None = None,
+        profile: ProfileSpec = None,
         **spec_overrides: Any,
     ) -> None:
         self._spec = resolve_wheel_spec(
@@ -221,7 +221,7 @@ class WheelRim:
             .revolve(360, (0, 0, 0), (0, 1, 0))
         )
 
-    def _build_rear_gusset(self) -> cq.Workplane | None:
+    def _build_rear_gusset(self) -> Solid | None:
         """Build a 45° rear web-to-barrel gusset ring below ``Z = 0``."""
         s = self._spec
         if s.rear_gusset_size <= 0.0:
@@ -261,23 +261,25 @@ class WheelRim:
             (r_wall_at_g + _WEB_SHELL_OVERLAP, -g),
             (r_wall_at_g, -g),
         ]
-        return (
+        return Solid.from_native(
             cq.Workplane("XZ")
             .polyline(pts)
             .close()
             .revolve(360, (0, 0, 0), (0, 1, 0))
         )
 
-    def _build(self) -> cq.Workplane:
+    def _build(self) -> Solid:
         s = self._spec
         gusset = self._build_rear_gusset()
         web = self._face.build_web_solid(
             outer_overlap=_WEB_SHELL_OVERLAP, rear_gusset=gusset
         )
-        part = self._build_shell().union(web)
+        part = self._build_shell().union(web.to_cadquery())
 
         # Rear HubInterface mating pocket (6-lobe torque clutch or SLW pilot)
-        part = part.cut(self._hub.build_barrel_pocket_cutter(profile=self._prof))
+        part = part.cut(
+            self._hub.build_barrel_pocket_cutter(profile=self._prof).to_cadquery()
+        )
 
         # Optional radial air vent holes through center drum (bounded inboard
         # so extreme custom positive-dish specs never drill the central hub boss)
@@ -301,9 +303,9 @@ class WheelRim:
             f"WheelRim: expected single contiguous solid, got "
             f"{len(part.solids().vals())} pieces"
         )
-        return part
+        return Solid.from_native(part)
 
     @property
-    def solid(self) -> cq.Workplane:
+    def solid(self) -> Solid:
         """The single-solid monolithic rim. ``Z = 0`` is the Rim–Hub mating plane."""
         return self._solid

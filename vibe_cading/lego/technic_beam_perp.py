@@ -21,10 +21,13 @@ or the narrow side-face axis (±Y, ``"perp"``), reusing the
 lead-in-chamfer pipeline without altering :class:`~vibe_cading.lego.technic_beam.LegoTechnicBeam`.
 """
 
+from __future__ import annotations
+
 from typing import Literal
 
 import cadquery as cq
 
+from vibe_cading.geometry import Solid
 from vibe_cading.lego.constants import (
     BEAM_THICKNESS,
     BEAM_WIDTH,
@@ -34,7 +37,8 @@ from vibe_cading.lego.constants import (
 from vibe_cading.lego.cutters.hole_mouth_selector import _HoleMouthSelector
 from vibe_cading.lego.cutters.technic_pin_hole import TechnicPinHole
 from vibe_cading.lego.technic_beam import stadium_beam_body
-from vibe_cading.print_settings import ToleranceProfile
+from vibe_cading.print_settings import ProfileSpec
+from vibe_cading.protocols import AssemblyPiece
 
 # Minimum material on each side of a "perp" bore's counterbore, in mm — mirrors
 # this project's own default 0.8 mm FDM two-perimeter wall convention (used
@@ -189,7 +193,7 @@ class PerpendicularHolesLiftarm:
         num_holes: int,
         hole_axes: list[Literal["main", "perp", "none"]] | None = None,
         fit: Literal["free", "slip", "press"] = "slip",
-        profile: ToleranceProfile | str | None = None,
+        profile: ProfileSpec = None,
         *,
         thickness: float = BEAM_THICKNESS,
     ) -> None:
@@ -236,14 +240,13 @@ class PerpendicularHolesLiftarm:
         self.num_holes: int = num_holes
         self.hole_axes: list[Literal["main", "perp", "none"]] = list(hole_axes)
         self.fit: Literal["free", "slip", "press"] = fit
-        self.profile: ToleranceProfile | str | None = profile
+        self.profile: ProfileSpec = profile
         self.thickness: float = thickness
         self.length_mm: float = num_holes * STUD_PITCH
 
-        self._solid: cq.Workplane | None = None
-        self._solid = self._build()
+        self._solid: Solid = self._build()
 
-    def _build(self) -> cq.Workplane:
+    def _build(self) -> Solid:
         """Build the liftarm: stadium body → main holes → perp holes → chamfers."""
         length_mm = self.length_mm
         hole_axes = self.hole_axes
@@ -268,9 +271,13 @@ class PerpendicularHolesLiftarm:
         # uncut).  See test_thickness_override_main_holes_break_through for the
         # durable regression guard.
         cutter_depth_main = thickness + 2 * TechnicPinHole._ENTRY_OVERCUT
-        main_cutter = TechnicPinHole.standard(
-            depth=cutter_depth_main, fit=self.fit, profile=self.profile
-        ).to_cutter()
+        main_cutter = (
+            TechnicPinHole.standard(
+                depth=cutter_depth_main, fit=self.fit, profile=self.profile
+            )
+            .to_cutter()
+            .to_cadquery()
+        )
 
         for i, axis in enumerate(hole_axes):
             if axis == "main":
@@ -305,6 +312,7 @@ class PerpendicularHolesLiftarm:
                 depth=cutter_depth_perp, fit=self.fit, profile=self.profile
             )
             .to_cutter()
+            .to_cadquery()
             # -90° about X: native +Z bore → +Y bore (see rotation-sign comment above)
             .rotate((0, 0, 0), (1, 0, 0), -90)
         )
@@ -391,15 +399,15 @@ class PerpendicularHolesLiftarm:
             f"faces."
         )
 
-        return body
+        return Solid.from_native(body)
 
     @property
-    def solid(self) -> cq.Workplane:
-        """The finished liftarm body as a CadQuery Workplane (positive geometry)."""
+    def solid(self) -> Solid:
+        """The finished liftarm body as a backend-neutral solid (positive geometry)."""
         return self._solid
 
     @classmethod
-    def demo(cls, **kwargs) -> list[tuple[cq.Workplane, str, str]]:
+    def demo(cls, **kwargs) -> list[AssemblyPiece]:
         """Three 5-hole variants side-by-side: all-main, alternating, all-perp.
 
         The three configurations illustrate the full range of the ``hole_axes``

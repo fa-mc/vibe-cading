@@ -78,10 +78,13 @@ Corner bores (injection-mould draft)
 Total height = 23.7 + 4.2 + 2.5 = 30.4 mm.
 """
 
+from __future__ import annotations
+
 import cadquery as cq
 
 from vibe_cading.cq_utils import rounded_box, cylinder
-from vibe_cading.print_settings import ToleranceProfile
+from vibe_cading.geometry import Solid
+from vibe_cading.print_settings import ProfileSpec
 
 
 class Sg90Servo:
@@ -254,7 +257,7 @@ class Sg90Servo:
 
     # ── build pipeline ───────────────────────────────────────────────────────
 
-    def _build(self) -> cq.Workplane:
+    def _build(self) -> Solid:
         part = self._main_body()
         part = self._add_tabs(part)
         part = self._add_collar(part)
@@ -265,7 +268,7 @@ class Sg90Servo:
         part = self._cut_connector_chamfer(part)
         part = self._cut_connector_pocket(part)
         part = self._cut_corner_bores(part)
-        return part
+        return Solid.from_native(part)
 
     # ── 1. Main body ─────────────────────────────────────────────────────────
 
@@ -465,10 +468,10 @@ class Sg90Servo:
         return part
 
     @property
-    def solid(self) -> cq.Workplane:
+    def solid(self) -> Solid:
         return self._solid
 
-    def to_cutter(self, profile: ToleranceProfile | None = None) -> cq.Workplane:
+    def to_cutter(self, profile: ProfileSpec = None) -> Solid:
         """Return a simplified, oversized solid for cavity boolean cuts.
 
         Includes the main body, collar, gear boss, and shaft stub,
@@ -496,7 +499,6 @@ class Sg90Servo:
         z_min = -20.0
         body_h = bh - z_min
 
-        from vibe_cading.cq_utils import rounded_box, cylinder
         # Base body
         part = rounded_box(
             bd, bw, body_h,
@@ -533,4 +535,4 @@ class Sg90Servo:
         )
         part = part.union(shaft_stub)
 
-        return part
+        return Solid.from_native(part)

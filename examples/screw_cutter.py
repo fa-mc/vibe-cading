@@ -32,6 +32,7 @@ from pathlib import Path
 
 import cadquery as cq
 
+from vibe_cading.geometry import Solid
 from vibe_cading.mechanical.screws.metric import MetricMachineScrew
 from vibe_cading.print_settings import get_profile
 
@@ -40,13 +41,15 @@ if __name__ == "__main__":
     # Host block: 15 x 15 x 6 mm, top face at Z=6, bottom at Z=0.
     # Walls ~ (15 - 5.5) / 2 ~= 4.75 mm around the M3 counterbore — see
     # design's Known Risks for the wall-thickness reasoning.
-    host = cq.Workplane("XY").box(15, 15, 6, centered=(True, True, False))
+    host = Solid.from_native(
+        cq.Workplane("XY").box(15, 15, 6, centered=(True, True, False))
+    )
 
     # Build the screw and request its boolean cutter.  Hard-coded
     # "fdm_standard" for reproducibility across contributors; in production
-    # code, call get_profile() with no arg to read PRINT_PROFILE
-    # from .env.  fit="clearance" gives the through-hole the shaft inflates
-    # into per the project's free-fit tolerance.
+    # code, call get_profile() with no arg (or omit profile) to read
+    # PRINT_PROFILE from .env.  fit="clearance" gives the through-hole the
+    # shaft inflates into per the project's free-fit tolerance.
     screw = MetricMachineScrew.from_size("M3", length=10, head_type="socket")
     cutter = screw.to_cutter(profile=get_profile("fdm_standard"), fit="clearance")
 
@@ -62,11 +65,11 @@ if __name__ == "__main__":
     step_path = out_dir / "screw_cutter.step"
     svg_path = out_dir / "screw_cutter.svg"
 
-    # Single-call exports — extension drives the format.
+    # Backend-neutral Solid exports.
     # Export + path-print logic is duplicated by design — examples are teaching
     # artefacts; see .agents/plans/2026-05-15-examples-directory_design.md Round 1.
-    cq.exporters.export(result, str(step_path))
-    cq.exporters.export(result, str(svg_path))
+    result.export_step(step_path)
+    result.export_svg(svg_path)
 
     # str() = native separators; switch to .as_posix() if cross-platform paste-fidelity matters.
     print(f"STEP: {str(step_path.resolve())}")

@@ -33,6 +33,9 @@ import math
 
 import cadquery as cq
 
+from vibe_cading.geometry import Solid
+from vibe_cading.protocols import AssemblyPiece
+
 from .base import Gear
 
 
@@ -74,10 +77,10 @@ class RackGear:
         self.face_width = float(face_width)
         self.thickness = float(thickness)
         self.pressure_angle = float(pressure_angle)
-        self._solid = self._build()
+        self._solid: Solid = self._build()
 
     @property
-    def solid(self) -> cq.Workplane:
+    def solid(self) -> Solid:
         return self._solid
 
     # ------------------------------------------------------------------
@@ -122,7 +125,7 @@ class RackGear:
             (tooth_centre_x + root_x, -dedendum),  # root, right flank base
         ]
 
-    def _build(self) -> cq.Workplane:
+    def _build(self) -> Solid:
         m = self.module
         pitch = math.pi * m
         addendum = m
@@ -172,10 +175,10 @@ class RackGear:
             .translate((0, 0, -self.face_width / 2.0))
         )
 
-        return rack.intersect(trim_box)
+        return Solid.from_native(rack.intersect(trim_box))
 
     @classmethod
-    def demo(cls, **kwargs) -> list[tuple[cq.Workplane, str, str]]:
+    def demo(cls, **kwargs) -> list[AssemblyPiece]:
         """Show an m=2, length=50, fw=10, thickness=5 rack gear."""
         r = cls(module=2, length=50, face_width=10, thickness=5)
         return [(r.solid, "RackGear", "silver")]

@@ -33,6 +33,7 @@ Covers the 2026-05-28 design
 
 import pytest
 
+from vibe_cading.geometry import Solid
 from vibe_cading.lego.cutters.technic_axle_hole import TechnicAxleHole
 
 
@@ -64,8 +65,8 @@ def test_axle_hole_builds_single_solid_across_radii(radius):
     near-edge buildability path.
     """
     cutter = TechnicAxleHole(depth=8.0, concave_radius=radius).to_cutter()
-    solids = cutter.solids().vals()
-    assert len(solids) == 1, (
+    assert isinstance(cutter, Solid)
+    assert cutter.solid_count == 1, (
         f"Expected single contiguous solid at concave_radius={radius}, "
-        f"got {len(solids)} solids."
+        f"got {cutter.solid_count} solids."
     )

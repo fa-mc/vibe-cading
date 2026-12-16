@@ -27,6 +27,7 @@ the cap.
 import pytest
 
 from vibe_cading.cq_utils import rounded_box
+from vibe_cading.geometry import Solid
 from vibe_cading.lego_adapters.poweredup_hub.battery_tray import (
     PoweredUpHubBatteryTray,
 )
@@ -38,9 +39,9 @@ from vibe_cading.print_settings import get_profile
 
 
 def test_single_solid(poweredup_tray_cap):
-    solids = poweredup_tray_cap.solid.solids().vals()
+    solids = poweredup_tray_cap.solid.solids()
     assert len(solids) == 1
-    assert solids[0].isValid()
+    assert solids[0].to_cadquery().val().isValid()
 
 
 def _seated(profile="fdm_standard", *, cap=None):
@@ -83,7 +84,7 @@ def test_seated_cap_is_in_its_rebate(poweredup_tray_cap_fdm):
     X and Y, or its footprint not lying strictly inside the pocket.
     """
     prof = get_profile("fdm_standard")
-    bb = _seated(cap=poweredup_tray_cap_fdm).val().BoundingBox()
+    bb = _seated(cap=poweredup_tray_cap_fdm).bounding_box()
     x_half, y_half = PoweredUpHubBatteryTray.cap_rebate_half_extents(prof)
 
     cx = (bb.xmin + bb.xmax) / 2.0
@@ -150,7 +151,7 @@ def test_cap_finishes_at_or_below_flush_never_proud(profile_name):
     """
     prof = get_profile(profile_name)
     cap = PoweredUpHubBatteryTrayCap(profile=prof)
-    bb = cap.solid.val().BoundingBox()
+    bb = cap.solid.bounding_box()
     assert abs(bb.zmin) < 1e-6, f"cap's print datum is not Z = 0: {bb.zmin}"
 
     # Built solid vs. what the class computed -- catches a plate extruded the
@@ -181,7 +182,7 @@ def test_cap_finishes_at_or_below_flush_never_proud(profile_name):
     # revert `_thickness` to the nominal and this fails; the interval checks
     # below do not.
 
-    bb_seated = _seated(profile_name).val().BoundingBox()
+    bb_seated = _seated(profile_name).bounding_box()
     measured_gap = PoweredUpHubBatteryTray.FLOOR_THICKNESS - bb_seated.zmax
     # On every profile with a nonzero axial allowance, a measured gap of 0.000
     # IS the round-88 printed-part failure: an exactly-filling plate has
@@ -224,13 +225,13 @@ def test_drops_into_the_rebate_from_above_with_a_glue_gap(
     tray = poweredup_tray_fdm.solid
     cap = _seated(cap=poweredup_tray_cap_fdm)
 
-    bb_c = cap.val().BoundingBox()
-    bb_t = tray.val().BoundingBox()
+    bb_c = cap.bounding_box()
+    bb_t = tray.bounding_box()
     assert bb_c.zmin >= bb_t.zmin - 1e-9 and bb_c.zmax <= bb_t.zmax + 1e-9, (
         "positive control failed: the cap does not sit within the tray's Z span"
     )
 
-    vol = sum(s.Volume() for s in cap.intersect(tray).solids().vals())
+    vol = sum(s.volume for s in cap.intersect(tray).solids())
     assert vol < 1e-6, f"cap interferes with the tray by {vol:.4f} mm^3"
 
     # ROUND 88 -- these compare against the rebate's ABSOLUTE bounds, not
@@ -265,18 +266,22 @@ def test_it_roofs_the_corridor(poweredup_tray_cap_fdm):
     cap = _seated(cap=poweredup_tray_cap_fdm)
 
     for x in (0.0, T.STRAP_HOLDER_X - 3.0, -(T.STRAP_HOLDER_X - 3.0)):
-        roof = rounded_box(
-            width=1.0, depth=T.STRAP_WIDTH - 1.0, height=0.1, corner_r=0.0,
-            center=(x, 0.0, T.STRAP_CAP_Z + T.STRAP_CAP_THICKNESS / 2.0),
+        roof = Solid.from_native(
+            rounded_box(
+                width=1.0, depth=T.STRAP_WIDTH - 1.0, height=0.1, corner_r=0.0,
+                center=(x, 0.0, T.STRAP_CAP_Z + T.STRAP_CAP_THICKNESS / 2.0),
+            )
         )
-        assert cap.intersect(roof).solids().vals(), (
+        assert cap.intersect(roof).solids(), (
             f"the corridor has no roof at x={x}"
         )
-        channel = rounded_box(
-            width=1.0, depth=T.STRAP_WIDTH - 1.0, height=0.1, corner_r=0.0,
-            center=(x, 0.0, T.STRAP_CAP_Z / 2.0),
+        channel = Solid.from_native(
+            rounded_box(
+                width=1.0, depth=T.STRAP_WIDTH - 1.0, height=0.1, corner_r=0.0,
+                center=(x, 0.0, T.STRAP_CAP_Z / 2.0),
+            )
         )
-        assert not cap.intersect(channel).solids().vals(), (
+        assert not cap.intersect(channel).solids(), (
             f"the cap hangs down into the channel at x={x} -- no room for the strap"
         )
 
@@ -304,17 +309,19 @@ def test_the_channel_under_the_cap_is_tall_enough_for_the_strap(
     # it refused to report a clear height from a probe that was not in the
     # channel, rather than returning a confident wrong number. Same root
     # cause as the `_seated()` bug this round fixed.
-    corridor = rounded_box(
-        width=1.0, depth=T.STRAP_WIDTH - 1.0, height=4 * T.FLOOR_THICKNESS,
-        corner_r=0.0,
-        center=(0.0, T.STRAP_Y_CENTER, -T.FLOOR_THICKNESS),
+    corridor = Solid.from_native(
+        rounded_box(
+            width=1.0, depth=T.STRAP_WIDTH - 1.0, height=4 * T.FLOOR_THICKNESS,
+            corner_r=0.0,
+            center=(0.0, T.STRAP_Y_CENTER, -T.FLOOR_THICKNESS),
+        )
     )
-    assert not tray.intersect(corridor).solids().vals(), (
+    assert not tray.intersect(corridor).solids(), (
         "positive control failed: the tray blocks the corridor, so the "
         "clear height measured below is not measuring what it claims to"
     )
     cap_bottom = min(
-        s.BoundingBox().zmin for s in cap.intersect(corridor).solids().vals()
+        s.bounding_box().zmin for s in cap.intersect(corridor).solids()
     )
     # ``>=``, not ``>``: the user sized the channel at 1.500 outright
     # against a strap measured "less than 1.5mm", i.e. at the strap's own
@@ -347,11 +354,11 @@ def test_seats_against_housing_and_cover_with_zero_interference(
         ("Housing", poweredup_housing_fdm.solid),
         ("Cover", poweredup_cover_fdm.solid),
     ):
-        vol = sum(s.Volume() for s in cap.intersect(other).solids().vals())
+        vol = sum(s.volume for s in cap.intersect(other).solids())
         assert vol < 1e-6, f"Cap interferes with {name} by {vol:.4f} mm^3"
 
 
 def test_default_preserving_profile_kwarg():
     a = PoweredUpHubBatteryTrayCap(profile=get_profile("fdm_standard"))
     b = PoweredUpHubBatteryTrayCap(profile="fdm_standard")
-    assert abs(a.solid.val().Volume() - b.solid.val().Volume()) < 1e-9
+    assert abs(a.solid.volume - b.solid.volume) < 1e-9

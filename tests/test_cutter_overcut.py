@@ -44,6 +44,7 @@ from __future__ import annotations
 import cadquery as cq
 import pytest
 
+from vibe_cading.geometry import Solid
 from vibe_cading.mechanical.holes import (
     _THROUGH_OVERCUT,
     CaptiveNutPocket,
@@ -63,9 +64,9 @@ from vibe_cading.print_settings import get_profile
 _BBOX_EPS = 0.1
 
 
-def _bbox_z(workplane):
-    """Return ``(zmin, zmax)`` of the resulting workplane's first solid."""
-    bb = workplane.val().BoundingBox()
+def _bbox_z(solid: Solid) -> tuple[float, float]:
+    """Return ``(zmin, zmax)`` of the resulting solid."""
+    bb = solid.bounding_box()
     return bb.zmin, bb.zmax
 
 
@@ -124,7 +125,7 @@ def test_counterbore_hole_cylinder_head_sinks_into_part():
         shaft_diameter=3.2, shaft_depth=5.0,
         head_diameter=5.5, head_depth=3.0,
     )
-    zmax = hole.solid.val().BoundingBox().zmax
+    zmax = hole.solid.bounding_box().zmax
     assert zmax <= _BBOX_EPS, (
         f"CounterboreHole.solid zmax={zmax} extends above the Z=0 entry "
         f"face — the head recess is extruding AWAY from the part instead "
@@ -152,21 +153,24 @@ def test_counterbore_hole_to_cutter_cylinder_head_sinks_into_part():
     ``[z_recess, z_recess + head_depth]`` instead — open air below
     ``z_recess`` outside the shaft radius).
     """
+    tol = get_profile("fdm_standard")
     hole = CounterboreHole(
         shaft_diameter=3.2, shaft_depth=5.0,
         head_diameter=5.5, head_depth=3.0,
+        profile=tol,
     )
-    cutter = hole.to_cutter()
-    tol = get_profile("fdm_standard")
+    cutter = hole.to_cutter(profile=tol)
     shaft_r = (hole.shaft_diameter / 2.0) + tol.free.radial
     head_r = (hole.head_diameter / 2.0) + max(0.0, tol.free.radial)
     mid_r = (shaft_r + head_r) / 2.0
     z_recess = -tol.free.axial
     probe_z = z_recess - hole.head_depth / 2.0
 
-    probe = cq.Workplane("XY", origin=(mid_r, 0, probe_z)).box(0.2, 0.2, 0.2)
+    probe = Solid.from_native(
+        cq.Workplane("XY", origin=(mid_r, 0, probe_z)).box(0.2, 0.2, 0.2)
+    )
     hit = probe.intersect(cutter)
-    assert len(hit.solids().vals()) > 0, (
+    assert hit.solid_count > 0, (
         f"No material at annulus radius={mid_r}, Z={probe_z} (between shaft "
         f"and head radii, below the entry face) — head_body is not sinking "
         f"into the part at this depth (pre-fix Z-direction bug)"

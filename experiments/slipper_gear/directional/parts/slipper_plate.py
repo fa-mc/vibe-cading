@@ -18,6 +18,7 @@
 from __future__ import annotations
 import cadquery as cq
 
+from vibe_cading.geometry import Solid
 from vibe_cading.lego.cutters.technic_axle_hole import TechnicAxleHole
 
 class SlipperPlate:
@@ -54,13 +55,13 @@ class SlipperPlate:
         self.bushing_r = bushing_r
         self.bushing_clearance = bushing_clearance
 
-        self._solid = self._build()
+        self._solid: Solid = self._build()
 
     @property
-    def solid(self) -> cq.Workplane:
+    def solid(self) -> Solid:
         return self._solid
 
-    def _build(self) -> cq.Workplane:
+    def _build(self) -> Solid:
         # If hub is taller than base, union them. Otherwise base covers it.
         overall_length = max(self.plate_thickness, self.hub_length)
         axle_fw = overall_length + 2.0
@@ -72,11 +73,10 @@ class SlipperPlate:
 
             # 2. Inner bushing
             inner = cq.Workplane("XY").circle(self.bushing_r).extrude(overall_length)
-            axle_tool = TechnicAxleHole(depth=axle_fw).solid.translate((0, 0, -1.0))
+            axle_tool = TechnicAxleHole(depth=axle_fw).solid.to_cadquery().translate((0, 0, -1.0))
             inner = inner.cut(axle_tool)
 
-            parts = [outer.val(), inner.val()]
-            return cq.Workplane(obj=cq.Compound.makeCompound(parts))
+            return Solid.compound((Solid.from_native(outer), Solid.from_native(inner)))
 
         # 1. Base Disk
         core = cq.Workplane("XY").circle(self.plate_r).extrude(overall_length)
@@ -86,8 +86,8 @@ class SlipperPlate:
         if self.hole_d is not None:
             axle_tool = cq.Workplane("XY").circle(self.hole_d / 2.0).extrude(axle_fw).translate((0, 0, -1.0))
         else:
-            axle_tool = TechnicAxleHole(depth=axle_fw).solid.translate((0, 0, -1.0))
+            axle_tool = TechnicAxleHole(depth=axle_fw).solid.to_cadquery().translate((0, 0, -1.0))
 
         core = core.cut(axle_tool)
 
-        return core
+        return Solid.from_native(core)

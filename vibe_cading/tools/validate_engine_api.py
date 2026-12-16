@@ -21,10 +21,10 @@ Pure stdlib — no ``jsonschema`` dependency. Imports the pinned
 ``SCHEMA_VERSION`` constant from the extractor so version bumps are
 mechanically forced to land in lockstep with the generator.
 
-Returns 0 on success, 1 on any structural failure. ``result_accessor =
-null`` triggers a stderr warning listing the offending FQNs but does
-*not* fail the run; per brief §2 step 4 those are maintenance issues to
-audit, not blockers.
+Returns 0 on success, 1 on any structural failure. ``result_accessor = null``
+with non-empty ``capabilities`` (or missing ``capabilities``) triggers a stderr
+warning listing the offending FQNs; recognized pure data carriers
+(``capabilities == []`` and ``result_accessor is None``) do not warn.
 """
 
 from __future__ import annotations
@@ -49,6 +49,8 @@ _VALID_KINDS = {"init", "classmethod", "factory"}
 # Constrained defensively to catch typos in the extractor's inference
 # table (e.g. a stray ``"mmm"`` would otherwise pass schema validation).
 _VALID_UNIT_STRINGS = {"mm", "deg"}
+_CAPABILITY_ORDER = ("solid", "cutter", "male")
+_VALID_CAPABILITIES = set(_CAPABILITY_ORDER)
 
 
 def _fail(errors: list[str], msg: str) -> None:
@@ -261,6 +263,49 @@ def _validate_class(record: object, *, errors: list[str]) -> str | None:
             f"class {fqn}: 'result_accessor' must be null or a string "
             f"starting with '.' (got {accessor!r})",
         )
+
+    capabilities = record.get("capabilities", "<missing>")
+    if capabilities == "<missing>":
+        _fail(errors, f"class {fqn}: missing 'capabilities' key (schema 1.2)")
+    elif not isinstance(capabilities, list):
+        _fail(errors, f"class {fqn}: 'capabilities' must be a list")
+    else:
+        invalid = [
+            c for c in capabilities
+            if not isinstance(c, str) or c not in _VALID_CAPABILITIES
+        ]
+        if invalid:
+            _fail(
+                errors,
+                f"class {fqn}: invalid capabilities {invalid!r} "
+                f"(allowed: {list(_CAPABILITY_ORDER)})",
+            )
+        elif len(capabilities) != len(set(capabilities)):
+            _fail(errors, f"class {fqn}: duplicate entries in 'capabilities': {capabilities!r}")
+        else:
+            canonical = [c for c in _CAPABILITY_ORDER if c in capabilities]
+            if capabilities != canonical:
+                _fail(
+                    errors,
+                    f"class {fqn}: 'capabilities' must be in canonical order "
+                    f"{canonical!r} (got {capabilities!r})",
+                )
+            expected_accessor = (
+                ".solid"
+                if "solid" in capabilities
+                else ".to_cutter()"
+                if "cutter" in capabilities
+                else ".male()"
+                if "male" in capabilities
+                else None
+            )
+            if accessor != "<missing>" and accessor != expected_accessor:
+                _fail(
+                    errors,
+                    f"class {fqn}: 'result_accessor' {accessor!r} does not match "
+                    f"capabilities {capabilities!r} (expected {expected_accessor!r})",
+                )
+
     return fqn if isinstance(fqn, str) else None
 
 
@@ -297,7 +342,11 @@ def validate(payload: object) -> tuple[list[str], list[str]]:
         if fqn is None:
             continue
         seen[fqn] = seen.get(fqn, 0) + 1
-        if isinstance(record, dict) and record.get("result_accessor") is None:
+        if (
+            isinstance(record, dict)
+            and record.get("result_accessor") is None
+            and record.get("capabilities") != []
+        ):
             null_accessors.append(fqn)
 
     duplicates = sorted(fqn for fqn, count in seen.items() if count > 1)

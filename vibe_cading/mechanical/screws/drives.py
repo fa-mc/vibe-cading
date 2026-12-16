@@ -15,23 +15,32 @@
 
 """Fastener drive geometry cutters.
 
-The drives subtree implements :class:`vibe_cading.mechanical.protocols.CutterProtocol`
-— each concrete class exposes ``to_cutter(profile=None)`` returning a
-boolean-subtraction solid sized for one of the standard drive
-recesses (Hex, Slotted, Phillips, Torx).
-
-Phase 4 renamed the historical ``.cutter`` property to ``.to_cutter()``
-so the drive cutters share the unified call signature with every
-other cutter producer in the library.
+The drives subtree conforms structurally to
+:class:`vibe_cading.protocols.FastenerDrive` (a sub-protocol of
+:class:`vibe_cading.protocols.CutterProtocol`) — each concrete class
+exposes ``to_cutter(profile=None)`` returning a backend-neutral
+:class:`~vibe_cading.geometry.Solid` boolean-subtraction cutter sized for
+one of the standard drive recesses (Hex, Slotted, Phillips, Torx).
 """
 
+from __future__ import annotations
+
 import math
-from abc import ABC, abstractmethod
 from typing import Literal
 
 import cadquery as cq
 
-from vibe_cading.print_settings import ToleranceProfile
+from vibe_cading.geometry import Solid
+from vibe_cading.print_settings import ProfileSpec
+from vibe_cading.protocols import FastenerDrive
+
+__all__ = [
+    "FastenerDrive",
+    "HexDrive",
+    "SlottedDrive",
+    "PhillipsDrive",
+    "TorxDrive",
+]
 
 
 # Class-level entry overcut for drive recess cutters.  All drive cutters
@@ -43,29 +52,7 @@ from vibe_cading.print_settings import ToleranceProfile
 _DRIVE_ENTRY_OVERCUT: float = 0.1
 
 
-class FastenerDrive(ABC):
-    """Abstract base class for all fastener drive geometry cutters.
-
-    Each standard drive type implements specific sizes (e.g. PH1, M3
-    Hex) so users don't need to guess geometric parameters.
-
-    The ABC remains in place under Phase 4; Phase 5 may replace it with
-    a ``typing.Protocol`` if the Screw/Nut Protocol conversion settles
-    on the same shape.
-    """
-
-    @abstractmethod
-    def to_cutter(self, profile: ToleranceProfile | None = None) -> cq.Workplane:
-        """Returns a solid cutter starting slightly above Z=0 (entry overcut)
-        and extending to the required depth in -Z.
-
-        :param profile: Currently unused — drive dimensions are
-            constructor-driven.  Accepted to satisfy ``CutterProtocol``.
-        """
-        pass
-
-
-class HexDrive(FastenerDrive):
+class HexDrive:
     """Standard hexagon socket drive (e.g. for Allen bolts)."""
 
     _THROUGH: bool = False  # blind cutter with bounded entry overcut
@@ -74,11 +61,17 @@ class HexDrive(FastenerDrive):
         self.across_flats = across_flats
         self.depth = depth
 
-    def to_cutter(self, profile: ToleranceProfile | None = None) -> cq.Workplane:
+    def to_cutter(self, profile: ProfileSpec = None) -> Solid:
+        """Return a hex socket recess cutter extending in -Z from above Z=0.
+
+        :param profile: Currently unused — drive dimensions are
+            constructor-driven.  Accepted to satisfy ``FastenerDrive`` /
+            ``CutterProtocol``.
+        """
         # CadQuery's polygon takes circumscribed diameter:
         # diameter = 2 * r = across_flats / cos(30°).
         diameter = self.across_flats / math.cos(math.radians(30))
-        return (
+        return Solid.from_native(
             cq.Workplane("XY")
             .workplane(offset=_DRIVE_ENTRY_OVERCUT)  # small Z entry overcut
             .polygon(6, diameter)
@@ -86,7 +79,7 @@ class HexDrive(FastenerDrive):
         )
 
 
-class SlottedDrive(FastenerDrive):
+class SlottedDrive:
     """Standard flat-head slotted drive."""
 
     _THROUGH: bool = False
@@ -96,8 +89,14 @@ class SlottedDrive(FastenerDrive):
         self.width = width
         self.depth = depth
 
-    def to_cutter(self, profile: ToleranceProfile | None = None) -> cq.Workplane:
-        return (
+    def to_cutter(self, profile: ProfileSpec = None) -> Solid:
+        """Return a slotted recess cutter extending in -Z from above Z=0.
+
+        :param profile: Currently unused — drive dimensions are
+            constructor-driven.  Accepted to satisfy ``FastenerDrive`` /
+            ``CutterProtocol``.
+        """
+        return Solid.from_native(
             cq.Workplane("XY")
             .workplane(offset=_DRIVE_ENTRY_OVERCUT)
             .rect(self.length + 0.2, self.width)  # +0.2 length for slight X overcut
@@ -105,7 +104,7 @@ class SlottedDrive(FastenerDrive):
         )
 
 
-class PhillipsDrive(FastenerDrive):
+class PhillipsDrive:
     """Realistic cross-shaped Phillips drive based on standardized PH profiles.
 
     Constructed by unioning tapered rectangles and a central cone for a
@@ -137,7 +136,13 @@ class PhillipsDrive(FastenerDrive):
         d, w, h = cls.PH_SIZES[size]
         return cls(diameter=d, width=w, depth=h)
 
-    def to_cutter(self, profile: ToleranceProfile | None = None) -> cq.Workplane:
+    def to_cutter(self, profile: ProfileSpec = None) -> Solid:
+        """Return a tapered cross Phillips recess cutter extending in -Z.
+
+        :param profile: Currently unused — drive dimensions are
+            constructor-driven.  Accepted to satisfy ``FastenerDrive`` /
+            ``CutterProtocol``.
+        """
         # A robust Phillips cutter: tapered rectangles + central support.
         # This prevents CadQuery from struggling with intersecting tapered 2D wires.
         depth_val = -(self.depth + _DRIVE_ENTRY_OVERCUT)
@@ -151,10 +156,10 @@ class PhillipsDrive(FastenerDrive):
         # Intersecting centre to prevent collapse artifacts at the very bottom.
         center = w.circle(self.width * 0.8).extrude(depth_val, taper=t_ang)
 
-        return arm1.union(arm2).union(center)
+        return Solid.from_native(arm1.union(arm2).union(center))
 
 
-class TorxDrive(FastenerDrive):
+class TorxDrive:
     """Torx (6-point star) drive geometry for socket head screws.
 
     Standard sizes follow ISO 10664 / DIN 3391 specifications.
@@ -202,9 +207,15 @@ class TorxDrive(FastenerDrive):
             points.append((x, y))
         return points
 
-    def to_cutter(self, profile: ToleranceProfile | None = None) -> cq.Workplane:
+    def to_cutter(self, profile: ProfileSpec = None) -> Solid:
+        """Return a tapered 6-point Torx recess cutter extending in -Z.
+
+        :param profile: Currently unused — drive dimensions are
+            constructor-driven.  Accepted to satisfy ``FastenerDrive`` /
+            ``CutterProtocol``.
+        """
         star_points = self._build_star_profile()
         wp = cq.Workplane("XY", origin=(0, 0, _DRIVE_ENTRY_OVERCUT))
         wp = wp.polyline(star_points).close()
         depth_val = -(self.depth + _DRIVE_ENTRY_OVERCUT)
-        return wp.extrude(depth_val, taper=self.taper_angle)
+        return Solid.from_native(wp.extrude(depth_val, taper=self.taper_angle))
