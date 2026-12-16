@@ -16,6 +16,8 @@ examples/build/
 *.step
 *.svg
 !visual_contracts/*.svg
+!docs/design_plans/*_preview_*.svg
+!tests/fixtures/*.svg
 # curated README gallery meshes — linked from the thumbnails so GitHub's native
 # 3D viewer can rotate them; tiny (<0.5 MB each), well under the 10 MB cap
 !assets/*.stl

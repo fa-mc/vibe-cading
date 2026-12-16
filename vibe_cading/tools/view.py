@@ -114,6 +114,7 @@ REPO_ROOT  = Path(__file__).resolve().parent.parent.parent
 # resolves; the loader then inserts REPO_ROOT idempotently for downstream
 # model imports.
 sys.path.insert(0, str(REPO_ROOT))
+from vibe_cading.geometry import Solid  # noqa: E402
 from vibe_cading.tools.model_loader import (  # noqa: E402
     ensure_models_on_path,
     instantiate,
@@ -121,6 +122,7 @@ from vibe_cading.tools.model_loader import (  # noqa: E402
     parse_params,
     resolve_solid,
 )
+from vibe_cading.tools.step_primitives import as_solid  # noqa: E402
 
 # ── Default display colours for multi-model side-by-side view ─────────────────
 _PALETTE = [
@@ -137,24 +139,13 @@ _PALETTE = [
 
 def _export_step(solid, out_path: Path) -> None:
     """Write *solid* to a STEP file at *out_path*."""
-    import cadquery as cq
-
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    cq.exporters.export(solid.val() if hasattr(solid, "val") else solid, str(out_path))
+    as_solid(solid).export_step(out_path)
     print(f"STEP     {out_path}")
 
 
 def _prepare_shape(solid):
-    """If a Workplane wraps a Compound shape, extract the shape so ocp_vscode can tessellate it."""
-    import cadquery as cq
-    if isinstance(solid, cq.Workplane):
-        try:
-            val = solid.val()
-            if isinstance(val, cq.Compound):
-                return val
-        except Exception:
-            pass
-    return solid
+    """Extract the underlying OCC ``TopoDS_Shape`` so ocp_vscode can display it."""
+    return as_solid(solid).to_ocp()
 
 
 # Shown when no viewer answers on any candidate port.  The fix is always
@@ -210,7 +201,13 @@ def _viewer_ready(exported: bool) -> bool:
     display instead of aborting, keeping headless ``--export`` usable from
     scripts and ``&&`` chains (see docs/print-tolerances.md).
     """
-    from ocp_vscode import get_port  # noqa: PLC0415
+    try:
+        from ocp_vscode import get_port  # noqa: PLC0415
+    except ImportError:
+        if exported:
+            print(_NO_VIEWER_WARNING, file=sys.stderr)
+            return False
+        raise SystemExit(_NO_VIEWER_MESSAGE)
 
     port = get_port()
     if port is not None and _port_is_open(int(port)):
@@ -227,12 +224,8 @@ def _viewer_ready(exported: bool) -> bool:
 def view_single(model_path: str, params: dict, reset: bool = True,
                export: Path | None = None) -> None:
     """Instantiate one model class and push it to the OCP viewer."""
-    from ocp_vscode import show, reset_show  # noqa: PLC0415
-
     instance = instantiate(model_path, params)
-    # ``missing='instance'`` preserves the bare-``cq.Workplane`` fallback
-    # documented in this tool's history.
-    solid    = resolve_solid(instance, missing="instance")
+    solid = Solid.from_native(resolve_solid(instance, missing="instance"))
     class_name = model_path.rsplit(".", 1)[-1]
 
     if export:
@@ -240,6 +233,8 @@ def view_single(model_path: str, params: dict, reset: bool = True,
 
     if not _viewer_ready(export is not None):
         return
+
+    from ocp_vscode import reset_show, show  # noqa: PLC0415
 
     if reset:
         reset_show()
@@ -255,8 +250,6 @@ def view_multiple(model_paths: list[str], params: dict, reset: bool = True,
     Parts are separated by their combined bounding-box width plus a small gap
     so they never overlap in the viewer.
     """
-    from ocp_vscode import show, reset_show  # noqa: PLC0415
-
     solids: list      = []
     names:  list[str] = []
     colors: list[str] = []
@@ -266,12 +259,12 @@ def view_multiple(model_paths: list[str], params: dict, reset: bool = True,
 
     for i, path in enumerate(model_paths):
         instance   = instantiate(path, params)
-        solid      = resolve_solid(instance, missing="instance")
+        solid      = Solid.from_native(resolve_solid(instance, missing="instance"))
         class_name = path.rsplit(".", 1)[-1]
 
         # Compute bounding box to determine x-offset for the next part.
-        bb    = solid.val().BoundingBox()
-        width = bb.xmax - bb.xmin
+        bb    = solid.bounding_box()
+        width = bb.xlen
 
         if x_cursor != 0.0:
             solid = solid.translate((x_cursor - bb.xmin, 0, 0))
@@ -283,14 +276,12 @@ def view_multiple(model_paths: list[str], params: dict, reset: bool = True,
         colors.append(_PALETTE[i % len(_PALETTE)])
 
     if export:
-        # For multi-model exports, union all parts and write a single STEP.
-        merged = solids[0]
-        for s in solids[1:]:
-            merged = merged.union(s)
-        _export_step(merged, export)
+        _export_step(Solid.compound(solids), export)
 
     if not _viewer_ready(export is not None):
         return
+
+    from ocp_vscode import reset_show, show  # noqa: PLC0415
 
     if reset:
         reset_show()
@@ -307,7 +298,7 @@ def view_demo(model_path: str, params: dict, reset: bool = True,
     The class must define::
 
         @classmethod
-        def demo(cls, **kwargs) -> list[tuple[cq.Workplane, str, str]]:
+        def demo(cls, **kwargs) -> list[tuple[Solid, str, str]]:
             ...
 
     Each tuple is ``(solid, name, color)`` — the same shape consumed by
@@ -320,8 +311,6 @@ def view_demo(model_path: str, params: dict, reset: bool = True,
     different ownership shapes (see design doc R-B / *Alternatives rejected
     #2*).
     """
-    from ocp_vscode import show, reset_show  # noqa: PLC0415
-
     cls = load_class(model_path)
     if not hasattr(cls, "demo"):
         raise AttributeError(
@@ -334,21 +323,20 @@ def view_demo(model_path: str, params: dict, reset: bool = True,
     if not parts:
         raise ValueError(
             f"{model_path}.demo() returned no parts; expected "
-            "list[tuple[Workplane, str, str]]."
+            "list[tuple[Solid, str, str]]."
         )
 
-    solids = [p[0] for p in parts]
+    solids = [Solid.from_native(p[0]) for p in parts]
     names  = [p[1] for p in parts]
     colors = [p[2] for p in parts]
 
     if export:
-        merged = solids[0]
-        for s in solids[1:]:
-            merged = merged.union(s)
-        _export_step(merged, export)
+        _export_step(Solid.compound(solids), export)
 
     if not _viewer_ready(export is not None):
         return
+
+    from ocp_vscode import reset_show, show  # noqa: PLC0415
 
     if reset:
         reset_show()
@@ -364,7 +352,7 @@ def view_assembly(module_path: str, reset: bool = True,
 
     The assembly module must expose::
 
-        def assemble() -> list[tuple[cq.Workplane, str, str]]:
+        def assemble() -> list[tuple[Solid, str, str]]:
             ...
 
     Each tuple is ``(solid, name, color)``.
@@ -375,8 +363,6 @@ def view_assembly(module_path: str, reset: bool = True,
     a list of labelled tuples and have no class.  Promoting this to
     ``model_loader.load_assembly`` is reversible — see design risk R-E.
     """
-    from ocp_vscode import show, reset_show  # noqa: PLC0415
-
     ensure_models_on_path()
     module = importlib.import_module(module_path)
     if not hasattr(module, "assemble"):
@@ -387,18 +373,17 @@ def view_assembly(module_path: str, reset: bool = True,
 
     parts = module.assemble()
 
-    solids = [p[0] for p in parts]
+    solids = [Solid.from_native(p[0]) for p in parts]
     names  = [p[1] for p in parts]
     colors = [p[2] for p in parts]
 
     if export:
-        merged = solids[0]
-        for s in solids[1:]:
-            merged = merged.union(s)
-        _export_step(merged, export)
+        _export_step(Solid.compound(solids), export)
 
     if not _viewer_ready(export is not None):
         return
+
+    from ocp_vscode import reset_show, show  # noqa: PLC0415
 
     if reset:
         reset_show()
@@ -463,7 +448,7 @@ def main() -> None:
         default=None,
         help=(
             "Also write a STEP file to PATH (e.g. tmp/HexWheelHub.step).  "
-            "For multi-part views the solids are unioned into one file."
+            "For multi-part views the solids are written as a multi-body STEP compound."
         ),
     )
 

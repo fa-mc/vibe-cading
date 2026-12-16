@@ -231,6 +231,14 @@ def _validate_class(record: object, *, errors: list[str]) -> str | None:
                 errors,
                 f"class {fqn}: fqn must equal '{module}.{name}'",
             )
+    if isinstance(fqn, str) and (
+        fqn.startswith("vibe_cading.geometry.")
+        or fqn.startswith("vibe_cading.mcp.")
+    ):
+        _fail(
+            errors,
+            f"class {fqn}: excluded boundary/runtime module leaked into engine_api.json",
+        )
     constructors = record.get("constructors")
     if not isinstance(constructors, list) or not constructors:
         _fail(errors, f"class {fqn}: 'constructors' must be a non-empty list")

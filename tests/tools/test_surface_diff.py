@@ -22,10 +22,11 @@ declines to answer rather than answering wrongly.
 """
 from __future__ import annotations
 
-import cadquery as cq
 import numpy as np
 import pytest
+from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
 
+from vibe_cading.geometry import Solid
 from vibe_cading.tools.surface_diff import (
     InconclusiveRegion,
     compare,
@@ -35,10 +36,12 @@ from vibe_cading.tools.surface_diff import (
 
 
 def _box_tris(w=10.0, d=10.0, h=10.0, offset=(0.0, 0.0, 0.0)):
-    shape = cq.Workplane("XY").box(w, d, h).translate(offset).val()
-    verts, faces = shape.tessellate(0.03)
-    v = np.array([[p.x, p.y, p.z] for p in verts])
-    return v[np.array(faces)]
+    box = Solid(BRepPrimAPI_MakeBox(w, d, h).Shape()).translate(
+        (-0.5 * w + offset[0], -0.5 * d + offset[1], -0.5 * h + offset[2])
+    )
+    verts, faces = box.tessellate(0.03)
+    v = np.asarray(verts, dtype=float)
+    return v[np.asarray(faces)]
 
 
 def test_identical_shapes_agree_completely():

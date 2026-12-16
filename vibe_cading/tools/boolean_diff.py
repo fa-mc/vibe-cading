@@ -41,8 +41,8 @@ import argparse
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
-import cadquery as cq
 import OCP.BRepGProp as bgp
 import OCP.GProp as gprop
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Common, BRepAlgoAPI_Cut
@@ -54,8 +54,9 @@ from OCP.TopAbs import TopAbs_SOLID
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 
+from vibe_cading.geometry import Solid  # noqa: E402
 from vibe_cading.tools.model_loader import load_solid, parse_params  # noqa: E402
-from vibe_cading.tools.step_primitives import StepLoadError, as_shape, load_step  # noqa: E402
+from vibe_cading.tools.step_primitives import StepLoadError, as_solid, load_step  # noqa: E402
 
 
 def _volume(occ_shape) -> float:
@@ -71,9 +72,8 @@ def _has_solid(occ_shape) -> bool:
     return explorer.More()
 
 
-def _bbox_center(shape: cq.Shape) -> tuple[float, float, float]:
-    bb = shape.BoundingBox()
-    return (bb.center.x, bb.center.y, bb.center.z)
+def _bbox_center(solid: Solid) -> tuple[float, float, float]:
+    return solid.bounding_box().center
 
 
 def _translate_shape(occ_shape, dx: float, dy: float, dz: float):
@@ -85,19 +85,21 @@ def _translate_shape(occ_shape, dx: float, dy: float, dz: float):
 
 
 def _compute_boolean_diff(
-    ref_shape: cq.Shape,
-    cand_shape: cq.Shape,
+    ref_shape: Any,
+    cand_shape: Any,
     align_bbox: bool = False,
 ) -> dict:
     """Compute unrounded boolean difference metrics and residual OCC shapes."""
-    ref_occ = ref_shape.wrapped
+    ref_solid = as_solid(ref_shape, label="reference")
+    cand_solid = as_solid(cand_shape, label="candidate")
+    ref_occ = ref_solid.to_ocp()
     # Deep-copy the candidate so OCCT booleans work even when both inputs
     # originate from the same STEP file (identical TopoDS_Shape).
-    cand_occ = BRepBuilderAPI_Copy(cand_shape.wrapped).Shape()
+    cand_occ = BRepBuilderAPI_Copy(cand_solid.to_ocp()).Shape()
 
     if align_bbox:
-        rc = _bbox_center(ref_shape)
-        cc = _bbox_center(cq.Shape(cand_occ))
+        rc = _bbox_center(ref_solid)
+        cc = _bbox_center(Solid(cand_occ))
         dx, dy, dz = rc[0] - cc[0], rc[1] - cc[1], rc[2] - cc[2]
         cand_occ = _translate_shape(cand_occ, dx, dy, dz)
 
@@ -142,10 +144,10 @@ def _compute_boolean_diff(
 
 
 def compare_shapes(shape_a, shape_b) -> dict:
-    """Compare two in-memory Workplanes/Shapes and return boolean overlap metrics."""
+    """Compare two in-memory Solids/Shapes and return boolean overlap metrics."""
     raw = _compute_boolean_diff(
-        as_shape(shape_a, label="shape_a"),
-        as_shape(shape_b, label="shape_b"),
+        as_solid(shape_a, label="shape_a"),
+        as_solid(shape_b, label="shape_b"),
         align_bbox=False,
     )
     return {
@@ -159,8 +161,8 @@ def compare_shapes(shape_a, shape_b) -> dict:
 
 
 def boolean_diff(
-    ref_shape: cq.Shape,
-    cand_shape: cq.Shape,
+    ref_shape: Any,
+    cand_shape: Any,
     align_bbox: bool = False,
 ) -> dict:
     """Compute boolean difference metrics between two shapes.
@@ -222,14 +224,13 @@ def main() -> None:
     args = parser.parse_args()
 
     try:
-        ref_shape = load_step(args.reference).shape
+        ref_shape = load_step(args.reference).solid
 
         if args.model:
             params = parse_params(args.params) if args.params else {}
-            _, solid_wp = load_solid(args.candidate, params)
-            cand_shape = solid_wp.val()
+            _, cand_shape = load_solid(args.candidate, params)
         else:
-            cand_shape = load_step(args.candidate).shape
+            cand_shape = load_step(args.candidate).solid
     except StepLoadError as exc:
         print(f"error: {exc}", file=sys.stderr)
         sys.exit(1)
@@ -241,17 +242,11 @@ def main() -> None:
         out_dir.mkdir(parents=True, exist_ok=True)
         if info["_missing_shape"] is not None and _has_solid(info["_missing_shape"]):
             missing_path = out_dir / "missing_ref_minus_cand.step"
-            cq.exporters.export(
-                cq.Shape(info["_missing_shape"]),
-                str(missing_path),
-            )
+            Solid(info["_missing_shape"]).export_step(missing_path)
             print(f"WROTE {missing_path}")
         if info["_extra_shape"] is not None and _has_solid(info["_extra_shape"]):
             extra_path = out_dir / "extra_cand_minus_ref.step"
-            cq.exporters.export(
-                cq.Shape(info["_extra_shape"]),
-                str(extra_path),
-            )
+            Solid(info["_extra_shape"]).export_step(extra_path)
             print(f"WROTE {extra_path}")
 
     # Remove internal shapes before printing

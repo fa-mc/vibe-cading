@@ -657,3 +657,20 @@ def get_profile(name: str | None = None) -> ToleranceProfile:
         stacklevel=2,  # attribute to ``get_profile`` — the public surface
     )
     return _fallback_profile("fdm_standard")
+
+
+ProfileSpec = ToleranceProfile | str | None
+
+
+def resolve_profile(profile: ProfileSpec = None) -> ToleranceProfile:
+    """Resolve ``None``, a profile name ``str``, or a :class:`ToleranceProfile`.
+
+    Raises ``TypeError`` for any other value so mis-typed callers fail loudly.
+    """
+    if isinstance(profile, ToleranceProfile):
+        return profile
+    if profile is None or isinstance(profile, str):
+        return get_profile(profile)
+    raise TypeError(
+        f"Expected ToleranceProfile, str, or None; got {type(profile).__name__}"
+    )

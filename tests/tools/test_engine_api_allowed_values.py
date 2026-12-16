@@ -80,7 +80,11 @@ def records() -> list:
         for d in (_REPO_ROOT / "vibe_cading", _REPO_ROOT / "parts")
         if d.exists()
     ]
-    return extract_classes(roots)
+    exclude = [
+        _REPO_ROOT / "vibe_cading" / "mcp",
+        _REPO_ROOT / "vibe_cading" / "geometry",
+    ]
+    return extract_classes(roots, exclude=exclude)
 
 
 def _emitted_params(payload: dict) -> dict[tuple[str, str, str], dict]:

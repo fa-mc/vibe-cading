@@ -59,7 +59,7 @@ from OCP.GeomAbs import (
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 
-from vibe_cading.tools.step_primitives import StepLoadError, as_shape, load_step  # noqa: E402
+from vibe_cading.tools.step_primitives import StepLoadError, as_solid, load_step  # noqa: E402
 
 
 # Axis label → (normal direction, projection axes for 2D SVG)
@@ -276,18 +276,12 @@ def slice_solid(
     *,
     report: bool = False,
 ) -> dict:
-    """Slice an in-memory OCC/CadQuery shape at *positions* along *axis* and write SVGs.
+    """Slice an in-memory Solid/OCC/backend shape at *positions* along *axis* and write SVGs.
 
     Returns ``{"axis": axis, "slices": [{"position", "svg_path", "edge_count", "report"}, ...]}``
     without printing to stdout (safe for MCP/programmatic callers).
     """
-    import cadquery as cq
-
-    raw_occ = (
-        as_shape(occ_shape, label=stem).wrapped
-        if isinstance(occ_shape, (cq.Workplane, cq.Shape))
-        else occ_shape
-    )
+    raw_occ = as_solid(occ_shape, label=stem).to_ocp()
 
     axis = axis.upper()
     if axis not in _AXIS_CONFIG:
@@ -364,8 +358,8 @@ def slice_step(
     """
     path = Path(path)
     loaded = load_step(path)
-    solid = loaded.occ_compound
-    bb = loaded.shape.BoundingBox()
+    solid = loaded.solid
+    bb = solid.bounding_box()
 
     # Determine slice positions
     axis = axis.upper()

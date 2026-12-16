@@ -83,6 +83,7 @@ def _gallery_jobs() -> list:
     servo and hinge); ``stl_solid`` is the single (possibly compound) solid exported
     for the interactive viewer.
     """
+    from vibe_cading.geometry import Solid
     from vibe_cading.mechanical.gears.helical import HelicalGear
     from vibe_cading.lego.technic_l_liftarm import LegoTechnicLLiftarm
     from vibe_cading.lego_adapters.servos.sg90.servo_mount import (
@@ -105,10 +106,20 @@ def _gallery_jobs() -> list:
     hinge = PrintInPlaceHinge(angle=35)  # shown open; screw_holes=True by default
 
     return [
-        ("gear", [(gear.solid, _BLUE)], gear.solid, 25.0),
-        ("lliftarm", [(lift.solid, _RED)], lift.solid, 27.0),
-        ("servo", [(base.solid, _GREEN), (clamp.solid, _ORANGE)], servo_assembly.solid, 23.0),
-        ("hinge", [(hinge.leaf_a, _PURPLE), (hinge.leaf_b, _AMBER)], hinge.solid, 35.0),
+        ("gear", [(Solid.from_native(gear.solid), _BLUE)], Solid.from_native(gear.solid), 25.0),
+        ("lliftarm", [(Solid.from_native(lift.solid), _RED)], Solid.from_native(lift.solid), 27.0),
+        (
+            "servo",
+            [(Solid.from_native(base.solid), _GREEN), (Solid.from_native(clamp.solid), _ORANGE)],
+            Solid.from_native(servo_assembly.solid),
+            23.0,
+        ),
+        (
+            "hinge",
+            [(Solid.from_native(hinge.leaf_a), _PURPLE), (Solid.from_native(hinge.leaf_b), _AMBER)],
+            Solid.from_native(hinge.solid),
+            35.0,
+        ),
     ]
 
 
@@ -126,17 +137,13 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    import cadquery as cq  # lazy: keeps --help free of the CadQuery/VTK import cascade
-
     out_dir: Path = args.out_dir
     out_dir.mkdir(parents=True, exist_ok=True)
     for name, png_pieces, stl_solid, elevation in _gallery_jobs():
         png = out_dir / f"sample-{name}.png"
         stl = out_dir / f"sample-{name}.stl"
         _render_png(png_pieces, elevation, png)
-        cq.exporters.export(
-            stl_solid, str(stl), tolerance=args.stl_tolerance, angularTolerance=0.2,
-        )
+        stl_solid.export_stl(stl, tolerance=args.stl_tolerance, angular_tolerance=0.2)
         print(f"wrote {png.name} + {stl.name}")
 
 

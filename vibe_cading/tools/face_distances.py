@@ -44,6 +44,10 @@ from pathlib import Path
 
 import OCP.BRepAdaptor as ba
 import OCP.GeomAbs as ga
+from OCP.TopAbs import TopAbs_FACE
+from OCP.TopExp import TopExp
+from OCP.TopoDS import TopoDS
+from OCP.TopTools import TopTools_IndexedMapOfShape
 
 # Ensure the repo root is on sys.path so the absolute import below resolves
 # when this script is run directly (python vibe_cading/tools/<name>.py) without
@@ -95,18 +99,21 @@ def find_face_distances(
     list[dict]
         Each dict: ``{face_a, face_b, normal, distance, area_a, area_b, axis}``.
     """
-    all_faces = load_step(path).wp.faces().vals()
+    occ = load_step(path).solid.to_ocp()
+    fmap = TopTools_IndexedMapOfShape()
+    TopExp.MapShapes_s(occ, TopAbs_FACE, fmap)
+    all_faces = [TopoDS.Face_s(fmap.FindKey(i)) for i in range(1, fmap.Extent() + 1)]
 
     # Collect planar faces
     planes: list[dict] = []
     for i, f in enumerate(all_faces):
-        adaptor = ba.BRepAdaptor_Surface(f.wrapped)
+        adaptor = ba.BRepAdaptor_Surface(f)
         if adaptor.GetType() != ga.GeomAbs_SurfaceType.GeomAbs_Plane:
             continue
         pln = adaptor.Plane()
         normal = vec3(pln.Axis().Direction())
         origin = vec3(pln.Location())
-        area = face_area(f.wrapped)
+        area = face_area(f)
 
         # Skip tiny faces (fillets etc.)
         if area < 0.1:

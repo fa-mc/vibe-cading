@@ -31,9 +31,9 @@ this subtree is inside its carve-out.
 
 Lazy-import discipline (R4)
 ---------------------------
-``model_loader`` / ``preview`` / ``cadquery`` are imported **lazily inside the
+``model_loader`` / ``preview`` / ``render_png`` are imported **lazily inside the
 handlers that need them**, never at module top, so importing
-``vibe_cading.mcp.tools`` for a unit test does not drag CadQuery.  ``json`` /
+``vibe_cading.mcp.tools`` for a unit test does not drag CAD kernels. ``json`` /
 ``tempfile`` / ``pathlib`` are stdlib and import-cheap, so they sit at module
 top.
 
@@ -408,14 +408,14 @@ def _load_target(
         try:
             loaded = load_step(step_path)
             label = Path(step_path).stem
-            return label, loaded.wp, [(loaded.wp, label, "royalblue")]
+            return label, loaded.solid, [(loaded.solid, label, "royalblue")]
         except StepLoadError as exc:
             code = "bad_params" if not Path(step_path).exists() else "model_error"
             raise _ToolError(code, f"Could not load STEP file: {exc}", str(step_path)) from exc
         except Exception as exc:  # noqa: BLE001
             raise _ToolError(
                 "compile_failed",
-                "CadQuery failed while loading STEP file",
+                "Failed while loading STEP file",
                 f"{type(exc).__name__}: {exc}",
             ) from exc
 
@@ -426,7 +426,7 @@ def _load_target(
         try:
             label = class_path.rsplit(".", 1)[-1]
             pieces = model_loader.load_assembly(class_path, params)
-            solid = model_loader.pieces_to_workplane(pieces)
+            solid = model_loader.pieces_to_solid(pieces)
             return label, solid, pieces
         except ModuleNotFoundError as exc:
             raise _ToolError(
@@ -451,7 +451,7 @@ def _load_target(
         except Exception as exc:  # noqa: BLE001
             raise _ToolError(
                 "compile_failed",
-                "CadQuery failed during assembly load",
+                "Backend failed during assembly load",
                 f"{type(exc).__name__}: {exc}",
             ) from exc
 
@@ -493,7 +493,7 @@ def _load_target(
     except Exception as exc:  # noqa: BLE001
         raise _ToolError(
             "compile_failed",
-            "CadQuery failed during instantiation",
+            "Backend failed during instantiation",
             f"{type(exc).__name__}: {exc}",
         ) from exc
 
@@ -514,7 +514,7 @@ def _geometry_summary(solid: Any, label: str) -> dict[str, Any]:
     """Compute compact geometry metrics from an already-built solid."""
     from vibe_cading.tools import step_summary
 
-    summary = step_summary.summarise_workplane(solid, label=label)
+    summary = step_summary.summarise_solid(solid, label=label)
     bb = summary["bbox"]
     return {
         "solids": summary["solids"],
@@ -630,10 +630,8 @@ def compile_model(args: dict[str, Any]) -> dict[str, Any]:
             "valid formats: step, stl, svg, png, sheet",
         )
 
-    # Lazy imports — keep tools.py import SDK-free AND CadQuery-free at module
-    # load; CadQuery is pulled in here, only when a compile actually runs.
-    import cadquery as cq
-
+    # Lazy imports — keep tools.py SDK-free AND CAD-kernel-free at module
+    # load; model/rendering modules are pulled in here only when a compile runs.
     from vibe_cading.tools import model_loader, preview, render_png
 
     try:
@@ -654,26 +652,24 @@ def compile_model(args: dict[str, Any]) -> dict[str, Any]:
     except Exception as exc:  # noqa: BLE001
         raise _ToolError(
             "compile_failed",
-            "CadQuery failed while summarizing solid",
+            "Failed while summarizing solid",
             f"{type(exc).__name__}: {exc}",
         ) from exc
 
     # ---- STEP / STL from the single built solid -----------------------------
     binary_formats = [o for o in outputs if o in ("step", "stl")]
     if binary_formats:
-        export_map = {
-            "step": cq.exporters.ExportTypes.STEP,
-            "stl": cq.exporters.ExportTypes.STL,
-        }
-        suffix_map = {"step": "step", "stl": "stl"}
         for fmt in binary_formats:
-            path = out_dir / f"{class_name}.{suffix_map[fmt]}"
+            path = out_dir / f"{class_name}.{fmt}"
             try:
-                cq.exporters.export(solid, str(path), export_map[fmt])
+                if fmt == "step":
+                    solid.export_step(path)
+                else:
+                    solid.export_stl(path)
             except Exception as exc:  # noqa: BLE001
                 raise _ToolError(
                     "compile_failed",
-                    "CadQuery failed during compile",
+                    "Backend failed during export",
                     f"{type(exc).__name__}: {exc}",
                 ) from exc
             artifacts.append({"format": fmt, "path": str(path)})
@@ -689,7 +685,7 @@ def compile_model(args: dict[str, Any]) -> dict[str, Any]:
         except Exception as exc:  # noqa: BLE001
             raise _ToolError(
                 "compile_failed",
-                "CadQuery failed during compile",
+                "Failed during SVG render",
                 f"{type(exc).__name__}: {exc}",
             ) from exc
 
@@ -715,7 +711,7 @@ def compile_model(args: dict[str, Any]) -> dict[str, Any]:
             except Exception as exc:  # noqa: BLE001
                 raise _ToolError(
                     "compile_failed",
-                    "CadQuery/VTK failed during PNG render",
+                    "VTK failed during PNG render",
                     f"{type(exc).__name__}: {exc}",
                 ) from exc
             artifact = {
@@ -739,7 +735,7 @@ def compile_model(args: dict[str, Any]) -> dict[str, Any]:
         except Exception as exc:  # noqa: BLE001
             raise _ToolError(
                 "compile_failed",
-                "CadQuery/VTK failed during contact-sheet render",
+                "VTK failed during contact-sheet render",
                 f"{type(exc).__name__}: {exc}",
             ) from exc
         artifact = {
@@ -979,7 +975,7 @@ def inspect_model(args: dict[str, Any]) -> dict[str, Any]:
     try:
         summary_data = None
         if "summary" in checks or "topology" in checks:
-            summary_data = step_summary.summarise_workplane(solid, label=label)
+            summary_data = step_summary.summarise_solid(solid, label=label)
 
         if "topology" in checks:
             n_solids = summary_data["solids"]
@@ -996,10 +992,10 @@ def inspect_model(args: dict[str, Any]) -> dict[str, Any]:
             result["summary"] = summary_data
 
         if "holes" in checks:
-            result["holes"] = hole_finder.find_cylindrical_features_from_wp(solid)
+            result["holes"] = hole_finder.find_cylindrical_features_from_solid(solid)
 
         if "faces" in checks:
-            result["faces"] = face_catalog.catalog_faces_from_wp(solid)
+            result["faces"] = face_catalog.catalog_faces_from_solid(solid)
 
         if "dfam" in checks:
             try:

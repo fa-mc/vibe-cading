@@ -13,70 +13,12 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-"""
-Shared model-class loader for vibe-cading CLI tools.
+"""Shared backend-neutral model-class loader for vibe-cading CLI & MCP tools.
 
-This module concentrates the duplicated dotted-path → class → instance →
-``.solid`` resolution logic, the ``--params key=value`` parser, and the
-``sys.path`` insertion that ``build.py``, ``tools/preview.py``,
-``tools/view.py``, ``tools/check_topology.py``, and
-``tools/check_polar_monotonicity.py`` previously each carried inline.
-
-Public API
-----------
-
-- ``ensure_models_on_path()`` — idempotently insert REPO_ROOT and MODELS_DIR
-  at ``sys.path[0]``.  See *sys.path contract* below for why both are
-  required.
-- ``parse_params(raw)`` — parse ``['k=v', ...]`` to a kwargs dict, casting
-  values in the order int → float → bool (``'true'`` / ``'false'``,
-  case-insensitive) → str.
-- ``load_class(dotted)`` — resolve ``'module.path.ClassName'`` to a class
-  object.
-- ``instantiate(dotted, params)`` — load the class and call ``cls(**params)``,
-  returning the instance.
-- ``resolve_solid(instance, missing=...)`` — return ``instance.solid`` or
-  fall back per the ``missing=`` policy.
-- ``load_solid(dotted, params, missing=...)`` — convenience composite of
-  ``instantiate`` + ``resolve_solid``; returns ``(instance, solid)``.
-
-sys.path contract
------------------
-
-``ensure_models_on_path()`` inserts a single path — the repo root — on
-``sys.path`` so that fully-qualified dotted paths resolve.  After the
-Phase 1 rename (`.agents/plans/2026-05-13-pre-oss-models-structure_design.md`)
-every ``[[build]] model = …`` entry in ``build.toml`` is fully namespaced
-(``vibe_cading.*``, ``parts.*``, or ``experiments.*``) — bare imports like
-``technic_ball_bearing.axle_sleeve.AxleSleeve`` are no longer used and the
-old ``MODELS_DIR`` insertion would only act as a shadow-import hazard.
-
-``--params`` cast order
------------------------
-
-The parser tries each cast in this order, returning the first one that
-succeeds, except that the bool branch matches only the literal
-case-insensitive strings ``'true'`` / ``'false'``:
-
-1. ``int`` — ``'1'``, ``'-7'`` → ``int``
-2. ``float`` — ``'2.5'``, ``'1e3'`` → ``float``
-3. ``bool`` — ``'true'`` / ``'TRUE'`` → ``True``; ``'false'`` / ``'False'``
-   → ``False``.  Anything else falls through.
-4. ``str`` — fallback.
-
-``check_topology.py`` previously had a ``true`` / ``false`` bool branch in
-its inline parser; preserving it here means the loader's contract is a
-strict superset of the prior per-tool parsers (``view.py`` and
-``preview.py`` cast int → float → str, both subsumed).
-
-CadQuery deferral (R4)
-----------------------
-
-This module imports only the standard library at module-load time.
-CadQuery is pulled in transitively only when ``instantiate()`` actually
-imports a model module.  A future caller that wants metadata only can use
-``load_class()`` without ``instantiate()`` and avoid the CadQuery import
-cost entirely.
+Concentrates dotted-path class resolution, ``--params key=value`` casting,
+``sys.path`` setup, assembly loading, and :class:`Solid` normalization while
+remaining stdlib-only at module load time (importing zero ``cadquery``,
+``build123d``, or ``OCP`` packages until geometry is instantiated).
 """
 
 from __future__ import annotations
@@ -86,26 +28,9 @@ import sys
 from pathlib import Path
 from typing import Any
 
-REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+from vibe_cading.geometry.svg import NAMED_VIEWS
 
-# Canonical projection direction vectors shared across preview.py and render_png.py.
-# Kept stdlib-only here so importing model_loader never drags CadQuery or VTK.
-NAMED_VIEWS: dict[str, tuple[float, float, float]] = {
-    "top":        ( 0,  0, -1),
-    "bottom":     ( 0,  0,  1),
-    "front":      ( 0, -1,  0),
-    "back":       ( 0,  1,  0),
-    "left":       (-1,  0,  0),
-    "right":      ( 1,  0,  0),
-    "iso_ne":     ( 1, -1, -1),
-    "iso_nw":     (-1, -1, -1),
-    "iso_se":     ( 1,  1, -1),
-    "iso_sw":     (-1,  1, -1),
-    "iso_bot_ne": ( 1, -1,  1),
-    "iso_bot_nw": (-1, -1,  1),
-    "iso_bot_se": ( 1,  1,  1),
-    "iso_bot_sw": (-1,  1,  1),
-}
+REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 
 
 def expand_views(
@@ -126,17 +51,7 @@ def expand_views(
 
 
 def ensure_models_on_path() -> None:
-    """Insert ``REPO_ROOT`` at ``sys.path[0]`` if not already present.
-
-    Idempotent: calling repeatedly has no effect once the path is on
-    ``sys.path``.  Comparison is on the resolved string form so a duplicate
-    insertion via a different relative spelling is still detected.
-
-    Only the repo root is inserted — the post-Phase-1 ``build.toml`` exclusively
-    uses fully-qualified namespaces (``vibe_cading.*``, ``parts.*``,
-    ``experiments.*``), all of which resolve from the repo root alone.  No
-    bare-import ``models/`` shadow needs to be on the path.
-    """
+    """Insert ``REPO_ROOT`` at ``sys.path[0]`` if not already present."""
     repo_str = str(REPO_ROOT)
     if repo_str not in sys.path:
         sys.path.insert(0, repo_str)
@@ -145,14 +60,8 @@ def ensure_models_on_path() -> None:
 def parse_params(raw: list[str]) -> dict[str, Any]:
     """Parse ``['k=v', 'k2=v2']`` into ``{'k': v, 'k2': v2}``.
 
-    Each value is auto-cast in the order int → float → bool → str.  See the
-    module docstring for the exact bool-branch contract (``'true'`` /
-    ``'false'`` only, case-insensitive).
-
-    Raises
-    ------
-    ValueError
-        If any entry is missing the ``=`` separator.
+    Each value is auto-cast in the order int → float → bool
+    (``'true'`` / ``'false'``, case-insensitive) → str.
     """
     result: dict[str, Any] = {}
     for item in raw:
@@ -163,7 +72,6 @@ def parse_params(raw: list[str]) -> dict[str, Any]:
         k, v = item.split("=", 1)
         k = k.strip()
         v = v.strip()
-        # int → float → bool ('true'/'false', case-insensitive) → str
         try:
             cast: Any = int(v)
         except ValueError:
@@ -182,23 +90,7 @@ def parse_params(raw: list[str]) -> dict[str, Any]:
 
 
 def load_class(dotted: str) -> type:
-    """Resolve ``'module.path.ClassName'`` to a class object.
-
-    Performs the dual-path ``sys.path`` insertion before importing so the
-    target module resolves regardless of the caller's cwd.
-
-    Raises
-    ------
-    ValueError
-        If *dotted* contains no ``'.'`` (cannot be split into
-        module + class).
-    ModuleNotFoundError
-        If the module portion cannot be imported.  The exception message
-        embeds *dotted* so failures are self-diagnosing.
-    AttributeError
-        If the module imports successfully but does not expose the named
-        class.  The exception message embeds *dotted*.
-    """
+    """Resolve ``'module.path.ClassName'`` to a class object."""
     if "." not in dotted:
         raise ValueError(
             f"load_class() expects a 'module.ClassName' path, got: {dotted!r}"
@@ -220,17 +112,13 @@ def load_class(dotted: str) -> type:
 
 
 def instantiate(dotted: str, params: dict[str, Any] | None = None) -> Any:
-    """Load the class at *dotted* and call ``cls(**(params or {}))``.
-
-    Returns the constructed instance.  Constructor exceptions propagate
-    unchanged so callers preserve their existing failure semantics.
-    """
+    """Load the class at *dotted* and call ``cls(**(params or {}))``."""
     cls = load_class(dotted)
     return cls(**(params or {}))
 
 
 def resolve_solid(instance: Any, *, missing: str = "raise") -> Any:
-    """Return ``instance.solid`` if present; otherwise fall back per *missing*.
+    """Return ``instance.solid`` normalized to :class:`Solid`, or fall back per *missing*.
 
     Parameters
     ----------
@@ -239,19 +127,15 @@ def resolve_solid(instance: Any, *, missing: str = "raise") -> Any:
     missing:
         Policy for instances that lack a ``.solid`` attribute:
 
-        - ``'raise'`` *(default)* — raise ``ValueError``.  Matches the
-          strict-by-default behavior of ``build.py`` and
-          ``check_polar_monotonicity.py``.
-        - ``'instance'`` — return *instance* unchanged.  Semantic name:
-          *"return the loaded object as-is; let the caller decide what to
-          do with a non-Solid result"*.  Used by ``view.py`` (bare
-          ``cq.Workplane`` fallback) and ``check_topology.py`` (which
-          performs its own ``isinstance(instance, cq.Workplane)`` check
-          on the returned value).
-        - ``'none'`` — return ``None``.  Caller decides downstream.
+        - ``'raise'`` *(default)* — raise ``ValueError``.
+        - ``'instance'`` — return *instance* unchanged.
+        - ``'none'`` — return ``None``.
     """
     if hasattr(instance, "solid"):
-        return instance.solid
+        from vibe_cading.geometry import Solid
+
+        # PR 1 transitional wrap; PR 2 tightens to strict isinstance(val, Solid).
+        return Solid.from_native(instance.solid)
     if missing == "raise":
         raise ValueError(
             f"Instance of {type(instance).__name__!r} has no '.solid' attribute"
@@ -272,15 +156,7 @@ def load_solid(
     *,
     missing: str = "raise",
 ) -> tuple[Any, Any]:
-    """Convenience: ``instantiate(...)`` + ``resolve_solid(...)``.
-
-    Returns
-    -------
-    tuple[Any, Any]
-        ``(instance, solid_or_fallback)``.  The first element is always
-        the constructed instance; the second is whatever ``resolve_solid``
-        returns under the selected *missing* policy.
-    """
+    """Convenience: ``instantiate(...)`` + ``resolve_solid(...)``."""
     instance = instantiate(dotted, params)
     solid = resolve_solid(instance, missing=missing)
     return instance, solid
@@ -292,9 +168,11 @@ def load_assembly(
 ) -> list[tuple[Any, str, Any]]:
     """Import an assembly module and call its top-level ``assemble()`` function.
 
-    Returns a non-empty list of ``(solid, name, color)`` tuples, preserving
+    Returns a non-empty list of ``(Solid, name, color)`` tuples, preserving
     both string color names and RGB 3-tuples.
     """
+    from vibe_cading.geometry import Solid
+
     ensure_models_on_path()
     mod = importlib.import_module(module_path)
     assemble_fn = getattr(mod, "assemble", None)
@@ -318,15 +196,18 @@ def load_assembly(
             if isinstance(color, (tuple, list)) and len(color) == 3
             else str(color)
         )
-        out.append((solid, str(name), norm_color))
+        # PR 1 transitional wrap; PR 2 tightens to strict isinstance(solid, Solid).
+        out.append((Solid.from_native(solid), str(name), norm_color))
     return out
 
 
 def explode_pieces(
-    pieces: list[tuple[Any, str, str]],
+    pieces: list[tuple[Any, str, Any]],
     explode: str,
-) -> list[tuple[Any, str, str]]:
+) -> list[tuple[Any, str, Any]]:
     """Translate piece ``i`` by ``i * mm`` along ``AXIS`` from ``'AXIS=MM'``."""
+    from vibe_cading.geometry import Solid
+
     if "=" not in explode:
         raise ValueError(
             f"--explode must be AXIS=MM (e.g. Z=20), got {explode!r}"
@@ -339,8 +220,9 @@ def explode_pieces(
         )
     step = float(step_str.strip())
 
-    out: list[tuple[Any, str, str]] = []
-    for idx, (solid, name, color) in enumerate(pieces):
+    out: list[tuple[Any, str, Any]] = []
+    for idx, (piece, name, color) in enumerate(pieces):
+        solid = Solid.from_native(piece)
         offset = idx * step
         vec = (
             offset if axis == "X" else 0.0,
@@ -358,24 +240,21 @@ def load_target_pieces(
     *,
     assembly: bool = False,
     explode: str | None = None,
-) -> tuple[str, list[tuple[Any, str, str]]]:
-    """Load a STEP file, assembly module, or model class as labeled pieces.
-
-    Returns ``(label, [(workplane_or_shape, name, color), ...])``.
-    """
-    import cadquery as cq
+) -> tuple[str, list[tuple[Any, str, Any]]]:
+    """Load a STEP file, assembly module, or model class as labeled :class:`Solid` pieces."""
+    from vibe_cading.geometry import Solid
 
     if target.lower().endswith((".step", ".stp")):
         from vibe_cading.tools.step_primitives import load_step
 
         loaded = load_step(target)
         label = Path(target).stem
-        pieces: list[tuple[Any, str, str]] = [(loaded.wp, label, "royalblue")]
+        pieces: list[tuple[Any, str, Any]] = [(loaded.solid, label, "royalblue")]
         if explode:
-            solids = loaded.wp.solids().vals()
+            solids = loaded.solid.solids()
             if len(solids) > 1:
                 pieces = [
-                    (cq.Workplane(s), f"{label}_{i}", "royalblue")
+                    (s, f"{label}_{i}", "royalblue")
                     for i, s in enumerate(solids)
                 ]
             pieces = explode_pieces(pieces, explode)
@@ -389,34 +268,38 @@ def load_target_pieces(
         return label, pieces
 
     label = target.rsplit(".", 1)[-1]
-    _, solid = load_solid(target, params, missing="instance")
-    if not isinstance(solid, (cq.Workplane, cq.Shape)):
+    _, raw = load_solid(target, params, missing="instance")
+    try:
+        solid = Solid.from_native(raw)
+    except (TypeError, ValueError) as exc:
         raise ValueError(
-            f"Instance of {label!r} has no '.solid' property and is not a Workplane"
-        )
+            f"Instance of {label!r} has no '.solid' property and is not a Solid"
+        ) from exc
+
     pieces = [(solid, label, "royalblue")]
     if explode:
-        solids = solid.Solids() if isinstance(solid, cq.Shape) else solid.solids().vals()
+        solids = solid.solids()
         if len(solids) > 1:
             pieces = [
-                (cq.Workplane(s), f"{label}_{i}", "royalblue")
+                (s, f"{label}_{i}", "royalblue")
                 for i, s in enumerate(solids)
             ]
         pieces = explode_pieces(pieces, explode)
     return label, pieces
 
 
-def pieces_to_workplane(pieces: list[tuple[Any, str, Any]]) -> Any:
-    """Combine a list of ``(solid_or_wp, name, color)`` pieces into one ``cq.Workplane``."""
-    import cadquery as cq
-    from vibe_cading.tools.step_primitives import as_shape
+def pieces_to_solid(pieces: list[tuple[Any, str, Any]]) -> Any:
+    """Combine a list of ``(solid, name, color)`` pieces into one :class:`Solid`."""
+    from vibe_cading.geometry import Solid
 
-    if len(pieces) == 1 and isinstance(pieces[0][0], cq.Workplane):
-        return pieces[0][0]
-    shapes = [as_shape(item) for item, _name, _color in pieces]
-    if len(shapes) == 1:
-        return cq.Workplane(shapes[0])
-    return cq.Workplane(cq.Compound.makeCompound(shapes))
+    solids = [Solid.from_native(item) for item, _name, _color in pieces]
+    if len(solids) == 1:
+        return solids[0]
+    return Solid.compound(solids)
+
+
+# Backwards-compatibility alias for pre-Solid callers.
+pieces_to_workplane = pieces_to_solid
 
 
 def load_target_solid(
@@ -426,8 +309,8 @@ def load_target_solid(
     assembly: bool = False,
     explode: str | None = None,
 ) -> tuple[str, Any]:
-    """Load a STEP file, assembly module, or model class into one ``cq.Workplane``."""
+    """Load a STEP file, assembly module, or model class into one :class:`Solid`."""
     label, pieces = load_target_pieces(
         target, params, assembly=assembly, explode=explode
     )
-    return label, pieces_to_workplane(pieces)
+    return label, pieces_to_solid(pieces)
