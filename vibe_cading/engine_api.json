@@ -2637,6 +2637,98 @@
       ]
     },
     {
+      "module": "vibe_cading.mechanical.enclosures.cable_clip",
+      "name": "CableClip",
+      "fqn": "vibe_cading.mechanical.enclosures.cable_clip.CableClip",
+      "doc": "Parametric snap-in C-saddle cable clip with dual screw-mounting ears.\n\nParameters\n----------\ncable_diameter:\n    Nominal cable outer diameter in mm (``>= 2.0``; default ``6.0``).\n    At ``cable_diameter == 2.0`` on ``fdm_standard``, pair with\n    ``opening_ratio < 0.8696`` (e.g. ``0.80``) to keep positive retention.\nwidth:\n    Extrusion height along ``+Z`` in mm (default ``10.0``).\nwall_thickness:\n    C-clip arm wall thickness in mm (``>= 0.90``; default ``1.35`` = ``3e``).\nflange_thickness:\n    Mounting flange thickness along ``+Y`` in mm (``>= 1.35``; default ``2.70``).\nflange_length:\n    Mounting ear projection beyond ``r_outer`` on each ``\u00b1X`` side in mm\n    (default ``9.0``).\nmount_hole_diameter:\n    Nominal mounting-screw diameter in mm (``>= 0.0``; ``0.0`` omits bores;\n    default ``3.0`` for M3).\nopening_ratio:\n    Narrowest snap-in throat width divided by ``2 * r_inner``\n    (``0.75 <= opening_ratio <= 0.94`` and strictly retaining\n    ``2 * opening_ratio * r_inner < cable_diameter``; default ``0.88``).\nprofile:\n    Tolerance profile (``ToleranceProfile | str | None``). ``None`` resolves\n    via :func:`~vibe_cading.print_settings.resolve_profile` (``PRINT_PROFILE``\n    env or ``\"fdm_standard\"``).",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "cable_diameter",
+              "type": "float",
+              "required": false,
+              "default": "6.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "width",
+              "type": "float",
+              "required": false,
+              "default": "10.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "wall_thickness",
+              "type": "float",
+              "required": false,
+              "default": "1.35",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "flange_thickness",
+              "type": "float",
+              "required": false,
+              "default": "2.7",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "flange_length",
+              "type": "float",
+              "required": false,
+              "default": "9.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "mount_hole_diameter",
+              "type": "float",
+              "required": false,
+              "default": "3.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "opening_ratio",
+              "type": "float",
+              "required": false,
+              "default": "0.88",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid",
+        "cutter"
+      ]
+    },
+    {
       "module": "vibe_cading.mechanical.enclosures.knob",
       "name": "RibbedKnob",
       "fqn": "vibe_cading.mechanical.enclosures.knob.RibbedKnob",
@@ -7117,7 +7209,7 @@
       "module": "vibe_cading.tools.check_visual_contract_freshness",
       "name": "Contract",
       "fqn": "vibe_cading.tools.check_visual_contract_freshness.Contract",
-      "doc": "One manifest row: which committed SVG, which class+view+params produce it.\n\n``svg`` is stored both as the manifest-relative string (for human-readable\noutput that matches what a contributor typed) and as an absolute path\nresolved against the repo root (the source of truth for byte comparison).",
+      "doc": "One manifest row: which committed SVG, which class+view+params produce it.\n\n``svg`` is stored both as the manifest-relative string (for human-readable\noutput that matches what a contributor typed) and as an absolute path\nresolved against the repo root (the source of truth for byte comparison).\n``backend`` tags which CAD kernel the model uses (``\"cadquery\"`` default,\nor ``\"build123d\"``) so CI can filter freshness checks per backend while\nkeeping the coverage gate closed across the full manifest.",
       "constructors": [
         {
           "kind": "init",
@@ -7160,6 +7252,15 @@
               "name": "repo_root",
               "type": "Path",
               "required": true,
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "backend",
+              "type": "str",
+              "required": false,
+              "default": "'cadquery'",
               "units": null,
               "allowed_values": null,
               "value_doc": null

@@ -533,3 +533,85 @@ def test_compile_model_raw_cadquery_workplane_maps_to_model_error(monkeypatch):
         T.compile_model({"class_path": f"{mod_name}.RawWorkplaneModel"})
     assert exc.value.error_code == "model_error"
     assert "Workplane" in (exc.value.detail or "")
+
+
+def test_inspect_model_assembly_non_solid_maps_to_model_error(monkeypatch):
+    """Non-Solid assembly pieces map to model_error while bad kwargs stay bad_params."""
+    mod_name = "_fake_mcp_bad_assembly_mod"
+    mod = types.ModuleType(mod_name)
+
+    def assemble(count: int = 1):
+        return [("not-a-solid", "piece", "red")] * count
+
+    mod.assemble = assemble
+    monkeypatch.setitem(sys.modules, mod_name, mod)
+
+    with pytest.raises(T._ToolError) as exc_solid:
+        T.inspect_model({"class_path": mod_name, "assembly": True})
+    assert exc_solid.value.error_code == "model_error"
+
+    with pytest.raises(T._ToolError) as exc_params:
+        T.inspect_model(
+            {"class_path": mod_name, "assembly": True, "params": {"bogus": 1}}
+        )
+    assert exc_params.value.error_code == "bad_params"
+
+
+def test_zero_cadquery_mcp_step_tools(tmp_path):
+    """Un-skipped pure-OCP STEP tests proving inspect/section/interference run without CadQuery."""
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+    from OCP.gp import gp_Pnt
+
+    from vibe_cading.geometry import Solid
+
+    box = Solid.from_native(BRepPrimAPI_MakeBox(gp_Pnt(-5, -5, 0), 10.0, 10.0, 8.0).Shape())
+    step_path = tmp_path / "pure_ocp_box.step"
+    box.export_step(step_path)
+
+    insp = T.inspect_model(
+        {"step_path": str(step_path), "checks": ["topology", "summary", "faces", "dfam"]}
+    )
+    assert insp["ok"] is True
+    assert insp["topology"]["solids"] == 1
+    assert insp["summary"]["volume"] == pytest.approx(800.0, abs=1e-2)
+    assert insp["dfam"]["ok"] is True
+
+    sec = T.section_model(
+        {"step_path": str(step_path), "axis": "Z", "positions": [4.0], "return_inline": True}
+    )
+    assert len(sec["slices"]) == 1
+    assert sec["slices"][0]["edge_count"] == 4
+    assert sec["slices"][0]["inline"].lstrip().startswith("<")
+
+    inter_hit = T.check_interference(
+        {
+            "model_a": {"step_path": str(step_path)},
+            "model_b": {"step_path": str(step_path), "translate": [5.0, 0.0, 0.0]},
+        }
+    )
+    assert inter_hit["interferes"] is True
+    assert inter_hit["intersection_volume_mm3"] == pytest.approx(400.0, abs=1e-2)
+
+    inter_clear = T.check_interference(
+        {
+            "model_a": {"step_path": str(step_path)},
+            "model_b": {"step_path": str(step_path), "translate": [20.0, 0.0, 0.0]},
+        }
+    )
+    assert inter_clear["interferes"] is False
+    assert inter_clear["intersection_volume_mm3"] == pytest.approx(0.0)
+
+
+def test_zero_cadquery_mcp_cable_clip_build123d():
+    """Compile/inspect CableClip via MCP in a build123d environment (zero CadQuery)."""
+    pytest.importorskip("build123d")
+    fqn = "vibe_cading.mechanical.enclosures.cable_clip.CableClip"
+    r = T.compile_model(
+        {"class_path": fqn, "params": {"profile": "fdm_standard"}, "outputs": ["step", "svg"]}
+    )
+    assert r["geometry_summary"]["solids"] == 1
+    assert r["geometry_summary"]["topology_ok"] is True
+    assert {a["format"] for a in r["artifacts"]} == {"step", "svg"}
+    for art in r["artifacts"]:
+        assert Path(art["path"]).exists()
+

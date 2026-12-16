@@ -155,21 +155,41 @@ REFRESH_INTERPRETER = "python3.11"
 REFRESH_CMD = f"{REFRESH_INTERPRETER} tools/check_visual_contract_freshness.py --update"
 
 
+# Allowed values for the optional `backend` field in visual_contracts.toml.
+_VALID_BACKENDS: frozenset[str] = frozenset({"cadquery", "build123d"})
+
+
 class Contract:
     """One manifest row: which committed SVG, which class+view+params produce it.
 
     ``svg`` is stored both as the manifest-relative string (for human-readable
     output that matches what a contributor typed) and as an absolute path
     resolved against the repo root (the source of truth for byte comparison).
+    ``backend`` tags which CAD kernel the model uses (``"cadquery"`` default,
+    or ``"build123d"``) so CI can filter freshness checks per backend while
+    keeping the coverage gate closed across the full manifest.
     """
 
-    def __init__(self, svg: str, model: str, view: str,
-                 params: dict | None, repo_root: Path) -> None:
+    def __init__(
+        self,
+        svg: str,
+        model: str,
+        view: str,
+        params: dict | None,
+        repo_root: Path,
+        backend: str = "cadquery",
+    ) -> None:
+        if backend not in _VALID_BACKENDS:
+            raise ValueError(
+                f"Unknown visual-contract backend {backend!r} for {svg!r} "
+                f"(expected one of {sorted(_VALID_BACKENDS)})"
+            )
         self.svg_rel = svg
         self.model = model
         self.view = view
         self.params = params or {}
         self.svg_path = (repo_root / svg).resolve()
+        self.backend = backend
 
     def regenerate_bytes(self, tmp_dir: Path) -> bytes:
         """Render this contract into *tmp_dir* and return the produced bytes.
@@ -199,9 +219,25 @@ def load_manifest(manifest_path: Path, repo_root: Path) -> list[Contract]:
                 view=row["view"],
                 params=row.get("params"),
                 repo_root=repo_root,
+                backend=row.get("backend", "cadquery"),
             )
         )
     return contracts
+
+
+def filter_contracts_by_backend(
+    contracts: list[Contract],
+    backend: str,
+) -> list[Contract]:
+    """Filter *contracts* by backend tag (``"all"``, ``"cadquery"``, or ``"build123d"``)."""
+    if backend == "all":
+        return list(contracts)
+    if backend not in _VALID_BACKENDS:
+        raise ValueError(
+            f"Unknown --backend filter {backend!r} "
+            f"(expected 'all' or one of {sorted(_VALID_BACKENDS)})"
+        )
+    return [c for c in contracts if c.backend == backend]
 
 
 def run_coverage_gate(contracts: list[Contract], plans_dir: Path) -> list[str]:
@@ -339,6 +375,16 @@ def main() -> int:
         default=str(DEFAULT_PLANS_DIR),
         help="Directory the coverage gate globs (default: <repo>/visual_contracts).",
     )
+    parser.add_argument(
+        "--backend",
+        choices=("all", "cadquery", "build123d"),
+        default="all",
+        help=(
+            "Filter freshness verification and --update to contracts tagged with "
+            "the given backend (default: all). The coverage gate always checks "
+            "the full manifest across every backend."
+        ),
+    )
     args = parser.parse_args()
 
     manifest_path = Path(args.manifest).resolve()
@@ -351,7 +397,8 @@ def main() -> int:
         print(f"ERROR: manifest not found: {manifest_path}", file=sys.stderr)
         return 1
 
-    contracts = load_manifest(manifest_path, manifest_root)
+    all_contracts = load_manifest(manifest_path, manifest_root)
+    contracts = filter_contracts_by_backend(all_contracts, args.backend)
     total = len(contracts)
 
     # ── --update refresh mode ──────────────────────────────────────────────
@@ -366,7 +413,9 @@ def main() -> int:
         return 0
 
     # ── read-only check mode (CI default) ──────────────────────────────────
-    coverage_problems = run_coverage_gate(contracts, plans_dir)
+    # Coverage gate ALWAYS checks the full manifest so unregistered SVGs or
+    # missing targets from any backend cannot slip past a filtered CI job.
+    coverage_problems = run_coverage_gate(all_contracts, plans_dir)
     drifted = run_freshness_check(contracts)
 
     fresh = total - len(drifted)

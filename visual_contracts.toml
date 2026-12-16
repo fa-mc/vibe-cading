@@ -392,3 +392,16 @@ view  = "top"
 svg   = "visual_contracts/2026-12-11-arrma-granite-wing-spacer_design_front.svg"
 model = "vibe_cading.rc.arrma_granite_wing_spacer.ArrmaGraniteWingSpacer"
 view  = "front"
+
+# ── CableClip (native build123d backend-agnostic pilot) ──────────────────────
+# Design brief: docs/design_plans/2026-12-15-backend-agnostic-api_design.md
+# Verified 7/7 dfam_check --strict-grid and 4/4 3D C6 kinematic booleans.
+# Tagged backend = "build123d" so test-build123d verifies it with cadquery
+# absent while build-and-contracts verifies --backend cadquery (42/42).
+
+[[contract]]
+svg     = "visual_contracts/2026-12-15-backend-agnostic-api_design_iso_ne.svg"
+model   = "vibe_cading.mechanical.enclosures.cable_clip.CableClip"
+view    = "iso_ne"
+backend = "build123d"
+

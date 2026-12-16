@@ -43,6 +43,7 @@ def test_pr2_expanded_layer_a_and_layer_b_coverage():
         "vibe_cading/mechanical/screws/constants.py",
         "vibe_cading/mechanical/gears/__init__.py",
         "vibe_cading/mechanical/gears/base.py",
+        "vibe_cading/mechanical/enclosures/__init__.py",
         "vibe_cading/rc/wheels/__init__.py",
         "vibe_cading/rc/wheels/faces/__init__.py",
         "vibe_cading/rc/wheels/faces/protocol.py",
@@ -53,6 +54,7 @@ def test_pr2_expanded_layer_a_and_layer_b_coverage():
     expected_pr2_layer_b = (
         "vibe_cading.mechanical.screws.constants",
         "vibe_cading.mechanical.gears.base",
+        "vibe_cading.mechanical.enclosures.cable_clip",
         "vibe_cading.rc.wheels.hub_interfaces",
         "vibe_cading.rc.wheels.faces.protocol",
     )
