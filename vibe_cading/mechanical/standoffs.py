@@ -22,7 +22,9 @@ from typing import Literal
 
 import cadquery as cq
 
-from vibe_cading.print_settings import ToleranceProfile, get_profile
+from vibe_cading.geometry import Solid
+from vibe_cading.print_settings import ProfileSpec, resolve_profile
+from vibe_cading.protocols import AssemblyPiece
 
 
 class HexStandoff:
@@ -58,7 +60,7 @@ class HexStandoff:
         )
 
     @property
-    def solid(self) -> cq.Workplane:
+    def solid(self) -> Solid:
         body = cq.Workplane("XY").polygon(6, self.radius * 2).extrude(self.length)
         if self.type_ in ["F-F", "M-F"]:
             depth = self.length if self.type_ == "F-F" else self.length / 2.0
@@ -73,9 +75,9 @@ class HexStandoff:
                      .circle(self.nominal_diameter / 2.0).extrude(self.thread_length))
             body = body.union(stud2)
 
-        return body
+        return Solid.from_native(body)
 
-    def to_cutter(self, profile: ToleranceProfile | None = None) -> cq.Workplane:
+    def to_cutter(self, profile: ProfileSpec = None) -> Solid:
         """Pocket cutter sized to slip-fit the standoff body.
 
         Tolerances are pulled from the supplied ``profile`` (or the
@@ -83,14 +85,16 @@ class HexStandoff:
         and axial allowances since the standoff is intended as a loose
         clearance fit.
         """
-        prof = profile or get_profile()
+        prof = resolve_profile(profile)
         radial_allowance = prof.free.radial
         depth_allowance = prof.free.axial
         r = self.radius + radial_allowance
-        return cq.Workplane("XY").polygon(6, r * 2).extrude(self.length + depth_allowance)
+        return Solid.from_native(
+            cq.Workplane("XY").polygon(6, r * 2).extrude(self.length + depth_allowance)
+        )
 
     @classmethod
-    def demo(cls, **kwargs) -> list[tuple[cq.Workplane, str, str]]:
+    def demo(cls, **kwargs) -> list[AssemblyPiece]:
         """Show an M3 15 mm F-F standoff next to an M3 15 mm M-F standoff."""
         ff = cls.from_size("M3", 15, "F-F")
         mf = cls.from_size("M3", 15, "M-F", thread_length=6.0)

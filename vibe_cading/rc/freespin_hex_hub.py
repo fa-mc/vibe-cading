@@ -60,8 +60,9 @@ import warnings
 
 import cadquery as cq
 
+from vibe_cading.geometry import Solid
 from vibe_cading.mechanical.bearings import MR85_OD, MR85_W, Bearing
-from vibe_cading.print_settings import get_profile
+from vibe_cading.print_settings import ProfileSpec, resolve_profile
 
 
 class FreespinHexHub:
@@ -101,8 +102,9 @@ class FreespinHexHub:
         Chamfer size applied to all sharp edges of the hex prism (mm).
         Breaks the 6 vertical corners and the 12 perimeter edges on the
         top and bottom faces.  Default 0.5 mm.
-    profile : str | None
-        Tolerance profile name from ``print_profiles.json``.  ``None``
+    profile : ProfileSpec
+        Tolerance profile or profile name resolved via
+        :func:`vibe_cading.print_settings.resolve_profile`. ``None``
         uses the globally-configured default (``PRINT_PROFILE``
         env var, falling back to ``fdm_standard``).
 
@@ -120,7 +122,7 @@ class FreespinHexHub:
         bearing_width: float = MR85_W,
         bore_diameter: float = 6.0,
         hex_chamfer: float = 0.5,
-        profile: str | None = None,
+        profile: ProfileSpec = None,
     ) -> None:
         warnings.warn(
             "FreespinHexHub is deprecated and superseded by "
@@ -135,8 +137,8 @@ class FreespinHexHub:
         self.bearing_width    = float(bearing_width)
         self.bore_diameter         = float(bore_diameter)
         self.hex_chamfer      = float(hex_chamfer)
-        self._prof            = get_profile(profile)
-        self._solid           = self._build()
+        self._prof            = resolve_profile(profile)
+        self._solid: Solid    = self._build()
 
     # ── Derived geometry ───────────────────────────────────────────────────
 
@@ -179,7 +181,7 @@ class FreespinHexHub:
 
     # ── Build ──────────────────────────────────────────────────────────────
 
-    def _build(self) -> cq.Workplane:
+    def _build(self) -> Solid:
         # ── 1. Hexagonal prism (Z = 0 → height) ───────────────────────────
         part = (
             cq.Workplane("XY")
@@ -236,9 +238,9 @@ class FreespinHexHub:
             "FreespinHexHub: expected a single contiguous solid — check pocket "
             "depth vs. total height."
         )
-        return part
+        return Solid.from_native(part)
 
     @property
-    def solid(self) -> cq.Workplane:
-        """The CadQuery solid.  Z = 0 is the bottom bearing seat face."""
+    def solid(self) -> Solid:
+        """The free-spinning hex hub solid.  Z = 0 is the bottom bearing seat face."""
         return self._solid

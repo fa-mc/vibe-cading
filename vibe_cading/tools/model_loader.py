@@ -118,7 +118,7 @@ def instantiate(dotted: str, params: dict[str, Any] | None = None) -> Any:
 
 
 def resolve_solid(instance: Any, *, missing: str = "raise") -> Any:
-    """Return ``instance.solid`` normalized to :class:`Solid`, or fall back per *missing*.
+    """Return ``instance.solid`` (strictly :class:`Solid`), or fall back per *missing*.
 
     Parameters
     ----------
@@ -134,8 +134,13 @@ def resolve_solid(instance: Any, *, missing: str = "raise") -> Any:
     if hasattr(instance, "solid"):
         from vibe_cading.geometry import Solid
 
-        # PR 1 transitional wrap; PR 2 tightens to strict isinstance(val, Solid).
-        return Solid.from_native(instance.solid)
+        val = instance.solid
+        if not isinstance(val, Solid):
+            raise TypeError(
+                f"Expected {type(instance).__name__}.solid to be a Solid, "
+                f"got {type(val).__name__}"
+            )
+        return val
     if missing == "raise":
         raise ValueError(
             f"Instance of {type(instance).__name__!r} has no '.solid' attribute"
@@ -191,13 +196,17 @@ def load_assembly(
                 f"got {item!r}"
             )
         solid, name, color = item
+        if not isinstance(solid, Solid):
+            raise TypeError(
+                f"{module_path}.assemble()[{idx}][0] must be a Solid, "
+                f"got {type(solid).__name__}"
+            )
         norm_color: Any = (
             tuple(float(c) for c in color)
             if isinstance(color, (tuple, list)) and len(color) == 3
             else str(color)
         )
-        # PR 1 transitional wrap; PR 2 tightens to strict isinstance(solid, Solid).
-        out.append((Solid.from_native(solid), str(name), norm_color))
+        out.append((solid, str(name), norm_color))
     return out
 
 
@@ -222,14 +231,17 @@ def explode_pieces(
 
     out: list[tuple[Any, str, Any]] = []
     for idx, (piece, name, color) in enumerate(pieces):
-        solid = Solid.from_native(piece)
+        if not isinstance(piece, Solid):
+            raise TypeError(
+                f"explode_pieces[{idx}] expected Solid, got {type(piece).__name__}"
+            )
         offset = idx * step
         vec = (
             offset if axis == "X" else 0.0,
             offset if axis == "Y" else 0.0,
             offset if axis == "Z" else 0.0,
         )
-        moved = solid.translate(vec) if offset != 0.0 else solid
+        moved = piece.translate(vec) if offset != 0.0 else piece
         out.append((moved, name, color))
     return out
 
@@ -269,12 +281,11 @@ def load_target_pieces(
 
     label = target.rsplit(".", 1)[-1]
     _, raw = load_solid(target, params, missing="instance")
-    try:
-        solid = Solid.from_native(raw)
-    except (TypeError, ValueError) as exc:
+    if not isinstance(raw, Solid):
         raise ValueError(
             f"Instance of {label!r} has no '.solid' property and is not a Solid"
-        ) from exc
+        )
+    solid = raw
 
     pieces = [(solid, label, "royalblue")]
     if explode:
@@ -292,7 +303,13 @@ def pieces_to_solid(pieces: list[tuple[Any, str, Any]]) -> Any:
     """Combine a list of ``(solid, name, color)`` pieces into one :class:`Solid`."""
     from vibe_cading.geometry import Solid
 
-    solids = [Solid.from_native(item) for item, _name, _color in pieces]
+    solids: list[Solid] = []
+    for idx, (item, _name, _color) in enumerate(pieces):
+        if not isinstance(item, Solid):
+            raise TypeError(
+                f"pieces_to_solid[{idx}] expected Solid, got {type(item).__name__}"
+            )
+        solids.append(item)
     if len(solids) == 1:
         return solids[0]
     return Solid.compound(solids)

@@ -16,11 +16,11 @@
 """SlipperGear base assembly."""
 from __future__ import annotations
 import math
-import cadquery as cq
 
 from experiments.slipper_gear.directional.parts.slipper_spring import SlipperSpring
 from experiments.slipper_gear.directional.parts.slipper_plate import SlipperPlate
 from experiments.slipper_gear.directional.parts.slipper_ring import SlipperRing
+from vibe_cading.geometry import Solid
 
 class SlipperGearBase:
     """Base SlipperGear Assembly"""
@@ -69,21 +69,19 @@ class SlipperGearBase:
         spring_z = plate_fw + spring_z_clearance
 
         ring = ring_obj.solid
-        spring = spring_obj.solid.translate((0, 0, spring_z))
-        plate_flip = plate.solid.rotate((0, 0, 0), (1, 0, 0), 180).translate((0, 0, top_plate_z))
+        spring = spring_obj.solid.translate((0.0, 0.0, spring_z))
+        plate_flip = plate.solid.rotate("X", 180.0).translate((0.0, 0.0, top_plate_z))
 
-        parts = [
-            plate.solid.val(),
-            spring.val(),
-            ring.val(),
+        parts: list[Solid] = [
+            plate.solid,
+            spring,
+            ring,
         ]
         if show_top_plate:
-            parts.append(plate_flip.val())
+            parts.append(plate_flip)
 
-        # makeCompound natively returns cq.Compound (which already extends Shape), so we wrap it in Workplane to match the interface of other models
-        compound = cq.Compound.makeCompound(parts)
-        self._solid = cq.Workplane(obj=compound)
+        self._solid: Solid = Solid.compound(parts)
 
     @property
-    def solid(self) -> cq.Workplane:
+    def solid(self) -> Solid:
         return self._solid

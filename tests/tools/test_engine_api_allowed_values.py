@@ -447,18 +447,27 @@ CANONICAL_DRIVES = {"hex", "phillips", "slotted", "torx"}
 def test_canonical_drives_tracks_fastener_subclass_roster():
     """Row 7 (Group C authority pin): CANONICAL_DRIVES == FastenerDrive roster.
 
-    Pins the co-located canonical tuple to the live concrete-subclass set
-    so it cannot silently drift from the drive family.
+    Pins the co-located canonical set to the live concrete drive classes
+    exported by ``drives.__all__`` that structurally satisfy ``FastenerDrive``.
     """
+    import vibe_cading.mechanical.screws.drives as drives_mod
     from vibe_cading.mechanical.screws.drives import (
         FastenerDrive, HexDrive, PhillipsDrive, SlottedDrive, TorxDrive,
     )
-    # Force the four concretes to be imported/registered before reading
-    # __subclasses__ (they are imported on the line above).
-    _ = (HexDrive, PhillipsDrive, SlottedDrive, TorxDrive)
-    subclasses = set(FastenerDrive.__subclasses__())
-    assert subclasses == {HexDrive, PhillipsDrive, SlottedDrive, TorxDrive}
-    assert len(CANONICAL_DRIVES) == 4
+    exported = {
+        getattr(drives_mod, name)
+        for name in drives_mod.__all__
+        if name != "FastenerDrive"
+    }
+    assert exported == {HexDrive, PhillipsDrive, SlottedDrive, TorxDrive}
+    samples = [
+        HexDrive(2.5, 1.5),
+        PhillipsDrive.from_size("PH2"),
+        SlottedDrive(4.0, 1.0, 1.0),
+        TorxDrive.from_size("T10"),
+    ]
+    assert all(isinstance(inst, FastenerDrive) for inst in samples)
+    assert len(CANONICAL_DRIVES) == len(exported) == 4
 
 
 @pytest.mark.parametrize("site", sorted(_GROUP_C))
@@ -648,12 +657,13 @@ def test_validator_rejects_non_string_entry():
 
 
 def test_validator_passes_real_artifact():
-    """Row 9: the real committed artifact validates clean."""
+    """Row 9 + OQ6: real committed artifact validates clean with zero null-accessor warnings."""
     payload = json.loads(
         (_REPO_ROOT / "vibe_cading" / "engine_api.json").read_text(encoding="utf-8")
     )
-    errors, _ = V.validate(payload)
+    errors, null_accessors = V.validate(payload)
     assert errors == [], errors
+    assert null_accessors == [], null_accessors
 
 
 def test_validator_default_quote_stripped_membership():
@@ -697,22 +707,150 @@ def test_validator_value_doc_null_guard():
 # ---------------------------------------------------------------------------
 
 
-def test_schema_version_is_1_1():
-    """Row 12 (R6): the extractor's SCHEMA_VERSION moved to 1.1."""
-    assert SCHEMA_VERSION == "1.1"
+def test_schema_version_is_1_2():
+    """Row 12 (Schema 1.2): the extractor's SCHEMA_VERSION moved to 1.2."""
+    assert SCHEMA_VERSION == "1.2"
 
 
 def test_validator_rejects_wrong_schema_version():
     """Row 12 (R6): validator imports SCHEMA_VERSION and rejects a mismatch."""
     # The validator imports the constant (not re-declares it).
     assert V.SCHEMA_VERSION == SCHEMA_VERSION
-    payload = {"schema_version": "1.0", "classes": [
+    payload = {"schema_version": "1.1", "classes": [
         {"module": "m", "name": "C", "fqn": "m.C",
          "constructors": [{"kind": "init", "name": "__init__", "params": []}],
-         "result_accessor": ".solid"},
+         "result_accessor": ".solid",
+         "capabilities": ["solid"]},
     ]}
     errors, _ = V.validate(payload)
     assert any("schema_version" in e for e in errors)
+
+
+def test_schema_1_2_wire_keys_and_capabilities(artifact):
+    """Schema 1.2: exact wire keys, closed capabilities, and cross-module resolution."""
+    assert set(artifact.keys()) == {"schema_version", "classes"}
+    assert artifact["schema_version"] == "1.2"
+    expected_record_keys = {
+        "module", "name", "fqn", "doc", "constructors", "result_accessor", "capabilities",
+    }
+    by_name: dict[str, dict] = {}
+    for rec in artifact["classes"]:
+        assert set(rec.keys()) == expected_record_keys, rec["fqn"]
+        by_name[rec["name"]] = rec
+
+    assert by_name["LegoTechnicBeam"]["capabilities"] == ["solid"]
+    assert by_name["LegoTechnicBeam"]["result_accessor"] == ".solid"
+    assert by_name["HelicalGear"]["capabilities"] == ["solid"]
+    assert by_name["HelicalGear"]["result_accessor"] == ".solid"
+    assert by_name["MotorMountPlate"]["capabilities"] == ["solid"]
+    assert by_name["MotorMountPlate"]["result_accessor"] == ".solid"
+
+    assert by_name["MetricMachineScrew"]["capabilities"] == ["solid", "cutter"]
+    assert by_name["MetricMachineScrew"]["result_accessor"] == ".solid"
+    assert by_name["MetricNylocNut"]["capabilities"] == ["solid", "cutter"]
+    assert by_name["MetricNylocNut"]["result_accessor"] == ".solid"
+
+    for cutter_only in ("HexDrive", "SlottedDrive", "PhillipsDrive", "TorxDrive", "HeatSetInsert"):
+        assert by_name[cutter_only]["capabilities"] == ["cutter"], cutter_only
+        assert by_name[cutter_only]["result_accessor"] == ".to_cutter()", cutter_only
+
+    for joint in ("DovetailJoint", "CantileverSnapFit"):
+        assert by_name[joint]["capabilities"] == ["solid", "cutter", "male"], joint
+        assert by_name[joint]["result_accessor"] == ".solid", joint
+
+    for data_carrier in ("ToleranceProfile", "WheelSpec"):
+        assert by_name[data_carrier]["capabilities"] == [], data_carrier
+        assert by_name[data_carrier]["result_accessor"] is None, data_carrier
+
+
+def test_no_geometry_class_in_committed_artifact(artifact):
+    """Committed-artifact gate: no class fqn starts with ``vibe_cading.geometry.``."""
+    leaked = [
+        c["fqn"]
+        for c in artifact["classes"]
+        if c["fqn"].startswith("vibe_cading.geometry.")
+    ]
+    assert leaked == [], f"geometry class(es) leaked into engine_api.json: {leaked}"
+
+
+def test_validator_rejects_excluded_fqns_and_bad_capabilities():
+    """Schema 1.2 validator rejects geometry/mcp FQNs and capabilities/accessor mismatches."""
+    def _wrap(rec: dict) -> dict:
+        return {"schema_version": SCHEMA_VERSION, "classes": [rec]}
+
+    base_rec = {
+        "module": "m",
+        "name": "C",
+        "fqn": "m.C",
+        "doc": None,
+        "constructors": [{"kind": "init", "name": "__init__", "doc": None, "params": []}],
+        "result_accessor": ".solid",
+        "capabilities": ["solid"],
+    }
+    assert V.validate(_wrap(base_rec))[0] == []
+
+    # Excluded subtrees rejected even if injected directly into JSON.
+    for mod, cls in (("vibe_cading.geometry.solid", "Solid"), ("vibe_cading.mcp.tools", "Fake")):
+        bad = {**base_rec, "module": mod, "name": cls, "fqn": f"{mod}.{cls}"}
+        errs, _ = V.validate(_wrap(bad))
+        assert any("excluded" in e for e in errs), errs
+
+    # Missing capabilities rejected.
+    no_caps = {k: v for k, v in base_rec.items() if k != "capabilities"}
+    errs, _ = V.validate(_wrap(no_caps))
+    assert any("missing 'capabilities'" in e for e in errs), errs
+
+    # Non-canonical ordering rejected.
+    bad_order = {**base_rec, "capabilities": ["cutter", "solid"]}
+    errs, _ = V.validate(_wrap(bad_order))
+    assert any("canonical order" in e for e in errs), errs
+
+    # Unknown capability rejected.
+    bad_name = {**base_rec, "capabilities": ["bogus"]}
+    errs, _ = V.validate(_wrap(bad_name))
+    assert any("invalid capabilities" in e for e in errs), errs
+
+    # Mismatched result_accessor rejected.
+    mismatch_cutter = {**base_rec, "capabilities": ["cutter"], "result_accessor": ".solid"}
+    errs, _ = V.validate(_wrap(mismatch_cutter))
+    assert any("does not match capabilities" in e for e in errs), errs
+
+    mismatch_empty = {**base_rec, "capabilities": [], "result_accessor": ".solid"}
+    errs, _ = V.validate(_wrap(mismatch_empty))
+    assert any("does not match capabilities" in e for e in errs), errs
+
+
+def test_extractor_cross_module_inheritance_and_self_solid_assignment(tmp_path):
+    """Cross-module AST inheritance and __init__ ``self.solid =`` both surface capabilities."""
+    pkg = tmp_path / "demo_pkg"
+    pkg.mkdir()
+    (pkg / "__init__.py").write_text("", encoding="utf-8")
+    (pkg / "base.py").write_text(
+        "class BasePart:\n"
+        "    def __init__(self, width: float = 10.0):\n"
+        "        self.width = width\n"
+        "    @property\n"
+        "    def solid(self):\n"
+        "        return None\n"
+        "    def to_cutter(self, profile=None):\n"
+        "        return None\n",
+        encoding="utf-8",
+    )
+    (pkg / "child.py").write_text(
+        "from demo_pkg.base import BasePart\n"
+        "class ChildPart(BasePart):\n"
+        "    def __init__(self, width: float = 12.0):\n"
+        "        super().__init__(width)\n"
+        "class SelfAssignedPart:\n"
+        "    def __init__(self, width: float = 5.0):\n"
+        "        self.solid = None\n",
+        encoding="utf-8",
+    )
+    recs = {r.name: r for r in extract_classes([pkg])}
+    assert recs["ChildPart"].capabilities == ["solid", "cutter"]
+    assert recs["ChildPart"].result_accessor == ".solid"
+    assert recs["SelfAssignedPart"].capabilities == ["solid"]
+    assert recs["SelfAssignedPart"].result_accessor == ".solid"
 
 
 # ---------------------------------------------------------------------------

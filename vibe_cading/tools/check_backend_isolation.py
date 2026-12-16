@@ -50,11 +50,17 @@ _SINGLE_FILES: tuple[str, ...] = (
     "vibe_cading/print_settings.py",
     "vibe_cading/mechanical/protocols.py",
     "vibe_cading/mechanical/screws/__init__.py",
+    "vibe_cading/mechanical/screws/constants.py",
     "vibe_cading/mechanical/screws/protocol.py",
     "vibe_cading/mechanical/nuts/__init__.py",
     "vibe_cading/mechanical/nuts/protocol.py",
     "vibe_cading/mechanical/joints/__init__.py",
     "vibe_cading/mechanical/joints/protocol.py",
+    "vibe_cading/mechanical/gears/__init__.py",
+    "vibe_cading/mechanical/gears/base.py",
+    "vibe_cading/rc/wheels/__init__.py",
+    "vibe_cading/rc/wheels/faces/__init__.py",
+    "vibe_cading/rc/wheels/faces/protocol.py",
     "build.py",
 )
 
@@ -68,15 +74,19 @@ _ALLOW_LOCAL_BY_RELPATH: dict[str, frozenset[str]] = {
     "vibe_cading/geometry/_interop.py": frozenset({"to_cadquery", "to_build123d"}),
 }
 
-PR1_LAYER_B_MODULES: tuple[str, ...] = (
+LAYER_B_MODULES: tuple[str, ...] = (
     "vibe_cading",
     "vibe_cading.geometry",
     "vibe_cading.protocols",
     "vibe_cading.print_settings",
     "vibe_cading.mechanical.protocols",
+    "vibe_cading.mechanical.screws.constants",
     "vibe_cading.mechanical.screws.protocol",
     "vibe_cading.mechanical.nuts.protocol",
     "vibe_cading.mechanical.joints.protocol",
+    "vibe_cading.mechanical.gears.base",
+    "vibe_cading.rc.wheels.hub_interfaces",
+    "vibe_cading.rc.wheels.faces.protocol",
     "vibe_cading.tools.model_loader",
     "vibe_cading.tools.preview",
     "vibe_cading.tools.dfam_check",
@@ -84,6 +94,9 @@ PR1_LAYER_B_MODULES: tuple[str, ...] = (
     "vibe_cading.tools.step_primitives",
     "vibe_cading.mcp.tools",
 )
+
+# Backwards-compatible alias kept for callers importing the PR 1 constant name.
+PR1_LAYER_B_MODULES = LAYER_B_MODULES
 
 
 def _matches_prefix(name: str | None, prefixes: tuple[str, ...]) -> str | None:
@@ -208,7 +221,7 @@ def find_ast_violations(
 
 def run_layer_b(
     repo_root: pathlib.Path | None = None,
-    modules: tuple[str, ...] = PR1_LAYER_B_MODULES,
+    modules: tuple[str, ...] = LAYER_B_MODULES,
 ) -> tuple[int, str]:
     """Verify clean subprocess imports load zero backend or OCCT modules."""
     root = repo_root or pathlib.Path(__file__).resolve().parent.parent.parent

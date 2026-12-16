@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import cadquery as cq
 
+from vibe_cading.geometry import Solid
 from vibe_cading.lego_adapters.servos.cam_utils import (
     cut_sinusoidal_cam,
     CAM_LIFT,
@@ -43,6 +44,7 @@ from vibe_cading.lego_adapters.servos.cam_utils import (
     CAM_STEPS,
 )
 from vibe_cading.lego.cutters.technic_axle_hole import TechnicAxleHole
+from vibe_cading.protocols import AssemblyPiece
 
 
 class ShaftBody:
@@ -117,7 +119,7 @@ class ShaftBody:
         self.cam_r_inner        = cam_r_inner
         self.cam_r_outer        = cam_r_outer
         self.cam_steps          = cam_steps
-        self._solid = self._build()
+        self._solid: Solid = self._build()
 
     # ── derived Z positions ────────────────────────────────────────────────────
 
@@ -131,12 +133,12 @@ class ShaftBody:
 
     # ── build pipeline ─────────────────────────────────────────────────────────
 
-    def _build(self) -> cq.Workplane:
+    def _build(self) -> Solid:
         part = self._main_body()
         part = self._cut_cam_valleys(part)
         part = self._cut_clearance_bore(part)
         part = self._cut_axle_hole(part)
-        return part
+        return Solid.from_native(part)
 
     # ── 1. Main body (cam base + shaft) ──────────────────────────────────────
 
@@ -218,7 +220,7 @@ class ShaftBody:
         axle_hole = TechnicAxleHole(depth=hole_depth)
         # 45° rotation → arms at 45°/135°/225°/315°, clear of cam valleys at 90°/270°
         cutter = (
-            axle_hole.solid
+            axle_hole.solid.to_cadquery()
             .rotate((0, 0, 0), (0, 0, 1), 45)
             .translate((0, 0, top_z - hole_depth))
         )
@@ -227,18 +229,18 @@ class ShaftBody:
     # ── public API ─────────────────────────────────────────────────────────────
 
     @property
-    def solid(self) -> cq.Workplane:
+    def solid(self) -> Solid:
         return self._solid
 
     @classmethod
-    def demo(cls, **kwargs) -> list[tuple[cq.Workplane, str, str]]:
+    def demo(cls, **kwargs) -> list[AssemblyPiece]:
         """Show a default ShaftBody (lower half of the servo-saver assembly).
 
         Note: the prior `__main__` printed the bounding box for diagnostics;
         that print is dropped here.  Reproduce with::
 
             python3 -c "from vibe_cading.lego_adapters.servos.shaft_body import ShaftBody; \\
-                bb = ShaftBody().solid.val().BoundingBox(); \\
+                bb = ShaftBody().solid.bounding_box(); \\
                 print(bb.xmin, bb.xmax, bb.ymin, bb.ymax, bb.zmin, bb.zmax)"
         """
         body = cls()

@@ -14,15 +14,17 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 
-import cadquery as cq
+from __future__ import annotations
+
 from vibe_cading.cq_utils import axle_cross_section
+from vibe_cading.geometry import Solid
 from vibe_cading.lego.constants import (
-    AXLE_TIP_TO_TIP,
-    AXLE_ARM_WIDTH,
     AXLE_ARM_PROTRUSION,
+    AXLE_ARM_WIDTH,
     AXLE_LENGTH_PER_STUD,
-    LEAD_IN,
+    AXLE_TIP_TO_TIP,
     CORNER_RADIUS,
+    LEAD_IN,
 )
 
 
@@ -66,7 +68,7 @@ class TechnicAxle:
             studs * self.LENGTH_PER_STUD if studs is not None else None
         )
 
-        self._solid: cq.Workplane | None = None
+        self._solid: Solid | None = None
         if studs is not None:
             self._solid = self._build()
 
@@ -81,8 +83,8 @@ class TechnicAxle:
         """Arm width with clearance applied."""
         return self.arm_width
 
-    # ── CadQuery solid ────────────────────────────────────────────────────────
-    def _build(self) -> cq.Workplane:
+    # ── Solid builder ─────────────────────────────────────────────────────────
+    def _build(self) -> Solid:
         """Build the + cross-section axle solid with lead-in chamfers on both ends."""
         length = self.length  # guaranteed non-None when _build is called
 
@@ -102,11 +104,11 @@ class TechnicAxle:
                 .faces("<Z").edges().chamfer(self.lead_in)
             )
 
-        return cross
+        return Solid.from_native(cross)
 
     @property
-    def solid(self) -> cq.Workplane:
-        """The CadQuery solid. Raises if no stud length was specified."""
+    def solid(self) -> Solid:
+        """The backend-neutral solid. Raises if no stud length was specified."""
         if self._solid is None:
             raise ValueError(
                 "No solid: create TechnicAxle with a studs argument to build geometry."

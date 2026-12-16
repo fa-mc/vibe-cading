@@ -32,6 +32,7 @@ import math
 
 import pytest
 
+from vibe_cading.geometry import Solid
 from vibe_cading.lego.constants import PIN_HOLE_DIAMETER
 from vibe_cading.lego.cutters.technic_pin_hole import TechnicPinHole
 from vibe_cading.print_settings import get_profile
@@ -144,10 +145,11 @@ def _rim_radius_at(cutter: TechnicPinHole, z: float) -> float:
     """Outer radius of the cutter solid at height ``z``."""
     import cadquery as cq
 
-    sl = cutter.to_cutter().intersect(
+    slab = Solid.from_native(
         cq.Workplane("XY").box(40.0, 40.0, 0.02).translate((0.0, 0.0, z))
     )
-    return sl.val().BoundingBox().xlen / 2.0
+    sl = cutter.to_cutter().intersect(slab)
+    return sl.bounding_box().xlen / 2.0
 
 
 def test_counterbore_ends_default_is_both_and_unchanged() -> None:

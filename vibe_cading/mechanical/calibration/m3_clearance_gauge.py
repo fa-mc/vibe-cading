@@ -31,6 +31,7 @@ from typing import Sequence
 import cadquery as cq
 
 from vibe_cading.cq_utils import engraved_labels
+from vibe_cading.geometry import Solid
 from vibe_cading.mechanical.screws.metric import METRIC_SIZES
 
 
@@ -145,14 +146,14 @@ class MThreeClearanceGauge:
             self._hole_row_y - max(self.diameters) / 2.0 - 2.0
         )
 
-        self._solid: cq.Workplane = self._build()
+        self._solid: Solid = self._build()
 
     def _hole_x(self, index: int) -> float:
         """X centre of the hole at *index*, plan-centred about X=0."""
         start_x = -((len(self.diameters) - 1) / 2.0) * self.hole_pitch
         return start_x + index * self.hole_pitch
 
-    def _build(self) -> cq.Workplane:
+    def _build(self) -> Solid:
         """Build the flat block, cut the round through-holes, engrave."""
         # Base block: plan-centred in XY, bottom face on Z=0.
         base = (
@@ -221,9 +222,9 @@ class MThreeClearanceGauge:
             "MThreeClearanceGauge expected a single solid, got "
             f"{len(result.solids().vals())}"
         )
-        return result
+        return Solid.from_native(result)
 
     @property
-    def solid(self) -> cq.Workplane:
+    def solid(self) -> Solid:
         """The gauge block — a single contiguous solid (read-only)."""
         return self._solid

@@ -34,6 +34,35 @@ def test_clean_repo_passes_layer_a_and_layer_b():
     assert CBI.main() == 0
 
 
+def test_pr2_expanded_layer_a_and_layer_b_coverage():
+    scanned = {
+        p.resolve().relative_to(_REPO_ROOT.resolve()).as_posix()
+        for p in CBI.collect_scanned_files(_REPO_ROOT)
+    }
+    expected_pr2_layer_a = (
+        "vibe_cading/mechanical/screws/constants.py",
+        "vibe_cading/mechanical/gears/__init__.py",
+        "vibe_cading/mechanical/gears/base.py",
+        "vibe_cading/rc/wheels/__init__.py",
+        "vibe_cading/rc/wheels/faces/__init__.py",
+        "vibe_cading/rc/wheels/faces/protocol.py",
+    )
+    for rel_path in expected_pr2_layer_a:
+        assert rel_path in scanned, f"{rel_path} missing from Layer A scanned files"
+
+    expected_pr2_layer_b = (
+        "vibe_cading.mechanical.screws.constants",
+        "vibe_cading.mechanical.gears.base",
+        "vibe_cading.rc.wheels.hub_interfaces",
+        "vibe_cading.rc.wheels.faces.protocol",
+    )
+    for mod in expected_pr2_layer_b:
+        assert mod in CBI.LAYER_B_MODULES, f"{mod} missing from LAYER_B_MODULES"
+
+    rc, out = CBI.run_layer_b(_REPO_ROOT, modules=expected_pr2_layer_b)
+    assert rc == 0, out
+
+
 def test_layer_a_rejects_planted_backend_import(tmp_path):
     bad_file = tmp_path / "planted_cq.py"
     bad_file.write_text(

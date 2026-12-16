@@ -29,8 +29,6 @@ Outputs (under ``examples/build/lego_technic_beam/``):
 """
 from pathlib import Path
 
-import cadquery as cq
-
 from vibe_cading.lego.technic_beam import LegoTechnicBeam
 
 
@@ -44,11 +42,11 @@ if __name__ == "__main__":
     step_path = out_dir / "lego_technic_beam.step"
     svg_path = out_dir / "lego_technic_beam.svg"
 
-    # Single-call exports — extension drives the format (no exportType= needed).
+    # Backend-neutral Solid exports — zero CadQuery import needed.
     # Export + path-print logic is duplicated by design — examples are teaching
     # artefacts; see .agents/plans/2026-05-15-examples-directory_design.md Round 1.
-    cq.exporters.export(beam.solid, str(step_path))
-    cq.exporters.export(beam.solid, str(svg_path))
+    beam.solid.export_step(step_path)
+    beam.solid.export_svg(svg_path)
 
     # str() = native separators; switch to .as_posix() if cross-platform paste-fidelity matters.
     print(f"STEP: {str(step_path.resolve())}")

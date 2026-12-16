@@ -26,6 +26,7 @@ import math
 import cadquery as cq
 import pytest
 
+from vibe_cading.geometry import Solid
 from vibe_cading.print_settings import get_profile
 from vibe_cading.rc.hex_hub_bearing.bearing_hex_housing import BearingHexHousing
 from vibe_cading.rc.hex_hub_bearing.hex_hub_nut import HexHubNut
@@ -36,12 +37,12 @@ from vibe_cading.rc.hex_hub_bearing.hex_hub_with_bearing import HexHubWithBearin
 
 def test_hex_hub_nut_single_solid() -> None:
     nut = HexHubNut()
-    assert len(nut.solid.solids().vals()) == 1
+    assert nut.solid.solid_count == 1
 
 
 def test_hex_hub_nut_bounding_box() -> None:
     nut = HexHubNut()
-    bb = nut.solid.val().BoundingBox()
+    bb = nut.solid.bounding_box()
     # The vertex-aligned X extent (circumdiameter) is trimmed by the
     # chamfer, which cuts the sharp hex corners; the flat-aligned Y extent
     # (across-flats, mid-edge) is untouched by a corner chamfer.
@@ -91,14 +92,14 @@ def test_hex_hub_nut_bearing_pocket_admits_nominal_bearing() -> None:
     achievable depth, must NOT interfere with the printed pocket cavity --
     proving the printed pocket is larger than nominal, not merely equal."""
     nut = HexHubNut()
-    probe = (
+    probe = Solid.from_native(
         cq.Workplane("XY")
         .workplane(offset=nut.thickness - nut._pocket_depth)
         .circle(8.000 / 2.0)
         .extrude(nut._pocket_depth)
     )
     inter = nut.solid.intersect(probe)
-    vol = sum(s.Volume() for s in inter.solids().vals()) if inter.solids().vals() else 0.0
+    vol = sum(s.volume for s in inter.solids())
     assert vol == pytest.approx(0.0, abs=1e-6)
 
 
@@ -106,14 +107,14 @@ def test_hex_hub_nut_bearing_pocket_rejects_oversized_probe() -> None:
     """Positive control for the above: an oversized (8.40 mm) cylinder MUST
     show interference, proving the probe can actually detect a collision."""
     nut = HexHubNut()
-    probe = (
+    probe = Solid.from_native(
         cq.Workplane("XY")
         .workplane(offset=nut.thickness - nut._pocket_depth)
         .circle(8.40 / 2.0)
         .extrude(nut._pocket_depth)
     )
     inter = nut.solid.intersect(probe)
-    vol = sum(s.Volume() for s in inter.solids().vals()) if inter.solids().vals() else 0.0
+    vol = sum(s.volume for s in inter.solids())
     assert vol > 0.0
 
 
@@ -158,7 +159,7 @@ def test_hex_hub_nut_bearing_pocket_depth_matches_freespin_formula() -> None:
 
 def test_bearing_hex_housing_single_solid() -> None:
     housing = BearingHexHousing()
-    assert len(housing.solid.solids().vals()) == 1
+    assert housing.solid.solid_count == 1
 
 
 # ── Test 7 — Falsifiable clearance: nominal bearing OD fits, oversized doesn't
@@ -168,9 +169,9 @@ def test_bearing_hex_housing_pocket_admits_nominal_bearing() -> None:
     the printed pocket cavity -- proving the printed bore is larger than
     nominal, not merely equal to it."""
     housing = BearingHexHousing().solid
-    nominal = cq.Workplane("XY").circle(8.000 / 2.0).extrude(2.5)
+    nominal = Solid.from_native(cq.Workplane("XY").circle(8.000 / 2.0).extrude(2.5))
     inter = housing.intersect(nominal)
-    vol = sum(s.Volume() for s in inter.solids().vals()) if inter.solids().vals() else 0.0
+    vol = sum(s.volume for s in inter.solids())
     assert vol == pytest.approx(0.0, abs=1e-6)
 
 
@@ -181,9 +182,9 @@ def test_bearing_hex_housing_pocket_rejects_oversized_probe() -> None:
     looser than the prior ``press`` grade's 8.08 mm -- so the oversized probe
     must clear that wider printed diameter too.)"""
     housing = BearingHexHousing().solid
-    oversized = cq.Workplane("XY").circle(8.40 / 2.0).extrude(2.5)
+    oversized = Solid.from_native(cq.Workplane("XY").circle(8.40 / 2.0).extrude(2.5))
     inter = housing.intersect(oversized)
-    vol = sum(s.Volume() for s in inter.solids().vals()) if inter.solids().vals() else 0.0
+    vol = sum(s.volume for s in inter.solids())
     assert vol > 0.0
 
 
@@ -191,7 +192,7 @@ def test_bearing_hex_housing_pocket_rejects_oversized_probe() -> None:
 
 def test_hex_hub_with_bearing_single_solid() -> None:
     fused = HexHubWithBearing()
-    assert len(fused.solid.solids().vals()) == 1, (
+    assert fused.solid.solid_count == 1, (
         "HexHubWithBearing: union between HexHubNut and BearingHexHousing "
         "did not produce a single contiguous body"
     )
@@ -199,7 +200,7 @@ def test_hex_hub_with_bearing_single_solid() -> None:
 
 def test_hex_hub_with_bearing_bounding_box_height() -> None:
     fused = HexHubWithBearing()
-    bb = fused.solid.val().BoundingBox()
+    bb = fused.solid.bounding_box()
     expected_height = (
         fused.hex_nut.thickness + fused.housing.bearing_width - fused.overlap_eps
     )
@@ -244,9 +245,11 @@ def test_hex_hub_with_bearing_fused_pocket_admits_bearing_at_achievable_depth() 
     fused = HexHubWithBearing()
     achievable_depth = fused.housing.bearing_width - fused.overlap_eps
     z0 = -achievable_depth
-    probe = cq.Workplane("XY").workplane(offset=z0).circle(8.000 / 2.0).extrude(achievable_depth)
+    probe = Solid.from_native(
+        cq.Workplane("XY").workplane(offset=z0).circle(8.000 / 2.0).extrude(achievable_depth)
+    )
     inter = fused.solid.intersect(probe)
-    vol = sum(s.Volume() for s in inter.solids().vals()) if inter.solids().vals() else 0.0
+    vol = sum(s.volume for s in inter.solids())
     assert vol == pytest.approx(0.0, abs=1e-6)
 
 
@@ -263,9 +266,11 @@ def test_hex_hub_with_bearing_fused_pocket_nominal_width_bearing_is_bounded_prou
     bearing_width = fused.housing.bearing_width
     achievable_depth = bearing_width - fused.overlap_eps
     z0 = -achievable_depth
-    probe = cq.Workplane("XY").workplane(offset=z0).circle(8.000 / 2.0).extrude(bearing_width)
+    probe = Solid.from_native(
+        cq.Workplane("XY").workplane(offset=z0).circle(8.000 / 2.0).extrude(bearing_width)
+    )
     inter = fused.solid.intersect(probe)
-    vol = sum(s.Volume() for s in inter.solids().vals()) if inter.solids().vals() else 0.0
+    vol = sum(s.volume for s in inter.solids())
     assert vol > 0.0, (
         "expected the nominal-width bearing to sit proud by overlap_eps in "
         "the fused body -- if this is now 0.0, the known cosmetic gap may "

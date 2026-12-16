@@ -25,7 +25,9 @@ collection here).  The ``compile_model`` rows need CadQuery and are gated with
 from __future__ import annotations
 
 import json
+import sys
 import tempfile
+import types
 from pathlib import Path
 
 import pytest
@@ -486,3 +488,48 @@ def test_inspect_section_and_interference_edge_cases(tmp_path):
         with pytest.raises(T._ToolError) as exc_sec:
             T.section_model(bad_sec)
         assert exc_sec.value.error_code == "bad_params"
+
+
+def test_compile_model_non_solid_maps_type_error_to_model_error(monkeypatch):
+    """Strict resolve_solid TypeError (unwrapped .solid) maps cleanly to model_error."""
+    mod_name = "_fake_mcp_non_solid_mod"
+    mod = types.ModuleType(mod_name)
+
+    class UnwrappedSolidModel:
+        solid = "not-a-solid"
+
+    class MissingSolidModel:
+        pass
+
+    mod.UnwrappedSolidModel = UnwrappedSolidModel
+    mod.MissingSolidModel = MissingSolidModel
+    monkeypatch.setitem(sys.modules, mod_name, mod)
+
+    with pytest.raises(T._ToolError) as exc_bad:
+        T.compile_model({"class_path": f"{mod_name}.UnwrappedSolidModel"})
+    assert exc_bad.value.error_code == "model_error"
+    assert exc_bad.value.to_payload()["error_code"] == "model_error"
+    assert "Solid" in exc_bad.value.message
+
+    with pytest.raises(T._ToolError) as exc_missing:
+        T.compile_model({"class_path": f"{mod_name}.MissingSolidModel"})
+    assert exc_missing.value.error_code == "model_error"
+
+
+def test_compile_model_raw_cadquery_workplane_maps_to_model_error(monkeypatch):
+    cq = pytest.importorskip("cadquery")
+    mod_name = "_fake_mcp_raw_cq_mod"
+    mod = types.ModuleType(mod_name)
+
+    class RawWorkplaneModel:
+        @property
+        def solid(self):
+            return cq.Workplane("XY").box(2.0, 2.0, 2.0)
+
+    mod.RawWorkplaneModel = RawWorkplaneModel
+    monkeypatch.setitem(sys.modules, mod_name, mod)
+
+    with pytest.raises(T._ToolError) as exc:
+        T.compile_model({"class_path": f"{mod_name}.RawWorkplaneModel"})
+    assert exc.value.error_code == "model_error"
+    assert "Workplane" in (exc.value.detail or "")

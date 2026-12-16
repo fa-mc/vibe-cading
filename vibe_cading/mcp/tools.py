@@ -441,6 +441,12 @@ def _load_target(
                 str(exc),
             ) from exc
         except TypeError as exc:
+            if "must be a Solid" in str(exc) or "expected Solid" in str(exc):
+                raise _ToolError(
+                    "model_error",
+                    f"Assembly returned invalid solid: {exc}",
+                    str(exc),
+                ) from exc
             raise _ToolError(
                 "bad_params",
                 f"assemble() rejected params: {exc}",
@@ -499,7 +505,7 @@ def _load_target(
 
     try:
         solid = model_loader.resolve_solid(instance)
-    except ValueError as exc:
+    except (ValueError, TypeError) as exc:
         raise _ToolError(
             "model_error",
             f"Model raised while resolving solid: {exc}",

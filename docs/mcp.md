@@ -139,8 +139,10 @@ the committed contract, it does **not** re-walk the AST).
 
 ### 2. `query_engine_class`
 
-Return the **full** class record (fqn, name, module, doc, constructors, result
-accessor — the schema documented in
+Return the **full** class record (`fqn`, `name`, `module`, `doc`, `constructors`,
+`result_accessor`, and Schema `1.2` `capabilities` — the ordered subset of
+`["solid", "cutter", "male"]` indicating whether the class exposes `.solid`,
+`.to_cutter()`, and/or `.male()`, documented in
 [`engine-api-json.md`](design_plans/engine-api-json.md)) for one class.
 
 **Arguments:**
@@ -159,8 +161,15 @@ silently picking one; a miss returns `class_not_found`.
 ```json
 {
   "tool_contract_version": "1.1",
-  "engine_api_schema_version": "<from engine_api.json>",
-  "class": { "fqn": "...", "name": "...", "doc": "...", "constructors": [], "...": "..." }
+  "engine_api_schema_version": "1.2",
+  "class": {
+    "fqn": "...",
+    "name": "...",
+    "doc": "...",
+    "constructors": [],
+    "result_accessor": ".solid",
+    "capabilities": ["solid", "cutter"]
+  }
 }
 ```
 
@@ -350,9 +359,9 @@ novel OCCT one, is converted to this envelope.
 | `module_not_found` | Could not import the module named by `class_path`. |
 | `class_not_found` | The class / `assemble()` attribute does not exist (also a `query_engine_class` miss). |
 | `ambiguous_class` | `query_engine_class` short name matches more than one class (`detail` lists the fqns). |
-| `model_error` | The model or STEP file raised while resolving its solid (e.g. no `.solid`, invalid STEP). |
+| `model_error` | The model or STEP file raised while resolving its solid (e.g. no `.solid`, non-`Solid` return value, invalid STEP). |
 | `bad_view` | `compile_model` got an unknown `svg`/`png`/`sheet` view name. |
-| `compile_failed` | CadQuery/OCCT/VTK failed during build, export, render, slicing, or inspection (also the last-resort catch-all). |
+| `compile_failed` | CAD backend / OCCT / VTK failed during build, export, render, slicing, or inspection (also the last-resort catch-all). |
 | `unknown_tool` | The client called a tool name the server does not register. |
 
 ---
@@ -384,9 +393,10 @@ arg, change a type or required-ness, change a field's meaning) bumps the
   the same answer.
 - **Import isolation.** The `mcp` SDK is confined to two files
   (`__main__.py`, `server.py`); the tool/context/contract modules are SDK-free
-  and CadQuery-free at import. A CI guard
-  ([`check_mcp_import_isolation.py`](../vibe_cading/tools/check_mcp_import_isolation.py))
-  enforces this so a plain `import vibe_cading` never drags the SDK.
+  and CAD-backend-free (`cadquery` / `build123d` / `OCP`) at import. CI guards
+  ([`check_mcp_import_isolation.py`](../vibe_cading/tools/check_mcp_import_isolation.py)
+  and [`check_backend_isolation.py`](../vibe_cading/tools/check_backend_isolation.py))
+  enforce this so a plain `import vibe_cading` never drags the SDK or a CAD kernel.
 - **AGPL §13.** The stdio transport is intentionally **not** an AGPL §13
   network-interaction surface (no network listener, single-tenant local trust).
   Adding any HTTP/SSE/WebSocket transport *would* engage §13 and require a

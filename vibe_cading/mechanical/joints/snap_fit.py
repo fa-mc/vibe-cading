@@ -13,10 +13,15 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import cadquery as cq
+from __future__ import annotations
+
 import math
 
-from vibe_cading.print_settings import ToleranceProfile
+import cadquery as cq
+
+from vibe_cading.geometry import Solid
+from vibe_cading.print_settings import ProfileSpec, resolve_profile
+from vibe_cading.protocols import AssemblyPiece
 
 
 class CantileverSnapFit:
@@ -69,7 +74,7 @@ class CantileverSnapFit:
         self.retention_angle = retention_angle
         self.clearance = clearance
 
-    def male(self, overlap: float = 1.0) -> cq.Workplane:
+    def male(self, overlap: float = 1.0) -> Solid:
         """Returns the cantilever hook body intended to be unioned onto a base."""
         h_insertion = self.hook_depth / math.tan(math.radians(self.insertion_angle))
 
@@ -93,20 +98,21 @@ class CantileverSnapFit:
             .close()
             .extrude(self.width / 2.0, both=True)
         )
-        return hook
+        return Solid.from_native(hook)
 
-    def to_cutter(self, profile: ToleranceProfile | None = None) -> cq.Workplane:
+    def to_cutter(self, profile: ProfileSpec = None) -> Solid:
         """Returns the cutting cavity to receive the cantilever hook.
 
         The cavity includes the insertion void, the deflection space
         behind the beam, and the engage lip.  Entry overlap baked at
         ``_CUTTER_ENTRY_OVERLAP`` (1 mm).
 
-        :param profile: Currently unused — snap-fit clearance is owned
+        :param profile: Validated via :func:`resolve_profile` for
+            ``CutterProtocol`` conformance; snap-fit clearance is owned
             by the ``clearance`` constructor argument since the joint
-            tolerance is a geometric (not manufacturing) concern.  The
-            argument is accepted to satisfy ``CutterProtocol``.
+            tolerance is a geometric (not manufacturing) concern.
         """
+        resolve_profile(profile)
         overlap = self._CUTTER_ENTRY_OVERLAP
         h_insertion = self.hook_depth / math.tan(math.radians(self.insertion_angle))
         top_z = self.length + h_insertion + overlap
@@ -143,17 +149,17 @@ class CantileverSnapFit:
             .close()
             .extrude((self.width / 2.0) + self.clearance, both=True)
         )
-        return cavity
+        return Solid.from_native(cavity)
 
     @property
-    def solid(self) -> cq.Workplane:
+    def solid(self) -> Solid:
         """Single-instance solid view — returns the male hook with the joint's
         default attachment overlap (1 mm).
         """
         return self.male()
 
     @classmethod
-    def demo(cls, **kwargs) -> list[tuple[cq.Workplane, str, str]]:
+    def demo(cls, **kwargs) -> list[AssemblyPiece]:
         """Show a male hook beside a block with the female cavity cut into it."""
         joint = cls(length=12, hook_depth=1.5)
 
@@ -161,9 +167,11 @@ class CantileverSnapFit:
         male_hook = joint.male()
 
         # Create a base block and cut the female cavity into it
-        female_base = cq.Workplane("XY").box(
-            10, 10, 20, centered=(False, True, False)
-        ).translate((-4, 0, 0))
+        female_base = Solid.from_native(
+            cq.Workplane("XY").box(
+                10, 10, 20, centered=(False, True, False)
+            ).translate((-4, 0, 0))
+        )
         female_cut = female_base.cut(joint.to_cutter())
 
         return [

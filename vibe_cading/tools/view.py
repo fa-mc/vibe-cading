@@ -57,7 +57,7 @@ Class-scoped demos
 A class may opt into a richer demonstration by defining::
 
     @classmethod
-    def demo(cls, **kwargs) -> list[tuple[cq.Workplane, str, str]]:
+    def demo(cls, **kwargs) -> list[tuple[Solid, str, str]]:
         ...
 
 Each returned tuple is ``(solid, name, color)`` — same shape as
@@ -122,7 +122,6 @@ from vibe_cading.tools.model_loader import (  # noqa: E402
     parse_params,
     resolve_solid,
 )
-from vibe_cading.tools.step_primitives import as_solid  # noqa: E402
 
 # ── Default display colours for multi-model side-by-side view ─────────────────
 _PALETTE = [
@@ -137,15 +136,22 @@ _PALETTE = [
 ]
 
 
-def _export_step(solid, out_path: Path) -> None:
+def _require_solid(obj: object, label: str) -> Solid:
+    """Enforce that *obj* is a :class:`Solid` at the viewer boundary."""
+    if not isinstance(obj, Solid):
+        raise TypeError(f"{label} must be a Solid, got {type(obj).__name__}")
+    return obj
+
+
+def _export_step(solid: Solid, out_path: Path) -> None:
     """Write *solid* to a STEP file at *out_path*."""
-    as_solid(solid).export_step(out_path)
+    _require_solid(solid, "export").export_step(out_path)
     print(f"STEP     {out_path}")
 
 
-def _prepare_shape(solid):
+def _prepare_shape(solid: Solid):
     """Extract the underlying OCC ``TopoDS_Shape`` so ocp_vscode can display it."""
-    return as_solid(solid).to_ocp()
+    return _require_solid(solid, "show").to_ocp()
 
 
 # Shown when no viewer answers on any candidate port.  The fix is always
@@ -225,7 +231,7 @@ def view_single(model_path: str, params: dict, reset: bool = True,
                export: Path | None = None) -> None:
     """Instantiate one model class and push it to the OCP viewer."""
     instance = instantiate(model_path, params)
-    solid = Solid.from_native(resolve_solid(instance, missing="instance"))
+    solid = _require_solid(resolve_solid(instance, missing="instance"), model_path)
     class_name = model_path.rsplit(".", 1)[-1]
 
     if export:
@@ -259,7 +265,7 @@ def view_multiple(model_paths: list[str], params: dict, reset: bool = True,
 
     for i, path in enumerate(model_paths):
         instance   = instantiate(path, params)
-        solid      = Solid.from_native(resolve_solid(instance, missing="instance"))
+        solid      = _require_solid(resolve_solid(instance, missing="instance"), path)
         class_name = path.rsplit(".", 1)[-1]
 
         # Compute bounding box to determine x-offset for the next part.
@@ -326,7 +332,10 @@ def view_demo(model_path: str, params: dict, reset: bool = True,
             "list[tuple[Solid, str, str]]."
         )
 
-    solids = [Solid.from_native(p[0]) for p in parts]
+    solids = [
+        _require_solid(p[0], f"{model_path}.demo()[{i}][0]")
+        for i, p in enumerate(parts)
+    ]
     names  = [p[1] for p in parts]
     colors = [p[2] for p in parts]
 
@@ -373,7 +382,10 @@ def view_assembly(module_path: str, reset: bool = True,
 
     parts = module.assemble()
 
-    solids = [Solid.from_native(p[0]) for p in parts]
+    solids = [
+        _require_solid(p[0], f"{module_path}.assemble()[{i}][0]")
+        for i, p in enumerate(parts)
+    ]
     names  = [p[1] for p in parts]
     colors = [p[2] for p in parts]
 
@@ -396,7 +408,7 @@ def view_assembly(module_path: str, reset: bool = True,
 def main() -> None:
     parser = argparse.ArgumentParser(
         description=(
-            "Push a CadQuery model class (or assembly) to the OCP CAD Viewer."
+            "Push a vibe-cading model class (or assembly) to the OCP CAD Viewer."
         ),
     )
     parser.add_argument(

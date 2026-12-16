@@ -18,12 +18,13 @@
 from __future__ import annotations
 
 import sys
+import types
 
 import pytest
 from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
 
 from vibe_cading.geometry import Solid, import_step
-from vibe_cading.tools import view
+from vibe_cading.tools import model_loader, view
 
 
 def _force_no_ocp_vscode(monkeypatch):
@@ -55,9 +56,9 @@ def test_view_multiple_and_assembly_export_preserve_bodies(tmp_path, monkeypatch
 
     base = ServoMountBase()
     clamp = ServoMountClamp(outer_x=base.outer_size / 2, arm_inner_x=base.arm_inner_x)
-    expected_multi_vol = (
-        Solid.from_native(base.solid).volume + Solid.from_native(clamp.solid).volume
-    )
+    assert isinstance(base.solid, Solid)
+    assert isinstance(clamp.solid, Solid)
+    expected_multi_vol = base.solid.volume + clamp.solid.volume
     multi_step = tmp_path / "servo_multi.step"
     view.view_multiple(
         [
@@ -72,7 +73,8 @@ def test_view_multiple_and_assembly_export_preserve_bodies(tmp_path, monkeypatch
     assert imported_multi.solid_count == 2
     assert imported_multi.volume == pytest.approx(expected_multi_vol, rel=1e-3)
 
-    wheel_pieces = [Solid.from_native(p[0]) for p in wheel_assembly.assemble()]
+    wheel_pieces = [p[0] for p in wheel_assembly.assemble()]
+    assert all(isinstance(p, Solid) for p in wheel_pieces)
     wheel_step = tmp_path / "rc_wheel.step"
     view.view_assembly("vibe_cading.rc.wheels.assembly", reset=False, export=wheel_step)
     imported_wheel = import_step(wheel_step)
@@ -81,3 +83,114 @@ def test_view_multiple_and_assembly_export_preserve_bodies(tmp_path, monkeypatch
     assert imported_wheel.volume == pytest.approx(
         sum(p.volume for p in wheel_pieces), rel=1e-3
     )
+
+
+def test_view_demo_export_preserves_multi_solid(tmp_path, monkeypatch):
+    pytest.importorskip("cadquery")
+    _force_no_ocp_vscode(monkeypatch)
+
+    from vibe_cading.mechanical.screws.metric import MetricMachineScrew
+
+    demo_pieces = MetricMachineScrew.demo()
+    assert len(demo_pieces) >= 2
+    assert all(isinstance(p[0], Solid) for p in demo_pieces)
+
+    demo_step = tmp_path / "demo.step"
+    view.view_demo(
+        "vibe_cading.mechanical.screws.metric.MetricMachineScrew",
+        params={},
+        reset=False,
+        export=demo_step,
+    )
+    reimported = import_step(demo_step)
+    assert reimported.solid_count >= 2
+    assert reimported.solid_count == sum(p[0].solid_count for p in demo_pieces)
+    assert reimported.volume > 0.0
+    assert reimported.volume == pytest.approx(
+        sum(p[0].volume for p in demo_pieces), rel=1e-3
+    )
+
+
+def _register_fake_bad_module(monkeypatch, module_name: str, bad_value: object) -> None:
+    mod = types.ModuleType(module_name)
+
+    class BadSolidModel:
+        solid = bad_value
+
+    class NoSolidModel:
+        pass
+
+    class BadDemoModel:
+        @classmethod
+        def demo(cls, **kwargs):
+            return [(bad_value, "bad_part", "gold")]
+
+    def assemble():
+        return [(bad_value, "bad_part", "tomato")]
+
+    mod.BadSolidModel = BadSolidModel
+    mod.NoSolidModel = NoSolidModel
+    mod.BadDemoModel = BadDemoModel
+    mod.assemble = assemble
+    monkeypatch.setitem(sys.modules, module_name, mod)
+
+
+def test_strict_solid_enforcement_rejects_non_solid(tmp_path, monkeypatch):
+    _force_no_ocp_vscode(monkeypatch)
+    mod_name = "_fake_strict_solid_non_solid_mod"
+    _register_fake_bad_module(monkeypatch, mod_name, "not-a-solid")
+    mod = sys.modules[mod_name]
+
+    # resolve_solid: non-Solid .solid -> TypeError; missing .solid -> ValueError.
+    with pytest.raises(TypeError):
+        model_loader.resolve_solid(mod.BadSolidModel())
+    with pytest.raises(ValueError):
+        model_loader.resolve_solid(mod.NoSolidModel(), missing="raise")
+
+    # load_assembly, view_single, view_demo, view_assembly reject non-Solid with TypeError.
+    with pytest.raises(TypeError):
+        model_loader.load_assembly(mod_name)
+
+    bad_single = tmp_path / "bad_single.step"
+    with pytest.raises(TypeError):
+        view.view_single(f"{mod_name}.BadSolidModel", {}, reset=False, export=bad_single)
+    assert not bad_single.exists()
+
+    no_solid_single = tmp_path / "no_solid_single.step"
+    with pytest.raises(TypeError):
+        view.view_single(f"{mod_name}.NoSolidModel", {}, reset=False, export=no_solid_single)
+    assert not no_solid_single.exists()
+
+    bad_demo = tmp_path / "bad_demo.step"
+    with pytest.raises(TypeError):
+        view.view_demo(f"{mod_name}.BadDemoModel", {}, reset=False, export=bad_demo)
+    assert not bad_demo.exists()
+
+    bad_asm = tmp_path / "bad_asm.step"
+    with pytest.raises(TypeError):
+        view.view_assembly(mod_name, reset=False, export=bad_asm)
+    assert not bad_asm.exists()
+
+
+def test_strict_solid_enforcement_rejects_raw_cadquery_workplane(tmp_path, monkeypatch):
+    cq = pytest.importorskip("cadquery")
+    _force_no_ocp_vscode(monkeypatch)
+    mod_name = "_fake_strict_solid_cq_mod"
+    raw_wp = cq.Workplane("XY").box(4.0, 4.0, 4.0)
+    _register_fake_bad_module(monkeypatch, mod_name, raw_wp)
+    mod = sys.modules[mod_name]
+
+    with pytest.raises(TypeError):
+        model_loader.resolve_solid(mod.BadSolidModel())
+    with pytest.raises(TypeError):
+        model_loader.load_assembly(mod_name)
+    with pytest.raises(TypeError):
+        view.view_single(
+            f"{mod_name}.BadSolidModel", {}, reset=False, export=tmp_path / "cq_single.step"
+        )
+    with pytest.raises(TypeError):
+        view.view_demo(
+            f"{mod_name}.BadDemoModel", {}, reset=False, export=tmp_path / "cq_demo.step"
+        )
+    with pytest.raises(TypeError):
+        view.view_assembly(mod_name, reset=False, export=tmp_path / "cq_asm.step")

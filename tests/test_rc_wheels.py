@@ -22,6 +22,7 @@ import math
 import cadquery as cq
 import pytest
 
+from vibe_cading.geometry import Solid
 from vibe_cading.print_settings import get_profile
 from vibe_cading.rc.wheels import (
     WHEEL_PRESETS,
@@ -39,9 +40,9 @@ from vibe_cading.rc.wheels import (
 )
 
 
-def _intersect_volume(a: cq.Workplane, b: cq.Workplane) -> float:
-    inter = a.intersect(b)
-    return sum(s.Volume() for s in inter.solids().vals())
+def _intersect_volume(a: Solid, b: Solid | cq.Workplane) -> float:
+    inter = a.intersect(Solid.from_native(b))
+    return sum(s.volume for s in inter.solids())
 
 
 # ── Module-scoped immutable fixtures ─────────────────────────────────────────
@@ -115,11 +116,11 @@ def test_single_solid_topology(
     default_wheel_slw: RcWheel,
 ) -> None:
     wheel = default_wheel_basher if hub_if == "basher_6bolt" else default_wheel_slw
-    assert len(wheel.rim.solid.solids().vals()) == 1
-    assert len(wheel.face.solid.solids().vals()) == 1
-    assert len(wheel.hub.solid.solids().vals()) == 1
+    assert wheel.rim.solid.solid_count == 1
+    assert wheel.face.solid.solid_count == 1
+    assert wheel.hub.solid.solid_count == 1
     # RcWheel.solid is a 2-body compound (never fused via union)
-    assert len(wheel.solid.val().Solids()) == 2
+    assert wheel.solid.solid_count == 2
 
 
 # ── Seated zero-interference + positive control ──────────────────────────────
@@ -191,7 +192,7 @@ def test_basher6bolt_torque_clutch_kinematic_engagement(
     wheel = default_wheel_basher
     assert _intersect_volume(wheel.rim.solid, wheel.hub.solid) < 1e-3
 
-    rotated_hub = wheel.hub.solid.rotate((0.0, 0.0, 0.0), (0.0, 0.0, 1.0), 5.0)
+    rotated_hub = wheel.hub.solid.rotate("Z", 5.0)
     engaged_vol = _intersect_volume(wheel.rim.solid, rotated_hub)
     assert engaged_vol > 10.0, (
         f"Expected positive torque-clutch engagement at 5 deg, got {engaged_vol:.3f} mm^3"
@@ -219,8 +220,8 @@ def test_monster_beetle_features_and_internal_cavities(
     face = wheel.face.solid
     hub = wheel.hub.solid
 
-    bb_rim = rim.val().BoundingBox()
-    bb_face = face.val().BoundingBox()
+    bb_rim = rim.bounding_box()
+    bb_face = face.bounding_box()
     assert abs(bb_rim.zlen - 48.0) < 1e-3
     assert abs(bb_rim.zmax - 19.0) < 1e-3
     assert abs(bb_rim.zmin - (-29.0)) < 1e-3
@@ -469,8 +470,8 @@ def test_wheel_offset_sweep_and_guardrails(default_rim_basher: WheelRim) -> None
             preset="2.2_mt",
             profile="fdm_standard",
         )
-        assert len(hub.solid.solids().vals()) == 1
-        zmin = hub.solid.val().BoundingBox().zmin
+        assert hub.solid.solid_count == 1
+        zmin = hub.solid.bounding_box().zmin
         assert abs(zmin - (-5.0 - off)) < 1e-3
         # Invariant 3.20 mm axial clamping floor between hex roof and nut seat
         hex_roof_z = zmin + hub.hex_depth + 0.20
@@ -511,7 +512,7 @@ def test_wheel_offset_sweep_and_guardrails(default_rim_basher: WheelRim) -> None
         preset="2.2_mt",
         profile="fdm_standard",
     )
-    assert len(hub_deadband.solid.solids().vals()) == 1
+    assert hub_deadband.solid.solid_count == 1
     assert abs(hub_deadband.nut_seat_z - 2.80) < 1e-6
     assert _intersect_volume(rim_22.solid, hub_deadband.solid) < 1e-3
 
@@ -548,11 +549,11 @@ def test_direct_hub_height_adjustment(
             preset="2.2_mt",
             profile="fdm_standard",
         )
-        assert len(hub.solid.solids().vals()) == 1
+        assert hub.solid.solid_count == 1
         assert abs(hub.hub_height - h) < 1e-6
         assert abs(hub.hub_thickness - h) < 1e-6
         assert abs(hub.wheel_offset - (h - 5.0)) < 1e-6
-        zmin = hub.solid.val().BoundingBox().zmin
+        zmin = hub.solid.bounding_box().zmin
         assert abs(zmin - (-h)) < 1e-3
         hex_roof_z = zmin + hub.hex_depth + 0.20
         assert abs((hub.nut_seat_z - hex_roof_z) - 3.20) < 1e-3
@@ -561,11 +562,11 @@ def test_direct_hub_height_adjustment(
     # Forwarding through RcWheel and assemble()
     wheel = RcWheel(preset="2.2_mt", hub_height=12.0, profile="fdm_standard")
     assert abs(wheel.hub.hub_height - 12.0) < 1e-6
-    assert abs(wheel.hub.solid.val().BoundingBox().zmin - (-12.0)) < 1e-3
+    assert abs(wheel.hub.solid.bounding_box().zmin - (-12.0)) < 1e-3
     assert _intersect_volume(wheel.rim.solid, wheel.hub.solid) < 1e-3
 
     parts = assemble(preset="2.2_mt", hub_height=12.0, profile="fdm_standard")
-    assert abs(parts[1][0].val().BoundingBox().zmin - (-12.0)) < 1e-3
+    assert abs(parts[1][0].bounding_box().zmin - (-12.0)) < 1e-3
 
     # Direct hub_height also supports stepped 14 mm SLW hubs
     rim_slw = default_wheel_slw.rim
@@ -577,8 +578,8 @@ def test_direct_hub_height_adjustment(
         profile="fdm_standard",
     )
     assert hub_slw14.fits_coplanar is False
-    assert len(hub_slw14.solid.solids().vals()) == 1
-    assert abs(hub_slw14.solid.val().BoundingBox().zmin - (-15.0)) < 1e-3
+    assert hub_slw14.solid.solid_count == 1
+    assert abs(hub_slw14.solid.bounding_box().zmin - (-15.0)) < 1e-3
     assert _intersect_volume(rim_slw.solid, hub_slw14.solid) < 1e-3
 
     # Guardrails for invalid or conflicting hub_height inputs
@@ -619,7 +620,7 @@ def test_all_wheel_presets_build_cleanly(
         )
     )
     spec = WHEEL_PRESETS[preset_name]
-    bb = wheel.rim.solid.val().BoundingBox()
+    bb = wheel.rim.solid.bounding_box()
     expected_max_od = (
         max(spec.outer_bead_diameter, spec.resolved_inner_bead_diameter())
         + 2.0 * spec.flange_height
@@ -661,7 +662,7 @@ def test_slw_14mm_hex_clash_protection_and_stepped_hub(
         profile="fdm_standard",
     )
     assert hub.fits_coplanar is False
-    assert len(hub.solid.solids().vals()) == 1
+    assert hub.solid.solid_count == 1
     assert _intersect_volume(rim.solid, hub.solid) < 1e-3
 
 
@@ -684,10 +685,10 @@ def test_polymorphic_face_exploded_and_helpers(
         inner_hole_diameter=0.0,
         profile="fdm_standard",
     )
-    assert len(solid_dish_face.solid.solids().vals()) == 1
-    assert len(no_inner_face.solid.solids().vals()) == 1
-    assert solid_dish_face.solid.val().Volume() > no_inner_face.solid.val().Volume()
-    assert no_inner_face.solid.val().Volume() > default_face.solid.val().Volume()
+    assert solid_dish_face.solid.solid_count == 1
+    assert no_inner_face.solid.solid_count == 1
+    assert solid_dish_face.solid.volume > no_inner_face.solid.volume
+    assert no_inner_face.solid.volume > default_face.solid.volume
 
     # Optional recessed lug-bolt counterbore mode remains supported on thicker webs
     thick_flat_face = MonsterBeetleFace(
@@ -696,8 +697,8 @@ def test_polymorphic_face_exploded_and_helpers(
     recessed_face = MonsterBeetleFace(
         preset="2.2_mt", web_thickness=8.5, recess_bolts=True, profile="fdm_standard"
     )
-    assert len(recessed_face.solid.solids().vals()) == 1
-    assert recessed_face.solid.val().Volume() < thick_flat_face.solid.val().Volume()
+    assert recessed_face.solid.solid_count == 1
+    assert recessed_face.solid.volume < thick_flat_face.solid.volume
 
     wheel = RcWheel(
         preset="2.2_mt",
@@ -708,7 +709,7 @@ def test_polymorphic_face_exploded_and_helpers(
     )
     assert wheel.face is no_inner_face
     assert wheel.rim.face is no_inner_face
-    assert len(wheel.solid.val().Solids()) == 2
+    assert wheel.solid.solid_count == 2
 
     # Mismatched face raises ValueError
     other_face = MonsterBeetleFace(preset="2.8_mt", profile="fdm_standard")
@@ -744,8 +745,8 @@ def test_optional_barrel_vent_holes(
 
     wheel_unvented = default_wheel_basher
     assert wheel_unvented.rim.vented is False
-    assert len(wheel_unvented.rim.solid.solids().vals()) == 1
-    assert len(wheel_unvented.solid.val().Solids()) == 2
+    assert wheel_unvented.rim.solid.solid_count == 1
+    assert wheel_unvented.solid.solid_count == 2
     assert _intersect_volume(wheel_unvented.rim.solid, vent_probe) > 5.0
     assert _intersect_volume(wheel_unvented.rim.solid, wheel_unvented.hub.solid) < 1e-3
 
@@ -754,8 +755,8 @@ def test_optional_barrel_vent_holes(
     assert _intersect_volume(rim_vented.solid, vent_probe) < 1e-3
     assert _intersect_volume(rim_vented.solid, wall_ctrl) > 5.0
     assert (
-        wheel_unvented.rim.solid.val().Volume()
-        > rim_vented.solid.val().Volume() + 20.0
+        wheel_unvented.rim.solid.volume
+        > rim_vented.solid.volume + 20.0
     )
 
     rim_zero_vents = WheelRim(
@@ -764,8 +765,8 @@ def test_optional_barrel_vent_holes(
     assert rim_zero_vents.vented is False
     assert (
         abs(
-            rim_zero_vents.solid.val().Volume()
-            - wheel_unvented.rim.solid.val().Volume()
+            rim_zero_vents.solid.volume
+            - wheel_unvented.rim.solid.volume
         )
         < 1e-3
     )

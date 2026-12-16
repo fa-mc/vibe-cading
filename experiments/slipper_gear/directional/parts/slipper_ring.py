@@ -20,6 +20,8 @@ from __future__ import annotations
 import math
 import cadquery as cq
 from experiments.slipper_gear.curves import archimedean_spiral_arc
+from vibe_cading.geometry import Solid
+from vibe_cading.protocols import AssemblyPiece
 
 class SlipperRing:
     """Outer gear ring: involute spur teeth on OD, directional ramp bore on ID.
@@ -82,10 +84,10 @@ class SlipperRing:
         self.tip_radius   = self.pitch_radius + m
         self.root_radius  = self.pitch_radius - 1.25 * m
 
-        self._solid = self._build()
+        self._solid: Solid = self._build()
 
     @property
-    def solid(self) -> cq.Workplane:
+    def solid(self) -> Solid:
         return self._solid
 
     # --- Systematic Ramp Mathematics ---
@@ -330,7 +332,7 @@ class SlipperRing:
         return pts
 
     # ── Build ─────────────────────────────────────────────────────────────────
-    def _build(self) -> cq.Workplane:
+    def _build(self) -> Solid:
         n_tip  = max(2, self._n_flank // 8)
         n_root = max(3, self._n_flank // 8)
         gear_pts = self._gear_profile_points(self._n_flank, n_tip, n_root)
@@ -366,10 +368,10 @@ class SlipperRing:
 
         ring = ring.cut(bore.translate((0, 0, -1.0)))
 
-        return ring
+        return Solid.from_native(ring)
 
     @classmethod
-    def demo(cls, **kwargs) -> list[tuple[cq.Workplane, str, str]]:
+    def demo(cls, **kwargs) -> list[AssemblyPiece]:
         """Show a SlipperRing with explicit non-default ramp parameters."""
         r = cls(
             module=2.0, teeth=24, face_width=8.0, pressure_angle=20.0,

@@ -48,8 +48,11 @@ Field derivation rules (brief §2)
 - ``units``: suffix-inferred (see ``_units_for_param``); ``deg`` for
   ``*_angle``, ``mm`` for the standard length-like suffixes, otherwise
   ``null``.
-- ``result_accessor``: defaults to ``".solid"``. Override ladder lives in
-  ``_result_accessor_for_class``.
+- ``capabilities``: ordered subset of ``["solid", "cutter", "male"]`` computed
+  across the class and resolved intra-repo AST ancestors.
+- ``result_accessor``: derived strictly from ``capabilities`` via
+  ``_result_accessor_for_capabilities`` (``".solid"`` / ``".to_cutter()"`` /
+  ``".male()"`` / ``null``).
 """
 
 from __future__ import annotations
@@ -62,7 +65,10 @@ from pathlib import Path
 
 # Pinned schema version. Bumped in lockstep with the validator (which
 # imports this constant) per design brief §8.
-SCHEMA_VERSION = "1.1"
+SCHEMA_VERSION = "1.2"
+
+# Canonical closed capability taxonomy and emission order (schema 1.2).
+_CAPABILITY_ORDER: tuple[str, ...] = ("solid", "cutter", "male")
 
 
 # Parameter-name suffixes that imply mm. Ordered alphabetically for
@@ -165,7 +171,8 @@ class ClassRecord:
     fqn: str
     doc: str | None
     constructors: list[Constructor]
-    result_accessor: str | None  # ".solid" / ".cutter" / null.
+    result_accessor: str | None  # ".solid" / ".to_cutter()" / ".male()" / null.
+    capabilities: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return {
@@ -175,6 +182,7 @@ class ClassRecord:
             "doc": self.doc,
             "constructors": [c.to_dict() for c in self.constructors],
             "result_accessor": self.result_accessor,
+            "capabilities": list(self.capabilities),
         }
 
 
@@ -200,12 +208,13 @@ def extract_classes(
     skipped during the walk (default ``None`` = no exclusions, so every
     existing caller keeps its full coverage). Unlike ``experiments/``,
     which is excluded simply by being *absent* from ``roots``, a subtree
-    such as ``vibe_cading/mcp/`` lives *inside* the walked ``vibe_cading``
-    root and cannot be omitted that way — it needs this explicit seam.
-    The ``mcp`` subpackage is a runtime MCP-server entry point that
-    imports an optional third-party SDK; its classes are server plumbing,
-    never catalog model classes, so any *public* class added there must
-    not leak into ``engine_api.json``.
+    such as ``vibe_cading/mcp/`` or ``vibe_cading/geometry/`` lives *inside*
+    the walked ``vibe_cading`` root and cannot be omitted that way — it
+    needs this explicit seam.
+
+    Uses a two-pass pure-stdlib AST walk so cross-module intra-repo base
+    classes (e.g. ``HelicalGear(SpurGear)``) resolve accurately for
+    ``capabilities`` and ``result_accessor`` with zero runtime imports.
 
     Records are returned in deterministic order (FQN ascending) so the
     JSON output is stable across runs and platforms.
@@ -218,63 +227,63 @@ def extract_classes(
     # exclude dirs (``py_path`` is itself resolved via ``root.resolve()``).
     resolved_exclude = [Path(p).resolve() for p in (exclude or ())]
 
+    # Pass 1: parse all eligible files and build a repo-wide class index
+    # ``{fqn: (class_node, module_name, import_map)}`` for cross-module AST
+    # inheritance resolution (schema 1.2).
+    parsed_modules: list[tuple[str, ast.Module, dict[str, str]]] = []
+    class_index: dict[str, tuple[ast.ClassDef, str, dict[str, str]]] = {}
+
     for root in roots:
         root = root.resolve()
         repo_root = root.parent
         for py_path in sorted(root.rglob("*.py")):
             if "__pycache__" in py_path.parts:
                 continue
-            # Skip any file living under an excluded subtree (e.g.
-            # ``vibe_cading/mcp/``). This is the seam that keeps an
-            # inside-a-walked-root subpackage out of the class catalog;
-            # see the *exclude* note in the docstring above.
             if any(excl in py_path.parents for excl in resolved_exclude):
                 continue
             module = _module_path(py_path, repo_root)
+            is_package = py_path.stem == "__init__"
             try:
                 tree = ast.parse(py_path.read_text(encoding="utf-8"))
             except SyntaxError as exc:
-                # Skip files that don't parse — they would also fail at
-                # import time, which is a separate problem to fix in the
-                # offending file rather than in the extractor. Emit to
-                # stderr so a typo'd model file does not silently vanish
-                # from the artifact.
                 print(
                     f"[engine_api] skipped {py_path}: {exc}",
                     file=sys.stderr,
                 )
                 continue
-            # Index top-level classes in this file by name so subclasses
-            # can inherit constructors from a same-module ancestor when
-            # they don't define one themselves (e.g. ``MetricNylocNut``
-            # extends ``MetricHexNut`` with only a class-level
-            # ``DIMENSIONS`` override). Cross-file inheritance resolution
-            # would require an import graph and is out of scope for v1.
-            local_classes: dict[str, ast.ClassDef] = {
-                n.name: n for n in tree.body if isinstance(n, ast.ClassDef)
-            }
+            import_map = _build_import_map(tree, module, is_package=is_package)
+            parsed_modules.append((module, tree, import_map))
             for node in tree.body:
-                if not isinstance(node, ast.ClassDef):
-                    continue
-                if not _is_discoverable(node):
-                    continue
-                record = _build_class_record(
-                    node, module=module, local_classes=local_classes,
-                    module_tree=tree,
-                )
-                if not record.constructors:
-                    # No own constructors and no resolvable same-module
-                    # ancestor — skip rather than emit a record that
-                    # would fail the validator's non-empty constructors
-                    # rule.
-                    continue
-                if record.fqn in seen_fqns:
-                    # Duplicate FQNs would also fail validation; skip the
-                    # later occurrence and let the validator surface the
-                    # collision via a separate run if it slips through.
-                    continue
-                seen_fqns.add(record.fqn)
-                records.append(record)
+                if isinstance(node, ast.ClassDef):
+                    class_index.setdefault(
+                        f"{module}.{node.name}",
+                        (node, module, import_map),
+                    )
+
+    # Pass 2: emit ClassRecords using the complete cross-module class index.
+    for module, tree, import_map in parsed_modules:
+        local_classes: dict[str, ast.ClassDef] = {
+            n.name: n for n in tree.body if isinstance(n, ast.ClassDef)
+        }
+        for node in tree.body:
+            if not isinstance(node, ast.ClassDef):
+                continue
+            if not _is_discoverable(node):
+                continue
+            record = _build_class_record(
+                node,
+                module=module,
+                local_classes=local_classes,
+                module_tree=tree,
+                class_index=class_index,
+                import_map=import_map,
+            )
+            if not record.constructors:
+                continue
+            if record.fqn in seen_fqns:
+                continue
+            seen_fqns.add(record.fqn)
+            records.append(record)
 
     records.sort(key=lambda r: r.fqn)
     return records
@@ -380,19 +389,40 @@ def _build_class_record(
     module: str,
     local_classes: dict[str, ast.ClassDef] | None = None,
     module_tree: ast.Module | None = None,
+    class_index: dict[str, tuple[ast.ClassDef, str, dict[str, str]]] | None = None,
+    import_map: dict[str, str] | None = None,
 ) -> ClassRecord:
     fqn = f"{module}.{node.name}"
     constructors = _collect_constructors(
         node, local_classes=local_classes or {}, module_tree=module_tree,
     )
+    resolved_imports = (
+        import_map
+        if import_map is not None
+        else (_build_import_map(module_tree, module) if module_tree is not None else {})
+    )
+    resolved_index = class_index
+    if resolved_index is None:
+        resolved_index = {
+            f"{module}.{cls_name}": (cls_node, module, resolved_imports)
+            for cls_name, cls_node in (local_classes or {}).items()
+        }
+        resolved_index.setdefault(fqn, (node, module, resolved_imports))
 
+    capabilities = _capabilities_for_class(
+        node,
+        module=module,
+        import_map=resolved_imports,
+        class_index=resolved_index,
+    )
     return ClassRecord(
         module=module,
         name=node.name,
         fqn=fqn,
         doc=ast.get_docstring(node),
         constructors=constructors,
-        result_accessor=_result_accessor_for_class(node),
+        result_accessor=_result_accessor_for_capabilities(capabilities),
+        capabilities=capabilities,
     )
 
 
@@ -902,35 +932,169 @@ def _units_for_param(name: str) -> str | None:
     return None
 
 
-def _result_accessor_for_class(node: ast.ClassDef) -> str | None:
-    """Resolve the ``result_accessor`` field per brief §2."""
-    # Abstract classes never make it here (filtered in discovery), but
-    # belt-and-braces: if any abstractmethod slipped through, return None.
-    for child in node.body:
-        if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+def _build_import_map(
+    tree: ast.Module,
+    module: str,
+    *,
+    is_package: bool = False,
+) -> dict[str, str]:
+    """Map top-level imported local names in *tree* to dotted target FQNs."""
+    mapping: dict[str, str] = {}
+    pkg_parts = module.split(".") if is_package else module.split(".")[:-1]
+
+    for stmt in tree.body:
+        if isinstance(stmt, ast.Import):
+            for alias in stmt.names:
+                if alias.asname:
+                    mapping[alias.asname] = alias.name
+                else:
+                    top = alias.name.split(".")[0]
+                    mapping[top] = top
+                    mapping[alias.name] = alias.name
+        elif isinstance(stmt, ast.ImportFrom):
+            if stmt.level == 0:
+                base_mod = stmt.module or ""
+            else:
+                up = stmt.level - 1
+                if up > len(pkg_parts):
+                    continue
+                prefix = pkg_parts[: len(pkg_parts) - up]
+                base_parts = prefix + ([stmt.module] if stmt.module else [])
+                base_mod = ".".join(p for p in base_parts if p)
+            for alias in stmt.names:
+                if alias.name == "*":
+                    continue
+                local = alias.asname or alias.name
+                mapping[local] = f"{base_mod}.{alias.name}" if base_mod else alias.name
+    return mapping
+
+
+def _dotted_name(expr: ast.expr) -> list[str] | None:
+    """Return dotted name segments for ``ast.Name`` / ``ast.Attribute`` chains."""
+    parts: list[str] = []
+    cur: ast.expr = expr
+    while isinstance(cur, ast.Attribute):
+        parts.append(cur.attr)
+        cur = cur.value
+    if isinstance(cur, ast.Name):
+        parts.append(cur.id)
+        parts.reverse()
+        return parts
+    return None
+
+
+def _resolve_base_fqn(
+    base: ast.expr,
+    *,
+    module: str,
+    import_map: dict[str, str],
+    class_index: dict[str, tuple[ast.ClassDef, str, dict[str, str]]],
+) -> str | None:
+    """Resolve an AST class base expression to an indexed intra-repo FQN."""
+    if isinstance(base, ast.Name):
+        local_fqn = f"{module}.{base.id}"
+        if local_fqn in class_index:
+            return local_fqn
+        target = import_map.get(base.id)
+        if target and target in class_index:
+            return target
+        return None
+
+    parts = _dotted_name(base)
+    if not parts:
+        return None
+    full = ".".join(parts)
+    if full in class_index:
+        return full
+    head = import_map.get(parts[0])
+    if head:
+        candidate = ".".join([head, *parts[1:]])
+        if candidate in class_index:
+            return candidate
+    return None
+
+
+def _assigns_self_solid(func: ast.FunctionDef) -> bool:
+    """True if *func* assigns ``self.solid = ...`` directly in its body."""
+    stack: list[ast.AST] = list(func.body)
+    while stack:
+        stmt = stack.pop()
+        if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            continue
+        if isinstance(stmt, ast.Assign):
+            for target in stmt.targets:
+                if (
+                    isinstance(target, ast.Attribute)
+                    and target.attr == "solid"
+                    and isinstance(target.value, ast.Name)
+                    and target.value.id == "self"
+                ):
+                    return True
+        elif isinstance(stmt, ast.AnnAssign):
+            target = stmt.target
+            if (
+                isinstance(target, ast.Attribute)
+                and target.attr == "solid"
+                and isinstance(target.value, ast.Name)
+                and target.value.id == "self"
+            ):
+                return True
+        stack.extend(ast.iter_child_nodes(stmt))
+    return False
+
+
+def _capabilities_for_class(
+    node: ast.ClassDef,
+    *,
+    module: str,
+    import_map: dict[str, str],
+    class_index: dict[str, tuple[ast.ClassDef, str, dict[str, str]]],
+) -> list[str]:
+    """Compute canonical Schema 1.2 capability list walking intra-repo ancestors."""
+    found: set[str] = set()
+    start_fqn = f"{module}.{node.name}"
+    visited: set[str] = {start_fqn}
+    queue: list[tuple[ast.ClassDef, str, dict[str, str]]] = [
+        (node, module, import_map),
+    ]
+
+    while queue:
+        cls_node, cls_mod, cls_imports = queue.pop(0)
+        for child in cls_node.body:
+            if not isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
             if _has_decorator(child, "abstractmethod"):
-                return None
+                continue
+            if child.name == "solid" and _has_decorator(child, "property"):
+                found.add("solid")
+            elif child.name == "to_cutter":
+                found.add("cutter")
+            elif child.name == "male":
+                found.add("male")
+            elif child.name == "__init__" and isinstance(child, ast.FunctionDef):
+                if _assigns_self_solid(child):
+                    found.add("solid")
 
-    properties: list[str] = []
-    for child in node.body:
-        if not isinstance(child, ast.FunctionDef):
-            continue
-        if not _has_decorator(child, "property"):
-            continue
-        if child.name.startswith("_"):
-            continue
-        properties.append(child.name)
+        for base in cls_node.bases:
+            base_fqn = _resolve_base_fqn(
+                base,
+                module=cls_mod,
+                import_map=cls_imports,
+                class_index=class_index,
+            )
+            if base_fqn is not None and base_fqn not in visited:
+                visited.add(base_fqn)
+                queue.append(class_index[base_fqn])
 
-    if "solid" in properties:
+    return [cap for cap in _CAPABILITY_ORDER if cap in found]
+
+
+def _result_accessor_for_capabilities(capabilities: list[str]) -> str | None:
+    """Derive ``result_accessor`` strictly from Schema 1.2 ``capabilities``."""
+    if "solid" in capabilities:
         return ".solid"
-    if len(properties) == 1:
-        return f".{properties[0]}"
-    if len(properties) == 0:
-        # No public property at all — fall back to the ``.solid``
-        # convention. The validator will not flag this; if a class has
-        # neither ``.solid`` nor any other public property it is most
-        # likely a data carrier (e.g. ``ToleranceProfile``) which the
-        # platform will treat as opaque.
-        return ".solid"
-    # Multiple public properties, none called ``solid``: ambiguous.
+    if "cutter" in capabilities:
+        return ".to_cutter()"
+    if "male" in capabilities:
+        return ".male()"
     return None

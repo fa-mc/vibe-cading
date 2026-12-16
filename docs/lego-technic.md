@@ -1,7 +1,7 @@
 # Lego Technic Dimensions Reference
 
 This document provides accurate Lego Technic part dimensions for use when
-designing compatible or interfacing CadQuery models. All measurements are in
+designing compatible or interfacing parametric CAD models. All measurements are in
 millimeters (mm). Where tolerances are noted, they reflect typical FDM 3D
 printing clearances for functional fits.
 
@@ -250,11 +250,10 @@ workflow.
 
 ---
 
-## Notes for CadQuery Modelling
+## Notes for Parametric Modelling
 
 - All hole centers should align to multiples of **8.0 mm** on the XY grid.
-- Use `.polygon(4, axle_tip_to_tip).cutBlind(depth)` for cross-axle holes,
-  rotated 45° — or model the actual + cross profile for accuracy.
+- Use `TechnicAxleHole` (or model the actual `+` cross profile) for cross-axle holes.
 - Beam ends are typically modelled as a semicircle of radius `beam_width / 2`
   (≈ 3.9 mm for thick liftarms) centred on the outermost hole — thick liftarms
   have a square cross-section, so half-thickness and half-width coincide.
@@ -265,8 +264,8 @@ workflow.
   `fit="slip"` for a snug fit (~4.90 mm on `fdm_standard`), `fit="free"` for free
   rotation. Tune the feel by calibrating `slip.radial` per `docs/print-tolerances.md`,
   not by editing the nominal.
-- When exporting STEP files for Lego-compatible parts, **do not scale** — CadQuery
-  works in mm natively.
+- When exporting STEP files for Lego-compatible parts, **do not scale** —
+  `vibe_cading.geometry.Solid.export_step()` writes millimeters natively.
 ---
 
 ## Tuning Tolerances

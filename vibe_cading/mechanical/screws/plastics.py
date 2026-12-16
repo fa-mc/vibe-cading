@@ -13,10 +13,16 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+from __future__ import annotations
+
 import math
 from typing import Literal
 
 import cadquery as cq
+
+from vibe_cading.geometry import Solid
+from vibe_cading.print_settings import ProfileSpec, resolve_profile
+from vibe_cading.protocols import AssemblyPiece
 
 PLASTIC_SCREW_SIZES = {
     "M2": {"major_dia": 2.0, "core_dia": 1.2, "pilot_dia": 1.6, "pan_head_dia": 4.0, "pan_head_h": 1.6, "flat_head_dia": 3.8, "flat_head_h": 1.2},
@@ -85,7 +91,7 @@ class PlasticsScrew:
         )
 
     @property
-    def solid(self) -> cq.Workplane:
+    def solid(self) -> Solid:
         shaft = cq.Workplane("XY").circle(self.major_diameter / 2).extrude(-self.length)
         core = cq.Workplane("XY").circle(self.core_diameter / 2).extrude(-self.length)
         
@@ -95,20 +101,21 @@ class PlasticsScrew:
             angle_rad = math.radians(self.head_angle / 2.0)
             physical_cone_height = (r1 - r2) / math.tan(angle_rad)
             head = cq.Workplane("XY", origin=(0,0,-physical_cone_height)).circle(r2).workplane(offset=physical_cone_height).circle(r1).loft()
-            return core.union(shaft.edges("<Z").fillet(0.2)).union(head)
+            return Solid.from_native(core.union(shaft.edges("<Z").fillet(0.2)).union(head))
         else:
             head = cq.Workplane("XY").circle(self.head_diameter / 2.0).extrude(self.head_height)
             try:
                 head = head.edges(">Z").fillet(self.head_height * 0.4)
             except:
                 pass
-            return core.union(shaft.edges("<Z").fillet(0.2)).union(head)
+            return Solid.from_native(core.union(shaft.edges("<Z").fillet(0.2)).union(head))
 
-    def to_cutter(self, profile=None, fit: str = "tap") -> cq.Workplane:
+    def to_cutter(self, profile: ProfileSpec = None, fit: str = "tap") -> Solid:
         """Boolean-subtraction tool for self-tapping plastics screws.
 
-        :param profile: Optional :class:`ToleranceProfile`.  Forwarded to
-            the underlying :class:`CounterboreHole`.
+        :param profile: Optional :class:`ToleranceProfile`, profile name
+            string, or ``None`` (resolved via :func:`resolve_profile`).
+            Forwarded to the underlying :class:`CounterboreHole`.
         :param fit: ``"tap"`` (pilot-bore for thread-forming) or
             ``"clearance"`` (free-pass for the major shank).  Defaults to
             ``"tap"`` since the dominant use-case for plastics screws is
@@ -128,12 +135,7 @@ class PlasticsScrew:
             )
 
         from vibe_cading.mechanical.holes import CounterboreHole
-        # Resolve ``None`` to the env-configured default; preserves the
-        # pre-Phase-5 ``profile or get_profile()`` fallback so callers
-        # (notably the ``demo()`` classmethod and external scripts) can
-        # invoke ``to_cutter()`` without explicitly plumbing a profile.
-        from vibe_cading.print_settings import get_profile
-        prof = profile if profile is not None else get_profile()
+        prof = resolve_profile(profile)
 
         hole = CounterboreHole(
             shaft_diameter=shaft_dia,
@@ -144,10 +146,10 @@ class PlasticsScrew:
             head_angle=self.head_angle if self.head_type == "flat" else 90.0,
             profile=prof,
         )
-        return hole.to_cutter()
+        return Solid.from_native(hole.to_cutter())
 
     @classmethod
-    def demo(cls, **kwargs) -> list[tuple[cq.Workplane, str, str]]:
+    def demo(cls, **kwargs) -> list[AssemblyPiece]:
         """Show M3-10 pan/flat plastics screws each with their tap cutter."""
         screw1 = cls.from_size("M3", 10, head_type="pan")
         screw2 = cls.from_size("M3", 10, head_type="flat")

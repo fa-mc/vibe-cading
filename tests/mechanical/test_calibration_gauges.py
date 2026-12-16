@@ -20,7 +20,7 @@ from vibe_cading.mechanical.calibration.m3_nut_pocket_gauge import (
 # ── T22 — MThreeClearanceGauge geometry ──────────────────────────────────────
 def test_m3_clearance_gauge_single_solid():
     gauge = MThreeClearanceGauge()
-    assert len(gauge.solid.solids().vals()) == 1
+    assert gauge.solid.solid_count == 1
 
 
 def test_m3_clearance_gauge_exposes_diameters():
@@ -45,7 +45,7 @@ def test_m3_clearance_gauge_rejects_off_nominal_sweep():
 # ── T23 — MThreeNutPocketGauge geometry ──────────────────────────────────────
 def test_m3_nut_pocket_gauge_single_solid():
     gauge = MThreeNutPocketGauge()
-    assert len(gauge.solid.solids().vals()) == 1
+    assert gauge.solid.solid_count == 1
 
 
 def test_m3_nut_pocket_gauge_exposes_widths():

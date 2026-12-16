@@ -25,23 +25,23 @@ from OCP.Bnd import Bnd_Box
 from OCP.BRepAdaptor import BRepAdaptor_Surface
 from OCP.BRepBndLib import BRepBndLib
 
+from vibe_cading.geometry import Solid
 from vibe_cading.mechanical.screws.metric import METRIC_SIZES
 from vibe_cading.print_settings import get_profile
 from vibe_cading.rc.arrma_granite_wing_spacer import ArrmaGraniteWingSpacer
 
 
-def _exact_bbox(shape: cq.Workplane | cq.Shape) -> tuple[float, float, float, float, float, float]:
-    occ_shape = shape.val().wrapped if isinstance(shape, cq.Workplane) else shape.wrapped
+def _exact_bbox(shape: cq.Shape) -> tuple[float, float, float, float, float, float]:
     bb = Bnd_Box()
-    BRepBndLib.AddOptimal_s(occ_shape, bb, False)
+    BRepBndLib.AddOptimal_s(shape.wrapped, bb, False)
     assert not bb.IsVoid()
     return bb.Get()
 
 
-def _downward_horizontal_faces(wp: cq.Workplane, min_z: float = 1e-6) -> list[cq.Face]:
+def _downward_horizontal_faces(solid: Solid, min_z: float = 1e-6) -> list[cq.Face]:
     return [
         f
-        for f in wp.val().Faces()
+        for f in solid.to_cadquery().val().Faces()
         if f.geomType() == "PLANE" and f.normalAt().z < -0.999 and f.Center().z > min_z
     ]
 
@@ -50,7 +50,7 @@ def _cylinder_radii_near_holes(
     spacer: ArrmaGraniteWingSpacer, z_lo: float, z_hi: float
 ) -> list[float]:
     radii = []
-    for f in spacer.solid.val().Faces():
+    for f in spacer.solid.to_cadquery().val().Faces():
         if f.geomType() != "CYLINDER":
             continue
         cz = f.Center().z
@@ -75,20 +75,20 @@ def default_spacer() -> ArrmaGraniteWingSpacer:
 
 def test_single_valid_solid_and_bounding_box(default_spacer: ArrmaGraniteWingSpacer) -> None:
     spacer = default_spacer
-    solids = spacer.solid.solids().vals()
-    assert len(solids) == 1
-    assert spacer.solid.val().isValid()
+    assert isinstance(spacer.solid, Solid)
+    assert spacer.solid.solid_count == 1
+    assert spacer.solid.to_cadquery().val().isValid()
 
-    xmin, ymin, zmin, xmax, ymax, zmax = _exact_bbox(spacer.solid)
-    assert xmin == pytest.approx(-27.0, abs=1e-6)
-    assert xmax == pytest.approx(27.0, abs=1e-6)
-    assert ymin == pytest.approx(-16.5, abs=1e-6)
-    assert ymax == pytest.approx(16.5, abs=1e-6)
-    assert zmin == pytest.approx(0.0, abs=1e-6)
-    assert zmax == pytest.approx(22.0, abs=1e-6)
+    bb = spacer.solid.bounding_box()
+    assert bb.xmin == pytest.approx(-27.0, abs=1e-6)
+    assert bb.xmax == pytest.approx(27.0, abs=1e-6)
+    assert bb.ymin == pytest.approx(-16.5, abs=1e-6)
+    assert bb.ymax == pytest.approx(16.5, abs=1e-6)
+    assert bb.zmin == pytest.approx(0.0, abs=1e-6)
+    assert bb.zmax == pytest.approx(22.0, abs=1e-6)
 
     # 3D Open-X + regular flat-top hexagon Z-wall honeycomb (> 41% volume reduction).
-    vol = spacer.solid.val().Volume()
+    vol = spacer.solid.volume
     assert 12000.0 < vol < 24000.0
 
 
@@ -130,9 +130,10 @@ def test_profile_driven_bore_and_counterbore_diameters(
 
 def test_center_y_groove_geometry_and_controls(default_spacer: ArrmaGraniteWingSpacer) -> None:
     spacer = default_spacer
+    spacer_faces = spacer.solid.to_cadquery().val().Faces()
     floor_faces = [
         f
-        for f in spacer.solid.val().Faces()
+        for f in spacer_faces
         if (
             f.geomType() == "PLANE"
             and f.normalAt().z > 0.999
@@ -148,7 +149,7 @@ def test_center_y_groove_geometry_and_controls(default_spacer: ArrmaGraniteWingS
 
     wall_faces = [
         f
-        for f in spacer.solid.val().Faces()
+        for f in spacer_faces
         if (
             f.geomType() == "PLANE"
             and abs(abs(f.normalAt().x) - 1.0) < 1e-4
@@ -164,7 +165,7 @@ def test_center_y_groove_geometry_and_controls(default_spacer: ArrmaGraniteWingS
     )
     wider_floors = [
         f
-        for f in wider.solid.val().Faces()
+        for f in wider.solid.to_cadquery().val().Faces()
         if (
             f.geomType() == "PLANE"
             and f.normalAt().z > 0.999
@@ -174,11 +175,11 @@ def test_center_y_groove_geometry_and_controls(default_spacer: ArrmaGraniteWingS
     assert len(wider_floors) == 1
     wxmin, _, _, wxmax, _, _ = _exact_bbox(wider_floors[0])
     assert wxmax - wxmin == pytest.approx(3.5, abs=1e-6)
-    assert wider.solid.val().Volume() < spacer.solid.val().Volume()
+    assert wider.solid.volume < spacer.solid.volume
 
     # Positive control 2: omitting the groove removes the recessed floor and increases volume.
     no_groove = ArrmaGraniteWingSpacer(center_groove_depth=0.0, profile="fdm_standard")
-    assert no_groove.solid.val().Volume() > spacer.solid.val().Volume()
+    assert no_groove.solid.volume > spacer.solid.volume
 
 
 # ── OH5(b) Stepped Bridging & Positive Control ──────────────────────────────
@@ -213,7 +214,7 @@ def test_horizontal_faces_align_to_layer_grid(default_spacer: ArrmaGraniteWingSp
     h = spacer.layer_height
     horiz_z = [
         f.Center().z
-        for f in spacer.solid.val().Faces()
+        for f in spacer.solid.to_cadquery().val().Faces()
         if f.geomType() == "PLANE" and abs(f.normalAt().z) > 0.999
     ]
     assert len(horiz_z) >= 7
@@ -225,7 +226,7 @@ def test_horizontal_faces_align_to_layer_grid(default_spacer: ArrmaGraniteWingSp
 
     # 4.6 mm on-grid override has zero off-grid horizontal planes.
     on_grid_spacer = ArrmaGraniteWingSpacer(center_groove_depth=4.6, profile="fdm_standard")
-    for f in on_grid_spacer.solid.val().Faces():
+    for f in on_grid_spacer.solid.to_cadquery().val().Faces():
         if f.geomType() == "PLANE" and abs(f.normalAt().z) > 0.999:
             z = f.Center().z
             if z <= 1e-6:
@@ -240,9 +241,9 @@ def test_kinematic_stacking_fit(default_spacer: ArrmaGraniteWingSpacer) -> None:
     spacer = default_spacer
     upper = spacer.solid.translate((0.0, 0.0, spacer.thickness))
 
-    seated_inter = spacer.solid.intersect(upper).val().Volume()
-    shift_x = spacer.solid.intersect(upper.translate((0.5, 0.0, 0.0))).val().Volume()
-    shift_y = spacer.solid.intersect(upper.translate((0.0, 0.5, 0.0))).val().Volume()
+    seated_inter = spacer.solid.intersect(upper).volume
+    shift_x = spacer.solid.intersect(upper.translate((0.5, 0.0, 0.0))).volume
+    shift_y = spacer.solid.intersect(upper.translate((0.0, 0.5, 0.0))).volume
 
     assert seated_inter == pytest.approx(0.0, abs=1e-6)
     assert shift_x > 1.0
@@ -257,14 +258,16 @@ def test_honeycomb_reduces_volume_and_has_no_overhangs(
     spacer_hc = default_spacer
     spacer_solid_z = ArrmaGraniteWingSpacer(enable_honeycomb=False, profile="fdm_standard")
 
-    delta_vol = spacer_solid_z.solid.val().Volume() - spacer_hc.solid.val().Volume()
+    delta_vol = spacer_solid_z.solid.volume - spacer_hc.solid.volume
     assert delta_vol > 2000.0
+
+    hc_faces = spacer_hc.solid.to_cadquery().val().Faces()
 
     # Zero non-horizontal downward planar faces exceed 45 deg overhang from vertical.
     max_neg_nz = -math.sin(math.radians(45.0)) - 1e-4
     steep_overhangs = [
         f
-        for f in spacer_hc.solid.val().Faces()
+        for f in hc_faces
         if f.geomType() == "PLANE" and -0.999 < f.normalAt().z < max_neg_nz
     ]
     assert not steep_overhangs
@@ -273,7 +276,7 @@ def test_honeycomb_reduces_volume_and_has_no_overhangs(
     # and all 32 * 4 angled hex walls sit at exact 30.0 deg from vertical (|nz| = 0.5).
     hex_ceilings = [
         f
-        for f in spacer_hc.solid.val().Faces()
+        for f in hc_faces
         if (
             f.geomType() == "PLANE"
             and f.normalAt().z < -0.999
@@ -285,7 +288,7 @@ def test_honeycomb_reduces_volume_and_has_no_overhangs(
 
     angled_hex_walls = [
         f
-        for f in spacer_hc.solid.val().Faces()
+        for f in hc_faces
         if (
             f.geomType() == "PLANE"
             and 0.1 < abs(f.normalAt().z) < 0.9
@@ -315,8 +318,8 @@ def test_honeycomb_reduces_volume_and_has_no_overhangs(
 )
 def test_parameter_overrides_build_cleanly(kwargs: dict) -> None:
     spacer = ArrmaGraniteWingSpacer(profile="fdm_standard", **kwargs)
-    assert len(spacer.solid.solids().vals()) == 1
-    assert spacer.solid.val().isValid()
+    assert spacer.solid.solid_count == 1
+    assert spacer.solid.to_cadquery().val().isValid()
 
 
 @pytest.mark.parametrize(

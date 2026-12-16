@@ -1,6 +1,6 @@
 # Contributing to vibe-cading
 
-Welcome! `vibe-cading` is an open-source library for generating parametric 3D CAD models using [CadQuery](https://github.com/CadQuery/cadquery) (Python).
+Welcome! `vibe-cading` is an open-source Python Code-CAD library with a backend-agnostic public geometry boundary (`vibe_cading.geometry.Solid` over OpenCASCADE, currently backed by [CadQuery](https://github.com/CadQuery/cadquery)).
 
 The primary goal is a robust, generic Code-CAD toolkit for mechanical design (fasteners, joints, enclosures), with practical examples showing how to interface domain-specific ecosystems like **RC (radio-controlled) components** and **Lego Technic**.
 
@@ -78,8 +78,8 @@ We hold the codebase to a high standard of structural quality and mathematical r
 - **Fundamental Geometry over Hacky Patches:** No arbitrary translations, clipping boxes, or brute-force boolean intersections to "make it look right" for one parameter set. Anchor geometry to logical origins (e.g. center a gear on `(0, 0, 0)`) and scale cleanly via parameters.
 - **No Magic Numbers:** Derive dimensions from fundamental parameters (`self.length = holes * 8.0`) or import from centralized constants ([`vibe_cading.lego.constants`](vibe_cading/lego/constants.py)).
 - **The 8 mm Technic Standard:** All Lego-compatible models align with the 8 mm stud grid. Use standard values for Technic pin holes (4.8 mm), axles (4.78 mm solid / 4.80 mm hole tip-to-tip), and beam thickness (7.8 mm). See [docs/lego-technic.md](docs/lego-technic.md).
-- **Generic Tooling:** Shared features (axle holes, mounting tabs, fillets) belong in [`vibe_cading/cq_utils.py`](vibe_cading/cq_utils.py) or base classes — not copy-pasted across models.
-- **Tolerances via Profiles, Not Magic Floats:** Never hardcode a clearance like `+ 0.2` in a boolean cut. Use `vibe_cading.print_settings.get_profile(...)` and pass the resolved `ToleranceProfile` through. See [docs/print-tolerances.md](docs/print-tolerances.md).
+- **Generic Tooling:** Shared CadQuery-backend internal helpers (fillets, rounded boxes, sweeps) live in [`vibe_cading/cq_utils.py`](vibe_cading/cq_utils.py) while backend-neutral public geometry lives in [`vibe_cading/geometry/`](vibe_cading/geometry/) — avoid copy-pasting across models.
+- **Tolerances via Profiles, Not Magic Floats:** Never hardcode a clearance like `+ 0.2` in a boolean cut. Accept `profile: ProfileSpec = None` and resolve it with `vibe_cading.print_settings.resolve_profile(profile)`. See [docs/print-tolerances.md](docs/print-tolerances.md).
 - **All units in millimeters (mm).**
 
 ---
@@ -149,13 +149,14 @@ PRs are gated by two workflows. Both run on `pull_request` (read-only token, for
 5. Grep belt-and-braces for `__main__` blocks under `vibe_cading/` (excluding `vibe_cading/tools/`) or `parts/`.
 6. No `ocp_vscode` imports outside `vibe_cading/tools/view.py`.
 7. MCP import isolation (`vibe_cading/tools/check_mcp_import_isolation.py` + grep twin): keeps `mcp` / `vibe_cading.mcp` isolated from library-only consumers.
-8. `python -m pytest tests/ -v` — unit + smoke tests.
-9. `python build.py` — full STEP-build smoke (also runs `vibe_cading/tools/check_license_headers.py`).
-10. **Topology check** — runs [`vibe_cading/tools/check_topology.py`](vibe_cading/tools/check_topology.py) against every `[[build]]` entry in [`build.toml`](build.toml) and fails on any disconnected-body regression (floating artifacts, failed boolean cuts, un-merged outer components) that the build smoke would silently pass. Three classes are allowlisted as legitimate multi-body assemblies (`ServoMountAssembly`, `SlipperGearSteep`, `PrintInPlaceHinge`); the allowlist is inline in [`.github/workflows/ci.yml`](.github/workflows/ci.yml). To reproduce a CI failure locally, run `python3 vibe_cading/tools/check_topology.py <fq.class.path> [--params k=v …] [--ignore N]` for the failing target — see the workflow step for the exact invocation and the per-target `--ignore` values.
-11. **Doc link check** (`vibe_cading/tools/check_doc_links.py`) — validates that relative file links in tracked Markdown docs resolve on disk (skips `docs/design_plans/`).
-12. **Visual contract freshness** (`vibe_cading/tools/check_visual_contract_freshness.py`) — regenerates every `_design_*.svg` registered in [`visual_contracts.toml`](visual_contracts.toml) and byte-compares it against the committed file.
-13. **Reference conformance** (`vibe_cading/tools/check_reference_conformance.py`) — scores components in [`reference_contracts.toml`](reference_contracts.toml) against reference geometry via `vibe_cading/tools/surface_diff.py` (third-party uncommittable references skip in CI with notice).
-14. **MCP SDK tests** — installs `.[mcp]` and runs `tests/mcp/test_stdio_smoke.py` and `tests/mcp/test_tool_contract_snapshot.py`.
+8. Backend isolation (`vibe_cading/tools/check_backend_isolation.py`): enforces zero `cadquery` / `build123d` imports in core geometry, protocols, `print_settings`, CLI tools, MCP, and `build.py`, plus zero backend/OCCT loading on clean subprocess import.
+9. `python -m pytest tests/ -v` — unit + smoke tests.
+10. `python build.py` — full STEP-build smoke (also runs `vibe_cading/tools/check_license_headers.py`).
+11. **Topology check** — runs [`vibe_cading/tools/check_topology.py`](vibe_cading/tools/check_topology.py) against every `[[build]]` entry in [`build.toml`](build.toml) and fails on any disconnected-body regression (floating artifacts, failed boolean cuts, un-merged outer components) that the build smoke would silently pass. Three classes are allowlisted as legitimate multi-body assemblies (`ServoMountAssembly`, `SlipperGearSteep`, `PrintInPlaceHinge`); the allowlist is inline in [`.github/workflows/ci.yml`](.github/workflows/ci.yml). To reproduce a CI failure locally, run `python3 vibe_cading/tools/check_topology.py <fq.class.path> [--params k=v …] [--ignore N]` for the failing target — see the workflow step for the exact invocation and the per-target `--ignore` values.
+12. **Doc link check** (`vibe_cading/tools/check_doc_links.py`) — validates that relative file links in tracked Markdown docs resolve on disk (skips `docs/design_plans/`).
+13. **Visual contract freshness** (`vibe_cading/tools/check_visual_contract_freshness.py`) — regenerates every `_design_*.svg` registered in [`visual_contracts.toml`](visual_contracts.toml) and byte-compares it against the committed file.
+14. **Reference conformance** (`vibe_cading/tools/check_reference_conformance.py`) — scores components in [`reference_contracts.toml`](reference_contracts.toml) against reference geometry via `vibe_cading/tools/surface_diff.py` (third-party uncommittable references skip in CI with notice).
+15. **MCP SDK tests** — installs `.[mcp]` and runs `tests/mcp/test_stdio_smoke.py` and `tests/mcp/test_tool_contract_snapshot.py`.
 
 **[`.github/workflows/engine-api.yml`](.github/workflows/engine-api.yml)** runs when `vibe_cading/`, `parts/`, `vibe_cading/tools/engine_api/`, or `vibe_cading/engine_api.json` change:
 
@@ -171,7 +172,7 @@ If the engine-api gate fails, run `python3 vibe_cading/tools/gen_engine_api.py` 
 1. **Pick the right home:**
    - **Reusable, project-agnostic library classes** (screws, gears, joints, Lego primitives, Lego adapters, RC building blocks) live under [`vibe_cading/`](vibe_cading/) in an appropriate subpackage.
    - **Project- or vehicle-specific parts** (an ESC mount tied to one chassis) live under [`parts/<vehicle_or_project>/`](parts/).
-2. **Define a class** with a `.solid` property returning a `cq.Workplane`. Use strict type hints on public parameters. Add a top-level docstring stating what `(0, 0, 0)` represents.
+2. **Define a class** with a `.solid` property returning a [`vibe_cading.geometry.Solid`](vibe_cading/geometry/solid.py) (wrapping native backend geometry via `Solid.from_native(...)` at the return boundary), and `.to_cutter(profile: ProfileSpec = None) -> Solid` if it is a cutter producer. Use strict type hints on public parameters. Add a top-level docstring stating what `(0, 0, 0)` represents.
 3. **Add the AGPLv3 header** to your new file.
 4. **Validate:** preview, view, slice (if internal features), calibrate-aware tolerances.
 5. **Regenerate vibe_cading/engine_api.json:** `python3 vibe_cading/tools/gen_engine_api.py` — commit the diff alongside your class.

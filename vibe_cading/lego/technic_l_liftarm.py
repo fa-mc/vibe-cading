@@ -19,10 +19,13 @@ Design brief: docs/design_plans/2026-06-24-lego-technic-l-liftarm_design.md
 Human design gate approved 2026-06-24 (default 3×5, no build.toml registration).
 """
 
+from __future__ import annotations
+
 from typing import Literal
 
 import cadquery as cq
 
+from vibe_cading.geometry import Solid
 from vibe_cading.lego.constants import (
     BEAM_END_RADIUS,
     BEAM_THICKNESS,
@@ -32,7 +35,8 @@ from vibe_cading.lego.constants import (
 )
 from vibe_cading.lego.cutters.hole_mouth_selector import _HoleMouthSelector
 from vibe_cading.lego.cutters.technic_pin_hole import TechnicPinHole
-from vibe_cading.print_settings import ToleranceProfile, get_profile
+from vibe_cading.print_settings import ProfileSpec, ToleranceProfile, resolve_profile
+from vibe_cading.protocols import AssemblyPiece
 
 
 class LegoTechnicLLiftarm:
@@ -85,7 +89,7 @@ class LegoTechnicLLiftarm:
         arm_a_studs: int = 3,
         arm_b_studs: int = 5,
         fit: Literal["free", "slip", "press"] = "slip",
-        profile: "ToleranceProfile | str | None" = None,
+        profile: ProfileSpec = None,
     ) -> None:
         if arm_a_studs < 1:
             raise ValueError(f"arm_a_studs must be >= 1, got {arm_a_studs}")
@@ -97,14 +101,9 @@ class LegoTechnicLLiftarm:
         self.fit: str = fit
         # Resolve the tolerance profile at construction time so _build() can
         # pass the resolved instance to TechnicPinHole.standard() directly.
-        if profile is None or isinstance(profile, str):
-            self._profile: ToleranceProfile = (
-                get_profile(profile) if isinstance(profile, str) else get_profile()
-            )
-        else:
-            self._profile = profile
+        self._profile: ToleranceProfile = resolve_profile(profile)
 
-        self._solid: cq.Workplane = self._build()
+        self._solid: Solid = self._build()
 
     def _arm_body(
         self,
@@ -175,7 +174,7 @@ class LegoTechnicLLiftarm:
 
         return sketch.extrude(BEAM_THICKNESS)
 
-    def _build(self) -> cq.Workplane:
+    def _build(self) -> Solid:
         """Build the L-liftarm: two arm bodies → union → de-duplicated hole pass → chamfer."""
         # ── Arm dimensions ────────────────────────────────────────────────────
         arm_a_len = self.arm_a_studs * STUD_PITCH  # e.g. 3 × 8 = 24 mm
@@ -233,9 +232,13 @@ class LegoTechnicLLiftarm:
         # for the square cross-section, so cutter_depth == BEAM_WIDTH + 2*overcut.
         overcut = TechnicPinHole._ENTRY_OVERCUT
         cutter_depth = BEAM_THICKNESS + 2 * overcut
-        cutter = TechnicPinHole.standard(
-            depth=cutter_depth, fit=self.fit, profile=self._profile
-        ).to_cutter()
+        cutter = (
+            TechnicPinHole.standard(
+                depth=cutter_depth, fit=self.fit, profile=self._profile
+            )
+            .to_cutter()
+            .to_cadquery()
+        )
 
         for hx, hy in all_holes:
             # Translate so cutter bottom face sits at Z = −overcut, piercing
@@ -266,15 +269,15 @@ class LegoTechnicLLiftarm:
             f"vs BEAM_END_RADIUS corner geometry) or a cut produced a wafer."
         )
 
-        return body
+        return Solid.from_native(body)
 
     @property
-    def solid(self) -> cq.Workplane:
-        """The finished L-liftarm body as a CadQuery Workplane."""
+    def solid(self) -> Solid:
+        """The finished L-liftarm body as a backend-neutral solid."""
         return self._solid
 
     @classmethod
-    def demo(cls, **kwargs) -> list[tuple[cq.Workplane, str, str]]:
+    def demo(cls, **kwargs) -> list[AssemblyPiece]:
         """Three L-liftarms side by side: 3×3, 3×5, 2×4, separated along X for clarity.
 
         Demonstrates symmetric (3×3), canonical (3×5), and compact (2×4)

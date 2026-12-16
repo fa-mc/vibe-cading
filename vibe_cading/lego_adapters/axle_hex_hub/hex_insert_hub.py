@@ -43,8 +43,9 @@ import math
 
 import cadquery as cq
 
+from vibe_cading.geometry import Solid
 from vibe_cading.mechanical.inserts import HeatSetInsert
-from vibe_cading.print_settings import get_profile
+from vibe_cading.print_settings import ProfileSpec, resolve_profile
 
 
 class HexInsertHub:
@@ -75,9 +76,10 @@ class HexInsertHub:
         floor-margin conservatism).  3.0 mm and 4.0 mm remain fully valid,
         equally-safe ``--params`` overrides for a user who prefers more
         floor margin.
-    profile : str | None
-        Tolerance profile name from ``print_profiles.json``.  ``None`` uses
-        the globally-configured default.  Currently only consulted for
+    profile : ProfileSpec
+        Tolerance profile (``ToleranceProfile``, profile name from
+        ``print_profiles.json``, or ``None``).  ``None`` uses the
+        globally-configured default.  Currently only consulted for
         forward-compatibility / consistency with the sibling component --
         the insert pocket itself takes no profile-driven allowance (D6).
 
@@ -106,7 +108,7 @@ class HexInsertHub:
         hex_chamfer: float = 0.5,
         insert_diameter: float = 5.0,
         insert_length: float = 5.0,
-        profile: str | None = None,
+        profile: ProfileSpec = None,
     ) -> None:
         self.hex_across_flats = float(hex_across_flats)
         self.thickness = float(thickness)
@@ -123,8 +125,8 @@ class HexInsertHub:
                 f"Reduce insert_length or increase thickness."
             )
 
-        self._prof = get_profile(profile)
-        self._solid = self._build()
+        self._prof = resolve_profile(profile)
+        self._solid: Solid = self._build()
 
     # ── Derived geometry ────────────────────────────────────────────────
 
@@ -141,7 +143,7 @@ class HexInsertHub:
 
     # ── Build ───────────────────────────────────────────────────────────
 
-    def _build(self) -> cq.Workplane:
+    def _build(self) -> Solid:
         # ── 1. Hexagonal prism (Z = 0 -> thickness) ─────────────────────
         part = (
             cq.Workplane("XY")
@@ -159,7 +161,7 @@ class HexInsertHub:
             top_diameter=self.insert_diameter,
             bot_diameter=self.insert_diameter,
             depth=self.insert_length,
-        ).to_cutter()
+        ).to_cutter().to_cadquery()
         pocket = pocket.translate((0, 0, self.thickness))
         part = part.cut(pocket)
 
@@ -179,9 +181,9 @@ class HexInsertHub:
         assert len(part.solids().vals()) == 1, (
             "HexInsertHub: expected a single contiguous solid."
         )
-        return part
+        return Solid.from_native(part)
 
     @property
-    def solid(self) -> cq.Workplane:
-        """The CadQuery solid.  Z = 0 is the bottom (mating) face."""
+    def solid(self) -> Solid:
+        """The hex insert hub solid.  Z = 0 is the bottom (mating) face."""
         return self._solid

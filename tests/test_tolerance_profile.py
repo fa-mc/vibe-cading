@@ -926,3 +926,161 @@ def test_axle_hole_gauge_loads_under_new_loader():
     assert gauge is not None
     prof = get_profile()
     assert prof.slip.radial > 0.0
+
+
+# --------------------------------------------------------------------------
+# PR 2 Test #7: PRINT_PROFILE honoring, holes.py .tolerance / .solid, &
+# two-tier constructor-vs-call-time precedence (gated on cadquery)
+# --------------------------------------------------------------------------
+
+def test_print_profile_env_honored_by_holes_and_hinge(monkeypatch):
+    """PR 2 Test #7: ``ClearanceHole`` and ``PrintInPlaceHinge`` track ``PRINT_PROFILE``.
+
+    Switching ``PRINT_PROFILE`` across ``"fdm_standard"`` -> ``"cnc"`` ->
+    ``"petg"`` must shift ``ClearanceHole(3.0, 5.0).tolerance``, ``.solid``,
+    ``.to_cutter()``, and ``PrintInPlaceHinge()`` clearances/geometry.
+
+    Falsifier: hardcoded ``"fdm_standard"`` defaults ignore ``PRINT_PROFILE``,
+    yielding identical diameters/clearances across all three settings.
+    """
+    pytest.importorskip("cadquery")
+    from vibe_cading.geometry import Solid
+    from vibe_cading.mechanical.hinge import PrintInPlaceHinge
+    from vibe_cading.mechanical.holes import ClearanceHole
+
+    hole_solid_dias: dict[str, float] = {}
+    hole_cutter_dias: dict[str, float] = {}
+    hinge_clearances: dict[str, float] = {}
+    hinge_volumes: dict[str, float] = {}
+
+    for profile_name in ("fdm_standard", "cnc", "petg"):
+        monkeypatch.setenv("PRINT_PROFILE", profile_name)
+        expected_prof = get_profile(profile_name)
+        expected_dia = 3.0 + 2.0 * expected_prof.free.radial
+
+        hole = ClearanceHole(3.0, 5.0)
+        assert hole.tolerance == expected_prof
+
+        solid = hole.solid
+        cutter = hole.to_cutter()
+        assert isinstance(solid, Solid)
+        assert isinstance(cutter, Solid)
+
+        solid_dia = solid.bounding_box().xlen
+        cutter_dia = cutter.bounding_box().xlen
+        assert solid_dia == pytest.approx(expected_dia, abs=1e-4)
+        assert cutter_dia == pytest.approx(expected_dia, abs=1e-4)
+
+        hinge = PrintInPlaceHinge()
+        assert hinge.clearance == pytest.approx(expected_prof.free.radial, abs=1e-9)
+        assert hinge.face_gap == pytest.approx(expected_prof.free.radial, abs=1e-9)
+
+        hole_solid_dias[profile_name] = solid_dia
+        hole_cutter_dias[profile_name] = cutter_dia
+        hinge_clearances[profile_name] = hinge.clearance
+        hinge_volumes[profile_name] = hinge.leaf_a.volume
+
+    assert hole_solid_dias["cnc"] < hole_solid_dias["fdm_standard"] < hole_solid_dias["petg"]
+    assert hole_cutter_dias["cnc"] < hole_cutter_dias["fdm_standard"] < hole_cutter_dias["petg"]
+    assert hinge_clearances["cnc"] < hinge_clearances["fdm_standard"] < hinge_clearances["petg"]
+    # Tighter clearances remove less material from the hinge leaf.
+    assert hinge_volumes["cnc"] > hinge_volumes["fdm_standard"] > hinge_volumes["petg"]
+
+
+def test_holes_two_tier_profile_precedence(monkeypatch):
+    """PR 2 Test #7: call-time profile > constructor profile > ``PRINT_PROFILE``.
+
+    Falsifier: dropping ``self._profile`` precedence causes
+    ``ClearanceHole(3.0, 5.0, profile="cnc").to_cutter()`` to pick up
+    ``PRINT_PROFILE="petg"`` instead of ``"cnc"``, or causes call-time
+    ``to_cutter(profile="petg")`` to stay pinned at ``"cnc"``.
+    """
+    pytest.importorskip("cadquery")
+    from vibe_cading.geometry import Solid
+    from vibe_cading.mechanical.holes import ClearanceHole
+
+    monkeypatch.setenv("PRINT_PROFILE", "petg")
+    cnc_prof = get_profile("cnc")
+    petg_prof = get_profile("petg")
+    fdm_prof = get_profile("fdm_standard")
+
+    cnc_dia = 3.0 + 2.0 * cnc_prof.free.radial
+    petg_dia = 3.0 + 2.0 * petg_prof.free.radial
+    fdm_dia = 3.0 + 2.0 * fdm_prof.free.radial
+
+    hole = ClearanceHole(3.0, 5.0, profile="cnc")
+    assert hole.tolerance == cnc_prof
+
+    # Constructor profile ("cnc") beats ambient PRINT_PROFILE ("petg").
+    solid = hole.solid
+    cutter_default = hole.to_cutter()
+    assert isinstance(solid, Solid)
+    assert isinstance(cutter_default, Solid)
+    assert solid.bounding_box().xlen == pytest.approx(cnc_dia, abs=1e-4)
+    assert cutter_default.bounding_box().xlen == pytest.approx(cnc_dia, abs=1e-4)
+
+    # Call-time profile ("petg" str) overrides constructor profile ("cnc").
+    cutter_petg = hole.to_cutter(profile="petg")
+    assert isinstance(cutter_petg, Solid)
+    assert cutter_petg.bounding_box().xlen == pytest.approx(petg_dia, abs=1e-4)
+    assert cutter_petg.bounding_box().xlen > cutter_default.bounding_box().xlen
+
+    # Call-time ToleranceProfile instance also overrides constructor profile.
+    cutter_fdm = hole.to_cutter(profile=fdm_prof)
+    assert isinstance(cutter_fdm, Solid)
+    assert cutter_fdm.bounding_box().xlen == pytest.approx(fdm_dia, abs=1e-4)
+
+
+def test_all_seven_holes_default_tolerance_and_solid(monkeypatch):
+    """PR 2 Test #7: all 7 ``holes.py`` classes resolve ``.tolerance`` and build ``.solid``.
+
+    Falsifier: leaving ``self.tolerance = profile`` returns ``None`` for default
+    ``profile=None``, crashing ``.solid`` with ``AttributeError: 'NoneType'``.
+    """
+    pytest.importorskip("cadquery")
+    from vibe_cading.geometry import Solid
+    from vibe_cading.mechanical.holes import (
+        CaptiveNutPocket,
+        ClearanceHole,
+        CounterboreHole,
+        Keyhole,
+        SlottedHole,
+        TaperedHole,
+        TeardropHole,
+    )
+
+    monkeypatch.setenv("PRINT_PROFILE", "cnc")
+    expected_prof = get_profile("cnc")
+
+    holes = [
+        ClearanceHole(diameter=3.0, depth=5.0),
+        CounterboreHole(
+            shaft_diameter=3.0, shaft_depth=5.0,
+            head_diameter=5.5, head_depth=3.0,
+        ),
+        TeardropHole(diameter=3.0, depth=5.0),
+        SlottedHole(diameter=3.0, length=10.0, depth=5.0),
+        TaperedHole(top_diameter=5.5, bottom_diameter=3.0, depth=5.0),
+        Keyhole(
+            head_diameter=5.5, shaft_diameter=3.0,
+            length=4.0, depth=5.0,
+        ),
+        CaptiveNutPocket(width_across_flats=5.5, thickness=2.4),
+    ]
+
+    for hole in holes:
+        tol = hole.tolerance
+        assert isinstance(tol, ToleranceProfile), (
+            f"{type(hole).__name__}.tolerance returned {tol!r}, expected ToleranceProfile"
+        )
+        assert tol == expected_prof
+
+        # Keyhole.solid shares the pre-existing _get_keyhole_wire .union() bug
+        # tracked with xfail(strict=True) in tests/test_protocols.py.
+        if isinstance(hole, Keyhole):
+            continue
+        solid = hole.solid
+        assert isinstance(solid, Solid), (
+            f"{type(hole).__name__}.solid returned {type(solid).__name__}, expected Solid"
+        )
+        assert solid.solid_count == 1

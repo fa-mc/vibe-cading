@@ -13,19 +13,24 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+from __future__ import annotations
+
+import math
 from typing import Literal
 
 import cadquery as cq
-import math
-from vibe_cading.mechanical.screws.drives import FastenerDrive, HexDrive, PhillipsDrive, SlottedDrive, TorxDrive
 
-METRIC_SIZES = {
-    "M2":   {"drive_size": 1.5, "drive_depth": 1.0, "torx_size": "T6", "major": 2.0, "clearance": 2.2, "tap": 1.6, "flat_head_dia": 3.8,  "flat_head_h": 1.2, "socket_head_dia": 3.8,  "socket_head_h": 2.0, "pan_head_dia": 4.0, "pan_head_h": 1.6},
-    "M2.5": {"drive_size": 2.0, "drive_depth": 1.3, "torx_size": "T8", "major": 2.5, "clearance": 2.7, "tap": 2.1, "flat_head_dia": 4.7,  "flat_head_h": 1.5, "socket_head_dia": 4.5,  "socket_head_h": 2.5, "pan_head_dia": 5.0, "pan_head_h": 2.1},
-    "M3":   {"drive_size": 2.5, "drive_depth": 1.5, "torx_size": "T10", "major": 3.0, "clearance": 3.2, "tap": 2.5, "flat_head_dia": 5.5,  "flat_head_h": 1.7, "socket_head_dia": 5.5,  "socket_head_h": 3.0, "pan_head_dia": 5.6, "pan_head_h": 2.4},
-    "M4":   {"drive_size": 3.0, "drive_depth": 2.0, "torx_size": "T20", "major": 4.0, "clearance": 4.3, "tap": 3.3, "flat_head_dia": 8.4,  "flat_head_h": 2.7, "socket_head_dia": 7.0,  "socket_head_h": 4.0, "pan_head_dia": 8.0, "pan_head_h": 3.1},
-    "M5":   {"drive_size": 4.0, "drive_depth": 2.5, "torx_size": "T25", "major": 5.0, "clearance": 5.3, "tap": 4.2, "flat_head_dia": 9.3,  "flat_head_h": 2.7, "socket_head_dia": 8.5,  "socket_head_h": 5.0, "pan_head_dia": 9.5, "pan_head_h": 3.7},
-}
+from vibe_cading.geometry import Solid
+from vibe_cading.mechanical.screws.constants import METRIC_SIZES
+from vibe_cading.mechanical.screws.drives import (
+    FastenerDrive,
+    HexDrive,
+    PhillipsDrive,
+    SlottedDrive,
+    TorxDrive,
+)
+from vibe_cading.print_settings import ProfileSpec, resolve_profile
+from vibe_cading.protocols import AssemblyPiece
 
 class MetricMachineScrew:
     """Standard ISO metric machine screws."""
@@ -103,7 +108,7 @@ class MetricMachineScrew:
         )
 
     @property
-    def solid(self) -> cq.Workplane:
+    def solid(self) -> Solid:
         """Generates the positive physical model of the metric screw."""
         shaft = cq.Workplane("XY").circle(self.major_diameter / 2).extrude(-self.length)
 
@@ -115,8 +120,8 @@ class MetricMachineScrew:
             head = cq.Workplane("XY", origin=(0,0,-physical_cone_height)).circle(r2).workplane(offset=physical_cone_height).circle(r1).loft()
             res = shaft.union(head)
             if self.drive is not None:
-                res = res.cut(self.drive.to_cutter())
-            return res
+                res = res.cut(self.drive.to_cutter().to_cadquery())
+            return Solid.from_native(res)
 
         else:
             if self.head_type == "socket":
@@ -128,14 +133,17 @@ class MetricMachineScrew:
                 except:
                     pass
             if self.drive is not None:
-                head = head.cut(self.drive.to_cutter().translate((0, 0, self.head_height)))
-            return shaft.union(head)
+                head = head.cut(
+                    self.drive.to_cutter().to_cadquery().translate((0, 0, self.head_height))
+                )
+            return Solid.from_native(shaft.union(head))
 
-    def to_cutter(self, profile=None, fit: str = "clearance") -> cq.Workplane:
+    def to_cutter(self, profile: ProfileSpec = None, fit: str = "clearance") -> Solid:
         """Generates a boolean subtraction tool (cutter) for this metric screw.
 
-        :param profile: Optional :class:`ToleranceProfile`.  Forwarded to
-            the underlying :class:`CounterboreHole` which reads
+        :param profile: Optional :class:`ToleranceProfile`, profile name
+            string, or ``None`` (resolved via :func:`resolve_profile`).
+            Forwarded to the underlying :class:`CounterboreHole` which reads
             ``profile.free.radial`` (shaft inflation) and
             ``profile.free.axial`` (head recess depth).
         :param fit: ``"clearance"``, ``"tap"``, or ``"interference"`` —
@@ -153,14 +161,7 @@ class MetricMachineScrew:
             raise ValueError(f"Unknown fit: {fit}")
 
         from vibe_cading.mechanical.holes import CounterboreHole
-        # B1 (TL review 2026-05-14): mirror the sibling fallback pattern so a
-        # caller that uses the protocol's documented default (``profile=None``)
-        # does not crash inside CounterboreHole at the ``profile.free.radial``
-        # dereference.  This matches WoodScrew / PlasticsScrew / SetScrew /
-        # ImperialMachineScrew.  Geometry-neutral when build.toml-routed callers
-        # already plumb a profile; restores docs/screws.md canonical example.
-        from vibe_cading.print_settings import get_profile
-        prof = profile if profile is not None else get_profile()
+        prof = resolve_profile(profile)
 
         hole = CounterboreHole(
             shaft_diameter=shaft_dia,
@@ -171,10 +172,10 @@ class MetricMachineScrew:
             head_angle=self.head_angle if self.head_type == "flat" else 90.0,
             profile=prof,
         )
-        return hole.to_cutter()
+        return Solid.from_native(hole.to_cutter())
 
     @classmethod
-    def demo(cls, **kwargs) -> list[tuple[cq.Workplane, str, str]]:
+    def demo(cls, **kwargs) -> list[AssemblyPiece]:
         """Show three M3-10 screws: socket/hex, flat/phillips, pan/torx."""
         screw1 = cls.from_size("M3", length=10, head_type="socket", drive_type="hex")
         screw2 = cls.from_size("M3", length=10, head_type="flat", drive_type="phillips")

@@ -43,7 +43,7 @@ PLAY = 0.2
 
 
 def _bbox(block: LegoBlock):
-    return block.solid.val().BoundingBox()
+    return block.solid.bounding_box()
 
 
 def test_default_is_2x3_brick() -> None:
@@ -77,7 +77,7 @@ def test_footprint_formula(sx: int, sy: int) -> None:
 def test_single_solid_matrix(sx: int, sy: int, plates: int, studded: bool) -> None:
     """Every configuration — incl. the no-tube 1xN / 1x1 cases — is one solid."""
     block = LegoBlock(sx, sy, plates=plates, studded=studded)
-    assert len(block.solid.solids().vals()) == 1
+    assert block.solid.solid_count == 1
 
 
 @pytest.mark.parametrize(
@@ -120,7 +120,7 @@ def _analytic_volume(b: LegoBlock) -> float:
 def test_volume_matches_analytic(sx: int, sy: int, plates: int, studded: bool) -> None:
     """Built-solid volume equals the analytic model incl. the tube-annulus term."""
     b = LegoBlock(sx, sy, plates=plates, studded=studded)
-    assert b.solid.val().Volume() == pytest.approx(_analytic_volume(b), rel=1e-3)
+    assert b.solid.volume == pytest.approx(_analytic_volume(b), rel=1e-3)
 
 
 def test_factory_equivalence() -> None:

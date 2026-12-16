@@ -13,9 +13,15 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import cadquery as cq
+from __future__ import annotations
+
 from dataclasses import dataclass
 import math
+
+import cadquery as cq
+
+from vibe_cading.geometry import Solid
+
 
 @dataclass
 class RibbedKnob:
@@ -36,7 +42,7 @@ class RibbedKnob:
     d_shaft_flat_depth: float = 1.0 
     
     @property
-    def solid(self) -> cq.Workplane:
+    def solid(self) -> Solid:
         """
         Returns the solid knob geometry.
         """
@@ -107,4 +113,4 @@ class RibbedKnob:
             )
             shaft_cutter = shaft_cutter - d_flat_cutter
             
-        return knob - shaft_cutter
+        return Solid.from_native(knob - shaft_cutter)

@@ -17,12 +17,12 @@
 
 from __future__ import annotations
 
-from typing import Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-import cadquery as cq
-
-from vibe_cading.rc.wheels.hub_interfaces import HubInterface
-from vibe_cading.rc.wheels.specs import WheelSpec
+if TYPE_CHECKING:
+    from vibe_cading.geometry.solid import Solid
+    from vibe_cading.rc.wheels.hub_interfaces import HubInterface
+    from vibe_cading.rc.wheels.specs import WheelSpec
 
 
 @runtime_checkable
@@ -39,8 +39,8 @@ class WheelFace(Protocol):
     """
 
     @property
-    def solid(self) -> cq.Workplane:
-        """Standalone single-solid CadQuery geometry of the face."""
+    def solid(self) -> Solid:
+        """Standalone single-solid geometry of the face."""
         ...
 
     @property
@@ -56,7 +56,7 @@ class WheelFace(Protocol):
     def build_web_solid(
         self,
         outer_overlap: float = 0.6,
-        rear_gusset: cq.Workplane | None = None,
-    ) -> cq.Workplane:
+        rear_gusset: Solid | None = None,
+    ) -> Solid:
         """Build the structural face web ready to union into the rim barrel."""
         ...

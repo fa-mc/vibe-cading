@@ -63,10 +63,13 @@ Top Face LEGO holes (Technic pin and axle grid)
     These holes cut downwards from Z = 21.2 down to Z = 13.2.
 """
 
+from __future__ import annotations
+
 import math
 
 import cadquery as cq
 
+from vibe_cading.geometry import Solid
 from vibe_cading.lego.constants import PIN_HOLE_DIAMETER, STUD_PITCH
 from vibe_cading.lego.cutters.technic_axle_hole import TechnicAxleHole
 from vibe_cading.lego.cutters.technic_pin_hole import TechnicPinHole
@@ -76,6 +79,7 @@ from vibe_cading.cq_utils import cut_at_positions, cylinder
 from vibe_cading.lego_adapters._wall_helpers import orient_to_neg_x, orient_to_pos_x
 from vibe_cading.mechanical.holes import CounterboreHole
 from vibe_cading.print_settings import ToleranceProfile, FitGrade
+from vibe_cading.protocols import AssemblyPiece
 
 
 # Zero-clearance profile used for the dimensioned countersunk screw holes in
@@ -129,7 +133,7 @@ def _build_countersunk_screw_cutter(
         head_type="cone",
         head_angle=desired_angle,
         profile=_ZERO_TOL,
-    ).to_cutter()
+    ).to_cutter().to_cadquery()
     # CounterboreHole.to_cutter() is anchored at Z = 0 extending −Z; mirror so
     # it extends +Z, then translate to the call-site origin.
     cutter = raw_cutter.mirror("XY").translate(center)
@@ -281,7 +285,7 @@ class ServoMountBase:
         self.arm_inner_x = arm_inner_x
         self.top_pin_positions = top_pin_positions
 
-        self._solid = self._build()
+        self._solid: Solid = self._build()
 
     # ── helpers ─────────────────────────────────────────────────────────────
 
@@ -291,7 +295,7 @@ class ServoMountBase:
 
     # ── build pipeline ───────────────────────────────────────────────────────
 
-    def _build(self) -> cq.Workplane:
+    def _build(self) -> Solid:
         part = self._outer_shell()
         part = self._cut_shaft_hole(part)
         part = self._cut_servo_cavity(part)
@@ -302,7 +306,7 @@ class ServoMountBase:
         part = self._cut_back_corners(part)
 
         assert len(part.solids().vals()) == 1, "Expected single solid, got multiple pieces"
-        return part
+        return Solid.from_native(part)
 
     # ── 1. Outer shell ───────────────────────────────────────────────────────
 
@@ -336,6 +340,7 @@ class ServoMountBase:
         # signature reads that clearance off ``self.cutter_clearance``.
         servo_cutter = (
             servo_ref.to_cutter()
+            .to_cadquery()
             .translate((0, self.servo_center_y, z_shift))
         )
         return part.cut(servo_cutter)
@@ -354,7 +359,7 @@ class ServoMountBase:
         # The standard TechnicPinHole has counterbores on both ends, which would pierce
         # and scar the inner servo cavity walls because it intersects the collar space.
         # Profile-awareness inherited from TechnicPinHole.__init__ default fit="slip".
-        base_bore = TechnicPinHole(depth=STUD_PITCH, counterbore_depth=0.0).solid
+        base_bore = TechnicPinHole(depth=STUD_PITCH, counterbore_depth=0.0).solid.to_cadquery()
         cb_bottom = cylinder(TECHNIC_PIN_CB_DIAMETER / 2, TECHNIC_PIN_CB_DEPTH, center=(0, 0, 0))
         cutter = base_bore.union(cb_bottom)
 
@@ -408,9 +413,9 @@ class ServoMountBase:
         depth = self.total_height - z0
 
         # We need an infinite cut to ensure cutters cleanly pierce Z=21.2 without coincident face artifacts
-        axle_cutter = TechnicAxleHole(depth=depth + 1.0).solid
+        axle_cutter = TechnicAxleHole(depth=depth + 1.0).solid.to_cadquery()
 
-        base_pin = TechnicPinHole.standard(depth=depth).solid
+        base_pin = TechnicPinHole.standard(depth=depth).solid.to_cadquery()
         top_cb_overcut = cylinder(TECHNIC_PIN_CB_DIAMETER / 2, 2.0, center=(0, 0, depth))
         pin_cutter = base_pin.union(top_cb_overcut)
 
@@ -444,7 +449,7 @@ class ServoMountBase:
 
         # DovetailJoint bakes a 1 mm entry overlap into ``to_cutter`` — the
         # host body's external face sits well past this, so volume parity holds.
-        socket_cutter = joint.to_cutter()
+        socket_cutter = joint.to_cutter().to_cadquery()
 
         # Extrude vertically just enough to house the half-height (3.0mm) clamp pin (plus 0.2mm Z clearance)
         # This leaves the upper half of the base's locking face intact.
@@ -504,11 +509,11 @@ class ServoMountBase:
 
 
     @property
-    def solid(self) -> cq.Workplane:
+    def solid(self) -> Solid:
         return self._solid
 
     @classmethod
-    def demo(cls, **kwargs) -> list[tuple[cq.Workplane, str, str]]:
+    def demo(cls, **kwargs) -> list[AssemblyPiece]:
         """Show a default ServoMountBase + matched ServoMountClamp."""
         base = cls()
         clamp = ServoMountClamp(
@@ -539,9 +544,9 @@ class ServoMountClamp:
         self.tail_hw = ServoMountBase.DOVETAIL_TAIL_HW
         # Center the screw holes in the main clamp arm thickness
         self.hole_x = (self.outer_x + self.arm_inner_x) / 2.0
-        self._solid = self._build()
+        self._solid: Solid = self._build()
 
-    def _build(self) -> cq.Workplane:
+    def _build(self) -> Solid:
         # Base dimensions (in assembly coordinates):
         # We start the clamp deep inside the base's locking steps.
         # Apply a 0.05 mm Y-axis clearance gap for the primary planar mating face
@@ -586,7 +591,7 @@ class ServoMountClamp:
             clearance=0.0
         )
 
-        pin_tool = joint.male(overlap=1.0)
+        pin_tool = joint.male(overlap=1.0).to_cadquery()
         
         pin_right = (
             pin_tool
@@ -617,10 +622,10 @@ class ServoMountClamp:
         clamp = clamp.cut(tab_cutter)
 
         assert len(clamp.solids().vals()) == 1, "Expected single solid, got multiple pieces"
-        return clamp
+        return Solid.from_native(clamp)
 
     @property
-    def solid(self) -> cq.Workplane:
+    def solid(self) -> Solid:
         return self._solid
 
 
@@ -637,10 +642,10 @@ class ServoMountAssembly:
             outer_x=self.base.outer_size / 2,
             arm_inner_x=self.base.arm_inner_x
         )
-        self._solid = cq.Workplane("XY").add(self.base.solid).add(self.clamp.solid)
+        self._solid: Solid = Solid.compound((self.base.solid, self.clamp.solid))
 
     @property
-    def solid(self) -> cq.Workplane:
+    def solid(self) -> Solid:
         return self._solid
 
 

@@ -58,10 +58,10 @@ axle-bore-related feature of its own at all.
 
 from __future__ import annotations
 
-import cadquery as cq
-
+from vibe_cading.geometry import Solid
 from vibe_cading.lego_adapters.axle_hex_hub.compression_collet import AxleCompressionCollet
 from vibe_cading.lego_adapters.axle_hex_hub.hex_insert_hub import HexInsertHub
+from vibe_cading.print_settings import ProfileSpec
 
 
 class AxleHexHubAdapter:
@@ -118,10 +118,11 @@ class AxleHexHubAdapter:
         Fixed boolean-robustness overlap (mm) applied at the flush join
         between the two components. Default 0.02 mm -- not profile-derived,
         since this is not a printed-vs-printed mating fit.
-    profile : str | None
-        Tolerance profile name from ``print_profiles.json``, forwarded to
-        both component classes so the whole fused body reads one consistent
-        tolerance profile. ``None`` uses the globally-configured default.
+    profile : ProfileSpec
+        Tolerance profile (``ToleranceProfile``, profile name from
+        ``print_profiles.json``, or ``None``), forwarded to both component
+        classes so the whole fused body reads one consistent tolerance
+        profile. ``None`` uses the globally-configured default.
     """
 
     def __init__(
@@ -147,12 +148,12 @@ class AxleHexHubAdapter:
         insert_diameter: float = 5.0,
         insert_length: float = 5.0,
         overlap_eps: float = 0.02,
-        profile: str | None = None,
+        profile: ProfileSpec = None,
     ) -> None:
         self.overlap_eps = float(overlap_eps)
-        # Forward the same `profile` argument (name or None) to both
-        # components so they each resolve an identical ToleranceProfile and
-        # the whole fused body reads one consistent tolerance profile.
+        # Forward the same `profile` argument to both components so they
+        # each resolve an identical ToleranceProfile and the whole fused
+        # body reads one consistent tolerance profile.
         self.collet = AxleCompressionCollet(
             collet_od=collet_od,
             height=collet_height,
@@ -179,19 +180,19 @@ class AxleHexHubAdapter:
             insert_length=insert_length,
             profile=profile,
         )
-        self._solid = self._build()
+        self._solid: Solid = self._build()
 
     # ── Build ───────────────────────────────────────────────────────────
 
-    def _build(self) -> cq.Workplane:
+    def _build(self) -> Solid:
         # HexInsertHub needs no translation -- its own local Z = 0 (bottom
         # face) already sits at the assembly's Z = 0.
-        hex_part = self.hex_hub.solid
+        hex_part = self.hex_hub.solid.to_cadquery()
 
         # AxleCompressionCollet is translated so its top (solid, joint-side)
         # face lands overlap_eps past global Z = 0, rather than exactly
         # coincident with it (design brief Assembly Datum).
-        collet_positioned = self.collet.solid.translate(
+        collet_positioned = self.collet.solid.to_cadquery().translate(
             (0, 0, -self.collet.height + self.overlap_eps)
         )
 
@@ -202,11 +203,11 @@ class AxleHexHubAdapter:
             ".union() between HexInsertHub and AxleCompressionCollet did "
             "not produce a single contiguous body. Check overlap_eps."
         )
-        return fused
+        return Solid.from_native(fused)
 
     @property
-    def solid(self) -> cq.Workplane:
-        """The fused CadQuery solid.  Z = 0 is the flush join between the
+    def solid(self) -> Solid:
+        """The fused solid.  Z = 0 is the flush join between the
         hex-insert-hub and compression-collet regions (see module docstring
         for the full coordinate span)."""
         return self._solid

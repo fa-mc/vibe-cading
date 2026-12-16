@@ -31,9 +31,11 @@ from pathlib import Path
 
 import pytest
 from OCP.Bnd import Bnd_Box
+from OCP.BRep import BRep_Tool
 from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon
 from OCP.BRepBndLib import BRepBndLib
 from OCP.BRepFilletAPI import BRepFilletAPI_MakeFillet
+from OCP.BRepMesh import BRepMesh_IncrementalMesh
 from OCP.BRepPrimAPI import (
     BRepPrimAPI_MakeBox,
     BRepPrimAPI_MakeCone,
@@ -43,6 +45,7 @@ from OCP.BRepPrimAPI import (
 from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt, gp_Vec
 from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE
 from OCP.TopExp import TopExp_Explorer
+from OCP.TopLoc import TopLoc_Location
 from OCP.TopoDS import TopoDS
 
 from vibe_cading.geometry import Solid
@@ -153,9 +156,28 @@ def test_c1_45deg_bed_chamfer_passes_at_45_fails_at_40():
     assert DC.check_overhangs(cyl, max_overhang_deg=40.0)["non_bridge_area_mm2"] > 0.0
 
 
-def test_c1_reversed_face_normal_and_is_relative_tessellation_parity():
-    from vibe_cading.geometry.solid import _tessellate_occ_shape
+def _count_ocp_triangles(
+    shape,
+    tolerance: float,
+    *,
+    is_relative: bool,
+    angular_tolerance: float = 0.1,
+) -> int:
+    """Mesh *shape* directly with ``BRepMesh_IncrementalMesh`` and sum face triangles."""
+    BRepMesh_IncrementalMesh(shape, tolerance, is_relative, angular_tolerance, True)
+    total = 0
+    exp = TopExp_Explorer(shape, TopAbs_FACE)
+    while exp.More():
+        face = TopoDS.Face_s(exp.Current())
+        loc = TopLoc_Location()
+        poly = BRep_Tool.Triangulation_s(face, loc)
+        if poly is not None:
+            total += poly.NbTriangles()
+        exp.Next()
+    return total
 
+
+def test_c1_reversed_face_normal_and_is_relative_tessellation_parity():
     # Top face of a bed-resting box is upward (+Z); reversed orientation flips normal to -Z.
     box = _box_on_bed(10.0, 10.0, 5.0)
     top_face = None
@@ -171,11 +193,28 @@ def test_c1_reversed_face_normal_and_is_relative_tessellation_parity():
     reversed_face = TopoDS.Face_s(top_face.Reversed())
     assert DC._face_normal(reversed_face)[2] == pytest.approx(-1.0)
 
-    # _tessellate_occ_shape(occ, tol) matches Solid.tessellate(tol) (isRelative=True parity)
-    v_solid, t_solid = box.tessellate(0.05)
-    v_occ, t_occ = _tessellate_occ_shape(box.to_ocp(), 0.05)
-    assert len(v_occ) == len(v_solid)
-    assert t_occ == t_solid
+    # Non-tautological falsifier for isRelative=True on curved pure-OCP cylinders:
+    # use fresh TopoDS_Shape instances per call (BRepMesh caches triangulation on
+    # the shape) across regimes where isRelative=True and isRelative=False diverge.
+    for tol, ang_tol in ((0.05, 0.5), (0.001, 0.1)):
+        _, t_solid = Solid(BRepPrimAPI_MakeCylinder(10.0, 20.0).Shape()).tessellate(
+            tol, angular_tolerance=ang_tol
+        )
+        n_rel = _count_ocp_triangles(
+            BRepPrimAPI_MakeCylinder(10.0, 20.0).Shape(),
+            tol,
+            is_relative=True,
+            angular_tolerance=ang_tol,
+        )
+        n_abs = _count_ocp_triangles(
+            BRepPrimAPI_MakeCylinder(10.0, 20.0).Shape(),
+            tol,
+            is_relative=False,
+            angular_tolerance=ang_tol,
+        )
+        assert n_rel != n_abs, f"Regime tol={tol}, ang={ang_tol} failed to distinguish isRelative"
+        assert len(t_solid) == n_rel
+        assert len(t_solid) != n_abs
 
 
 # --------------------------------------------------------------------------
@@ -540,23 +579,26 @@ def test_dfam_cadquery_models():
     from vibe_cading.lego.technic_beam import LegoTechnicBeam
     from vibe_cading.mechanical.holes import ClearanceHole, TeardropHole
 
+    # Direct CadQuery tessellation parity on curved cylinders (including regimes
+    # where isRelative=True differs from isRelative=False).
+    for tol, ang_tol in ((0.05, 0.1), (0.05, 0.5), (0.001, 0.1)):
+        _, t_solid = Solid.from_native(BRepPrimAPI_MakeCylinder(10.0, 20.0).Shape()).tessellate(
+            tol, angular_tolerance=ang_tol
+        )
+        _, t_cq = cq.Shape(BRepPrimAPI_MakeCylinder(10.0, 20.0).Shape()).tessellate(
+            tol, angularTolerance=ang_tol
+        )
+        assert len(t_solid) == len(t_cq)
+
     block = _box_on_bed(20, 20, 20)
-    td_cutter = Solid.from_native(
-        TeardropHole(diameter=6.0, depth=20.0).to_cutter().rotate((0, 0, 0), (1, 0, 0), 90).translate((0, 0, 10))
-    )
-    rd_cutter = Solid.from_native(
-        ClearanceHole(diameter=6.0, depth=20.0).to_cutter().rotate((0, 0, 0), (1, 0, 0), 90).translate((0, 0, 10))
-    )
+    td_cutter = TeardropHole(diameter=6.0, depth=20.0).to_cutter().rotate("X", 90).translate((0, 0, 10))
+    rd_cutter = ClearanceHole(diameter=6.0, depth=20.0).to_cutter().rotate("X", 90).translate((0, 0, 10))
     assert DC.check_overhangs(block.cut(td_cutter), max_overhang_deg=45.0)["non_bridge_area_mm2"] == pytest.approx(0.0, abs=1e-4)
     assert DC.check_overhangs(block.cut(rd_cutter), max_overhang_deg=45.0)["non_bridge_area_mm2"] > 10.0
 
     # TeardropHole(angle=30 vs 60)
-    td_pass = Solid.from_native(
-        TeardropHole(diameter=6.0, depth=20.0, angle=30.0).to_cutter().rotate((0, 0, 0), (1, 0, 0), 90).translate((0, 0, 10))
-    )
-    td_fail = Solid.from_native(
-        TeardropHole(diameter=6.0, depth=20.0, angle=60.0).to_cutter().rotate((0, 0, 0), (1, 0, 0), 90).translate((0, 0, 10))
-    )
+    td_pass = TeardropHole(diameter=6.0, depth=20.0, angle=30.0).to_cutter().rotate("X", 90).translate((0, 0, 10))
+    td_fail = TeardropHole(diameter=6.0, depth=20.0, angle=60.0).to_cutter().rotate("X", 90).translate((0, 0, 10))
     assert DC.check_overhangs(block.cut(td_pass), max_overhang_deg=45.0)["non_bridge_area_mm2"] == pytest.approx(0.0, abs=1e-4)
     res_fail = DC.check_overhangs(block.cut(td_fail), max_overhang_deg=45.0)
     assert res_fail["ok"] is False
@@ -567,7 +609,8 @@ def test_dfam_cadquery_models():
         TeardropHole(diameter=5.0, depth=10.0, angle=True)
 
     # LegoTechnicBeam(3): 3 pin bores + 3 coaxial counterbore pairs = 6 hole groups
-    beam = Solid.from_native(LegoTechnicBeam(length_in_studs=3).solid)
+    beam = LegoTechnicBeam(length_in_studs=3).solid
+    assert isinstance(beam, Solid)
     res_beam = DC.check_small_holes(beam, nozzle=0.4)
     assert res_beam["ok"] is True
     assert res_beam["flagged_count"] == 0
@@ -579,7 +622,7 @@ def test_dfam_cadquery_models():
 
     # ClearanceHole(Ø0.8) cut -> flagged by C3b
     cut_hole = _box_on_bed(10, 10, 5).cut(
-        Solid.from_native(ClearanceHole(diameter=0.8, depth=5.0).to_cutter().translate((0, 0, 5)))
+        ClearanceHole(diameter=0.8, depth=5.0).to_cutter().translate((0, 0, 5))
     )
     assert DC.check_small_holes(cut_hole, nozzle=0.4)["ok"] is False
 

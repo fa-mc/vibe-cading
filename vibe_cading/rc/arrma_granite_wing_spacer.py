@@ -43,8 +43,9 @@ from typing import Literal
 
 import cadquery as cq
 
+from vibe_cading.geometry import Solid
 from vibe_cading.mechanical.screws.metric import METRIC_SIZES
-from vibe_cading.print_settings import ToleranceProfile, get_profile
+from vibe_cading.print_settings import ProfileSpec, ToleranceProfile, resolve_profile
 
 # ── DfAM process baseline constants (0.4 mm nozzle, 0.2 mm layers) ───────────
 EXTRUSION_WIDTH: float = 0.45
@@ -96,13 +97,6 @@ _VALUE_DOC = {
         "none":     "unbridged annular counterbore step (requires support or serves as a DfAM C2 baseline)",
     },
 }
-
-
-def _resolve_profile(profile: ToleranceProfile | str | None) -> ToleranceProfile:
-    """Resolve None, profile name string, or ToleranceProfile instance."""
-    if isinstance(profile, ToleranceProfile):
-        return profile
-    return get_profile(profile)
 
 
 class ArrmaGraniteWingSpacer:
@@ -186,9 +180,9 @@ class ArrmaGraniteWingSpacer:
         ``Z = counterbore_depth``: ``"stepped"`` (OH5(b) two-layer slot-then-square
         bridge), ``"membrane"`` (OH5(a) single-layer sacrificial plug), or
         ``"none"`` (plain annular step).
-    profile : ToleranceProfile | str | None
-        Tolerance profile or profile name passed to
-        :func:`vibe_cading.print_settings.get_profile`. ``None`` uses the
+    profile : ProfileSpec
+        Tolerance profile or profile name resolved via
+        :func:`vibe_cading.print_settings.resolve_profile`. ``None`` uses the
         active project default (``PRINT_PROFILE`` env or ``"fdm_standard"``).
     """
 
@@ -220,7 +214,7 @@ class ArrmaGraniteWingSpacer:
         honeycomb_wall: float = DEFAULT_HONEYCOMB_WALL,
         honeycomb_web_thickness: float = DEFAULT_HONEYCOMB_WEB_THICKNESS,
         counterbore_bridge: Literal["stepped", "membrane", "none"] = "stepped",
-        profile: ToleranceProfile | str | None = None,
+        profile: ProfileSpec = None,
     ) -> None:
         self.thickness = float(thickness)
         self.hole_spacing = float(hole_spacing)
@@ -251,12 +245,12 @@ class ArrmaGraniteWingSpacer:
         self._profile = profile
 
         self._validate()
-        self._solid = self._build()
+        self._solid: Solid = self._build()
 
     @property
     def tolerance(self) -> ToleranceProfile:
         """Resolved :class:`~vibe_cading.print_settings.ToleranceProfile`."""
-        return _resolve_profile(self._profile)
+        return resolve_profile(self._profile)
 
     @property
     def end_column_width(self) -> float:
@@ -302,8 +296,8 @@ class ArrmaGraniteWingSpacer:
         return self.thickness - self.center_groove_depth
 
     @property
-    def solid(self) -> cq.Workplane:
-        """Valid single-solid CadQuery Workplane of the wing spacer."""
+    def solid(self) -> Solid:
+        """Valid single-solid of the wing spacer."""
         return self._solid
 
     def _arm_geometry(self) -> tuple[float, float]:
@@ -891,7 +885,7 @@ class ArrmaGraniteWingSpacer:
 
         return window_edges, spine_arm_edges, arm_cap_edges
 
-    def _build(self) -> cq.Workplane:
+    def _build(self) -> Solid:
         """Construct the Open-X spacer solid with compact center spine and ``+Z`` Y-groove."""
         theta_rad, half_len = self._arm_geometry()
         theta_deg = math.degrees(theta_rad)
@@ -975,4 +969,4 @@ class ArrmaGraniteWingSpacer:
         solids = body.solids().vals()
         assert len(solids) == 1, f"Expected single solid, got {len(solids)}"
         assert body.val().isValid(), "Constructed ArrmaGraniteWingSpacer solid is invalid"
-        return body
+        return Solid.from_native(body)

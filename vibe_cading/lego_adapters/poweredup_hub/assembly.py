@@ -103,8 +103,6 @@ its bottom rim, seated on the Cover's inner (top) face --
 
 from __future__ import annotations
 
-import cadquery as cq
-
 from vibe_cading.lego_adapters.poweredup_hub.battery_tray import (
     PoweredUpHubBatteryTray,
 )
@@ -113,17 +111,18 @@ from vibe_cading.lego_adapters.poweredup_hub.battery_tray_cap import (
 )
 from vibe_cading.lego_adapters.poweredup_hub.cover import PoweredUpHubCover
 from vibe_cading.lego_adapters.poweredup_hub.housing import PoweredUpHubHousing
-from vibe_cading.print_settings import ToleranceProfile
+from vibe_cading.print_settings import ProfileSpec
+from vibe_cading.protocols import AssemblyPiece
 
 
 def assemble(
-    profile: ToleranceProfile | str | None = None,
-) -> list[tuple[cq.Workplane, str, str]]:
+    profile: ProfileSpec = None,
+) -> list[AssemblyPiece]:
     """Housing + Cover + Tray + strap Cap, seated as they seat when closed.
 
     ``profile`` forwards to all four parts' own ``profile`` constructor
     argument (each resolves ``None`` to the process-global default via
-    :func:`vibe_cading.print_settings.get_profile`), so a caller can render
+    :func:`vibe_cading.print_settings.resolve_profile`), so a caller can render
     the seated assembly under a non-default tolerance profile. This is the
     repo's first ``assemble()`` -- per *Assembly modules* in
     ``vibe/INSTRUCTIONS.md``, its signature is the convention future

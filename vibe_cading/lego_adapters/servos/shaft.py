@@ -34,8 +34,11 @@ from __future__ import annotations
 
 import cadquery as cq
 
+from vibe_cading.geometry import Solid
 from vibe_cading.lego_adapters.servos.cam_utils import SPRING_OD
 from vibe_cading.lego.cutters.technic_axle_hole import TechnicAxleHole
+from vibe_cading.print_settings import ProfileSpec, resolve_profile
+from vibe_cading.protocols import AssemblyPiece
 
 
 class Shaft:
@@ -64,9 +67,9 @@ class Shaft:
         self.shaft_bore_r        = shaft_bore_r
         self.axle_hole_depth     = axle_hole_depth
 
-        self._solid = self._build()
+        self._solid: Solid = self._build()
 
-    def _build(self) -> cq.Workplane:
+    def _build(self) -> Solid:
         # Full solid main cylinder
         part = (
             cq.Workplane("XY")
@@ -95,34 +98,51 @@ class Shaft:
         # Top Lego cross-axle hole
         axle_hole = TechnicAxleHole(depth=self.axle_hole_depth)
         cutter = (
-            axle_hole.solid
+            axle_hole.solid.to_cadquery()
             .rotate((0, 0, 0), (0, 0, 1), 45)
             .translate((0, 0, self.height - self.axle_hole_depth))
         )
         part = part.cut(cutter)
 
-        return part
+        return Solid.from_native(part)
 
     @property
-    def solid(self) -> cq.Workplane:
+    def solid(self) -> Solid:
         return self._solid
 
-    def to_cutter(self, clearance: float = 0.15, extend_up: float = 0.0, extend_down: float = 0.0) -> cq.Workplane:
+    def to_cutter(
+        self,
+        profile: ProfileSpec = None,
+        *,
+        clearance: float | None = None,
+        extend_up: float = 0.0,
+        extend_down: float = 0.0,
+    ) -> Solid:
         """Return a simplified solid for boolean cuts, expanded by clearance.
-        
+
+        When ``clearance`` is ``None``, the radial clearance is resolved from
+        ``profile`` via :func:`~vibe_cading.print_settings.resolve_profile`
+        (``free.radial``, equal to ``0.15 mm`` under ``fdm_standard``).
+        Passing an explicit ``clearance`` overrides the profile.
+
         This omits the internal spline socket and axle hole so that cutting
         from a mount leaves a clean, hollow cylindrical bore. The cutter is
         extended slightly along Z to ensure clean boolean operations.
         """
-        return (
+        radial = (
+            resolve_profile(profile).free.radial
+            if clearance is None
+            else float(clearance)
+        )
+        return Solid.from_native(
             cq.Workplane("XY")
             .transformed(offset=cq.Vector(0, 0, -0.1 - extend_down))
-            .circle(self.outer_r + clearance)
+            .circle(self.outer_r + radial)
             .extrude(self.height + 0.2 + extend_up + extend_down)
         )
 
     @classmethod
-    def demo(cls, **kwargs) -> list[tuple[cq.Workplane, str, str]]:
+    def demo(cls, **kwargs) -> list[AssemblyPiece]:
         """Show a default rigid Shaft (servo-to-Lego axle adapter)."""
         shaft = cls()
         return [(shaft.solid, "Rigid Shaft", "silver")]

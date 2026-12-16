@@ -13,11 +13,16 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import cadquery as cq
+from __future__ import annotations
+
 from dataclasses import dataclass
 import math
 
-from vibe_cading.print_settings import ToleranceProfile
+import cadquery as cq
+
+from vibe_cading.geometry import Solid
+from vibe_cading.print_settings import ProfileSpec, resolve_profile
+from vibe_cading.protocols import AssemblyPiece
 
 
 # Class-level overcut bake — through-hole pattern; the cutter extends
@@ -43,7 +48,7 @@ class HexVentilationGrille:
     _THROUGH: bool = True
 
     @classmethod
-    def demo(cls, **kwargs) -> list[tuple[cq.Workplane, str, str]]:
+    def demo(cls, **kwargs) -> list[AssemblyPiece]:
         """Show a hex grille beside a slotted grille (50x50 each, side-by-side)."""
         hex_grille = cls(hex_radius=4.0, spacing=2.0)
         slot_grille = SlottedVentilationGrille(
@@ -55,24 +60,30 @@ class HexVentilationGrille:
         ]
 
     @property
-    def solid(self) -> cq.Workplane:
+    def solid(self) -> Solid:
         """Solid rectangular plate with hexagonal vent holes punched through.
 
         Centred on the origin at Z=0, extruding upwards.
         """
-        base = cq.Workplane("XY").box(self.width, self.length, self.thickness, centered=(True, True, False))
-        return base - self.to_cutter()
+        base = Solid.from_native(
+            cq.Workplane("XY").box(
+                self.width, self.length, self.thickness, centered=(True, True, False)
+            )
+        )
+        return base.cut(self.to_cutter())
 
-    def to_cutter(self, profile: ToleranceProfile | None = None) -> cq.Workplane:
+    def to_cutter(self, profile: ProfileSpec = None) -> Solid:
         """Subtractive cutter geometry for the hexagonal hole pattern.
 
         Through-hole cutter — extends symmetrically in Z by
         ``_THROUGH_OVERCUT`` to guarantee clean boolean cuts past both
         host faces.
 
-        :param profile: Currently unused — pattern dimensions are fully
-            constructor-driven.  Accepted to satisfy ``CutterProtocol``.
+        :param profile: Validated via :func:`resolve_profile` for
+            ``CutterProtocol`` conformance; pattern dimensions are fully
+            constructor-driven.
         """
+        resolve_profile(profile)
         thickness = self.thickness
         overcut = _THROUGH_OVERCUT  # baked per-class (_THROUGH = True)
 
@@ -100,7 +111,7 @@ class HexVentilationGrille:
                     pts.append((x, y))
 
         if not pts:
-            return cq.Workplane("XY")
+            return Solid.empty()
 
         cutter = (
             cq.Workplane("XY")
@@ -109,7 +120,7 @@ class HexVentilationGrille:
             .polygon(6, self.hex_radius * 2)  # polygon takes circumdiameter
             .extrude(thickness + 2 * overcut)
         )
-        return cutter
+        return Solid.from_native(cutter)
 
 
 @dataclass
@@ -128,23 +139,29 @@ class SlottedVentilationGrille:
     _THROUGH: bool = True
 
     @property
-    def solid(self) -> cq.Workplane:
+    def solid(self) -> Solid:
         """Solid rectangular plate with slotted vent holes cut out of it.
 
         Centres the plate on the origin at Z=0, extruding upwards.
         """
-        base = cq.Workplane("XY").box(self.width, self.length, self.thickness, centered=(True, True, False))
-        return base - self.to_cutter()
+        base = Solid.from_native(
+            cq.Workplane("XY").box(
+                self.width, self.length, self.thickness, centered=(True, True, False)
+            )
+        )
+        return base.cut(self.to_cutter())
 
-    def to_cutter(self, profile: ToleranceProfile | None = None) -> cq.Workplane:
+    def to_cutter(self, profile: ProfileSpec = None) -> Solid:
         """Subtractive cutter geometry for the slotted hole pattern.
 
         Through-hole cutter — extends symmetrically in Z by
         ``_THROUGH_OVERCUT``.
 
-        :param profile: Currently unused — pattern dimensions are
-            constructor-driven.  Accepted to satisfy ``CutterProtocol``.
+        :param profile: Validated via :func:`resolve_profile` for
+            ``CutterProtocol`` conformance; pattern dimensions are fully
+            constructor-driven.
         """
+        resolve_profile(profile)
         thickness = self.thickness
         overcut = _THROUGH_OVERCUT
 
@@ -158,7 +175,7 @@ class SlottedVentilationGrille:
                 pts.append((x, 0))
 
         if not pts:
-            return cq.Workplane("XY")
+            return Solid.empty()
 
         cutter = (
             cq.Workplane("XY")
@@ -167,4 +184,4 @@ class SlottedVentilationGrille:
             .slot2D(self.slot_length, self.slot_width)
             .extrude(thickness + 2 * overcut)
         )
-        return cutter
+        return Solid.from_native(cutter)

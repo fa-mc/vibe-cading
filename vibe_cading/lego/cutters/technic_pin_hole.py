@@ -13,12 +13,17 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+from __future__ import annotations
+
 from typing import Literal
 
 import cadquery as cq
-from vibe_cading.lego.constants import PIN_HOLE_DIAMETER
+
 from vibe_cading.cq_utils import cylinder
-from vibe_cading.print_settings import ToleranceProfile, get_profile
+from vibe_cading.geometry import Solid
+from vibe_cading.lego.constants import PIN_HOLE_DIAMETER
+from vibe_cading.print_settings import ProfileSpec, resolve_profile
+from vibe_cading.protocols import AssemblyPiece
 
 
 # Standard Technic counterbore spec (measured from STP loose-fit file)
@@ -148,9 +153,9 @@ class TechnicPinHole:
         depth: float,
         *,
         fit: Literal["free", "slip", "press"] = "slip",
-        profile: ToleranceProfile | str | None = None,
+        profile: ProfileSpec = None,
         counterbore_ends: Literal["both", "entry", "none"] = "both",
-    ) -> "TechnicPinHole":
+    ) -> TechnicPinHole:
         """Factory: standard Technic pin hole with default counterbore spec.
 
         Forwards ``fit`` and ``profile`` through to the constructor so
@@ -178,7 +183,7 @@ class TechnicPinHole:
         counterbore_depth: float = DEFAULT_CB_DEPTH,
         counterbore_diameter: float = DEFAULT_CB_DIAMETER,
         fit: Literal["free", "slip", "press"] = "slip",
-        profile: ToleranceProfile | str | None = None,
+        profile: ProfileSpec = None,
         *,
         counterbore_ends: Literal["both", "entry", "none"] = "both",
     ):
@@ -198,13 +203,12 @@ class TechnicPinHole:
         else:
             # ``profile`` may be a ToleranceProfile instance, a string
             # profile name, or None (lazy process-global lookup).
-            if profile is None or isinstance(profile, str):
-                profile = get_profile(profile) if isinstance(profile, str) else get_profile()
+            resolved_profile = resolve_profile(profile)
             # ``fit`` maps to one of FitGrade("free"|"slip"|"press") on
             # the resolved ToleranceProfile.  ``grade.radial`` is
             # half-extra-material on diameter — the bore widens by
             # ``2 * grade.radial``.  Mirrors TechnicAxleHole.TIP_TO_TIP.
-            grade = getattr(profile, fit)
+            grade = getattr(resolved_profile, fit)
             bore_diameter = PIN_HOLE_DIAMETER + 2 * grade.radial
 
         self.depth = depth
@@ -214,9 +218,9 @@ class TechnicPinHole:
         self.counterbore_depth = counterbore_depth
         self.counterbore_diameter = counterbore_diameter
         self.counterbore_ends = counterbore_ends
-        self._solid = self._build()
+        self._solid: Solid = self._build()
 
-    def _build(self) -> cq.Workplane:
+    def _build(self) -> Solid:
         # Standard bore strictly bounded to the requested depth.
         # We use a small overcut at the bottom (Z=0) so it cuts cleanly
         # when placed flush against a face, but it ends exactly at self.depth.
@@ -239,30 +243,31 @@ class TechnicPinHole:
                 )
                 bore = bore.union(cb_top)
 
-        return bore
+        return Solid.from_native(bore)
 
-    def to_cutter(self, profile: ToleranceProfile | None = None) -> cq.Workplane:
+    def to_cutter(self, profile: ProfileSpec = None) -> Solid:
         """Return the cutter solid for boolean subtraction.
 
         The Technic pin hole's geometry is fully defined by its
         constructor parameters; the ``profile`` argument is accepted to
-        satisfy :class:`vibe_cading.mechanical.protocols.CutterProtocol`
-        but currently does not affect output.  (Tolerance bake-in would
-        be a future deepening — apply ``profile.free.radial`` to the
-        bore diameter for an explicit slip/press fit.)
+        satisfy :class:`vibe_cading.protocols.CutterProtocol` (validated
+        via :func:`resolve_profile` when supplied) but does not affect
+        output.  (Tolerance bake-in happens at construction time.)
         """
+        if profile is not None:
+            resolve_profile(profile)
         return self._solid
 
     @property
-    def solid(self) -> cq.Workplane:
+    def solid(self) -> Solid:
         """Legacy alias for :pymeth:`to_cutter` — returns the cutter solid."""
         return self._solid
 
     @classmethod
-    def demo(cls, **kwargs) -> list[tuple[cq.Workplane, str, str]]:
+    def demo(cls, **kwargs) -> list[AssemblyPiece]:
         """Show a depth-8 standard pin hole cut into a small Ø8 cylinder."""
         depth = 8.0
         hole_cutter = cls.standard(depth=depth).to_cutter()
         main_body = cq.Workplane("XY").circle(8.0 / 2).extrude(depth)
-        part = main_body.cut(hole_cutter)
-        return [(part, "TechnicPinHole demo", "tan")]
+        part = main_body.cut(hole_cutter.to_cadquery())
+        return [(Solid.from_native(part), "TechnicPinHole demo", "tan")]

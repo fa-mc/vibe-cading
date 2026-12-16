@@ -13,10 +13,15 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+from __future__ import annotations
+
+import math
 from typing import Literal
 
 import cadquery as cq
-import math
+
+from vibe_cading.geometry import Solid
+from vibe_cading.print_settings import ProfileSpec, resolve_profile
 
 # Wood screw sizes (Approximate values for #4, #6, #8, #10, and some imperial fractions)
 WOOD_SIZES = {
@@ -55,7 +60,7 @@ class WoodScrew:
         self.drive_type = drive_type
 
     @property
-    def solid(self) -> cq.Workplane:
+    def solid(self) -> Solid:
         """Generates the positive physical model of the wood screw (with a tapered tip)."""
         r = self.major_diameter / 2.0
         
@@ -82,7 +87,7 @@ class WoodScrew:
             physical_cone_height = (r1 - r) / math.tan(angle_rad)
             
             head = cq.Workplane("XY", origin=(0,0,-physical_cone_height)).circle(r).workplane(offset=physical_cone_height).circle(r1).loft()
-            return shaft.union(head)
+            return Solid.from_native(shaft.union(head))
             
         else:
             head = cq.Workplane("XY").circle(self.head_diameter / 2.0).extrude(self.head_height)
@@ -90,13 +95,14 @@ class WoodScrew:
                 head = head.edges(">Z").fillet(self.head_height * 0.4)
             except:
                 pass
-            return shaft.union(head)
+            return Solid.from_native(shaft.union(head))
 
-    def to_cutter(self, profile=None, fit: str = "clearance") -> cq.Workplane:
+    def to_cutter(self, profile: ProfileSpec = None, fit: str = "clearance") -> Solid:
         """Boolean-subtraction tool for the wood screw.
 
-        :param profile: Optional :class:`ToleranceProfile`.  Forwarded to
-            the underlying :class:`CounterboreHole`.
+        :param profile: Optional :class:`ToleranceProfile`, profile name
+            string, or ``None`` (resolved via :func:`resolve_profile`).
+            Forwarded to the underlying :class:`CounterboreHole`.
         :param fit: ``"clearance"`` (free-pass), ``"tap"`` (pilot bore
             for the threaded tip), or ``"interference"`` (press fit).
         """
@@ -113,8 +119,7 @@ class WoodScrew:
             )
 
         from vibe_cading.mechanical.holes import CounterboreHole
-        from vibe_cading.print_settings import get_profile
-        prof = profile if profile is not None else get_profile()
+        prof = resolve_profile(profile)
 
         hole = CounterboreHole(
             shaft_diameter=shaft_dia,
@@ -125,5 +130,5 @@ class WoodScrew:
             head_angle=self.head_angle if self.head_type == "flat" else 90.0,
             profile=prof,
         )
-        return hole.to_cutter()
+        return Solid.from_native(hole.to_cutter())
 

@@ -12,12 +12,9 @@ import math
 
 import pytest
 
+from vibe_cading.geometry import Solid
 from vibe_cading.mechanical.gears.helical import HelicalGear
 from vibe_cading.mechanical.gears.spur import SpurGear
-
-
-def _bbox(workplane):
-    return workplane.val().BoundingBox()
 
 
 # ── Module-scoped immutable fixtures ─────────────────────────────────────────
@@ -61,8 +58,8 @@ def crossed_gear_by_angle(crossed_pair_45, crossed_pair_60_30):
 def test_double_helix_is_single_solid_full_face_width(double_helix_gear):
     """Herringbone gear is one contiguous solid spanning the full face width."""
     g = double_helix_gear
-    assert len(g.solid.solids().vals()) == 1
-    bb = _bbox(g.solid)
+    assert g.solid.solid_count == 1
+    bb = g.solid.bounding_box()
     assert math.isclose(bb.zmin, 0.0, abs_tol=1e-6)
     assert math.isclose(bb.zmax, 12.0, abs_tol=1e-6)
 
@@ -72,26 +69,26 @@ def test_double_helix_bore_cuts_through(double_helix_gear):
     solid_hub = double_helix_gear
     bored = HelicalGear(module=1.5, teeth=18, face_width=12.0, helix_angle=30,
                         bore=5, double_helix=True)
-    assert len(bored.solid.solids().vals()) == 1
-    assert bored.solid.val().Volume() < solid_hub.solid.val().Volume()
+    assert bored.solid.solid_count == 1
+    assert bored.solid.volume < solid_hub.solid.volume
     # Pin the *full-through* property — a half-depth bore would still pass the
     # volume-decreased check above. A thin axial probe well inside the bore
     # radius must not intersect the gear anywhere along the full face width.
     import cadquery as cq
-    probe = (
+    probe = Solid.from_native(
         cq.Workplane("XY")
         .circle(1.0)                          # bore radius is 2.5; 1.0 is inside
         .extrude(14.0)
         .translate((0, 0, -1.0))              # span Z = -1 .. 13 (past both faces)
     )
-    assert len(bored.solid.intersect(probe).solids().vals()) == 0
+    assert bored.solid.intersect(probe).solid_count == 0
 
 
 def test_single_helix_unchanged_by_double_helix_default():
     """Default double_helix=False still produces a single-helix solid."""
     g = HelicalGear(module=1.5, teeth=18, face_width=12.0, helix_angle=30)
     assert g.double_helix is False
-    assert len(g.solid.solids().vals()) == 1
+    assert g.solid.solid_count == 1
 
 
 # ── crossed-axis meshing ─────────────────────────────────────────────────────
@@ -104,8 +101,8 @@ def _crossed_pair(b1=45, b2=45, **kw):
 def test_crossed_mesh_returns_two_single_solids(crossed_pair_45):
     a, b = crossed_pair_45
     s_self, s_other = a.crossed_mesh_with(b)
-    assert len(s_self.solids().vals()) == 1
-    assert len(s_other.solids().vals()) == 1
+    assert s_self.solid_count == 1
+    assert s_other.solid_count == 1
 
 
 def test_crossed_mesh_90deg_pose(crossed_pair_45):
@@ -113,7 +110,7 @@ def test_crossed_mesh_90deg_pose(crossed_pair_45):
     a, b = crossed_pair_45
     cd = a.crossed_center_distance_to(b)
     _, other = a.crossed_mesh_with(b)
-    bb = _bbox(other)
+    bb = other.bounding_box()
     assert bb.ymax <= 1e-6 and bb.ymin < -1.0          # axis swung to −Y
     assert math.isclose((bb.xmin + bb.xmax) / 2, cd, abs_tol=1e-6)
     assert math.isclose((bb.zmin + bb.zmax) / 2, 0.0, abs_tol=1e-6)
@@ -146,7 +143,7 @@ def test_shaft_angle_override_changes_pose(crossed_pair_45):
     a, b = crossed_pair_45                # derived Σ = 90
     _, derived = a.crossed_mesh_with(b)
     _, forced = a.crossed_mesh_with(b, shaft_angle=60)
-    bd, bf = _bbox(derived), _bbox(forced)
+    bd, bf = derived.bounding_box(), forced.bounding_box()
     assert (bd.ymin, bd.ymax) != (bf.ymin, bf.ymax)
 
 
@@ -174,7 +171,7 @@ def test_parallel_mesh_with_unaffected():
     a = SpurGear(module=2, teeth=20, face_width=8)
     b = SpurGear(module=2, teeth=20, face_width=8)
     pa, pb = a.mesh_with(b)
-    assert len(pa.solids().vals()) == 1 and len(pb.solids().vals()) == 1
+    assert pa.solid_count == 1 and pb.solid_count == 1
     cd = a.center_distance_to(b)
-    bb = _bbox(pb)
+    bb = pb.bounding_box()
     assert abs((bb.xmin + bb.xmax) / 2 - cd) < 1.0

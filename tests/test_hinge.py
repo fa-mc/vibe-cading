@@ -27,6 +27,7 @@ Human design gate approved 2026-06-24:
 
 import pytest
 
+from vibe_cading.geometry import Solid
 from vibe_cading.mechanical.hinge import PrintInPlaceHinge
 from vibe_cading.print_settings import get_profile
 
@@ -36,9 +37,9 @@ from vibe_cading.print_settings import get_profile
 def test_default_construction() -> None:
     """PrintInPlaceHinge() builds successfully with screw_holes=True default."""
     h = PrintInPlaceHinge()
-    assert h.leaf_a is not None
-    assert h.leaf_b is not None
-    assert h.solid is not None
+    assert isinstance(h.leaf_a, Solid)
+    assert isinstance(h.leaf_b, Solid)
+    assert isinstance(h.solid, Solid)
 
 
 # ── T_SINGLE_SOLID_A — Single-solid topology, leaf_a ─────────────────────────
@@ -46,7 +47,7 @@ def test_default_construction() -> None:
 def test_single_solid_leaf_a() -> None:
     """leaf_a is a single contiguous solid after screw hole cuts."""
     h = PrintInPlaceHinge()
-    assert len(h.leaf_a.solids().vals()) == 1, (
+    assert h.leaf_a.solid_count == 1, (
         "leaf_a screw holes produced floating fragments"
     )
 
@@ -56,7 +57,7 @@ def test_single_solid_leaf_a() -> None:
 def test_single_solid_leaf_b() -> None:
     """leaf_b is a single contiguous solid after screw hole cuts."""
     h = PrintInPlaceHinge()
-    assert len(h.leaf_b.solids().vals()) == 1, (
+    assert h.leaf_b.solid_count == 1, (
         "leaf_b screw holes produced floating fragments"
     )
 
@@ -70,10 +71,10 @@ def test_hole_count_4_total() -> None:
     """
     h_with = PrintInPlaceHinge(screw_holes=True)
     h_no = PrintInPlaceHinge(screw_holes=False)
-    vol_a_with = h_with.leaf_a.val().Volume()
-    vol_a_no = h_no.leaf_a.val().Volume()
-    vol_b_with = h_with.leaf_b.val().Volume()
-    vol_b_no = h_no.leaf_b.val().Volume()
+    vol_a_with = h_with.leaf_a.volume
+    vol_a_no = h_no.leaf_a.volume
+    vol_b_with = h_with.leaf_b.volume
+    vol_b_no = h_no.leaf_b.volume
 
     # Each leaf should have had material removed (2 holes per leaf).
     assert vol_a_no > vol_a_with, "leaf_a: no volume removed by screw holes"
@@ -101,8 +102,8 @@ def test_screw_holes_false_unchanged() -> None:
     # Build a second no-holes instance and compare — consistent baseline.
     h_no2 = PrintInPlaceHinge(screw_holes=False)
 
-    bb_a1 = h_no.leaf_a.val().BoundingBox()
-    bb_a2 = h_no2.leaf_a.val().BoundingBox()
+    bb_a1 = h_no.leaf_a.bounding_box()
+    bb_a2 = h_no2.leaf_a.bounding_box()
     assert abs(bb_a1.xmin - bb_a2.xmin) < 1e-6
     assert abs(bb_a1.xmax - bb_a2.xmax) < 1e-6
     assert abs(bb_a1.ymin - bb_a2.ymin) < 1e-6
@@ -110,14 +111,14 @@ def test_screw_holes_false_unchanged() -> None:
     assert abs(bb_a1.zmin - bb_a2.zmin) < 1e-6
     assert abs(bb_a1.zmax - bb_a2.zmax) < 1e-6
 
-    bb_b1 = h_no.leaf_b.val().BoundingBox()
-    bb_b2 = h_no2.leaf_b.val().BoundingBox()
+    bb_b1 = h_no.leaf_b.bounding_box()
+    bb_b2 = h_no2.leaf_b.bounding_box()
     assert abs(bb_b1.xmin - bb_b2.xmin) < 1e-6
     assert abs(bb_b1.xmax - bb_b2.xmax) < 1e-6
 
     # Volumes must match too.
-    vol_a1 = h_no.leaf_a.val().Volume()
-    vol_a2 = h_no2.leaf_a.val().Volume()
+    vol_a1 = h_no.leaf_a.volume
+    vol_a2 = h_no2.leaf_a.volume
     assert abs(vol_a1 - vol_a2) < 1e-3
 
 
@@ -186,16 +187,13 @@ def test_intersection_volume_zero() -> None:
         "M3", length=10.0, head_type="flat"
     ).to_cutter(profile=prof)
 
-    h = PrintInPlaceHinge()
+    h = PrintInPlaceHinge(profile=prof)
     plate_top_z = h.thickness / 2 + (h.thickness - h.knuckle_diameter) / 2
 
     # Check first hole at (13.0, 7.5)
     cutter_placed = cutter.translate((13.0, 7.5, plate_top_z))
     intersect = h.leaf_a.intersect(cutter_placed)
-    try:
-        iv = intersect.val().Volume()
-    except Exception:
-        iv = 0.0  # empty intersection is acceptable
+    iv = intersect.volume
     assert iv < 1e-3, (
         f"Screw cutter intersects leaf_a after cutting: vol={iv:.6f} mm³"
     )

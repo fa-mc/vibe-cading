@@ -32,6 +32,7 @@ from typing import Sequence
 import cadquery as cq
 
 from vibe_cading.cq_utils import engraved_labels
+from vibe_cading.geometry import Solid
 from vibe_cading.mechanical.nuts.metric import MetricHexNut
 
 
@@ -156,14 +157,14 @@ class MThreeNutPocketGauge:
         self._pocket_row_y: float = self._label_band / 2.0
         self._label_y: float = self._pocket_row_y - max_pt / 2.0 - 2.0
 
-        self._solid: cq.Workplane = self._build()
+        self._solid: Solid = self._build()
 
     def _pocket_x(self, index: int) -> float:
         """X centre of the pocket at *index*, plan-centred about X=0."""
         start_x = -((len(self.widths) - 1) / 2.0) * self.pocket_pitch
         return start_x + index * self.pocket_pitch
 
-    def _build(self) -> cq.Workplane:
+    def _build(self) -> Solid:
         """Build the flat block, cut hex through-pockets, then engrave."""
         # Base block: plan-centred in XY, bottom face on Z=0.
         base = (
@@ -232,9 +233,9 @@ class MThreeNutPocketGauge:
             "MThreeNutPocketGauge expected a single solid, got "
             f"{len(result.solids().vals())}"
         )
-        return result
+        return Solid.from_native(result)
 
     @property
-    def solid(self) -> cq.Workplane:
+    def solid(self) -> Solid:
         """The gauge block — a single contiguous solid (read-only)."""
         return self._solid

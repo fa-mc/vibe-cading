@@ -13,9 +13,15 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+from __future__ import annotations
+
 from typing import Literal
 
 import cadquery as cq
+
+from vibe_cading.geometry import Solid
+from vibe_cading.print_settings import ProfileSpec, resolve_profile
+from vibe_cading.protocols import AssemblyPiece
 
 SET_SCREW_SIZES = {
     "M2": {"major": 2.0, "tap": 1.6, "clearance": 2.2},
@@ -58,14 +64,17 @@ class SetScrew:
         )
 
     @property
-    def solid(self) -> cq.Workplane:
-        return cq.Workplane("XY").circle(self.major_diameter / 2).extrude(-self.length)
+    def solid(self) -> Solid:
+        return Solid.from_native(
+            cq.Workplane("XY").circle(self.major_diameter / 2).extrude(-self.length)
+        )
 
-    def to_cutter(self, profile=None, fit: str = "clearance") -> cq.Workplane:
+    def to_cutter(self, profile: ProfileSpec = None, fit: str = "clearance") -> Solid:
         """Boolean-subtraction tool for trapping the headless set screw.
 
-        :param profile: Optional :class:`ToleranceProfile`.  Forwarded to
-            the underlying :class:`ClearanceHole`, which reads
+        :param profile: Optional :class:`ToleranceProfile`, profile name
+            string, or ``None`` (resolved via :func:`resolve_profile`).
+            Forwarded to the underlying :class:`ClearanceHole`, which reads
             ``profile.free.radial`` for the bore inflation.
         :param fit: ``"clearance"`` (loose) or ``"tap"`` (tight, threaded
             into plastic) — selects the bore from the constructor data.
@@ -82,23 +91,16 @@ class SetScrew:
             )
 
         from vibe_cading.mechanical.holes import ClearanceHole
-
-        # Resolve ``None`` to the env-configured default exactly once;
-        # the hole class otherwise yields ``AttributeError`` on the
-        # underlying ``profile.free.radial`` lookup when nothing is
-        # plumbed.  This mirrors the pre-Phase-5 ``get_profile()``
-        # fallback the old ``custom_prof`` bridge used.
-        from vibe_cading.print_settings import get_profile
-        prof = profile if profile is not None else get_profile()
+        prof = resolve_profile(profile)
         hole = ClearanceHole(
             diameter=shaft_dia,
             depth=self.length,
             profile=prof,
         )
-        return hole.to_cutter()
+        return Solid.from_native(hole.to_cutter())
 
     @classmethod
-    def demo(cls, **kwargs) -> list[tuple[cq.Workplane, str, str]]:
+    def demo(cls, **kwargs) -> list[AssemblyPiece]:
         """Show an M3 grub screw beside its tap cutter."""
         grub = cls.from_size("M3", 4)
         return [

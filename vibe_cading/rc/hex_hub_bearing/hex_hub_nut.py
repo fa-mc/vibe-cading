@@ -49,8 +49,9 @@ import math
 
 import cadquery as cq
 
+from vibe_cading.geometry import Solid
 from vibe_cading.mechanical.bearings import MR85_OD, MR85_W, Bearing
-from vibe_cading.print_settings import get_profile
+from vibe_cading.print_settings import ProfileSpec, resolve_profile
 
 
 class HexHubNut:
@@ -91,8 +92,9 @@ class HexHubNut:
         matching :class:`~vibe_cading.rc.freespin_hex_hub.FreespinHexHub`'s
         existing default for visual/print-edge consistency across the
         RC-hex-part family.
-    profile : str | None
-        Tolerance profile name from ``print_profiles.json``.  ``None``
+    profile : ProfileSpec
+        Tolerance profile or profile name resolved via
+        :func:`vibe_cading.print_settings.resolve_profile`. ``None``
         uses the globally-configured default.  The through-bore and the
         bearing pocket both use ``free`` fit grade — the shaft/axle passes
         through loosely (design brief D5), and the bearing drops in/pops
@@ -109,7 +111,7 @@ class HexHubNut:
         bearing_od: float = MR85_OD,
         bearing_width: float = MR85_W,
         hex_chamfer: float = 0.5,
-        profile: str | None = None,
+        profile: ProfileSpec = None,
     ) -> None:
         self.hex_across_flats = float(hex_across_flats)
         self.thickness = float(thickness)
@@ -117,8 +119,8 @@ class HexHubNut:
         self.bearing_od = float(bearing_od)
         self.bearing_width = float(bearing_width)
         self.hex_chamfer = float(hex_chamfer)
-        self._prof = get_profile(profile)
-        self._solid = self._build()
+        self._prof = resolve_profile(profile)
+        self._solid: Solid = self._build()
 
     # ── Derived geometry ────────────────────────────────────────────────
 
@@ -169,7 +171,7 @@ class HexHubNut:
 
     # ── Build ───────────────────────────────────────────────────────────
 
-    def _build(self) -> cq.Workplane:
+    def _build(self) -> Solid:
         if self._pocket_depth >= self.thickness:
             raise ValueError(
                 "HexHubNut: bearing pocket depth "
@@ -238,9 +240,9 @@ class HexHubNut:
         assert len(part.solids().vals()) == 1, (
             "HexHubNut: expected a single contiguous solid."
         )
-        return part
+        return Solid.from_native(part)
 
     @property
-    def solid(self) -> cq.Workplane:
-        """The CadQuery solid.  Z = 0 is the bottom (mating) face."""
+    def solid(self) -> Solid:
+        """The hex hub nut solid.  Z = 0 is the bottom (mating) face."""
         return self._solid

@@ -14,7 +14,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 #!/usr/bin/env python3
-"""DfAM-FDM geometric verification CLI and library for CadQuery / STEP parts.
+"""DfAM-FDM geometric verification CLI and library for vibe-cading / STEP parts.
 
 Implements the tool-neutral FDM verification suite defined in
 ``vibe/skills/dfam-fdm/references/verification.md`` against exact B-Rep

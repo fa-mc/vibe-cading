@@ -15,11 +15,11 @@
 
 #!/usr/bin/env python3
 """
-Generic CadQuery model preview exporter.
+Generic vibe-cading model preview exporter.
 
-Exports orthographic SVG previews (top, front, side) of any CadQuery model
-class so that agents can read them back and compare against reference drawings
-or photos attached to a task.
+Exports orthographic SVG previews (top, front, side) of any vibe-cading model
+class (using pure-OCP HLR rendering) so that agents can read them back and
+compare against reference drawings or photos attached to a task.
 
 Usage
 -----
@@ -219,7 +219,7 @@ def export_previews(
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Export orthographic SVG or shaded PNG previews of a CadQuery model, assembly, or STEP file.",
+        description="Export orthographic SVG or shaded PNG previews of a vibe-cading model, assembly, or STEP file.",
     )
     parser.add_argument(
         "model",

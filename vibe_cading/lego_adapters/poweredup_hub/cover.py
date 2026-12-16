@@ -37,11 +37,12 @@ from __future__ import annotations
 import cadquery as cq
 
 from vibe_cading.cq_utils import rounded_box
+from vibe_cading.geometry import Solid
 from vibe_cading.lego_adapters.poweredup_hub.latch_geometry import (
     LatchGeometry,
     get_latch_geometry,
 )
-from vibe_cading.print_settings import ToleranceProfile, get_profile
+from vibe_cading.print_settings import ProfileSpec, ToleranceProfile, resolve_profile
 
 
 class PoweredUpHubCover:
@@ -673,7 +674,7 @@ class PoweredUpHubCover:
 
     def __init__(
         self,
-        profile: ToleranceProfile | str | None = None,
+        profile: ProfileSpec = None,
         window_sill: bool = True,
     ) -> None:
         """Build the lid.
@@ -697,10 +698,7 @@ class PoweredUpHubCover:
             separable question from "does the latch work?", so a single failed
             print does not confound the two.
         """
-        if profile is None or isinstance(profile, str):
-            prof = get_profile(profile) if isinstance(profile, str) else get_profile()
-        else:
-            prof = profile
+        prof = resolve_profile(profile)
         self._profile = prof
         self._window_sill = window_sill
         self._latch = get_latch_geometry(prof)
@@ -874,7 +872,7 @@ class PoweredUpHubCover:
         )
         self._pad_scallop = tuple((lo + i * step, y) for i, y in enumerate(ys))
 
-        self._solid = self._build()
+        self._solid: Solid = self._build()
 
     @classmethod
     def fit_clearance(cls, profile: ToleranceProfile) -> float:
@@ -926,7 +924,7 @@ class PoweredUpHubCover:
         """
         return wp.translate((0.0, self._latch_dy, 0.0))
 
-    def _build(self) -> cq.Workplane:
+    def _build(self) -> Solid:
         part = self._build_plate()
         part = part.union(self._latch_frame(self._build_latch_u(+1)))
         part = part.union(self._latch_frame(self._build_latch_u(-1)))
@@ -945,7 +943,7 @@ class PoweredUpHubCover:
             part = part.union(self._build_window_sill(-1))
 
         assert len(part.solids().vals()) == 1, "Expected single solid, got multiple pieces"
-        return part
+        return Solid.from_native(part)
 
     def _build_window_sill(self, x_sign: int) -> cq.Workplane:
         """Fill the bottom ``PLATE_THICKNESS`` of the housing's side window
@@ -1479,5 +1477,5 @@ class PoweredUpHubCover:
         )
 
     @property
-    def solid(self) -> cq.Workplane:
+    def solid(self) -> Solid:
         return self._solid

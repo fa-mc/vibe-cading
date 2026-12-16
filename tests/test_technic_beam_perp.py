@@ -31,9 +31,9 @@ Human design gate approved 2026-06-26.
 import tempfile
 from pathlib import Path
 
-import cadquery as cq
 import pytest
 
+from vibe_cading.geometry import Solid
 from vibe_cading.lego.constants import (
     BEAM_THICKNESS,
     BEAM_WIDTH,
@@ -47,9 +47,9 @@ from vibe_cading.tools.hole_finder import find_cylindrical_features
 
 # ── Helpers ────────────────────────────────────────────────────────────────────
 
-def _export_step(solid: cq.Workplane, path: str) -> None:
+def _export_step(solid: Solid, path: str) -> None:
     """Export solid to STEP at path."""
-    cq.exporters.export(solid, path)
+    solid.export_step(path)
 
 
 # ── Module-scoped immutable fixtures ───────────────────────────────────────────
@@ -92,7 +92,7 @@ def test_bounding_box_5stud_alternating(
     default_liftarm_5hole: PerpendicularHolesLiftarm,
 ) -> None:
     """Tests row 1 — bbox Y∈[-3.9,3.9], Z∈[0,7.8], X∈[0, 5*8] for default 5-hole part."""
-    bb = default_liftarm_5hole.solid.val().BoundingBox()
+    bb = default_liftarm_5hole.solid.bounding_box()
     assert bb.xlen == pytest.approx(5 * STUD_PITCH, abs=0.01)   # 40.0 mm
     assert bb.ylen == pytest.approx(BEAM_WIDTH, abs=0.01)        # 7.8 mm
     assert bb.zlen == pytest.approx(BEAM_THICKNESS, abs=0.01)    # 7.8 mm
@@ -101,7 +101,7 @@ def test_bounding_box_5stud_alternating(
 def test_bounding_box_3stud_main() -> None:
     """Tests row 1 — bbox for 3-stud all-main part."""
     p = PerpendicularHolesLiftarm(num_holes=3, hole_axes=["main"] * 3)
-    bb = p.solid.val().BoundingBox()
+    bb = p.solid.bounding_box()
     assert bb.xlen == pytest.approx(3 * STUD_PITCH, abs=0.01)
     assert bb.ylen == pytest.approx(BEAM_WIDTH, abs=0.01)
     assert bb.zlen == pytest.approx(BEAM_THICKNESS, abs=0.01)
@@ -144,7 +144,7 @@ def test_thickness_default_preserving(
     """thickness omitted ⇒ self.thickness == BEAM_THICKNESS, geometry unchanged."""
     p = default_liftarm_5hole
     assert p.thickness == BEAM_THICKNESS
-    bb = p.solid.val().BoundingBox()
+    bb = p.solid.bounding_box()
     assert bb.zlen == pytest.approx(BEAM_THICKNESS, abs=0.01)
 
 
@@ -160,8 +160,9 @@ def test_thickness_override_main_holes_break_through() -> None:
     """
     n = 3
     p = PerpendicularHolesLiftarm(num_holes=n, hole_axes=["main"] * n, thickness=8.0)
-    top_faces = p.solid.faces(">Z").vals()
-    bot_faces = p.solid.faces("<Z").vals()
+    wp = p.solid.to_cadquery()
+    top_faces = wp.faces(">Z").vals()
+    bot_faces = wp.faces("<Z").vals()
     assert len(top_faces) == 1 and len(bot_faces) == 1
     assert len(top_faces[0].innerWires()) == n, (
         f"Top face expected {n} inner wires (one per main hole) — got "
@@ -170,9 +171,9 @@ def test_thickness_override_main_holes_break_through() -> None:
         f"regression this test guards against."
     )
     assert len(bot_faces[0].innerWires()) == n
-    bb = p.solid.val().BoundingBox()
+    bb = p.solid.bounding_box()
     assert bb.zlen == pytest.approx(8.0, abs=0.01)
-    assert len(p.solid.solids().vals()) == 1
+    assert p.solid.solid_count == 1
 
 
 def test_thickness_too_thin_for_perp_raises() -> None:
@@ -185,14 +186,14 @@ def test_thickness_thin_but_no_perp_is_fine() -> None:
     """The too-thin-for-perp check only fires when 'perp' is actually requested."""
     p = PerpendicularHolesLiftarm(num_holes=2, hole_axes=["main", "none"], thickness=5.0)
     assert p.thickness == 5.0
-    assert len(p.solid.solids().vals()) == 1
+    assert p.solid.solid_count == 1
 
 
 def test_hole_axes_none_position_unbored() -> None:
     """Tests row (b) — a 'none' position is left solid; single-solid topology holds."""
     p = PerpendicularHolesLiftarm(num_holes=3, hole_axes=["main", "none", "main"])
     assert p.hole_axes == ["main", "none", "main"]
-    assert len(p.solid.solids().vals()) == 1
+    assert p.solid.solid_count == 1
 
     # The middle position should carry no bore: compare against a reference
     # body (stadium + only the two main-hole cutters, with the same lead-in
@@ -206,23 +207,19 @@ def test_hole_axes_none_position_unbored() -> None:
     length_mm = 3 * STUD_PITCH
     ref = stadium_beam_body(length_mm)
     cutter_depth_main = BEAM_THICKNESS + 2 * TechnicPinHole._ENTRY_OVERCUT
-    main_cutter = TechnicPinHole.standard(depth=cutter_depth_main).to_cutter()
+    main_cutter = (
+        TechnicPinHole.standard(depth=cutter_depth_main).to_cutter().to_cadquery()
+    )
     for i in (0, 2):
         x_i = STUD_PITCH * i + STUD_PITCH / 2
         ref = ref.cut(main_cutter.translate((x_i, 0.0, -TechnicPinHole._ENTRY_OVERCUT)))
     ref_sel = _MainAxisChamferSelector(
         target_radius=TechnicPinHole.DEFAULT_CB_DIAMETER / 2, thickness=BEAM_THICKNESS
     )
-    ref = ref.edges(ref_sel).chamfer(LEAD_IN)
+    ref_solid = Solid.from_native(ref.edges(ref_sel).chamfer(LEAD_IN))
 
-    try:
-        p_cut_ref = p.solid.cut(ref).val().Volume()
-    except Exception:
-        p_cut_ref = 0.0
-    try:
-        ref_cut_p = ref.cut(p.solid).val().Volume()
-    except Exception:
-        ref_cut_p = 0.0
+    p_cut_ref = p.solid.cut(ref_solid).volume
+    ref_cut_p = ref_solid.cut(p.solid).volume
     assert p_cut_ref == pytest.approx(0.0, abs=1.0)
     assert ref_cut_p == pytest.approx(0.0, abs=1.0)
 
@@ -233,9 +230,9 @@ def test_all_none_is_plain_stadium_body() -> None:
 
     n = 3
     p = PerpendicularHolesLiftarm(num_holes=n, hole_axes=["none"] * n)
-    ref = stadium_beam_body(n * STUD_PITCH)
-    assert p.solid.val().Volume() == pytest.approx(ref.val().Volume(), rel=1e-6)
-    assert len(p.solid.solids().vals()) == 1
+    ref = Solid.from_native(stadium_beam_body(n * STUD_PITCH))
+    assert p.solid.volume == pytest.approx(ref.volume, rel=1e-6)
+    assert p.solid.solid_count == 1
 
 
 # ── Test 3: Default alternating pattern (FR 4) ─────────────────────────────────
@@ -265,25 +262,25 @@ def test_single_solid_alternating(
     default_liftarm_5hole: PerpendicularHolesLiftarm,
 ) -> None:
     """Tests row 4 — 5-hole alternating is exactly one solid."""
-    assert len(default_liftarm_5hole.solid.solids().vals()) == 1
+    assert default_liftarm_5hole.solid.solid_count == 1
 
 
 def test_single_solid_all_main() -> None:
     """Tests row 4 — all-main is exactly one solid."""
     p = PerpendicularHolesLiftarm(num_holes=5, hole_axes=["main"] * 5)
-    assert len(p.solid.solids().vals()) == 1
+    assert p.solid.solid_count == 1
 
 
 def test_single_solid_all_perp() -> None:
     """Tests row 4 — all-perp is exactly one solid."""
     p = PerpendicularHolesLiftarm(num_holes=5, hole_axes=["perp"] * 5)
-    assert len(p.solid.solids().vals()) == 1
+    assert p.solid.solid_count == 1
 
 
 def test_single_solid_mixed() -> None:
     """Tests row 4 — arbitrary mix produces exactly one solid."""
     p = PerpendicularHolesLiftarm(num_holes=4, hole_axes=["main", "perp", "perp", "main"])
-    assert len(p.solid.solids().vals()) == 1
+    assert p.solid.solid_count == 1
 
 
 # ── Tests 5–8: Hole count + axis + position (via hole_finder.py) ──────────────
@@ -404,7 +401,7 @@ def test_no_main_perp_intersection() -> None:
     perp_cutter_template = (
         TechnicPinHole.standard(depth=cutter_depth_perp)
         .to_cutter()
-        .rotate((0, 0, 0), (1, 0, 0), -90)
+        .rotate("X", -90.0)
     )
 
     # Build union of main cutters
@@ -430,11 +427,7 @@ def test_no_main_perp_intersection() -> None:
         perp_union = perp_union.union(part)
 
     intersection = main_union.intersect(perp_union)
-    # Volume should be 0 (or the intersect returns an empty shape)
-    try:
-        vol = intersection.val().Volume()
-    except Exception:
-        vol = 0.0
+    vol = intersection.volume
     assert vol == pytest.approx(0.0, abs=1e-3), (
         f"Main ∩ perp intersection volume should be 0, got {vol:.6f} mm³"
     )
@@ -460,11 +453,11 @@ def test_agplv3_header_present() -> None:
 def test_nfc_technic_beam_still_constructs() -> None:
     """Tests row 17 (NFC) — LegoTechnicBeam(5) still builds and has correct bbox."""
     beam = LegoTechnicBeam(length_in_studs=5)
-    bb = beam.solid.val().BoundingBox()
+    bb = beam.solid.bounding_box()
     assert bb.xlen == pytest.approx(40.0, abs=0.01)
     assert bb.ylen == pytest.approx(BEAM_WIDTH, abs=0.01)
     assert bb.zlen == pytest.approx(BEAM_THICKNESS, abs=0.01)
-    assert len(beam.solid.solids().vals()) == 1
+    assert beam.solid.solid_count == 1
 
 
 def test_nfc_all_main_matches_technic_beam() -> None:
@@ -479,14 +472,8 @@ def test_nfc_all_main_matches_technic_beam() -> None:
     beam = LegoTechnicBeam(length_in_studs=n)
 
     # Boolean-residual check: both A−B and B−A must have ≈0 volume.
-    try:
-        perp_cut_beam = perp_all_main.solid.cut(beam.solid).val().Volume()
-    except Exception:
-        perp_cut_beam = 0.0
-    try:
-        beam_cut_perp = beam.solid.cut(perp_all_main.solid).val().Volume()
-    except Exception:
-        beam_cut_perp = 0.0
+    perp_cut_beam = perp_all_main.solid.cut(beam.solid).volume
+    beam_cut_perp = beam.solid.cut(perp_all_main.solid).volume
 
     assert perp_cut_beam == pytest.approx(0.0, abs=1.0), (
         f"PerpendicularHolesLiftarm(all-main) − LegoTechnicBeam residual "
@@ -496,7 +483,7 @@ def test_nfc_all_main_matches_technic_beam() -> None:
         f"LegoTechnicBeam − PerpendicularHolesLiftarm(all-main) residual "
         f"{beam_cut_perp:.4f} mm³ ≠ 0 — all-main liftarm is missing material"
     )
-    assert len(perp_all_main.solid.solids().vals()) == 1, "Expected single solid"
+    assert perp_all_main.solid.solid_count == 1, "Expected single solid"
 
 
 # ── B4: AC-9 counterbore Ø assertion (FR 11, AC-9) ───────────────────────────
@@ -558,7 +545,7 @@ def test_ac10_chamfer_reduces_volume() -> None:
     """
     # Build a 3-hole alternating part (the normal path)
     p_chamfered = PerpendicularHolesLiftarm(num_holes=3)
-    vol_chamfered = p_chamfered.solid.val().Volume()
+    vol_chamfered = p_chamfered.solid.volume
 
     # Build the same body without chamfers by constructing the inner geometry
     # directly — use stadium_beam_body + cutters only (no chamfer step).
@@ -566,7 +553,7 @@ def test_ac10_chamfer_reduces_volume() -> None:
 
     hole_axes = ["perp", "main", "perp"]
     length_mm = 3 * STUD_PITCH
-    body = stadium_beam_body(length_mm)
+    body = Solid.from_native(stadium_beam_body(length_mm))
 
     cutter_depth_main = BEAM_WIDTH + 2 * TechnicPinHole._ENTRY_OVERCUT
     main_cutter = TechnicPinHole.standard(depth=cutter_depth_main).to_cutter()
@@ -574,7 +561,7 @@ def test_ac10_chamfer_reduces_volume() -> None:
     perp_cutter = (
         TechnicPinHole.standard(depth=cutter_depth_perp)
         .to_cutter()
-        .rotate((0, 0, 0), (1, 0, 0), -90)
+        .rotate("X", -90.0)
     )
     for i, ax in enumerate(hole_axes):
         x_i = STUD_PITCH * i + STUD_PITCH / 2
@@ -586,7 +573,7 @@ def test_ac10_chamfer_reduces_volume() -> None:
                     (x_i, -BEAM_WIDTH / 2 - TechnicPinHole._ENTRY_OVERCUT, BEAM_THICKNESS / 2)
                 )
             )
-    vol_unchamfered = body.val().Volume()
+    vol_unchamfered = body.volume
 
     assert vol_unchamfered > vol_chamfered, (
         f"Chamfered volume ({vol_chamfered:.2f} mm³) should be less than "

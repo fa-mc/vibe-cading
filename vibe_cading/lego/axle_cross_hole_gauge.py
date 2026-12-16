@@ -18,14 +18,17 @@ Printable cross-profile gauge for calibrating the arm-slot width of the
 Technic ``+`` cross axle-hole fit on a specific FDM printer / material.
 """
 
+from __future__ import annotations
+
 import math
 from typing import Sequence
 
 import cadquery as cq
 
 from vibe_cading.cq_utils import axle_cross_section, engraved_labels
+from vibe_cading.geometry import Solid
 from vibe_cading.lego.constants import AXLE_HOLE_TIP_TO_TIP
-from vibe_cading.print_settings import ToleranceProfile, get_profile
+from vibe_cading.print_settings import ProfileSpec, ToleranceProfile, resolve_profile
 
 
 class AxleCrossHoleGauge:
@@ -146,7 +149,7 @@ class AxleCrossHoleGauge:
     def __init__(
         self,
         arm_widths: Sequence[float] = (1.85, 1.95, 2.05, 2.15, 2.25, 2.35),
-        profile: ToleranceProfile | None = None,
+        profile: ProfileSpec = None,
         corner_relief: float = 0.35,
         depth: float = 8.0,
         hole_pitch: float = 9.0,
@@ -165,8 +168,8 @@ class AxleCrossHoleGauge:
         self.engrave_depth: float = float(engrave_depth)
         self.labels: bool = bool(labels)
 
-        profile = profile or get_profile()
-        self.profile: ToleranceProfile = profile
+        resolved_profile = resolve_profile(profile)
+        self.profile: ToleranceProfile = resolved_profile
 
         # ── Fixed, profile-derived tip-to-tip ─────────────────────────────
         # Tip-to-tip is NOT swept — it was calibrated in Stage 1.  It is
@@ -174,7 +177,7 @@ class AxleCrossHoleGauge:
         # its cutter (AXLE_HOLE_TIP_TO_TIP nominal + 2 * slip.radial), so
         # the gauge auto-adapts to whatever profile is active — no magic
         # number.  Every hole in the row shares this one value.
-        self.tip_to_tip: float = AXLE_HOLE_TIP_TO_TIP + 2 * profile.slip.radial
+        self.tip_to_tip: float = AXLE_HOLE_TIP_TO_TIP + 2 * resolved_profile.slip.radial
 
         # ── Derived layout ────────────────────────────────────────────────
         # Block length (X) packs one cell per hole; width (Y) leaves a
@@ -192,7 +195,7 @@ class AxleCrossHoleGauge:
         self._hole_row_y: float = self._label_band / 2.0
         self._label_y: float = self._hole_row_y - self.tip_to_tip / 2.0 - 2.0
 
-        self._solid: cq.Workplane = self._build()
+        self._solid: Solid = self._build()
 
     def _hole_x(self, index: int) -> float:
         """X centre of the hole at *index*, plan-centred about X=0."""
@@ -239,7 +242,7 @@ class AxleCrossHoleGauge:
 
         return cross.translate((0, 0, -overcut))
 
-    def _build(self) -> cq.Workplane:
+    def _build(self) -> Solid:
         """Build the flat block, cut the cross through-holes, then engrave."""
         # Base block: plan-centred in XY, bottom face on Z=0.
         base = (
@@ -295,9 +298,9 @@ class AxleCrossHoleGauge:
             "AxleCrossHoleGauge expected a single solid, got "
             f"{len(result.solids().vals())}"
         )
-        return result
+        return Solid.from_native(result)
 
     @property
-    def solid(self) -> cq.Workplane:
+    def solid(self) -> Solid:
         """The gauge block — a single contiguous solid (read-only)."""
         return self._solid

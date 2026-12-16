@@ -23,6 +23,7 @@ import math
 import cadquery as cq
 
 from vibe_cading.cq_utils import rounded_box
+from vibe_cading.geometry import Solid
 from vibe_cading.lego.cutters.technic_pin_hole import TechnicPinHole
 from vibe_cading.lego_adapters.poweredup_hub.battery_tray import (
     PoweredUpHubBatteryTray,
@@ -35,8 +36,8 @@ from tests.lego_adapters._poweredup_hub_datum import xfail_cross_datum
 
 
 def test_single_solid(poweredup_housing):
-    assert len(poweredup_housing.solid.solids().vals()) == 1
-    assert poweredup_housing.solid.val().isValid()
+    assert poweredup_housing.solid.solid_count == 1
+    assert poweredup_housing.solid.to_cadquery().val().isValid()
 
 
 def test_envelope_matches_25560(poweredup_housing):
@@ -58,7 +59,7 @@ def test_envelope_matches_25560(poweredup_housing):
     side, by design -- assert against the arm's own reach
     (2 * ARM_X_OUTER, which equals it by construction) instead of HALF_Y.
     """
-    bbox = poweredup_housing.solid.val().BoundingBox()
+    bbox = poweredup_housing.solid.bounding_box()
     assert abs(bbox.ylen - 2 * PoweredUpHubHousing.ARM_X_OUTER) < 1e-6
     assert abs(bbox.zmin - 0.0) < 1e-9
     assert abs(bbox.zmax - PoweredUpHubHousing.DECK_Z) < 1e-6
@@ -74,7 +75,7 @@ def test_bottom_face_is_z_zero_and_open(poweredup_housing):
     and no material closes the bottom off (the housing's solid starts
     only above Z = 0, i.e. Z = 0 is a boundary, not a filled floor)."""
     h = poweredup_housing
-    bbox = h.solid.val().BoundingBox()
+    bbox = h.solid.bounding_box()
     # Compared to a tolerance, not for exact equality: since round 55f
     # the bottom edge is cut by a cylinder, and an OCCT boolean leaves
     # float noise at machine epsilon for the part's own magnitude
@@ -85,7 +86,7 @@ def test_bottom_face_is_z_zero_and_open(poweredup_housing):
     # A slice right at the bottom face should show only the thin wall /
     # arm perimeter, not a filled disc -- probe the housing's own centre,
     # which must be empty (open cavity, no floor).
-    section = h.solid.section(height=0.5)
+    section = h.solid.to_cadquery().section(height=0.5)
     for w in section.wires().vals():
         bb = w.BoundingBox()
         assert not (bb.xmin < 0 < bb.xmax and bb.ymin < 0 < bb.ymax), (
@@ -99,14 +100,13 @@ def _probe_material(solid, x, y, z, size=2.0):
     "is there material here" probe, more robust for this geometry than
     Workplane.section().wires() (which does not reliably surface small
     interior bore wires against this compound multi-feature body)."""
-    import cadquery as cq
-
-    box = cq.Workplane("XY").transformed(offset=cq.Vector(x, y, z - size / 2)).box(
-        size, size, size, centered=(True, True, False)
+    box = Solid.from_native(
+        cq.Workplane("XY").transformed(offset=cq.Vector(x, y, z - size / 2)).box(
+            size, size, size, centered=(True, True, False)
+        )
     )
     inter = solid.intersect(box)
-    vals = inter.solids().vals()
-    return sum(s.Volume() for s in vals) if vals else 0.0
+    return sum(s.volume for s in inter.solids())
 
 
 def test_twelve_pin_holes_present(poweredup_housing):
@@ -158,15 +158,19 @@ def test_arm_meets_the_body_on_a_flat_face(poweredup_housing):
     for y_end, inward in ((h.HALF_Y, -1.0), (h.ARM_Y_LO, +1.0)):
         for x in (h.HOLE_X - h.ARM_CAP_R + 0.3, h.HOLE_X - 1.0, h.HOLE_X - 0.2):
             y = y_end + inward * 0.2 + dy     # just inside the end face
-            p = cq.Workplane("XY").box(0.04, 0.04, 0.04).translate((x, y, z))
-            assert solid.intersect(p).solids().vals(), (
+            p = Solid.from_native(
+                cq.Workplane("XY").box(0.04, 0.04, 0.04).translate((x, y, z))
+            )
+            assert solid.intersect(p).solids(), (
                 f"no material at (X={x:.2f}, Y={y:.2f}) -- the arm still meets "
                 f"the body on a curve, leaving a notch at its root"
             )
         # ...and the outboard corner must still be relieved (the round).
         y = y_end + inward * 0.2 + dy
-        p = cq.Workplane("XY").box(0.04, 0.04, 0.04).translate((h.HOLE_X + 3.4, y, z))
-        assert not solid.intersect(p).solids().vals(), (
+        p = Solid.from_native(
+            cq.Workplane("XY").box(0.04, 0.04, 0.04).translate((h.HOLE_X + 3.4, y, z))
+        )
+        assert not solid.intersect(p).solids(), (
             "positive control failed: material found where the outboard round "
             "should have relieved the corner, so the readings above prove nothing"
         )
@@ -340,7 +344,7 @@ def test_general_body_seated_interference_is_zero(
     face-to-face against another scores 0.000 mm^3 here and passes.
     """
     inter = poweredup_housing.solid.intersect(poweredup_cover.solid)
-    vol = sum(s.Volume() for s in inter.solids().vals())
+    vol = sum(s.volume for s in inter.solids())
     assert vol < 1e-6, (
         f"Housing/Cover seated interference {vol:.4f} mm^3 -- expected 0"
     )
@@ -358,7 +362,7 @@ def test_tongue_rebate_matches_cover_tongue():
 def test_finger_windows_expose_thumb_pads(poweredup_housing):
     """The two 13.6 x 3.6 mm finger-access windows must actually be open
     (no housing material) over their own footprint."""
-    section = poweredup_housing.solid.section(height=1.8)  # mid-height of the window band
+    section = poweredup_housing.solid.to_cadquery().section(height=1.8)  # mid-height of the window band
     for w in section.wires().vals():
         bb = w.BoundingBox()
         for side in (+1, -1):
@@ -523,8 +527,11 @@ def test_latch_u_crown_has_headroom_under_the_wall(
     # Only material ABOVE the crown can be the ceiling. Without this bound
     # the column also catches the retention land (z 3.700..4.500), which
     # sits below the crown and reports a spurious -9.300 mm "headroom".
-    above = cq.Workplane("XY").box(0.10, 0.10, 40.0).translate(
-        (x_center, 0.0, u_top + 20.0))
+    above = Solid.from_native(
+        cq.Workplane("XY").box(0.10, 0.10, 40.0).translate(
+            (x_center, 0.0, u_top + 20.0)
+        )
+    )
 
     worst = None
     for i in range(21):  # sweep the crown in Y; do not hand-pick a station
@@ -534,9 +541,9 @@ def test_latch_u_crown_has_headroom_under_the_wall(
         y = -34.0 + i * (34.0 - 30.6) / 20.0 + h.SHELL_Y_OFFSET
         col = above.translate((0.0, y, 0.0))
         hit = solid.intersect(col)
-        if not hit.solids().vals():
+        if not hit.solids():
             continue
-        head = hit.val().BoundingBox().zmin - u_top
+        head = hit.bounding_box().zmin - u_top
         if worst is None or head < worst[1]:
             worst = (y, head)
 
@@ -575,7 +582,7 @@ def test_envelope_is_exactly_72mm_in_x(poweredup_housing):
     literal, so a real regression (the boss's reach changing for an
     unrelated reason) still fails this test.
     """
-    bbox = poweredup_housing.solid.val().BoundingBox()
+    bbox = poweredup_housing.solid.bounding_box()
     expected_half = PoweredUpHubHousing.HOLE_X + PoweredUpHubHousing.ARM_CAP_R \
         + PoweredUpHubHousing.BOSS_PROUD
     assert abs(bbox.xlen - 2 * expected_half) < 1e-6
@@ -633,10 +640,10 @@ def test_default_preserving_profile_kwarg():
     prof = get_profile("fdm_standard")
     a = PoweredUpHubHousing(profile=prof)
     b = PoweredUpHubHousing(profile="fdm_standard")
-    assert abs(a.solid.val().Volume() - b.solid.val().Volume()) < 1e-9
+    assert abs(a.solid.volume - b.solid.volume) < 1e-9
 
 
-def _x_bands(shape: cq.Workplane, y_lo: float, y_hi: float,
+def _x_bands(shape: Solid, y_lo: float, y_hi: float,
              z_lo: float, z_hi: float) -> list[tuple[float, float]]:
     """The X extent of every separate lump of ``shape`` inside a Y/Z window.
 
@@ -644,15 +651,17 @@ def _x_bands(shape: cq.Workplane, y_lo: float, y_hi: float,
     reference (SS12.2 T1/T2/T3) describes it in: alternating slots and
     ribs across X.
     """
-    slab = cq.Workplane("XY").box(
-        200.0, y_hi - y_lo, z_hi - z_lo, centered=(True, False, False),
-    ).translate((0.0, y_lo, z_lo))
+    slab = Solid.from_native(
+        cq.Workplane("XY").box(
+            200.0, y_hi - y_lo, z_hi - z_lo, centered=(True, False, False),
+        ).translate((0.0, y_lo, z_lo))
+    )
     try:
-        lumps = shape.intersect(slab).solids().vals()
+        lumps = shape.intersect(slab).solids()
     except Exception:
         return []
     return sorted(
-        (round(s.BoundingBox().xmin, 3), round(s.BoundingBox().xmax, 3))
+        (round(s.bounding_box().xmin, 3), round(s.bounding_box().xmax, 3))
         for s in lumps
     )
 
@@ -768,13 +777,15 @@ def test_interior_clears_the_target_battery(
     floor = PoweredUpHubCover.PLATE_THICKNESS
 
     def clashes(height: float, width: float = PACK_W, length: float = PACK_L) -> float:
-        pack = cq.Workplane("XY").box(
-            width, length, height, centered=(True, True, False),
-        ).translate((0.0, 0.6, floor))
+        pack = Solid.from_native(
+            cq.Workplane("XY").box(
+                width, length, height, centered=(True, True, False),
+            ).translate((0.0, 0.6, floor))
+        )
         total = 0.0
         for part in (housing, cover):
             try:
-                total += sum(s.Volume() for s in part.intersect(pack).solids().vals())
+                total += sum(s.volume for s in part.intersect(pack).solids())
             except Exception:
                 pass
         return total
@@ -851,7 +862,7 @@ def test_plate_edge_has_running_clearance_against_the_side_walls():
     def bind(housing, dx, lid=None):
         moved = (lid if lid is not None else cover).translate((dx, 0.0, 0.0))
         try:
-            return sum(s.Volume() for s in housing.intersect(moved).solids().vals())
+            return sum(s.volume for s in housing.intersect(moved).solids())
         except Exception:
             return 0.0
 
@@ -914,8 +925,10 @@ def test_cord_port_is_a_clear_opening_into_the_battery_bay(
     C = PoweredUpHubCover
     housing = poweredup_housing_fdm.solid
     cover = poweredup_cover_fdm.solid
-    pack = rounded_box(width=32.0, depth=58.0, height=PACK_H, corner_r=0.0,
-                       center=(0.0, 0.6, C.PLATE_THICKNESS))
+    pack = Solid.from_native(
+        rounded_box(width=32.0, depth=58.0, height=PACK_H, corner_r=0.0,
+                    center=(0.0, 0.6, C.PLATE_THICKNESS))
+    )
 
     # Round 55e: the port's outboard edge is flush with the UPPER section's
     # inner face, and CORD_PORT_MARGIN is taken entirely INBOARD (outboard
@@ -935,10 +948,12 @@ def test_cord_port_is_a_clear_opening_into_the_battery_bay(
     z_mid = H.DECK_Z - H.DECK_THICKNESS / 2.0
 
     def deck_solid(x, y):
-        b = rounded_box(width=0.3, depth=0.3, height=0.3, corner_r=0.0,
+        b = Solid.from_native(
+            rounded_box(width=0.3, depth=0.3, height=0.3, corner_r=0.0,
                         center=(x, y, z_mid - 0.15))
+        )
         try:
-            return bool(housing.intersect(b).solids().vals())
+            return bool(housing.intersect(b).solids())
         except Exception:
             return False
 
@@ -953,12 +968,14 @@ def test_cord_port_is_a_clear_opening_into_the_battery_bay(
         )
 
     def sweep(w, l, z_lo, parts=None):
-        blk = rounded_box(width=w, depth=l, height=H.DECK_Z - z_lo,
-                          corner_r=0.0, center=(x_c, y_c, z_lo))
+        blk = Solid.from_native(
+            rounded_box(width=w, depth=l, height=H.DECK_Z - z_lo,
+                        corner_r=0.0, center=(x_c, y_c, z_lo))
+        )
         total = 0.0
         for part in (parts if parts is not None else (housing, cover, pack)):
             try:
-                total += sum(s.Volume() for s in part.intersect(blk).solids().vals())
+                total += sum(s.volume for s in part.intersect(blk).solids())
             except Exception:
                 pass
         return total
@@ -999,7 +1016,7 @@ def test_cord_port_is_a_clear_opening_into_the_battery_bay(
         f"{H.CORD_PORT_WIDTH} mm port it has to carry"
     )
 
-    assert len(housing.solids().vals()) == 1
+    assert housing.solid_count == 1
 
 
 def test_side_wall_carries_the_trapezoid_mating_socket(poweredup_housing_fdm):
@@ -1053,10 +1070,12 @@ def test_side_wall_carries_the_trapezoid_mating_socket(poweredup_housing_fdm):
         """Outermost X carrying material at (y, z), searching the wall band."""
         x = H.WALL_X_OUTER_LOWER + 0.2
         while x > H.UPPER_X_INNER - 0.2:
-            b = rounded_box(width=0.08, depth=0.2, height=0.4, corner_r=0.0,
+            b = Solid.from_native(
+                rounded_box(width=0.08, depth=0.2, height=0.4, corner_r=0.0,
                             center=(x - 0.04, y, z - 0.2))
+            )
             try:
-                if housing.intersect(b).solids().vals():
+                if housing.intersect(b).solids():
                     return round(x, 2)
             except Exception:
                 pass
@@ -1118,7 +1137,7 @@ def test_side_wall_carries_the_trapezoid_mating_socket(poweredup_housing_fdm):
         "the socket has not widened at its mouth -- flanks are not sloped"
     )
 
-    assert len(housing.solids().vals()) == 1
+    assert housing.solid_count == 1
 
 
 def test_end_walls_carry_the_trapezoid_mating_socket(poweredup_housing_fdm):
@@ -1154,10 +1173,12 @@ def test_end_walls_carry_the_trapezoid_mating_socket(poweredup_housing_fdm):
         """
         y = H.HALF_Y + 0.2
         while y > floor - 0.6:
-            b = rounded_box(width=0.2, depth=0.08, height=0.4, corner_r=0.0,
+            b = Solid.from_native(
+                rounded_box(width=0.2, depth=0.08, height=0.4, corner_r=0.0,
                             center=(x, y_sign * (y - 0.04) + H.SHELL_Y_OFFSET, z - 0.2))
+            )
             try:
-                if housing.intersect(b).solids().vals():
+                if housing.intersect(b).solids():
                     return round(y, 2)
             except Exception:
                 pass
@@ -1216,18 +1237,20 @@ def test_end_walls_carry_the_trapezoid_mating_socket(poweredup_housing_fdm):
         # the thinnest place is the top, where only the deck is behind it.
         for x in (0.0, 8.0, 13.0):
             for z in (H.END_SOCKET_Z_LO + 0.3, z_mid, H.SOCKET_Z_HI - 0.3):
-                probe = rounded_box(
-                    width=0.4, depth=0.3, height=0.2, corner_r=0.0,
-                    # ROUND 74: `+ H.SHELL_Y_OFFSET`, same reasoning as
-                    # outer_face above.
-                    center=(x, y_sign * (floor - 0.3) + H.SHELL_Y_OFFSET, z - 0.1),
+                probe = Solid.from_native(
+                    rounded_box(
+                        width=0.4, depth=0.3, height=0.2, corner_r=0.0,
+                        # ROUND 74: `+ H.SHELL_Y_OFFSET`, same reasoning as
+                        # outer_face above.
+                        center=(x, y_sign * (floor - 0.3) + H.SHELL_Y_OFFSET, z - 0.1),
+                    )
                 )
-                assert housing.intersect(probe).solids().vals(), (
+                assert housing.intersect(probe).solids(), (
                     f"{end}: the socket is a HOLE at X={x}, Z={z} -- nothing "
                     f"behind its floor at |Y| = {floor - 0.3}"
                 )
 
-    assert len(housing.solids().vals()) == 1
+    assert housing.solid_count == 1
 
 
 def test_wall_sockets_stop_at_the_reference_step_not_at_the_deck(
@@ -1321,15 +1344,17 @@ def test_wall_sockets_stop_at_the_reference_step_not_at_the_deck(
     # probes the ACTUAL BUILT (translated) solid.
     yc = H.SOCKET_Y_CENTER + H.SHELL_Y_OFFSET
     band = housing.intersect(
-        rounded_box(
-            width=H.SOCKET_DEPTH,
-            depth=4 * H.SOCKET_Y_HALF_HI, height=0.05, corner_r=0.0,
-            center=((H.SOCKET_FLOOR_X + H.WALL_X_OUTER_LOWER) / 2.0,
-                    yc, z),
+        Solid.from_native(
+            rounded_box(
+                width=H.SOCKET_DEPTH,
+                depth=4 * H.SOCKET_Y_HALF_HI, height=0.05, corner_r=0.0,
+                center=((H.SOCKET_FLOOR_X + H.WALL_X_OUTER_LOWER) / 2.0,
+                        yc, z),
+            )
         )
     )
     pieces = sorted(
-        (sol.BoundingBox() for sol in band.solids().vals()),
+        (sol.bounding_box() for sol in band.solids()),
         key=lambda bb: bb.ymin,
     )
     assert len(pieces) == 2, (
@@ -1393,11 +1418,13 @@ def test_interior_clears_the_battery_above_the_tray_floor(
     # Deck underside, measured rather than derived: the highest Z at which
     # a probe on the axis still finds no housing material.
     deck_underside = PoweredUpHubHousing.DECK_Z - PoweredUpHubHousing.DECK_THICKNESS
-    on_axis = rounded_box(
-        width=4.0, depth=4.0, height=0.2, corner_r=0.0,
-        center=(0.0, 0.0, deck_underside - 0.3),
+    on_axis = Solid.from_native(
+        rounded_box(
+            width=4.0, depth=4.0, height=0.2, corner_r=0.0,
+            center=(0.0, 0.0, deck_underside - 0.3),
+        )
     )
-    assert not housing.intersect(on_axis).solids().vals(), (
+    assert not housing.intersect(on_axis).solids(), (
         "positive control failed: the interior is already blocked below "
         "the deck underside, so the clear height below is not what it says"
     )
@@ -1422,7 +1449,7 @@ def test_shell_steps_in_above_the_reference_step(poweredup_housing_fdm):
     un-stepped extrusion this replaces.
     """
     H = PoweredUpHubHousing
-    housing = poweredup_housing_fdm.solid
+    probe = SolidProbe(poweredup_housing_fdm.solid)
     # ROUND 73b: the step this test probes above moved from REF_STEP_Z
     # (24.000) to WALL_INNER_STEP_Z (26.000, item 2's decision) -- using
     # the old REF_STEP_Z here would sample a Z that is still inside the
@@ -1430,7 +1457,7 @@ def test_shell_steps_in_above_the_reference_step(poweredup_housing_fdm):
     z = (H.WALL_INNER_STEP_Z + H.DECK_Z - H.DECK_THICKNESS) / 2.0   # mid upper wall
 
     def material(x, y):
-        return housing.val().isInside(cq.Vector(x, y, z), tolerance=1e-9)
+        return probe.contains((x, y, z), tol=1e-9)
 
     # ROUND 74: `+ H.SHELL_Y_OFFSET` on the Y-valued stations -- UPPER_Y_HI/
     # LO are the shell's own LOCAL (pre-translate) constants, but `material`
@@ -1468,8 +1495,8 @@ def test_shell_steps_in_above_the_reference_step(poweredup_housing_fdm):
         "this probe must sit outboard of the end socket's own mouth or it "
         "measures the socket, not the shell"
     )
-    assert housing.val().isInside(
-        cq.Vector(x_clear, H.UPPER_Y_HI + 1.0 + dy, below), tolerance=1e-9
+    assert probe.contains(
+        (x_clear, H.UPPER_Y_HI + 1.0 + dy, below), tol=1e-9
     ), "the step-in cut reached below REF_STEP_Z and ate the lower shell"
 
 
@@ -1503,12 +1530,14 @@ def test_upper_section_x_faces_are_the_cover_budget_not_the_reference(
     z = (H.WALL_INNER_STEP_Z + H.DECK_Z - H.DECK_THICKNESS) / 2.0
 
     section = housing.intersect(
-        rounded_box(width=4.0, depth=1.0, height=0.2, corner_r=0.0,
-                    center=(H.UPPER_X_OUTER - 0.4, 0.0, z))
+        Solid.from_native(
+            rounded_box(width=4.0, depth=1.0, height=0.2, corner_r=0.0,
+                        center=(H.UPPER_X_OUTER - 0.4, 0.0, z))
+        )
     )
-    solids = section.solids().vals()
+    solids = section.solids()
     assert solids, "no upper side wall to measure"
-    bb = solids[0].BoundingBox()
+    bb = solids[0].bounding_box()
 
     assert abs(bb.xmax - H.UPPER_X_OUTER) < 1e-6, (
         f"upper wall outer face at {bb.xmax:.3f}, cover budget wants "
@@ -1632,13 +1661,13 @@ def test_socket_backing_is_sufficient(poweredup_housing_fdm):
        thins ``WALL_THICKNESS_LOWER`` again without checking this trade.
     """
     H = PoweredUpHubHousing
-    housing = poweredup_housing_fdm.solid
+    probe = SolidProbe(poweredup_housing_fdm.solid)
 
     def outer_face_at(y, z, start, step=-0.01):
         """Scan inward from outside the part for the first material."""
         x = start
         while x > start - 3.0:
-            if housing.val().isInside(cq.Vector(x, y, z), tolerance=1e-9):
+            if probe.contains((x, y, z), tol=1e-9):
                 return x
             x += step
         return None
@@ -1690,7 +1719,7 @@ def test_socket_backing_is_sufficient(poweredup_housing_fdm):
     # future change to SOCKET_DEPTH or WALL_THICKNESS_LOWER that eats the
     # backing back down will fail this, not silently redefine "sufficient."
     inner = socket_floor
-    while housing.val().isInside(cq.Vector(inner - 0.01, 0.0, z_socket), tolerance=1e-9):
+    while probe.contains((inner - 0.01, 0.0, z_socket), tol=1e-9):
         inner -= 0.01
     backing = socket_floor - inner
     assert backing >= H.WALL_THICKNESS - 0.03, (
@@ -1715,14 +1744,14 @@ def test_cord_port_leaves_a_full_wall_section_outboard(poweredup_housing_fdm):
     Falsifier: restore the symmetric margin and this drops to 0.500.
     """
     H = PoweredUpHubHousing
-    housing = poweredup_housing_fdm.solid.val()
+    probe = SolidProbe(poweredup_housing_fdm.solid)
     z = H.DECK_Z - H.DECK_THICKNESS / 2.0
     y = -20.0     # inside the port's own Y span
 
     def first_boundary(x_from, x_to, step):
         prev, x = None, x_from
         while (x < x_to) if step > 0 else (x > x_to):
-            cur = housing.isInside(cq.Vector(x, y, z), tolerance=1e-9)
+            cur = probe.contains((x, y, z), tol=1e-9)
             if prev is not None and cur != prev:
                 return x
             prev, x = cur, x + step
@@ -1884,7 +1913,7 @@ def test_the_tongue_end_is_rounded_all_the_way_across(poweredup_housing_fdm):
     would "prove" the tongue end rounded.
     """
     H = PoweredUpHubHousing
-    housing = poweredup_housing_fdm.solid.val()
+    probe = SolidProbe(poweredup_housing_fdm.solid)
     z = 0.02
 
     def square_stations(y_sign):
@@ -1899,7 +1928,7 @@ def test_the_tongue_end_is_rounded_all_the_way_across(poweredup_housing_fdm):
         for i in range(141):                      # -28.0 .. +28.0, 0.4 mm
             x = -28.0 + i * 0.4
             y = y_sign * (H.HALF_Y - 0.01)
-            if housing.isInside(cq.Vector(x, y, z), tolerance=1e-9):
+            if probe.contains((x, y, z), tol=1e-9):
                 out.append(round(x, 3))
         return out
 

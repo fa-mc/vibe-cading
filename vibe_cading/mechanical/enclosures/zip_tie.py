@@ -13,8 +13,14 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import cadquery as cq
+from __future__ import annotations
+
 from dataclasses import dataclass
+
+import cadquery as cq
+
+from vibe_cading.geometry import Solid
+
 
 @dataclass
 class ZipTieAnchor:
@@ -31,7 +37,7 @@ class ZipTieAnchor:
     bridge_thickness: float = 2.0 # Material above the slot (Z)
     
     @property
-    def solid(self) -> cq.Workplane:
+    def solid(self) -> Solid:
         """
         Returns the additive geometry for the zip-tie anchor.
         """
@@ -76,4 +82,4 @@ class ZipTieAnchor:
         except Exception:
             pass # Failsafe
             
-        return anchor
+        return Solid.from_native(anchor)

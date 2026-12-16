@@ -21,6 +21,10 @@ from typing import Literal, get_args
 
 import cadquery as cq
 
+from vibe_cading.geometry import Solid
+from vibe_cading.print_settings import ProfileSpec, resolve_profile
+from vibe_cading.protocols import AssemblyPiece
+
 # Single source of truth for outer_pocket()'s `fit` param -- reused for both
 # the type annotation and runtime validation so the two can't drift apart.
 _FitGradeName = Literal["press", "free", "slip"]
@@ -39,6 +43,12 @@ class Bearing:
     Generates representations of standard bearings and provides
     subtractive cutter tools to create housing pockets with
     appropriate clearances for 3D printed press-fits.
+
+    Implements :class:`~vibe_cading.protocols.PartProtocol` (``.solid -> Solid``)
+    and deliberately exposes a **multi-cutter API** (:meth:`outer_pocket`,
+    :meth:`shaft_cutter`) outside single-cutter
+    :class:`~vibe_cading.protocols.CutterProtocol` because a bearing has two
+    distinct mating interfaces (outer housing bore and inner shaft pass-through).
 
     Parameters
     ----------
@@ -66,9 +76,9 @@ class Bearing:
         self.thickness = float(thickness)
         self.flange_diameter = float(flange_diameter) if flange_diameter else None
         self.flange_thickness = float(flange_thickness) if flange_thickness else None
-        self._solid = self._build()
+        self._solid: Solid = self._build()
 
-    def _build(self) -> cq.Workplane:
+    def _build(self) -> Solid:
         b = (
             cq.Workplane("XY")
             .circle(self.outer_diameter / 2.0)
@@ -83,16 +93,16 @@ class Bearing:
                 .extrude(self.flange_thickness)
             )
             b = b.union(flange)
-        return b
+        return Solid.from_native(b)
 
     @property
-    def solid(self) -> cq.Workplane:
-        """The CadQuery solid representing the exact bearing geometry."""
+    def solid(self) -> Solid:
+        """The solid representing the exact bearing geometry."""
         return self._solid
 
     def outer_pocket(
-        self, profile=None, fit: _FitGradeName = "press"
-    ) -> cq.Workplane:
+        self, profile: ProfileSpec = None, fit: _FitGradeName = "press"
+    ) -> Solid:
         """Generates a cutter for burying the outer race into a printed housing.
 
         ``fit`` selects which fit grade of ``profile`` supplies the radial
@@ -101,8 +111,7 @@ class Bearing:
         replaceable bearing). Defaults to ``"press"`` to preserve every
         existing caller's behavior unchanged.
         """
-        from vibe_cading.print_settings import get_profile
-        prof = profile or get_profile()
+        prof = resolve_profile(profile)
         allowed_fits = get_args(_FitGradeName)
         if fit not in allowed_fits:
             raise ValueError(f"unknown fit {fit!r}; expected one of {allowed_fits}")
@@ -121,14 +130,14 @@ class Bearing:
                 .extrude(self.flange_thickness + depth_clearance)
             )
             p = p.union(flange)
-        return p
+        return Solid.from_native(p)
 
     @staticmethod
     def blind_pocket_dims(
         outer_diameter: float,
         thickness: float,
         *,
-        profile=None,
+        profile: ProfileSpec = None,
         fit: _FitGradeName = "free",
         proud_margin: float = 0.5,
     ) -> tuple[float, float]:
@@ -151,8 +160,7 @@ class Bearing:
         be pressed flush by hand. Set ``proud_margin=0.0`` for a pocket
         with no assembly headroom beyond the profile's own axial allowance.
         """
-        from vibe_cading.print_settings import get_profile
-        prof = profile or get_profile()
+        prof = resolve_profile(profile)
         allowed_fits = get_args(_FitGradeName)
         if fit not in allowed_fits:
             raise ValueError(f"unknown fit {fit!r}; expected one of {allowed_fits}")
@@ -161,14 +169,13 @@ class Bearing:
         depth = thickness + grade.axial + proud_margin
         return diameter, depth
 
-    def shaft_cutter(self, profile=None) -> cq.Workplane:
-        from vibe_cading.print_settings import get_profile
-        prof = profile or get_profile()
-        radial_clearance = prof.slip.radial
+    def shaft_cutter(self, profile: ProfileSpec = None) -> Solid:
         """Generates a basic inner cylinder to cut an axis hole through the housing
         so a shaft can freely pass through the bearing without binding.
         """
-        return (
+        prof = resolve_profile(profile)
+        radial_clearance = prof.slip.radial
+        return Solid.from_native(
             cq.Workplane("XY")
             .circle((self.inner_diameter / 2.0) + radial_clearance)
             .extrude(self.thickness * 2.0)  # Make it comfortably longer for generic through-cuts
@@ -208,13 +215,13 @@ class Bearing:
         return cls(MR85_ID, MR85_OD, MR85_W)
 
     @classmethod
-    def demo(cls, **kwargs) -> list[tuple[cq.Workplane, str, str]]:
+    def demo(cls, **kwargs) -> list[AssemblyPiece]:
         """Show an F623 bearing above a square housing with the pocket cut."""
         brg = cls.f623()
         pocket = brg.outer_pocket()
 
         # Example housing demonstrating the cut
-        housing = cq.Workplane("XY").rect(20, 20).extrude(10)
+        housing = Solid.from_native(cq.Workplane("XY").rect(20, 20).extrude(10))
         housing = housing.cut(pocket)
 
         return [

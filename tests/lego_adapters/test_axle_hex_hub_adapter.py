@@ -32,6 +32,7 @@ from __future__ import annotations
 import pytest
 
 from vibe_cading.cq_utils import axle_cross_section
+from vibe_cading.geometry import Solid
 from vibe_cading.lego.constants import AXLE_HOLE_ARM_WIDTH, AXLE_HOLE_TIP_TO_TIP
 from vibe_cading.lego_adapters.axle_hex_hub.axle_hex_hub_adapter import AxleHexHubAdapter
 from vibe_cading.lego_adapters.axle_hex_hub.compression_collet import AxleCompressionCollet
@@ -42,7 +43,7 @@ from vibe_cading.print_settings import get_profile
 # ── Test 1 — AxleCompressionCollet single-solid topology ──────────────────
 
 def test_axle_compression_collet_single_solid() -> None:
-    assert len(AxleCompressionCollet().solid.solids().vals()) == 1
+    assert AxleCompressionCollet().solid.solid_count == 1
 
 
 # ── Test 3 — AxleCompressionCollet printed OD is shrunk for slip fit
@@ -62,7 +63,7 @@ def test_axle_compression_collet_od_is_slip_fit() -> None:
     assert collet._od_printed == pytest.approx(expected_od, abs=1e-9)
     # The collet's overall bbox X/Y is governed by the stop ring (Round 4),
     # which is wider than the shaft -- sanity-check that relationship too.
-    bb = collet.solid.val().BoundingBox()
+    bb = collet.solid.bounding_box()
     assert bb.xlen == pytest.approx(collet.stop_ring_od, abs=1e-6)
     assert collet.stop_ring_od > expected_od
 
@@ -71,14 +72,14 @@ def test_axle_compression_collet_od_is_slip_fit() -> None:
 
 def test_axle_compression_collet_height_is_10mm() -> None:
     collet = AxleCompressionCollet()
-    bb = collet.solid.val().BoundingBox()
+    bb = collet.solid.bounding_box()
     assert bb.zlen == pytest.approx(10.0, abs=1e-6)
 
 
 # ── Test 7 — HexInsertHub single-solid topology, no axle-bore cavity ──────
 
 def test_hex_insert_hub_single_solid() -> None:
-    assert len(HexInsertHub().solid.solids().vals()) == 1
+    assert HexInsertHub().solid.solid_count == 1
 
 
 # ── Test 8 — HexInsertHub floor-margin guard (D6/D7) ───────────────────────
@@ -119,7 +120,7 @@ def test_hex_insert_hub_default_insert_length_is_5mm() -> None:
 
 def test_axle_hex_hub_adapter_single_solid() -> None:
     fused = AxleHexHubAdapter()
-    assert len(fused.solid.solids().vals()) == 1, (
+    assert fused.solid.solid_count == 1, (
         "AxleHexHubAdapter: union between HexInsertHub and "
         "AxleCompressionCollet did not produce a single contiguous body"
     )
@@ -129,7 +130,7 @@ def test_axle_hex_hub_adapter_single_solid() -> None:
 
 def test_axle_hex_hub_adapter_bounding_box_height() -> None:
     fused = AxleHexHubAdapter()
-    bb = fused.solid.val().BoundingBox()
+    bb = fused.solid.bounding_box()
     expected_height = (
         fused.collet.height + fused.hex_hub.thickness - fused.overlap_eps
     )
@@ -150,11 +151,13 @@ def test_axle_compression_collet_bore_admits_nominal_axle() -> None:
     interfere with the printed keyed bore -- proving the printed bore is
     larger than nominal, not merely equal to it."""
     collet = AxleCompressionCollet().solid
-    axle = axle_cross_section(
-        AXLE_HOLE_TIP_TO_TIP, AXLE_HOLE_ARM_WIDTH, collet.val().BoundingBox().zlen
+    axle = Solid.from_native(
+        axle_cross_section(
+            AXLE_HOLE_TIP_TO_TIP, AXLE_HOLE_ARM_WIDTH, collet.bounding_box().zlen
+        )
     )
     inter = collet.intersect(axle)
-    vol = sum(s.Volume() for s in inter.solids().vals()) if inter.solids().vals() else 0.0
+    vol = sum(s.volume for s in inter.solids())
     assert vol == pytest.approx(0.0, abs=1e-6)
 
 
@@ -163,13 +166,15 @@ def test_axle_compression_collet_bore_rejects_oversized_probe() -> None:
     1.0 mm on both cross dimensions) MUST show interference, proving the
     probe can actually detect a collision."""
     collet = AxleCompressionCollet().solid
-    oversized = axle_cross_section(
-        AXLE_HOLE_TIP_TO_TIP + 1.0,
-        AXLE_HOLE_ARM_WIDTH + 1.0,
-        collet.val().BoundingBox().zlen,
+    oversized = Solid.from_native(
+        axle_cross_section(
+            AXLE_HOLE_TIP_TO_TIP + 1.0,
+            AXLE_HOLE_ARM_WIDTH + 1.0,
+            collet.bounding_box().zlen,
+        )
     )
     inter = collet.intersect(oversized)
-    vol = sum(s.Volume() for s in inter.solids().vals()) if inter.solids().vals() else 0.0
+    vol = sum(s.volume for s in inter.solids())
     assert vol > 0.0
 
 
@@ -219,8 +224,8 @@ def test_axle_compression_collet_dents_removed_material_at_90_270() -> None:
     against a collet built with dent_depth=0 (no dimple cut at all)."""
     dented = AxleCompressionCollet()
     undented = AxleCompressionCollet(dent_depth=0.0)
-    vol_dented = sum(s.Volume() for s in dented.solid.solids().vals())
-    vol_undented = sum(s.Volume() for s in undented.solid.solids().vals())
+    vol_dented = dented.solid.volume
+    vol_undented = undented.solid.volume
     assert vol_dented < vol_undented, (
         "dents did not remove any material -- dent_depth=0.0 control "
         "should be strictly larger"

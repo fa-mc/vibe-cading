@@ -36,13 +36,12 @@ first one was reverted:
 
 from __future__ import annotations
 
-import cadquery as cq
-
 from vibe_cading.cq_utils import rounded_box
+from vibe_cading.geometry import Solid
 from vibe_cading.lego_adapters.poweredup_hub.battery_tray import (
     PoweredUpHubBatteryTray,
 )
-from vibe_cading.print_settings import ToleranceProfile, get_profile
+from vibe_cading.print_settings import ProfileSpec, resolve_profile
 
 
 class PoweredUpHubBatteryTrayCap:
@@ -101,11 +100,8 @@ class PoweredUpHubBatteryTrayCap:
     #: which class owns the number.
     SEAT_Y = PoweredUpHubBatteryTray.STRAP_Y_CENTER
 
-    def __init__(self, profile: ToleranceProfile | str | None = None) -> None:
-        if profile is None or isinstance(profile, str):
-            prof = get_profile(profile) if isinstance(profile, str) else get_profile()
-        else:
-            prof = profile
+    def __init__(self, profile: ProfileSpec = None) -> None:
+        prof = resolve_profile(profile)
         self._profile = prof
 
         # Sized off the Tray's own pocket rather than a re-derived copy of
@@ -133,7 +129,7 @@ class PoweredUpHubBatteryTrayCap:
             f"than shipping an unprintable plate."
         )
 
-        self._solid = self._build()
+        self._solid: Solid = self._build()
 
     @property
     def thickness(self) -> float:
@@ -174,7 +170,7 @@ class PoweredUpHubBatteryTrayCap:
         """
         return self._thickness
 
-    def _build(self) -> cq.Workplane:
+    def _build(self) -> Solid:
         part = rounded_box(
             width=2 * self._x_half,
             depth=2 * self._y_half,
@@ -185,8 +181,8 @@ class PoweredUpHubBatteryTrayCap:
         assert len(part.solids().vals()) == 1, (
             "Expected single solid, got multiple pieces"
         )
-        return part
+        return Solid.from_native(part)
 
     @property
-    def solid(self) -> cq.Workplane:
+    def solid(self) -> Solid:
         return self._solid

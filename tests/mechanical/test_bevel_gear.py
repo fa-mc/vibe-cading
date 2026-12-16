@@ -9,9 +9,9 @@ from __future__ import annotations
 import math
 import warnings
 
-import cadquery as cq
 import pytest
 
+from vibe_cading.geometry import Solid
 from vibe_cading.mechanical.gears import BevelGear, Gear
 from vibe_cading.mechanical.gears.bore import DBore, HexBore, KeyedBore, RoundBore
 
@@ -21,10 +21,6 @@ from vibe_cading.mechanical.gears.bore import DBore, HexBore, KeyedBore, RoundBo
 def _miter(bore=5.0) -> BevelGear:
     """Default miter pair member: m=2, z=20, mate=20, fw=6, bore=5."""
     return BevelGear(module=2, teeth=20, mate_teeth=20, face_width=6.0, bore=bore)
-
-
-def _bbox(wp: cq.Workplane):
-    return wp.val().BoundingBox()
 
 
 # ── Module-scoped immutable fixtures ─────────────────────────────────────────
@@ -55,7 +51,7 @@ def asym_pair() -> tuple[BevelGear, BevelGear]:
 
 def test_build_constructs_solid(miter_gear: BevelGear):
     """T_BUILD: default miter construct builds a solid."""
-    assert miter_gear.solid is not None
+    assert isinstance(miter_gear.solid, Solid)
     assert isinstance(miter_gear, BevelGear)
     assert isinstance(miter_gear, Gear)
 
@@ -64,7 +60,7 @@ def test_build_constructs_solid(miter_gear: BevelGear):
 
 def test_single_contiguous_solid(miter_gear: BevelGear):
     """T_SINGLE: final solid is one contiguous body."""
-    assert len(miter_gear.solid.solids().vals()) == 1
+    assert miter_gear.solid.solid_count == 1
 
 
 # ── T_REUSE ──────────────────────────────────────────────────────────────────
@@ -133,7 +129,7 @@ def test_apex_convergence_two_way_equality(miter_gear: BevelGear):
 
 def test_datum_heel_at_z0_toe_at_axial_height(miter_gear: BevelGear):
     """T_DATUM: bounding box spans from ≈0 to ≈_axial_height."""
-    bb = _bbox(miter_gear.solid)
+    bb = miter_gear.solid.bounding_box()
     assert math.isclose(bb.zmin, 0.0, abs_tol=1e-4)
     assert math.isclose(bb.zmax, miter_gear._axial_height, abs_tol=1e-3)
 
@@ -144,9 +140,9 @@ def test_bore_round_breaks_through_both_faces(
     miter_solid: BevelGear, miter_gear: BevelGear
 ):
     """T_BORE_ROUND: bore=5.0 (float) reduces volume and remains one solid."""
-    assert len(miter_gear.solid.solids().vals()) == 1
+    assert miter_gear.solid.solid_count == 1
     # Bore must reduce volume.
-    assert miter_gear.solid.val().Volume() < miter_solid.solid.val().Volume()
+    assert miter_gear.solid.volume < miter_solid.solid.volume
 
 
 # ── T_BORE_COMPOSABLE ────────────────────────────────────────────────────────
@@ -160,7 +156,7 @@ def test_bore_round_breaks_through_both_faces(
 def test_bore_composable_types_single_solid(bore_obj):
     """T_BORE_COMPOSABLE: all Bore subtypes build a single-solid bevel gear."""
     g = BevelGear(module=2, teeth=20, mate_teeth=20, face_width=6.0, bore=bore_obj)
-    assert len(g.solid.solids().vals()) == 1
+    assert g.solid.solid_count == 1
 
 
 # ── T_BORE_HEIGHT ─────────────────────────────────────────────────────────────
@@ -171,16 +167,16 @@ def test_bore_uses_axial_height_not_face_width(miter_gear: BevelGear):
     # Miter: _axial_height = 6·cos(45°) ≈ 4.243 mm < 6.0 mm.
     assert miter_gear._axial_height < miter_gear.face_width
     # The bore void must reach the toe (confirmed by single-solid check above).
-    assert len(miter_gear.solid.solids().vals()) == 1
+    assert miter_gear.solid.solid_count == 1
 
 
 # ── T_MESH ───────────────────────────────────────────────────────────────────
 
 def test_mesh_with_returns_two_solids_miter(miter_gear: BevelGear):
-    """T_MESH: mesh_with returns 2 non-empty workplanes for a miter pair."""
+    """T_MESH: mesh_with returns 2 non-empty solids for a miter pair."""
     s1, s2 = miter_gear.mesh_with(miter_gear)
-    assert len(s1.solids().vals()) == 1
-    assert len(s2.solids().vals()) == 1
+    assert s1.solid_count == 1
+    assert s2.solid_count == 1
 
 
 def test_mesh_with_cross_module_asymmetric_pair(asym_pair: tuple[BevelGear, BevelGear]):
@@ -197,11 +193,11 @@ def test_mesh_with_cross_module_asymmetric_pair(asym_pair: tuple[BevelGear, Beve
     g_small, g_large = asym_pair
     # Neither direction should raise ValueError (no center_distance_to delegation).
     s1, s2 = g_small.mesh_with(g_large)
-    assert len(s1.solids().vals()) == 1
-    assert len(s2.solids().vals()) == 1
+    assert s1.solid_count == 1
+    assert s2.solid_count == 1
     s3, s4 = g_large.mesh_with(g_small)
-    assert len(s3.solids().vals()) == 1
-    assert len(s4.solids().vals()) == 1
+    assert s3.solid_count == 1
+    assert s4.solid_count == 1
 
 
 def test_mesh_with_docstring_has_disclaimer():
@@ -212,10 +208,10 @@ def test_mesh_with_docstring_has_disclaimer():
     assert "simulation" in doc.lower()
 
 
-def _intersection_volume(s1: cq.Workplane, s2: cq.Workplane) -> float:
+def _intersection_volume(s1: Solid, s2: Solid) -> float:
     """Overlap volume between two posed solids (mm^3); 0.0 == no collision."""
-    inter = s1.val().intersect(s2.val())
-    return inter.Volume() if inter is not None else 0.0
+    inter = s1.intersect(s2)
+    return sum(s.volume for s in inter.solids())
 
 
 # A posed bevel pair has its pitch cones *tangent*, so the only legitimate
@@ -270,11 +266,11 @@ def test_from_iso_raises_for_non_iso_module():
 # ── T_DEMO ───────────────────────────────────────────────────────────────────
 
 def test_demo_returns_two_item_list():
-    """T_DEMO: demo() returns a list of 2 (Workplane, str, str) tuples."""
+    """T_DEMO: demo() returns a list of 2 (Solid, str, str) tuples."""
     result = BevelGear.demo()
     assert len(result) == 2
     for solid, name, color in result:
-        assert isinstance(solid, cq.Workplane)
+        assert isinstance(solid, Solid)
         assert isinstance(name, str)
         assert isinstance(color, str)
 
@@ -344,7 +340,7 @@ def test_face_width_soft_limit_warns_but_builds():
     assert "A_o/3" in str(user_warnings[0].message) or "stubby" in str(user_warnings[0].message)
     # The gear must still build successfully.
     assert g.solid is not None
-    assert len(g.solid.solids().vals()) == 1
+    assert g.solid.solid_count == 1
 
 
 # ── Additional validation: derived attributes ─────────────────────────────────
@@ -372,7 +368,7 @@ def test_shaft_angle_non_90():
     g = BevelGear(module=2, teeth=20, mate_teeth=20, face_width=5.0, bore=5.0,
                   shaft_angle=60.0)
     assert g.solid is not None
-    assert len(g.solid.solids().vals()) == 1
+    assert g.solid.solid_count == 1
 
 
 def test_mate_teeth_zero_raises():

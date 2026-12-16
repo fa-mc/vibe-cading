@@ -35,6 +35,9 @@ from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeSolid, BRepBuilderAPI_Sewing
 from OCP.ShapeFix import ShapeFix_Solid
 from OCP.TopoDS import TopoDS
 
+from vibe_cading.geometry import Solid
+from vibe_cading.protocols import AssemblyPiece
+
 from .base import Gear
 from .bore import Bore
 from .spur import SpurGear
@@ -120,7 +123,7 @@ class HelicalGear(SpurGear):
             / (math.pi * d)
         )
 
-    def _build(self) -> cq.Workplane:
+    def _build(self) -> Solid:
         pts = Gear.gear_blank_with_teeth_2d(
             module=self.module,
             teeth=self.teeth,
@@ -176,9 +179,9 @@ class HelicalGear(SpurGear):
             )
 
         if self.bore is not None:
-            gear = gear.cut(Gear.bore_cutter(self.bore, self.face_width))
+            gear = gear.cut(Gear.bore_cutter(self.bore, self.face_width).to_cadquery())
 
-        return gear
+        return Solid.from_native(gear)
 
     # ------------------------------------------------------------------
     # Crossed-axis ("screw" gear) meshing — posing helpers.
@@ -265,7 +268,7 @@ class HelicalGear(SpurGear):
         *,
         shaft_angle: float | None = None,
         phase: float = 0.0,
-    ) -> tuple[cq.Workplane, cq.Workplane]:
+    ) -> tuple[Solid, Solid]:
         """Pose ``self`` and ``other`` as a crossed-axis (screw) gear pair.
 
         ``self`` is left at the origin with its axis along +Z; ``other`` is
@@ -312,14 +315,14 @@ class HelicalGear(SpurGear):
         # other's own axis regardless of Σ.
         other_solid = (
             other.solid
-            .rotate((0, 0, 0), (0, 0, 1), half_pitch_flip + float(phase))
-            .rotate((0, 0, 0), (1, 0, 0), sigma)
-            .translate((cd, 0, 0))
+            .rotate("Z", half_pitch_flip + float(phase))
+            .rotate("X", sigma)
+            .translate((cd, 0.0, 0.0))
         )
         return self.solid, other_solid
 
     @classmethod
-    def demo(cls, **kwargs) -> list[tuple[cq.Workplane, str, str]]:
+    def demo(cls, **kwargs) -> list[AssemblyPiece]:
         """Single, double-helix, and a crossed-axis (screw) pair side by side."""
         single = cls(module=2, teeth=20, face_width=15, helix_angle=30, bore=5)
         double = cls(
@@ -330,10 +333,10 @@ class HelicalGear(SpurGear):
         cross_a = cls(module=2, teeth=18, face_width=12, helix_angle=45, bore=5)
         cross_b = cls(module=2, teeth=18, face_width=12, helix_angle=45, bore=5)
         pa, pb = cross_a.crossed_mesh_with(cross_b)
-        off = (0, -80, 0)  # shift the pair clear of the single/double row
+        off = (0.0, -80.0, 0.0)  # shift the pair clear of the single/double row
         return [
-            (single.solid.translate((-25, 0, 0)), "Single helix", "gold"),
-            (double.solid.translate((25, 0, 0)), "Double helix", "royalblue"),
+            (single.solid.translate((-25.0, 0.0, 0.0)), "Single helix", "gold"),
+            (double.solid.translate((25.0, 0.0, 0.0)), "Double helix", "royalblue"),
             (pa.translate(off), "Crossed (driver)", "seagreen"),
             (pb.translate(off), "Crossed (driven)", "darkorange"),
         ]

@@ -13,11 +13,14 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+from __future__ import annotations
+
 import warnings
 from typing import Literal
 
 import cadquery as cq
 
+from vibe_cading.geometry import Solid
 from vibe_cading.lego.constants import BEAM_THICKNESS, PIN_HOLE_DIAMETER
 from vibe_cading.lego.cutters.technic_pin_hole import (
     TECHNIC_PIN_CB_DEPTH,
@@ -36,7 +39,7 @@ from vibe_cading.cq_utils import cylinder
 _FLANGE_OD_DEFAULT = (PIN_HOLE_DIAMETER + TECHNIC_PIN_CB_DIAMETER) / 2
 from vibe_cading.mechanical.holes import _THROUGH_OVERCUT
 from vibe_cading.mechanical.screws.metric import MetricMachineScrew
-from vibe_cading.print_settings import ToleranceProfile, get_profile
+from vibe_cading.print_settings import ProfileSpec, resolve_profile
 
 
 # Per-value glosses for the engine_api `value_doc` field (schema 1.1).
@@ -145,7 +148,7 @@ class TechnicPinHoleBushing:
     matches the measured behavior. A user who wants to chase true
     interference can still pass ``fit="press"`` explicitly and calibrate
     a **negative** ``press.radial`` (see
-    :func:`~vibe_cading.print_settings.get_profile`) — but that is now an
+    :mod:`~vibe_cading.print_settings`) — but that is now an
     opt-in, not the default promise.
 
     Bore
@@ -242,7 +245,7 @@ class TechnicPinHoleBushing:
         Manufacturing tolerance profile. Accepts a
         :class:`~vibe_cading.print_settings.ToleranceProfile` instance, a
         string profile name (resolved via
-        :func:`~vibe_cading.print_settings.get_profile`), or ``None`` to
+        :func:`~vibe_cading.print_settings.resolve_profile`), or ``None`` to
         resolve the process-global default profile (honouring the
         ``PRINT_PROFILE`` env override).
     """
@@ -256,7 +259,7 @@ class TechnicPinHoleBushing:
         flange_od: float = _FLANGE_OD_DEFAULT,
         flange_thickness: float = 0.8,
         bore_nominal_diameter: float | None = None,
-        profile: ToleranceProfile | str | None = None,
+        profile: ProfileSpec = None,
     ) -> None:
         # Hoisted ahead of all other construction so a degenerate `length`
         # fails fast with a named error instead of propagating into the
@@ -278,13 +281,7 @@ class TechnicPinHoleBushing:
                 "the flange is nested within the total length, not additional to it"
             )
 
-        # ``profile`` may be a ToleranceProfile instance, a string profile
-        # name, or None (lazy process-global lookup) — mirrors
-        # TechnicPinHole's profile-resolution pattern.
-        if profile is None or isinstance(profile, str):
-            prof = get_profile(profile) if isinstance(profile, str) else get_profile()
-        else:
-            prof = profile
+        prof = resolve_profile(profile)
 
         self.length = length
         self.fit = fit
@@ -360,9 +357,9 @@ class TechnicPinHoleBushing:
                 "entire barrel wall"
             )
 
-        self._solid = self._build()
+        self._solid: Solid = self._build()
 
-    def _build(self) -> cq.Workplane:
+    def _build(self) -> Solid:
         """Construct the barrel (+ optional flange) and cut the through-bore."""
         part = cylinder(self.od / 2, self.barrel_length, center=(0, 0, 0))
 
@@ -390,8 +387,8 @@ class TechnicPinHoleBushing:
         part = part.cut(bore_cutter)
 
         assert len(part.solids().vals()) == 1, "Expected single solid, got multiple pieces"
-        return part
+        return Solid.from_native(part)
 
     @property
-    def solid(self) -> cq.Workplane:
+    def solid(self) -> Solid:
         return self._solid

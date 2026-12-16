@@ -78,11 +78,12 @@ from __future__ import annotations
 import cadquery as cq
 
 from vibe_cading.cq_utils import rounded_box
+from vibe_cading.geometry import Solid
 from vibe_cading.lego_adapters.poweredup_hub.cover import PoweredUpHubCover
 from vibe_cading.lego_adapters.poweredup_hub.latch_geometry import (
     get_latch_geometry,
 )
-from vibe_cading.print_settings import ToleranceProfile, get_profile
+from vibe_cading.print_settings import ProfileSpec, ToleranceProfile, resolve_profile
 
 
 class PoweredUpHubBatteryTray:
@@ -540,11 +541,8 @@ class PoweredUpHubBatteryTray:
     # PoweredUpHubCover._build_side_handle docstring (round 47) for the
     # full derivation of this border from the tab's own outline.
 
-    def __init__(self, profile: ToleranceProfile | str | None = None) -> None:
-        if profile is None or isinstance(profile, str):
-            prof = get_profile(profile) if isinstance(profile, str) else get_profile()
-        else:
-            prof = profile
+    def __init__(self, profile: ProfileSpec = None) -> None:
+        prof = resolve_profile(profile)
         self._profile = prof
 
         # Round 57 removed the upper wall band, and with it the two fields
@@ -607,7 +605,7 @@ class PoweredUpHubBatteryTray:
             "wall has been thickened past what the strap route allows"
         )
 
-        self._solid = self._build()
+        self._solid: Solid = self._build()
 
     @classmethod
     def cap_rebate_half_extents(
@@ -626,7 +624,7 @@ class PoweredUpHubBatteryTray:
         slot_x = cls.STRAP_THICKNESS_TARGET + 2 * profile.free.radial
         return (cls.STRAP_HOLDER_X - slot_x / 2.0, cls.STRAP_CAP_Y_HALF)
 
-    def _build(self) -> cq.Workplane:
+    def _build(self) -> Solid:
         part = self._build_side_wall(+1).union(self._build_side_wall(-1))
         part = part.union(self._build_floor())
         part = part.union(self._build_extraction_tab(+1))
@@ -642,7 +640,7 @@ class PoweredUpHubBatteryTray:
         assert len(part.solids().vals()) == 1, (
             "Expected single solid, got multiple pieces"
         )
-        return part
+        return Solid.from_native(part)
 
     def _build_side_wall(self, x_sign: int) -> cq.Workplane:
         """One side wall: a single full-thickness slab spanning the tray's
@@ -1184,5 +1182,5 @@ class PoweredUpHubBatteryTray:
         return tab
 
     @property
-    def solid(self) -> cq.Workplane:
+    def solid(self) -> Solid:
         return self._solid

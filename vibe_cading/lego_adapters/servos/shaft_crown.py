@@ -31,11 +31,13 @@ from __future__ import annotations
 
 import cadquery as cq
 
+from vibe_cading.geometry import Solid
 from vibe_cading.lego_adapters.servos.cam_utils import (  # noqa: F401 — re-exported
     cut_sinusoidal_cam,
     SPRING_OD, SPRING_ID, SPRING_FREE_HEIGHT, SPRING_PRELOAD, SPRING_GAP,
     CAM_LIFT, CAM_R_INNER, CAM_R_OUTER, CAM_STEPS,
 )
+from vibe_cading.protocols import AssemblyPiece
 
 
 # ── ShaftCrown ────────────────────────────────────────────────────────────────
@@ -139,18 +141,18 @@ class ShaftCrown:
         self.cam_r_inner         = cam_r_inner
         self.cam_r_outer         = cam_r_outer
         self.cam_steps           = cam_steps
-        self._solid = self._build()
+        self._solid: Solid = self._build()
 
     # ── build pipeline ─────────────────────────────────────────────────────────
 
-    def _build(self) -> cq.Workplane:
+    def _build(self) -> Solid:
         part = self._full_body()
         part = self._cut_cam_ramp(part)
         part = self._cut_cam_bore(part)
         part = self._restore_inner_disk(part)
         part = self._cut_spline_socket(part)
         part = self._cut_shaft_bore(part)
-        return part
+        return Solid.from_native(part)
 
     # ── 1. Full cylinder ───────────────────────────────────────────────────────
 
@@ -238,16 +240,16 @@ class ShaftCrown:
     # ── public API ─────────────────────────────────────────────────────────────
 
     @property
-    def solid(self) -> cq.Workplane:
+    def solid(self) -> Solid:
         return self._solid
 
     @classmethod
-    def demo(cls, **kwargs) -> list[tuple[cq.Workplane, str, str]]:
+    def demo(cls, **kwargs) -> list[AssemblyPiece]:
         """Show a default ShaftCrown (top cam half of the servo-saver assembly).
 
         Note: the prior `__main__` printed the bounding box for diagnostics;
         that print is dropped here — reproduce with a one-line
-        `python3 -c` against `cls().solid.val().BoundingBox()` if needed.
+        `python3 -c` against `cls().solid.bounding_box()` if needed.
         """
         crown = cls()
         return [(crown.solid, "ShaftCrown", "gold")]

@@ -13,8 +13,14 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+from __future__ import annotations
+
 import cadquery as cq
-from vibe_cading.print_settings import ToleranceProfile
+
+from vibe_cading.geometry import Solid
+from vibe_cading.print_settings import ProfileSpec, ToleranceProfile, resolve_profile
+from vibe_cading.protocols import AssemblyPiece
+
 
 class PrintInPlaceHinge:
     """
@@ -58,11 +64,9 @@ class PrintInPlaceHinge:
         knuckle_count: int = 3,
         angle: float = 0.0,
         screw_holes: bool = True,
-        profile: ToleranceProfile = None
+        profile: ProfileSpec = None,
     ):
-        if profile is None:
-            from vibe_cading.print_settings import get_profile
-            profile = get_profile("fdm_standard")
+        resolved_profile = resolve_profile(profile)
 
         self.width = width
         self.leaf_a_length = leaf_a_length
@@ -74,9 +78,9 @@ class PrintInPlaceHinge:
         self.knuckle_count = max(2, knuckle_count)
         self.angle = angle
         self.screw_holes = screw_holes
-        self._profile = profile
-        self.clearance = profile.free.radial
-        self.face_gap = profile.free.radial
+        self._profile: ToleranceProfile = resolved_profile
+        self.clearance = resolved_profile.free.radial
+        self.face_gap = resolved_profile.free.radial
         
         # Calculate knuckle segments
         self.total_gaps = (self.knuckle_count - 1) * self.face_gap
@@ -98,12 +102,12 @@ class PrintInPlaceHinge:
             start_y = end_y + self.face_gap
 
         # Build the two leaves
-        self.leaf_a = self._build_leaf_a()
-        self.leaf_b = self._build_leaf_b()
+        self.leaf_a: Solid = self._build_leaf_a()
+        self.leaf_b: Solid = self._build_leaf_b()
         
         # Apply user rotation to Leaf B relative to Leaf A
         if self.angle != 0.0:
-            self.leaf_b = self.leaf_b.rotate((0, 0, 0), (0, 1, 0), self.angle)
+            self.leaf_b = self.leaf_b.rotate("Y", self.angle, origin=(0, 0, 0))
 
     def _compute_screw_hole_centers(
         self, leaf_length: float
@@ -194,8 +198,9 @@ class PrintInPlaceHinge:
             .from_size("M3", length=10.0, head_type="flat")
             .to_cutter(profile=self._profile)
         )
+        cutter_wp = cutter.to_cadquery()
         for (hx, hy) in centers:
-            leaf = leaf.cut(cutter.translate((hx, hy, plate_top_z)))
+            leaf = leaf.cut(cutter_wp.translate((hx, hy, plate_top_z)))
         return leaf
 
     def _get_knuckle_ranges(self, target_parity: int):
@@ -246,7 +251,7 @@ class PrintInPlaceHinge:
             
         return soc.translate((0, y_gap, 0))
 
-    def _build_leaf_a(self) -> cq.Workplane:
+    def _build_leaf_a(self) -> Solid:
         """Leaf A (+X). Knuckles with even indices (0, 2, 4...)"""
         plate = (
             cq.Workplane("XY")
@@ -295,9 +300,9 @@ class PrintInPlaceHinge:
                 "leaf_a screw holes produced floating fragments"
             )
 
-        return leaf
+        return Solid.from_native(leaf)
 
-    def _build_leaf_b(self) -> cq.Workplane:
+    def _build_leaf_b(self) -> Solid:
         """Leaf B (-X). Knuckles with odd indices (1, 3, 5...)"""
         plate = (
             cq.Workplane("XY")
@@ -347,27 +352,20 @@ class PrintInPlaceHinge:
                 "leaf_b screw holes produced floating fragments"
             )
 
-        return leaf
+        return Solid.from_native(leaf)
 
     @property
-    def solid(self) -> cq.Workplane:
+    def solid(self) -> Solid:
         """Returns the fully assembled static geometry of the hinge.
 
-        The two leaves are composed via ``cq.Assembly().toCompound()`` and
-        then wrapped in a ``cq.Workplane`` so the return type matches the
-        project-wide ``.solid -> cq.Workplane`` convention every other
-        shipped model class honors.  Without the wrap, downstream tooling
-        that assumes a Workplane selector chain (e.g.
-        ``tools/check_topology.py`` calling ``.solids().vals()``) crashes
-        with ``AttributeError: 'Compound' object has no attribute …``.
+        The two leaves are composed into a multi-body ``TopoDS_Compound``
+        via :meth:`Solid.compound`, preserving the two independent
+        print-in-place bodies without boolean unioning them.
         """
-        comp = cq.Assembly()
-        comp.add(self.leaf_a, name="leaf_a")
-        comp.add(self.leaf_b, name="leaf_b")
-        return cq.Workplane(obj=comp.toCompound())
+        return Solid.compound((self.leaf_a, self.leaf_b))
 
     @classmethod
-    def demo(cls, **kwargs) -> list[tuple[cq.Workplane, str, str]]:
+    def demo(cls, **kwargs) -> list[AssemblyPiece]:
         """Show a 5-knuckle, 30°-open print-in-place hinge."""
         hinge = cls(
             width=40,

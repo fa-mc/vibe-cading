@@ -43,11 +43,12 @@ from typing import Any, Literal
 
 import cadquery as cq
 
-from vibe_cading.print_settings import ToleranceProfile
+from vibe_cading.geometry import Solid
+from vibe_cading.print_settings import ProfileSpec, resolve_profile
+from vibe_cading.protocols import AssemblyPiece
 from vibe_cading.rc.wheels.hub_interfaces import (
     HubInterface,
     resolve_hub_interface,
-    resolve_profile,
 )
 from vibe_cading.rc.wheels.specs import (
     WheelSpec,
@@ -103,7 +104,7 @@ class WheelHub:
         standard 5 mm / M4 RC stub axle).
     spec : WheelSpec | None
         Optional explicit :class:`WheelSpec`.
-    profile : ToleranceProfile | str | None
+    profile : ProfileSpec
         Tolerance profile name or instance.
     **spec_overrides
         Optional individual :class:`WheelSpec` field overrides.
@@ -126,7 +127,7 @@ class WheelHub:
         ] = "2.2_mt",
         axle_bore_diameter: float = 5.2,
         spec: WheelSpec | None = None,
-        profile: ToleranceProfile | str | None = None,
+        profile: ProfileSpec = None,
         **spec_overrides: Any,
     ) -> None:
         if hub_height is not None and hub_height <= 0:
@@ -237,10 +238,12 @@ class WheelHub:
         """Axial M4 locknut seating plane relative to ``Z = 0`` (mm)."""
         return self._nut_seat_z
 
-    def _build(self) -> cq.Workplane:
+    def _build(self) -> Solid:
         tol = self._prof
-        body = self._hub.build_hub_body(self._hub_thickness)
-        interlock = self._hub.build_hub_interlock(overlap=_INTERLOCK_UNION_OVERLAP)
+        body = self._hub.build_hub_body(self._hub_thickness).to_cadquery()
+        interlock = self._hub.build_hub_interlock(
+            overlap=_INTERLOCK_UNION_OVERLAP
+        ).to_cadquery()
         part = body.union(interlock)
 
         # Keep an invariant 3.2 mm M4 axle-nut clamping floor above the hex roof:
@@ -322,15 +325,15 @@ class WheelHub:
             f"WheelHub: expected single contiguous solid, got "
             f"{len(part.solids().vals())} pieces"
         )
-        return part
+        return Solid.from_native(part)
 
     @property
-    def solid(self) -> cq.Workplane:
-        """The CadQuery solid. ``Z = 0`` is the Rim–Hub mating shoulder."""
+    def solid(self) -> Solid:
+        """The single-solid hub geometry. ``Z = 0`` is the Rim–Hub mating shoulder."""
         return self._solid
 
     @classmethod
-    def demo(cls, **kwargs: Any) -> list[tuple[cq.Workplane, str, str]]:
+    def demo(cls, **kwargs: Any) -> list[AssemblyPiece]:
         """Side-by-side comparison of 12 mm & 14 mm Basher6Bolt and 12 mm SLW hubs."""
         hub_b12 = cls(hex_across_flats=12.0, hub_interface="basher_6bolt")
         hub_b14 = cls(hex_across_flats=14.0, hub_interface="basher_6bolt")

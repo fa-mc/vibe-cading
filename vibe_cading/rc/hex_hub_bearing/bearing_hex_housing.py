@@ -45,8 +45,9 @@ from __future__ import annotations
 
 import cadquery as cq
 
+from vibe_cading.geometry import Solid
 from vibe_cading.mechanical.bearings import MR85_ID, MR85_OD, MR85_W, Bearing
-from vibe_cading.print_settings import get_profile
+from vibe_cading.print_settings import ProfileSpec, resolve_profile
 
 
 class BearingHexHousing:
@@ -68,8 +69,9 @@ class BearingHexHousing:
         Axial width of the bearing (mm), also the housing's own total
         height (design brief: matches the bearing width exactly, so the
         bearing sits flush both faces with no overhang).  Default 2.5 mm.
-    profile : str | None
-        Tolerance profile name from ``print_profiles.json``.  ``None``
+    profile : ProfileSpec
+        Tolerance profile or profile name resolved via
+        :func:`vibe_cading.print_settings.resolve_profile`. ``None``
         uses the globally-configured default.  The bearing pocket uses
         ``free`` fit grade, radial + axial — this bearing is intended to
         be user-replaceable (drop-in/pop-out by hand), matching the same
@@ -84,18 +86,18 @@ class BearingHexHousing:
         bearing_id: float = MR85_ID,
         bearing_od: float = MR85_OD,
         bearing_width: float = MR85_W,
-        profile: str | None = None,
+        profile: ProfileSpec = None,
     ) -> None:
         self.housing_od = float(housing_od)
         self.bearing_id = float(bearing_id)
         self.bearing_od = float(bearing_od)
         self.bearing_width = float(bearing_width)
-        self._prof = get_profile(profile)
-        self._solid = self._build()
+        self._prof = resolve_profile(profile)
+        self._solid: Solid = self._build()
 
     # ── Build ───────────────────────────────────────────────────────────
 
-    def _build(self) -> cq.Workplane:
+    def _build(self) -> Solid:
         bearing = Bearing(self.bearing_id, self.bearing_od, self.bearing_width)
 
         # ── 1. Plain cylinder (Z = 0 -> bearing_width) ──────────────────
@@ -117,17 +119,19 @@ class BearingHexHousing:
         # overcut symmetrically across both faces by translating the
         # cutter down by half the axial allowance before cutting
         # (design brief D4).
-        pocket = bearing.outer_pocket(profile=self._prof, fit="free").translate(
-            (0, 0, -self._prof.free.axial / 2.0)
+        pocket = (
+            bearing.outer_pocket(profile=self._prof, fit="free")
+            .to_cadquery()
+            .translate((0, 0, -self._prof.free.axial / 2.0))
         )
         housing = housing.cut(pocket)
 
         assert len(housing.solids().vals()) == 1, (
             "BearingHexHousing: expected a single contiguous solid."
         )
-        return housing
+        return Solid.from_native(housing)
 
     @property
-    def solid(self) -> cq.Workplane:
-        """The CadQuery solid.  Z = 0 is the bottom (axle-entry) face."""
+    def solid(self) -> Solid:
+        """The bearing housing solid.  Z = 0 is the bottom (axle-entry) face."""
         return self._solid

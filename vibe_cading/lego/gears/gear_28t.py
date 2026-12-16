@@ -15,9 +15,14 @@
 
 """28T gear lego compatible with 1 stud width."""
 
+from __future__ import annotations
+
 import cadquery as cq
-from vibe_cading.mechanical.gears import SpurGear
+
+from vibe_cading.geometry import Solid
 from vibe_cading.lego.cutters.technic_axle_hole import TechnicAxleHole
+from vibe_cading.mechanical.gears import SpurGear
+
 
 class LegoGear28T:
     def __init__(self):
@@ -31,23 +36,28 @@ class LegoGear28T:
         # A 1-stud width in Lego is technically 8.0 center-to-center. But beams are 7.2mm thick. Gears are sometimes 7.2mm as well, or 8.0 if they are full plates + studs. Let's use 7.8mm for standard 1-stud wide gears, or 7.2 to match beams. I will use 7.8mm.
         self.face_width = 7.8
 
-        self._solid = self._build()
+        self._solid: Solid = self._build()
 
-    def _build(self) -> cq.Workplane:
+    def _build(self) -> Solid:
         gear = SpurGear(
             module=self.module,
             teeth=self.teeth,
             face_width=self.face_width,
-            bore=None # We will cut a specific axle hole
+            bore=None  # We will cut a specific axle hole
         )
 
         # Center the gear at Z = 0 over its thickness for symmetry or keep its base at Z=0.
         # SpurGear extrudes from Z=0 to Z=face_width.
-        res = gear.solid
+        res = gear.solid.to_cadquery()
 
         # Add TechnicAxleHole cutter
         # We need the cutter hole to go all the way through, meaning its depth needs to be face_width + some margin.
-        axle_cutter = TechnicAxleHole(depth=self.face_width + 1.0).solid.translate((0, 0, -0.5))
+        axle_cutter = (
+            TechnicAxleHole(depth=self.face_width + 1.0)
+            .to_cutter()
+            .translate((0.0, 0.0, -0.5))
+            .to_cadquery()
+        )
 
         res = res.cut(axle_cutter)
 
@@ -64,8 +74,8 @@ class LegoGear28T:
             cutter = cq.Workplane("XY").center(dx, dy).circle(pin_hole_dia / 2).extrude(self.face_width + 1.0).translate((0, 0, -0.5))
             res = res.cut(cutter)
 
-        return res
+        return Solid.from_native(res)
 
     @property
-    def solid(self) -> cq.Workplane:
+    def solid(self) -> Solid:
         return self._solid
