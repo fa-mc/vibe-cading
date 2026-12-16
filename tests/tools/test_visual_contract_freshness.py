@@ -23,11 +23,15 @@ repointed away from the real ``visual_contracts/`` tree, or if the gate goes
 trivial (zero design SVGs scanned).
 """
 
+import pytest
+
 from vibe_cading.tools.check_visual_contract_freshness import (
     DEFAULT_MANIFEST,
     DEFAULT_PLANS_DIR,
     DESIGN_SVG_GLOB,
     REPO_ROOT,
+    Contract,
+    filter_contracts_by_backend,
     load_manifest,
     run_coverage_gate,
 )
@@ -54,3 +58,21 @@ def test_default_coverage_gate_passes() -> None:
     contracts = load_manifest(DEFAULT_MANIFEST, REPO_ROOT)
     problems = run_coverage_gate(contracts, DEFAULT_PLANS_DIR)
     assert problems == [], problems
+
+
+def test_backend_tagging_and_filtering() -> None:
+    """Manifest carries both cadquery and build123d entries; filtering partitions cleanly."""
+    contracts = load_manifest(DEFAULT_MANIFEST, REPO_ROOT)
+    cq_contracts = filter_contracts_by_backend(contracts, "cadquery")
+    bd_contracts = filter_contracts_by_backend(contracts, "build123d")
+    all_contracts = filter_contracts_by_backend(contracts, "all")
+
+    assert len(cq_contracts) == 42
+    assert len(bd_contracts) >= 1
+    assert any("CableClip" in c.model for c in bd_contracts)
+    assert len(all_contracts) == len(cq_contracts) + len(bd_contracts)
+
+    with pytest.raises(ValueError, match="Unknown visual-contract backend"):
+        Contract("x.svg", "m.C", "iso_ne", None, REPO_ROOT, backend="bogus")
+    with pytest.raises(ValueError, match="Unknown --backend"):
+        filter_contracts_by_backend(contracts, "bogus")

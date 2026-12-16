@@ -162,11 +162,40 @@ jobs:
           # - SlipperGearSteep (=5): plate + ring + 4 spring parts (6 bodies).
           # - PrintInPlaceHinge (=1): leaf_a + leaf_b (2 bodies).
       - name: Visual contract freshness
-        # Regenerates every tracked design SVG registered in visual_contracts.toml
+        # Regenerates every tracked CadQuery design SVG registered in visual_contracts.toml
         # (batched per distinct (model, params) pair) and byte-compares against
-        # the committed file; fails on drift or on an unregistered design SVG.
-        run: python3 vibe_cading/tools/check_visual_contract_freshness.py
+        # the committed file; the coverage gate still checks the full manifest.
+        run: python3 vibe_cading/tools/check_visual_contract_freshness.py --backend cadquery
       - name: Reference conformance
         # Scores each component registered in reference_contracts.toml against
         # its reference geometry via vibe_cading/tools/surface_diff.py.
         run: python3 vibe_cading/tools/check_reference_conformance.py
+
+  # Zero-CadQuery build123d verification: proves Solid, pure-OCP tools, MCP,
+  # CableClip, and cross-backend D4 SVG parity run cleanly with cadquery absent.
+  test-build123d:
+    runs-on: ubuntu-latest
+    env:
+      VIBE_EXPECT_NO_CADQUERY: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements-ci-build123d.txt
+      - name: Install zero-CadQuery build123d CI dependencies
+        run: pip install -r requirements-ci-build123d.txt
+      - name: Pytest (zero-CadQuery backend-neutral + build123d pilot suite)
+        run: |
+          python -m pytest \
+            tests/test_geometry.py \
+            tests/test_backend_isolation.py \
+            tests/test_build123d_pilot.py \
+            tests/test_tolerance_profile.py \
+            tests/tools/test_surface_diff.py \
+            tests/tools/test_dfam_check.py \
+            tests/mcp/test_tools.py \
+            -v
+      - name: Visual contract freshness (build123d backend)
+        run: python3 vibe_cading/tools/check_visual_contract_freshness.py --backend build123d

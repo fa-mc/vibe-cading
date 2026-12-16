@@ -1,4 +1,8 @@
-FROM python:3.11-slim
+ARG USERNAME=dev
+ARG USER_UID=1000
+ARG USER_GID=1000
+
+FROM python:3.11-slim AS base
 
 # Non-root user model (OSS-portable; UID/GID overridable per host).
 # Pinned to 1000 by default — the conventional first-user UID on Debian/Ubuntu
@@ -8,7 +12,7 @@ ARG USERNAME=dev
 ARG USER_UID=1000
 ARG USER_GID=1000
 
-# Install system dependencies required by OpenCASCADE/CadQuery
+# Install system dependencies required by OpenCASCADE (CadQuery / build123d)
 RUN apt-get update && apt-get install -y \
     git \
     libgl1 \
@@ -32,21 +36,29 @@ RUN curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
     && apt-get update && apt-get install -y gh \
     && rm -rf /var/lib/apt/lists/*
 
-# Install CadQuery and the standalone OCP CAD viewer package (ocp_vscode) into
-# system site-packages (world-readable — usable by the non-root runtime user).
-RUN pip install --no-cache-dir cadquery ocp_vscode
-
 # Create the non-root dev user with passwordless sudo (strictly less privileged
 # than running as root by default, while allowing ownership or package fixes if
-# needed in a container session).
+# needed in a container session). Stay root in `base` so leaf stages install into
+# system site-packages cleanly before switching `USER ${USERNAME}`.
 # The GID may already exist in the base image — 20 is `dialout` in Debian and
 # `staff` on macOS, so a Docker Desktop user passing their host GID would
 # otherwise hit `groupadd: GID '20' already exists` and fail the build. Reuse a
 # pre-existing GID rather than failing; `useradd --gid` takes the numeric id
 # either way, so the group's *name* does not matter.
 RUN (getent group ${USER_GID} > /dev/null || groupadd --gid ${USER_GID} ${USERNAME}) \
-    && useradd  --uid ${USER_UID} --gid ${USER_GID} -m -s /bin/bash ${USERNAME} \
+    && useradd --uid ${USER_UID} --gid ${USER_GID} -m -s /bin/bash ${USERNAME} \
     && echo "${USERNAME} ALL=(root) NOPASSWD:ALL" > /etc/sudoers.d/${USERNAME} \
     && chmod 0440 /etc/sudoers.d/${USERNAME}
 
+# ── build123d target (zero-CadQuery OCCT 7.9 environment) ────────────────────
+# Build with: docker build --target build123d -f docker/Dockerfile .
+FROM base AS build123d
+ARG USERNAME=dev
+RUN pip install --no-cache-dir build123d==0.12.0 ocp_vscode
+USER ${USERNAME}
+
+# ── cadquery target (default final stage for docker compose) ─────────────────
+FROM base AS cadquery
+ARG USERNAME=dev
+RUN pip install --no-cache-dir cadquery==2.8.0 ocp_vscode
 USER ${USERNAME}

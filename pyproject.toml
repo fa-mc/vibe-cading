@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "vibe_cading"
-version = "0.5.0"
+version = "0.5.1"
 description = "Parametric CadQuery models for mechanical parts, RC hardware, and Lego Technic adapters"
 readme = "README.md"
 license = "AGPL-3.0-or-later"
@@ -45,6 +45,10 @@ dependencies = [
 # pydantic tree must never leak onto a plain `pip install vibe_cading`.  See
 # docs/design_plans/2026-06-18-mcp-subpackage_design.md (R5).
 mcp = ["mcp>=1,<2"]
+# Optional build123d backend extra for native build123d models (e.g. CableClip).
+# Note: cadquery and build123d ship conflicting OCP wheels (cadquery-ocp vs
+# cadquery-ocp-novtk); see README.md for zero-CadQuery and dual-backend installs.
+build123d = ["build123d>=0.12,<1.0"]
 
 [project.urls]
 Homepage = "https://github.com/fa-mc/vibe-cading"

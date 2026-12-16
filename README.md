@@ -145,9 +145,43 @@ adding your own parts: **[CONTRIBUTING.md](CONTRIBUTING.md)**.
 **Just want the library in your own project?** It's on PyPI:
 
 ```bash
-pip install vibe_cading            # the library
+pip install vibe_cading            # the library (default CadQuery backend)
 pip install "vibe_cading[mcp]"     # + the MCP server for AI agents
 ```
+
+**Using the optional `build123d` backend (zero-CadQuery install):**
+
+`cadquery==2.8.0` depends on `cadquery-ocp` (with VTK) whereas `build123d==0.12.0`
+depends on `cadquery-ocp-novtk` (without VTK); both wheels install into the same
+`OCP` namespace, so keep each backend in its own virtual environment or Docker stage:
+
+```bash
+# Clean zero-CadQuery build123d environment (runs Solid, tools, MCP, CableClip):
+# Pin build123d==0.12.0 for OCCT 7.9 ABI visual-contract parity (or use the
+# pyproject.toml [build123d] extra range `build123d>=0.12,<1.0`).
+pip install --no-deps vibe_cading
+pip install "build123d==0.12.0"
+
+# Or build the dedicated build123d Docker stage:
+docker build --target build123d -f docker/Dockerfile -t vibe-cading:build123d .
+```
+
+<details>
+<summary>Advanced: co-installing CadQuery and build123d in one local virtualenv</summary>
+
+Both `cadquery==2.8.0` and `build123d==0.12.0` share the OCCT 7.9 ABI, so you can
+install `cadquery==2.8.0` first (supplying `cadquery-ocp` with VTK) and layer
+`build123d==0.12.0` on top without replacing `OCP`:
+
+```bash
+pip install cadquery==2.8.0
+pip install --no-deps build123d==0.12.0
+pip install anytree bd_materials ezdxf ipython lib3mf ocp_gordon ocpsvg \
+    pygltflib scikit-learn scipy svgpathtools sympy threejs-materials \
+    trianglesolver webcolors
+```
+
+</details>
 
 On headless Linux (cloud servers, CI runners, slim Docker images), CadQuery's
 geometry kernel also needs the system OpenGL library — install it once with

@@ -1,0 +1,9 @@
+# Zero-CadQuery CI runtime dependencies for the parallel `test-build123d` job
+# (installed by .github/workflows/ci.yml).
+#
+# Pins build123d==0.12.0 (OCCT 7.9 ABI via cadquery-ocp-novtk, matching
+# cadquery==2.8.0's OCCT 7.9 ABI in requirements-ci.txt) with ZERO cadquery,
+# cadquery-ocp, or vtk packages installed.
+build123d==0.12.0
+pytest
+numpy
