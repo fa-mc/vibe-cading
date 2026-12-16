@@ -159,3 +159,27 @@ the ruleset's configured admin bypass (`--squash --admin`) — to minimize
 human-in-the-loop friction while strictly forbidding `--admin` from bypassing
 failing CI, merge conflicts, human change requests, or policy/release human
 gates.
+
+## Backend Isolation & Interop
+
+*Added 2026-12-16.* Codifies the architectural invariants shipped across PRs
+#107 (Phase 1: `vibe_cading/geometry/` `Solid` / `BBox` / `GeometryError` /
+pure-OCP HLR SVG renderer, unified `vibe_cading/protocols.py`, `resolve_profile`,
+pure-OCP CLI/MCP tools, `check_backend_isolation.py`), #108 (Phase 2 / `0.5.0`:
+library-wide `Solid` & `resolve_profile` cutover, OQ3 protocol-drift fixes,
+kernel-free `screws/constants.py`, PEP 562 lazy package `__init__.py` exports,
+`engine_api.json` Schema `1.2`), and #109 (Phase 3 / `0.5.1`: `[build123d]`
+optional extra, multi-stage `docker/Dockerfile` `build123d` stage, native
+`build123d` pilot `CableClip`, `--backend` visual-contract filtering, and
+zero-CadQuery `ci/test-build123d` job).
+
+*Why the boundary rule is CI-enforced:* Early package `__init__.py` eager
+imports and raw `cq.Workplane` return types coupled every caller, tool, MCP
+handler, and protocol to `cadquery`. Isolating backend imports behind `Solid`
+(zero-copy OCCT `TopoDS_Shape` interop via `Solid.from_native()` /
+`.to_cadquery()` / `.to_build123d()` / `.to_ocp()`), pure-OCP tooling + HLR SVG
+rendering (verified byte-identical at 5,357/5,357 bytes between CadQuery and
+`build123d` on `tests/fixtures/canonical_box_with_hole_iso_ne.svg`), and
+two-layer AST + clean-subprocess guards (`check_backend_isolation.py`) ensures
+components can be authored in either CadQuery or `build123d` — and installed
+with zero `cadquery` present — without breaking public contracts.

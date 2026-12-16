@@ -1,6 +1,6 @@
 # Reference: CAD Modelling Pitfalls, Assemblies & Tolerances
 
-Read this reference before writing or debugging CadQuery/OCCT model geometry, boolean cutters, recesses, multi-part assemblies, parameter sweeps, or tolerance plumbing. Core project invariants live in [vibe/INSTRUCTIONS.md](../INSTRUCTIONS.md).
+Read this reference before writing or debugging OCCT (`CadQuery` / `build123d`) model geometry, boolean cutters, recesses, multi-part assemblies, parameter sweeps, or tolerance plumbing. Core project invariants live in [vibe/INSTRUCTIONS.md](../INSTRUCTIONS.md).
 
 ---
 
@@ -71,12 +71,12 @@ For cam_lift = 2.5 mm and 72 steps (Δθ = 5°): Δz_max ≈ 0.22 mm — within 
 
 ### Implicit `extrude()` direction on a recess cutter
 
-**Symptom:** A recess, counterbore, or pocket that should sink *into* a part sits on the wrong side of the entry face and removes almost nothing — the shoulder never forms, the bore stays at shaft diameter for the full wall, and the head gets no clearance. The part still builds, passes `assert len(result.solids().vals()) == 1`, and looks right in every external view because the missing material is on the *inside*. Where the wrong side is open air the failure is pure under-removal; where it holds material, the same slip over-removes instead.
+**Symptom:** A recess, counterbore, or pocket that should sink *into* a part sits on the wrong side of the entry face and removes almost nothing — the shoulder never forms, the bore stays at shaft diameter for the full wall, and the head gets no clearance. The part still builds, passes `assert result.solid_count == 1`, and looks right in every external view because the missing material is on the *inside*. Where the wrong side is open air the failure is pure under-removal; where it holds material, the same slip over-removes instead.
 
-**Root cause:** `cq.Workplane.extrude(d)` extrudes along the workplane's **+normal** (+Z for `"XY"`) when `d` is positive, and that default is invisible at the call site: `cq.Workplane("XY", origin=(0, 0, z_entry)).circle(r).extrude(depth)` *reads* as "a recess of `depth` at `z_entry`" but spans `[z_entry, z_entry + depth]` — the wrong side whenever the material to remove lies *below* the entry face. An offset origin (e.g. `z_recess = -tolerance.free.axial`) hides it best, though the defect is identical even at `Z = 0` under `cnc`.
+**Root cause:** `cq.Workplane.extrude(d)` extrudes along the workplane's **+normal** (+Z for `"XY"`) when `d` is positive, and that default is invisible at the call site: `cq.Workplane("XY", origin=(0, 0, z_entry)).circle(r).extrude(depth)` *reads* as "a recess of `depth` at `z_entry`" but spans `[z_entry, z_entry + depth]` — the wrong side whenever the material to remove lies *below* the entry face. An offset origin (e.g. `z_recess = -tolerance.free.axial`) hides it best, though the defect is identical even at `Z = 0` under `cnc`. The same sign trap applies in `build123d`: `bd.Plane.XZ` has normal **`-Y`** (local X = `+X`, local Y = `+Z`), so extruding along `+Y` requires negative `amount` (as in `CableClip`'s horizontal teardrop bores).
 
 **Fix:**
-1. **Anchor the workplane at the far end, or extrude a negative amount.** `cq.Workplane("XY", origin=(0, 0, z_entry - depth)).circle(r).extrude(depth)` puts the solid in `[z_entry - depth, z_entry]`. Confirm *which side of the entry face the solid lands on*.
+1. **Anchor the sketch/workplane at the far end, or extrude a negative amount.** `cq.Workplane("XY", origin=(0, 0, z_entry - depth)).circle(r).extrude(depth)` puts the solid in `[z_entry - depth, z_entry]`. Confirm *which side of the entry face the solid lands on*.
 2. **Cross-check the sibling branch.** Where one method builds the same recess two ways, the recess body must occupy the **same side of the entry face in both**, whatever primitive builds it (`extrude`, `loft`, revolve).
 3. **Assert WHERE the recess is, not merely THAT it exists.** A recess on the wrong side still has the right radius and volume — only its position is wrong (*A Check That Cannot Fail Is Not A Check*, [vibe/INSTRUCTIONS.md](../INSTRUCTIONS.md) §4). Probe a location only correct geometry can occupy (e.g. bbox `zmax <= eps` on `.solid`; recess-annulus probe on `.to_cutter()` to avoid coupling to `_THROUGH_OVERCUT`).
 
@@ -87,7 +87,7 @@ For cam_lift = 2.5 mm and 72 steps (Δθ = 5°): Δz_max ≈ 0.22 mm — within 
 **Symptom:** Thin slivers, floating geometric islands, or unattached pieces appear in the final build, disconnected from the primary solid (often after boolean cuts or non-overlapping unions).
 
 **Fix:**
-1. **Programmatic Assertion:** Ensure every monolithic part produces a single contiguous solid: `assert len(result.solids().vals()) == 1, "Expected single solid, got multiple pieces"`.
+1. **Programmatic Assertion:** Ensure every monolithic part produces a single contiguous solid after wrapping in `Solid.from_native(...)`: `assert result.solid_count == 1, "Expected single solid, got multiple pieces"` (or `assert len(wp.solids().vals()) == 1` if asserting on a raw CadQuery `Workplane` pre-wrap).
 2. **Overlap:** Check that mating parts overlap completely before unions, and cut profiles fully sever material without leaving thin root remnants.
 
 ### Validating Internal Intersections and Mating Surfaces
@@ -96,7 +96,7 @@ For cam_lift = 2.5 mm and 72 steps (Δθ = 5°): Δz_max ≈ 0.22 mm — within 
 
 **Fix:**
 1. **Visual Cross-Sectioning:** When writing or modifying boolean operations that form complex internal mating faces (gear teeth, ramps, spring pawls), generate a section slice via `vibe_cading/tools/section_slicer.py` or export an `iso_ne` preview with obstructing covers/plates temporarily disabled.
-2. **Programmatic Intersect Validation:** Compute the boolean `.intersect()` volume between mating parts. Where clearance is intended, seated intersection volume should be strictly `0.0` (paired with positive removal-path interference per kinematic-evidence rules).
+2. **Programmatic Intersect Validation:** Compute the boolean `a.intersect(b).volume` between mating `Solid`s. Where clearance is intended, seated intersection volume should be strictly `0.0` (paired with positive removal-path interference per kinematic-evidence rules).
 
 ### 2D Array Sequence Validation (Polar Monotonicity)
 
@@ -120,11 +120,11 @@ Never merge distinct parts into one monolithic `_build()` method. Even if a refe
 
 When generating gauge blocks, parameter sweeps, or test fits to dial in tolerances:
 - **Minimize Material Waste:** Make parts as compact as physically possible. Pack holes tightly, use thin walls, and apply the minimum necessary extrusion depth.
-- **Explicit Labeling:** Etch or extrude variant labels (e.g. `"4.60"`) directly onto the part via `cq_utils.engraved_labels(...)` / `cq.Workplane.text()`. Group all text into a single unioned string before `.cut()` / `.union()` to avoid stalling OCCT. Expose `labels: bool = True` and register visual contracts with `labels = false` (see [vibe/references/step-and-validation.md](step-and-validation.md)).
+- **Explicit Labeling:** Etch or extrude variant labels (e.g. `"4.60"`) directly onto the part (in CadQuery, via `cq_utils.engraved_labels(...)` / `cq.Workplane.text()`). Group all text into a single unioned string before `.cut()` / `.union()` to avoid stalling OCCT. Expose `labels: bool = True` and register visual contracts with `labels = false` (see [vibe/references/step-and-validation.md](step-and-validation.md)).
 
 ---
 
 ## Constants & Tolerances
 
-- **Lego Technic nominal constants (`vibe_cading/lego/constants.py`):** Keep `vibe_cading/lego/constants.py` strictly as fixed real-Lego **nominal** geometry — do **not** bake printer clearances into it or wrap fit constants in `os.getenv(...)`. Printed fits derive from the active `ToleranceProfile` via `vibe_cading.print_settings.get_profile` (calibrated in untracked `print_profiles_user.json`). Workspace `.env` loading uses the shared stdlib parser in `vibe_cading/_env.py` (`load_env_file()`); do not introduce third-party dependencies such as `python-dotenv`.
-- **Material-Specific Screw Tolerances:** Models mounting generic screws should accept a `profile` (or `material`) parameter (default `None` / `"fdm_standard"` or pinned material where appropriate), resolve a `ToleranceProfile` via `vibe_cading.print_settings.get_profile`, and pass `profile=...` to screw/hole `.to_cutter()` methods. Do not hardcode manual clearance floats or thread legacy `radial_allowance` / `head_recess_depth` parameters through call sites.
+- **Kernel-free nominal constants (`vibe_cading/lego/constants.py`, `vibe_cading/mechanical/screws/constants.py`):** Keep domain constants modules strictly free of CAD kernel imports (`cadquery`, `build123d`, `OCP`) and strictly as fixed **nominal** geometry — do **not** bake printer clearances into them or wrap fit constants in `os.getenv(...)`. Printed fits derive from the active `ToleranceProfile` via `vibe_cading.print_settings.resolve_profile` (calibrated in untracked `print_profiles_user.json`). Workspace `.env` loading uses the shared stdlib parser in `vibe_cading/_env.py` (`load_env_file()`); do not introduce third-party dependencies such as `python-dotenv`.
+- **Material-Specific Screw Tolerances:** Models mounting generic screws should accept `profile: ProfileSpec = None` (or pinned material where appropriate), resolve a `ToleranceProfile` via `vibe_cading.print_settings.resolve_profile`, and pass `profile=...` to screw/hole `.to_cutter()` methods (call-time `profile` overrides constructor `self._profile` overrides `PRINT_PROFILE` / `"fdm_standard"`). Do not hardcode manual clearance floats or thread legacy `radial_allowance` / `head_recess_depth` parameters through call sites.

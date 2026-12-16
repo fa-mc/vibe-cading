@@ -19,7 +19,7 @@ These SVGs are **git-tracked** (~20–165 KB each after 3 dp coordinate rounding
 
 **Generation mechanism:**
 - **(a) Class already exists:** run `python3 vibe_cading/tools/preview.py <module.path.Class> --params <key=value>... --views iso_ne` and copy the SVG from `tmp/preview/` to `visual_contracts/`.
-- **(b) Class does not exist yet:** write a `tmp/visualise_<task-slug>.py` probe constructing the proposed geometry, export an iso-projection SVG via `cq.exporters.export(workplane, str(svg_path))`, copy to `visual_contracts/`, and delete the probe afterward.
+- **(b) Class does not exist yet:** write a `tmp/visualise_<task-slug>.py` probe constructing the proposed geometry (in CadQuery or `build123d`), export the canonical pure-OCP HLR iso-projection SVG via `Solid.from_native(obj).export_svg(svg_path, projection_dir="iso_ne")`, copy to `visual_contracts/`, and delete the probe afterward.
 
 **Embed in the design brief** immediately after the textual approach description:
 
@@ -32,13 +32,13 @@ These SVGs are **git-tracked** (~20–165 KB each after 3 dp coordinate rounding
 - **Implementation:** MUST regenerate the SVG from the implemented class via `vibe_cading/tools/preview.py` and overwrite the committed file before opening the PR.
 - **Independent Review:** MUST visually confirm the regenerated SVG matches design intent (gross geometry, axis convention, hole pattern). Axis, orientation, or topology mismatches are blocking findings.
 
-**Freshness enforcement & canonical profile.** Every tracked `_design_*.svg` MUST be registered in [visual_contracts.toml](../../visual_contracts.toml) with its `(model, view, params)`. CI runs `vibe_cading/tools/check_visual_contract_freshness.py` to regenerate each registered contract and byte-compare it against the committed file (and fails on any unregistered tracked design SVG). Contracts MUST be reproducible from tracked repo state alone under the canonical `fdm_standard` profile (env-neutralized so local `.env` / `print_profiles_user.json` cannot cause false drift). When legitimately changing visible geometry, refresh in the same PR via:
+**Freshness enforcement & canonical profile.** Every tracked `_design_*.svg` MUST be registered in [visual_contracts.toml](../../visual_contracts.toml) with its `(model, view, params)` and optional `backend` tag (`"cadquery"` by default, or `"build123d"` for native `build123d` models). CI runs `vibe_cading/tools/check_visual_contract_freshness.py --backend <cadquery|build123d>` to regenerate each registered contract for that backend and byte-compare it against the committed file (while the coverage gate always checks the full manifest and fails on any unregistered tracked design SVG). Contracts MUST be reproducible from tracked repo state alone under the canonical `fdm_standard` profile (env-neutralized so local `.env` / `print_profiles_user.json` cannot cause false drift). When legitimately changing visible geometry, refresh in the same PR via:
 
 ```bash
-python3 vibe_cading/tools/check_visual_contract_freshness.py --update
+python3 vibe_cading/tools/check_visual_contract_freshness.py --update [--backend cadquery|build123d]
 ```
 
-**Host-dependent rendering — never byte-pin `cq.text()` in a contract.** `cq.Workplane.text()` glyph tessellation depends on the host's fontconfig font and freetype build, so it is not byte-reproducible across machines/CI. Any model engraving labels MUST expose `labels: bool = True` (preserving engravings for prints/`build.py`/`view.py`), route engraving through `cq_utils.engraved_labels(...)`, and register its visual-contract row with `labels = false` so the contract pins host-independent geometry. *(Why: PR #19 passed 9/9 locally but failed 6/9 in CI solely from font-glyph drift.)*
+**Host-dependent rendering — never byte-pin font-rendered text in a contract.** Font glyph tessellation (`cq.Workplane.text()` / `build123d.Text()`) depends on the host's fontconfig font and freetype build, so it is not byte-reproducible across machines/CI. Any model engraving labels MUST expose `labels: bool = True` (preserving engravings for prints/`build.py`/`view.py`), route CadQuery engraving through `cq_utils.engraved_labels(...)`, and register its visual-contract row with `labels = false` so the contract pins host-independent geometry. *(Why: PR #19 passed 9/9 locally but failed 6/9 in CI solely from font-glyph drift.)*
 
 **Scope carve-outs.** Optional for refactors, internal API changes, additive-only non-visual changes, and instruction/config/tooling tasks. When uncertain whether visible geometry changes, include the SVG.
 

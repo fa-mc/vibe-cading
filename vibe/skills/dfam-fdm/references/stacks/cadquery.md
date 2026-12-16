@@ -27,13 +27,13 @@ else (a rotation axis, a mating face), state the transform to the print frame in
 design artifact and apply it before running any check:
 
 ```python
-from OCP.Bnd import Bnd_Box
-from OCP.BRepBndLib import BRepBndLib
+# In vibe-cading, part.solid is a backend-neutral Solid:
+printable = part.solid.rotate("X", 90)                        # example re-orientation
+bb = printable.bounding_box()                                 # exact B-rep bounds (BRepBndLib.AddOptimal_s)
+printable = printable.translate((0, 0, -bb.zmin))
 
-printable = part.solid.rotate((0, 0, 0), (1, 0, 0), 90)       # example re-orientation
-bb = Bnd_Box()
-BRepBndLib.AddOptimal_s(printable.val().wrapped, bb, False)  # exact B-rep bounds; BoundingBox() adds mesh margin if tessellated
-printable = printable.translate((0, 0, -bb.CornerMin().Z()))
+# If passing to standalone CadQuery Shape snippets below, convert with:
+# shape = printable.to_cadquery().val()
 ```
 
 ## Rule idioms
@@ -42,10 +42,10 @@ printable = printable.translate((0, 0, -bb.CornerMin().Z()))
 |---|---|
 | B1, B2 — bed edges | `.edges("<Z").chamfer(c)`, never `.fillet()` |
 | OH2 — other downward edges | `.faces("-Z")` selects only exactly-horizontal downward faces (and includes the bed face); for inclined downward faces select by normal as C1 does. Chamfer the edge; a horizontal ceiling itself is an OH4 bridge, not fixed by chamfering its edges |
-| OH3 — horizontal hole | `vibe_cading.mechanical.holes.TeardropHole` (builds on `XY` with bore along `-Z` and apex `+Y`; apply `.rotate((0, 0, 0), (1, 0, 0), 90)` for a horizontal Y-axis bore with `+Z` apex) or `teardrop_cutter` below for standalone probes |
+| OH3 — horizontal hole | `vibe_cading.mechanical.holes.TeardropHole` (builds on `XY` with bore along `-Z` and apex `+Y`; apply `.rotate("X", 90)` on the returned `Solid` for a horizontal Y-axis bore with `+Z` apex) or `teardrop_cutter` below for standalone probes |
 | OH5 (a) — sacrificial membrane | after cutting a counterbore that opens toward the bed, `union` a disc of the **counterbore's** diameter occupying `[z_step, z_step + h]` (just above the step). It must cover the narrow bore *as cut* (toleranced), so do not size it to the nominal narrow bore; the excess merges into solid material. The counterbore depth is unchanged |
 | M1, M2 — sizes in `e` / `h` | derive dimensions from named constants (`WALL = 3 * LINE_WIDTH`), not literals (*Code Quality* rules) |
-| F1 — fits | `vibe_cading.print_settings.get_profile(name)` → `profile.free` / `.slip` / `.press`; pass `profile=` to `.to_cutter()` |
+| F1 — fits | `vibe_cading.print_settings.resolve_profile(profile)` (`ProfileSpec` = `ToleranceProfile \| str \| None`) → `profile.free` / `.slip` / `.press`; pass `profile=` to `.to_cutter()` |
 | H1 — heat-set inserts | `vibe_cading.mechanical.inserts.HeatSetInsert` (vendor-sized; its `to_cutter` ignores `profile`) |
 | H2 — captive nuts | `vibe_cading.mechanical.nuts.metric.MetricHexNut(...).to_cutter(profile=profile, fit="captive")` |
 | S3 — XY corner fillets | `.edges("|Z")` selects every vertical edge, outer ones included; narrow it to the stressed internal edges (e.g. with a `BoxSelector` or by filtering edge positions) before `.fillet(r)` |
@@ -277,7 +277,7 @@ before sign-off.
 
 **C3b — small holes.** In vibe-cading, run
 [`dfam_check.py`](../../../../../vibe_cading/tools/dfam_check.py) (which calls
-`hole_finder.find_cylindrical_features_from_wp(..., min_area=0.1, min_arc_deg=175.0)`
+`hole_finder.find_cylindrical_features_from_solid(..., min_area=0.1, min_arc_deg=175.0)`
 so small micro-holes down to `0.1 mm²` are caught while `< 175°` concave fillets are
 skipped) or export STEP and run
 `python3 vibe_cading/tools/hole_finder.py <file.step> --type holes` (`--min-area`
@@ -329,6 +329,7 @@ Z = 0.1 mm at `h` = 0.2), not touching, reports that body; a plain box and a
 deck on two piers report nothing. A cantilever attached at the same layer is not
 reported — that is C1's job.
 
-**C6 — fits.** `a.intersect(b).val().Volume()` for `Workplane`s `a`, `b` (or
-`a.intersect(b).Volume()` for `Shape`s) seated (expect ≈ 0) and along the
-removal path (expect > 0), per the kinematic-evidence rule in `vibe/INSTRUCTIONS.md` §4.
+**C6 — fits.** In vibe-cading, `a.intersect(b).volume` on `Solid` (or
+`a.intersect(b).val().Volume()` for raw `Workplane`s / `a.intersect(b).Volume()`
+for `Shape`s) seated (expect ≈ 0) and along the removal path (expect > 0), per
+the kinematic-evidence rule in `vibe/INSTRUCTIONS.md` §4.
