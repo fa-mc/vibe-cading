@@ -22,6 +22,10 @@ section to the new version and date.
 - `preview.py` enhancements: `export_previews_for_solid`, `--assembly`, `--explode`, `--annotate`, `--format {svg,png,sheet,both}`, and `.step` support.
 - `vibe-cading-engine` MCP tool-contract `1.1`: single-build `compile_model` with `geometry_summary` + `png`/`sheet` `ImageContent` attachments, plus `inspect_model`, `section_model`, and `check_interference`.
 
+### Changed
+- `vibe_cading/print_settings.py` and `vibe_cading/tools/calibrate.py`: support `${XDG_CONFIG_HOME:-~/.config}/vibe-cading/print_profiles_user.json` as a fallback shared user-profile location (after `VIBE_PRINT_PROFILES_USER_PATH`, cwd, and repo root) so git worktrees share calibrated tolerances without symlinks; `calibrate.py` now reads/writes the resolved file (defaulting to the XDG path when invoked from a linked worktree with no existing user file).
+- Repo ignores and excludes: exclude `/.worktrees/` in `.gitignore`, `.dockerignore`, `.flake8`, and `pytest.ini` for in-repo isolated git worktrees.
+
 ### Fixed
 - `TeardropHole` (`vibe_cading/mechanical/holes.py`): build a single closed tangent 2D teardrop profile instead of invalid wire `.union()`.
 

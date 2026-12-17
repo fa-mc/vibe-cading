@@ -832,3 +832,127 @@ def test_no_third_party_imports():
                     top in allowed_stdlib
                     or top.startswith(allowed_internal_prefixes)
                 ), f"{path}: disallowed import from {node.module}"
+
+
+# ── T29 — Worktree / shared XDG user-profile alignment ──────────────────────
+def test_calibrate_updates_shared_xdg_file_without_shadowing(
+    calibrate, tmp_path, monkeypatch
+):
+    """Calibrating in a worktree with an existing XDG profile updates it in place.
+
+    Falsifier: if calibrate writes to the worktree root instead of the resolved
+    shared XDG file, sibling knobs (free.radial, slip.axial, slip.slot) regress
+    and the shared XDG file stays stale.
+    """
+    import vibe_cading.print_settings as ps
+
+    wt_dir = tmp_path / "worktree"
+    xdg_dir = tmp_path / "xdg"
+    wt_dir.mkdir()
+    (wt_dir / ".git").write_text("gitdir: /tmp/fake/.git/worktrees/wt\n")
+    xdg_file = xdg_dir / "vibe-cading" / "print_profiles_user.json"
+    xdg_file.parent.mkdir(parents=True)
+    xdg_file.write_text(json.dumps({
+        "bambu_p1s__pla": {
+            "free": {"radial": 0.11, "axial": 0.20, "slot": 0.0},
+            "slip": {"radial": 0.07, "axial": 0.20, "slot": 0.10},
+        }
+    }))
+
+    monkeypatch.delenv("VIBE_PRINT_PROFILES_USER_PATH", raising=False)
+    monkeypatch.delenv("PRINT_PROFILE", raising=False)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(xdg_dir))
+    monkeypatch.chdir(wt_dir)
+    monkeypatch.setattr(ps, "_REPO_ROOT", wt_dir)
+    monkeypatch.setattr(calibrate, "_REPO_ROOT", wt_dir)
+    default_wt_user = wt_dir / "print_profiles_user.json"
+    monkeypatch.setattr(calibrate, "_DEFAULT_USER_FILE", default_wt_user)
+    monkeypatch.setattr(calibrate, "_USER_FILE", default_wt_user)
+
+    rc = calibrate.main([
+        "slip", "--diameter", "4.85", "--yes", "--profile", "bambu_p1s__pla",
+    ])
+    assert rc == 0
+    assert not default_wt_user.exists(), (
+        "calibrate created a shadowing worktree-root print_profiles_user.json"
+    )
+    updated = json.loads(xdg_file.read_text())
+    assert updated["bambu_p1s__pla"]["slip"]["radial"] == pytest.approx(0.025)
+    assert updated["bambu_p1s__pla"]["slip"]["axial"] == pytest.approx(0.20)
+    assert updated["bambu_p1s__pla"]["slip"]["slot"] == pytest.approx(0.10)
+    assert updated["bambu_p1s__pla"]["free"]["radial"] == pytest.approx(0.11)
+
+
+def test_calibrate_first_write_in_worktree_targets_xdg_config(
+    calibrate, tmp_path, monkeypatch
+):
+    """First-ever calibration inside a linked worktree writes to XDG config.
+
+    Falsifier: writing to the worktree root loses the calibration silently on
+    ``git worktree remove``.
+    """
+    import vibe_cading.print_settings as ps
+
+    wt_dir = tmp_path / "worktree"
+    xdg_dir = tmp_path / "xdg"
+    wt_dir.mkdir()
+    (wt_dir / ".git").write_text("gitdir: /tmp/fake/.git/worktrees/wt\n")
+
+    monkeypatch.delenv("VIBE_PRINT_PROFILES_USER_PATH", raising=False)
+    monkeypatch.delenv("PRINT_PROFILE", raising=False)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(xdg_dir))
+    monkeypatch.chdir(wt_dir)
+    monkeypatch.setattr(ps, "_REPO_ROOT", wt_dir)
+    monkeypatch.setattr(calibrate, "_REPO_ROOT", wt_dir)
+    default_wt_user = wt_dir / "print_profiles_user.json"
+    monkeypatch.setattr(calibrate, "_DEFAULT_USER_FILE", default_wt_user)
+    monkeypatch.setattr(calibrate, "_USER_FILE", default_wt_user)
+
+    rc = calibrate.main([
+        "free", "--diameter", "3.30", "--yes", "--profile", "bambu_p1s__pla",
+    ])
+    assert rc == 0
+    xdg_file = xdg_dir / "vibe-cading" / "print_profiles_user.json"
+    assert xdg_file.exists()
+    assert not default_wt_user.exists()
+    written = json.loads(xdg_file.read_text())
+    assert "bambu_p1s__pla" in written
+
+
+def test_calibrate_honors_explicit_env_path_even_before_creation(
+    calibrate, tmp_path, monkeypatch
+):
+    """Explicit ``VIBE_PRINT_PROFILES_USER_PATH`` wins even if nonexistent when XDG exists.
+
+    Falsifier: if ``_resolve_user_file()`` runs before checking the env var,
+    an existing XDG file hijacks the write target instead of creating the
+    explicitly requested path.
+    """
+    import vibe_cading.print_settings as ps
+
+    wt_dir = tmp_path / "worktree"
+    xdg_dir = tmp_path / "xdg"
+    wt_dir.mkdir()
+    (wt_dir / ".git").write_text("gitdir: /tmp/fake/.git/worktrees/wt\n")
+    xdg_file = xdg_dir / "vibe-cading" / "print_profiles_user.json"
+    xdg_file.parent.mkdir(parents=True)
+    xdg_file.write_text(json.dumps({"other": {"free": {"radial": 0.12}}}))
+
+    explicit_target = tmp_path / "custom" / "my_profiles.json"
+    monkeypatch.setenv("VIBE_PRINT_PROFILES_USER_PATH", str(explicit_target))
+    monkeypatch.delenv("PRINT_PROFILE", raising=False)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(xdg_dir))
+    monkeypatch.chdir(wt_dir)
+    monkeypatch.setattr(ps, "_REPO_ROOT", wt_dir)
+    monkeypatch.setattr(calibrate, "_REPO_ROOT", wt_dir)
+    default_wt_user = wt_dir / "print_profiles_user.json"
+    monkeypatch.setattr(calibrate, "_DEFAULT_USER_FILE", default_wt_user)
+    monkeypatch.setattr(calibrate, "_USER_FILE", default_wt_user)
+
+    rc = calibrate.main([
+        "free", "--diameter", "3.30", "--yes", "--profile", "bambu_p1s__pla",
+    ])
+    assert rc == 0
+    assert explicit_target.exists()
+    assert "bambu_p1s__pla" in json.loads(explicit_target.read_text())
+    assert "bambu_p1s__pla" not in json.loads(xdg_file.read_text())

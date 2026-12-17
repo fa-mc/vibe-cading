@@ -4,6 +4,9 @@ output/
 # Throwaway scratch files
 tmp/
 
+# Local git worktrees (in-repo isolated sessions)
+/.worktrees/
+
 # Example-script output (run python3 examples/<name>.py to regenerate)
 examples/build/
 

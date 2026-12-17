@@ -16,6 +16,8 @@ exclude =
     output,
     experiments,
     .agents,
+    .claude,
+    .worktrees,
     .git,
     __pycache__,
     *.egg-info

@@ -43,6 +43,8 @@ Resolution order at runtime
 
 1. ``print_profiles.json``   — repository defaults (tracked).
 2. ``print_profiles_user.json`` — user-local overrides (gitignored;
+   resolved via ``VIBE_PRINT_PROFILES_USER_PATH``, current working
+   directory, repo root, or ``${XDG_CONFIG_HOME:-~/.config}/vibe-cading/``;
    recursively field-level deep-merged onto the defaults — see
    *Field-level deep-merge* below).
 3. ``PRINT_PROFILE`` env var picks which named profile resolves
@@ -500,6 +502,24 @@ def _resolve_shipped_file() -> Path | Traversable | None:
     return path if path.exists() else None
 
 
+def _xdg_user_profiles_path() -> Path | None:
+    """Return the XDG user-config path for ``print_profiles_user.json``.
+
+    Per the XDG Base Directory Specification, a relative ``XDG_CONFIG_HOME``
+    is ignored and falls back to ``~/.config``. Returns ``None`` if the home
+    directory cannot be resolved.
+    """
+    xdg_config = os.getenv("XDG_CONFIG_HOME")
+    if xdg_config and Path(xdg_config).is_absolute():
+        config_base = Path(xdg_config)
+    else:
+        try:
+            config_base = Path.home() / ".config"
+        except (RuntimeError, OSError):
+            return None
+    return config_base / "vibe-cading" / "print_profiles_user.json"
+
+
 def _resolve_user_file() -> Path | Traversable | None:
     """Resolve the user-override file path, or ``None`` if absent."""
     # 1. Env Var override
@@ -514,7 +534,11 @@ def _resolve_user_file() -> Path | Traversable | None:
         return cwd_path
     # 3. Fallback to repo root
     path = _REPO_ROOT / "print_profiles_user.json"
-    return path if path.exists() else None
+    if path.exists():
+        return path
+    # 4. User config directory (shared across git worktrees without symlinks)
+    xdg_path = _xdg_user_profiles_path()
+    return xdg_path if xdg_path is not None and xdg_path.exists() else None
 
 
 def _normalise_raw_profiles(raw: dict) -> dict:
