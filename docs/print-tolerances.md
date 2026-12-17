@@ -1,6 +1,6 @@
 # Print Tolerances Reference
 
-This document is the single reference for the project's print-tolerance taxonomy: the `FitGrade` × `{free, slip, press}` × `{radial, axial, slot}` matrix that every model class reads through [`resolve_profile()`](../vibe_cading/print_settings.py#L665) / [`get_profile()`](../vibe_cading/print_settings.py). It covers both *what each knob means* (and which models read it) and the *calibration workflow* (§4) for tuning each knob against a printed gauge.
+This document is the single reference for the project's print-tolerance taxonomy: the `FitGrade` × `{free, slip, press}` × `{radial, axial, slot}` matrix that every model class reads through [`resolve_profile()`](../vibe_cading/print_settings.py#L689) / [`get_profile()`](../vibe_cading/print_settings.py). It covers both *what each knob means* (and which models read it) and the *calibration workflow* (§4) for tuning each knob against a printed gauge.
 
 All allowances are in millimeters. All values are read live from [`vibe_cading/print_settings.py`](../vibe_cading/print_settings.py) and pinned in [`tests/test_tolerance_profile.py`](../tests/test_tolerance_profile.py) T9b.
 
@@ -18,7 +18,7 @@ The project models a hardware fit as one of three physical archetypes. Picking t
 
 ### Why the shipped values look the way they do
 
-Read [`_FALLBACK_PROFILES["fdm_standard"]`](../vibe_cading/print_settings.py#L575) for the source-of-truth values:
+Read [`_FALLBACK_PROFILES["fdm_standard"]`](../vibe_cading/print_settings.py#L599) for the source-of-truth values:
 
 - **`free` is three times looser than `slip`** (`0.15` vs `0.05`). A screw shank passing through a hole has all the headroom it wants — the walls are not load-bearing — so we err generously. A slip-fit bearing seat is dimensionally meaningful — the wall *is* the contact surface — so we err tight.
 - **`press` is the tightest** (`0.04`). A press joint relies on interference; *adding* radial clearance defeats it. The shipped value is calibrated assuming a typical FDM `0.4 mm` nozzle's hole-shrink behavior, so the printed hole still binds. On a printer that prints holes oversize you may need `press.radial` slightly negative — calibrate with [`vibe_cading/tools/calibrate.py press`](../vibe_cading/tools/calibrate.py).
@@ -38,7 +38,7 @@ Read [`_FALLBACK_PROFILES["fdm_standard"]`](../vibe_cading/print_settings.py#L57
 
 ## 2. The Three Allowances: `radial` / `axial` / `slot`
 
-Each `FitGrade` carries three orthogonal numeric fields (see [`FitGrade`](../vibe_cading/print_settings.py#L242-L261)). They are independent because they map to physically distinct FDM failure modes — radial can't compensate for layer-line sag, and slot can't compensate for round-feature shrink. A consumer reads only the fields its geometry needs.
+Each `FitGrade` carries three orthogonal numeric fields (see [`FitGrade`](../vibe_cading/print_settings.py#L244-L263)). They are independent because they map to physically distinct FDM failure modes — radial can't compensate for layer-line sag, and slot can't compensate for round-feature shrink. A consumer reads only the fields its geometry needs.
 
 ### 2.1 `radial` — half-extra-material on diameter
 
@@ -109,7 +109,7 @@ Most through-hole consumers (`ClearanceHole`, `TeardropHole`, `CableClip.to_cutt
 
 **What it modifies:** an *additional* half-width on top of `radial`, applied **only** to narrow-slot widths (currently the arm width of a Lego Technic `+` cross axle hole).
 
-**Why it's a separate knob:** a narrow `+` cross slot prints tighter on FDM than the round envelope of the same nominal — corner blowout from the perimeter tool path closes the slot more aggressively than it closes a circular hole. The two failure modes are physically distinct, so they need distinct knobs. See the [`FitGrade.slot` docstring](../vibe_cading/print_settings.py#L252-L261) for the rationale.
+**Why it's a separate knob:** a narrow `+` cross slot prints tighter on FDM than the round envelope of the same nominal — corner blowout from the perimeter tool path closes the slot more aggressively than it closes a circular hole. The two failure modes are physically distinct, so they need distinct knobs. See the [`FitGrade.slot` docstring](../vibe_cading/print_settings.py#L254-L263) for the rationale.
 
 **Shipped `fdm_standard` values:** `free=0.0`, `slip=0.10`, `press=0.0`. Only the `slip.slot=0.10` is non-zero — the FDM conservative floor for slip-fit Lego axle holes. Resin and CNC profiles ship all-zero (no narrow-slot failure mode on those processes).
 
@@ -125,7 +125,7 @@ A new consumer that reads `slot` would be any cutter whose narrow-slot geometry 
 
 ## 3. Shipped Profile Reference
 
-The four shipped profiles in [`_FALLBACK_PROFILES`](../vibe_cading/print_settings.py#L575-L603) resolve to the following 36 leaf-float values when passed through [`_profile_from_nested`](../vibe_cading/print_settings.py#L344) (i.e. the per-field defaults in [`_fitgrade_from_dict`](../vibe_cading/print_settings.py#L320) fill any missing leaf with `0.0`). These tuples are pinned in [`tests/test_tolerance_profile.py`](../tests/test_tolerance_profile.py) T9b — `test_shipped_profiles_pinned_tuples` — and a regression in any of the values fails that test loudly.
+The four shipped profiles in [`_FALLBACK_PROFILES`](../vibe_cading/print_settings.py#L599-L627) resolve to the following 36 leaf-float values when passed through [`_profile_from_nested`](../vibe_cading/print_settings.py#L346) (i.e. the per-field defaults in [`_fitgrade_from_dict`](../vibe_cading/print_settings.py#L322) fill any missing leaf with `0.0`). These tuples are pinned in [`tests/test_tolerance_profile.py`](../tests/test_tolerance_profile.py) T9b — `test_shipped_profiles_pinned_tuples` — and a regression in any of the values fails that test loudly.
 
 | Profile          | `free.radial` | `free.axial` | `free.slot` | `slip.radial` | `slip.axial` | `slip.slot` | `press.radial` | `press.axial` | `press.slot` |
 |------------------|---------------|--------------|-------------|---------------|--------------|-------------|----------------|---------------|--------------|
@@ -136,7 +136,7 @@ The four shipped profiles in [`_FALLBACK_PROFILES`](../vibe_cading/print_setting
 
 **How to read the table:**
 
-- `fdm_standard` is the safest generic-FDM default — loosest radials and largest axials, plus the conservative narrow-slot floor on `slip.slot`. It's also the hardcoded fallback when no profile name is configured (see [`get_default_profile_name`](../vibe_cading/print_settings.py#L224)).
+- `fdm_standard` is the safest generic-FDM default — loosest radials and largest axials, plus the conservative narrow-slot floor on `slip.slot`. It's also the hardcoded fallback when no profile name is configured (see [`get_default_profile_name`](../vibe_cading/print_settings.py#L226)).
 - `resin_precise` is ~3× tighter radially and ~4× tighter axially than `fdm_standard` — resin parts shrink uniformly and don't sag.
 - `cnc` is ~10× tighter than `fdm_standard` and the only profile that ships `press.radial=0.0` — on a machined part the nominal IS the final dimension.
 - `petg` is looser than `fdm_standard` on every radial and axial field and on `slip.slot` — PETG strings and oozes more than PLA on the same nozzle/temp, so a free/slip fit under-tolerances more readily if given PLA-grade clearances. `press.radial` gets a smaller absolute bump (+0.02 mm) than `free`/`slip` (+0.05 / +0.10 mm), since PETG's own flexibility already tolerates a snugger fit without cracking (unlike brittle PLA). Intended as the material default for parts documented as PETG-appropriate (e.g. heat-adjacent RC mounts), not a general FDM replacement for `fdm_standard`.
@@ -203,7 +203,9 @@ For the slip-fit calibration procedure (axle judging criteria), see [docs/lego-t
 
 ## 5. User Override Patterns (the field-level merge contract)
 
-User overrides in `print_profiles_user.json` recursively deep-merge onto the shipped defaults, **leaf-wins**. You override exactly the knob you measured; siblings inherit. See [`_deep_merge_profiles`](../vibe_cading/print_settings.py#L388) for the full semantics.
+User overrides in `print_profiles_user.json` recursively deep-merge onto the shipped defaults, **leaf-wins**. You override exactly the knob you measured; siblings inherit. See [`_deep_merge_profiles`](../vibe_cading/print_settings.py#L390) for the full semantics.
+
+**File resolution order (first existing file wins — layers are not merged):** `VIBE_PRINT_PROFILES_USER_PATH` env var → `./print_profiles_user.json` (cwd) → `<repo-root>/print_profiles_user.json` → `${XDG_CONFIG_HOME:-~/.config}/vibe-cading/print_profiles_user.json` (ignoring relative `XDG_CONFIG_HOME` per XDG spec). Keeping your calibrated file under `~/.config/vibe-cading/print_profiles_user.json` lets every git worktree share one canonical profile without symlinks; a worktree-local `print_profiles_user.json` shadows the shared XDG file entirely. `vibe_cading/tools/calibrate.py` reads and writes the resolved file (and defaults to the XDG path when invoked inside a linked worktree with no existing user file).
 
 ### Worked example: a fresh user-key entry
 
@@ -226,7 +228,7 @@ Resolved `ToleranceProfile.slip` for `bambu_p1s__pla_overture`:
 
 ### Critical: field-level merge inherits from the **matched parent key**, not the `fdm_standard` floor
 
-The deep-merge walks per-top-level-key. A fresh `bambu_p1s__pla_overture` entry has *no* shipped sibling to inherit from — the merge takes the user dict verbatim, and the per-field defaults in [`_fitgrade_from_dict`](../vibe_cading/print_settings.py#L320) (where `default_slot=0.0`) fill in the missing leaves. The shipped `fdm_standard.slip.slot=0.10` floor does **not** carry over.
+The deep-merge walks per-top-level-key. A fresh `bambu_p1s__pla_overture` entry has *no* shipped sibling to inherit from — the merge takes the user dict verbatim, and the per-field defaults in [`_fitgrade_from_dict`](../vibe_cading/print_settings.py#L322) (where `default_slot=0.0`) fill in the missing leaves. The shipped `fdm_standard.slip.slot=0.10` floor does **not** carry over.
 
 This is the **surface-not-seed** contract the calibration helper warns about. If you want the FDM narrow-slot floor in your custom profile, you must restate it explicitly:
 
@@ -253,7 +255,7 @@ The shipped keys (`fdm_standard`, `resin_precise`, `cnc`, `petg`) are coarse-def
 
 ### Null and type-mismatch are hard errors
 
-A `null` leaf or a type-mismatched override (e.g. user puts a primitive where the shipped profile has a dict) raises `ValueError` with the JSON-pointer-style key path. Silent "reset to default via null" is too easy a foot-gun and `null` is not a tolerance-domain-valid value. See [`_deep_merge_profiles` branches (e) and (f)](../vibe_cading/print_settings.py#L434-L453).
+A `null` leaf or a type-mismatched override (e.g. user puts a primitive where the shipped profile has a dict) raises `ValueError` with the JSON-pointer-style key path. Silent "reset to default via null" is too easy a foot-gun and `null` is not a tolerance-domain-valid value. See [`_deep_merge_profiles` branches (e) and (f)](../vibe_cading/print_settings.py#L436-L455).
 
 ### Unknown leaf keys silently pass through
 
@@ -277,7 +279,7 @@ Then pick the allowance dimension:
 - Depth or floor along the cut axis → `axial`.
 - Narrow `+` cross slot width (FDM-only failure mode) → `slot` (on top of `radial`).
 
-Resolve the profile via the canonical helper in [`print_settings.py`](../vibe_cading/print_settings.py#L665) — accept a `profile: ProfileSpec = None` argument (`ToleranceProfile | str | None`, defaulting to `None`) and call [`resolve_profile(profile)`](../vibe_cading/print_settings.py#L665), which returns a `ToleranceProfile` unchanged, looks up a string name via `get_profile(name)`, falls back to the active `PRINT_PROFILE` / `"fdm_standard"` when `None`, and raises `TypeError` on any other type. Where a class accepts `profile` at both construction and `.to_cutter(profile=None)` (such as [`holes.py`](../vibe_cading/mechanical/holes.py)), preserve two-tier precedence via `resolve_profile(self._profile if profile is None else profile)`.
+Resolve the profile via the canonical helper in [`print_settings.py`](../vibe_cading/print_settings.py#L689) — accept a `profile: ProfileSpec = None` argument (`ToleranceProfile | str | None`, defaulting to `None`) and call [`resolve_profile(profile)`](../vibe_cading/print_settings.py#L689), which returns a `ToleranceProfile` unchanged, looks up a string name via `get_profile(name)`, falls back to the active `PRINT_PROFILE` / `"fdm_standard"` when `None`, and raises `TypeError` on any other type. Where a class accepts `profile` at both construction and `.to_cutter(profile=None)` (such as [`holes.py`](../vibe_cading/mechanical/holes.py)), preserve two-tier precedence via `resolve_profile(self._profile if profile is None else profile)`.
 
 ### When NOT to add a new field to `FitGrade`
 

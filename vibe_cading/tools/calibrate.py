@@ -77,11 +77,40 @@ if str(_REPO_ROOT) not in sys.path:
 from vibe_cading.print_settings import (
     _is_legacy_flat_entry,
     _migrate_flat_to_nested,
+    _resolve_user_file,
+    _xdg_user_profiles_path,
     get_default_profile_name,
 )
 
 
-_USER_FILE = _REPO_ROOT / "print_profiles_user.json"
+_DEFAULT_USER_FILE = _REPO_ROOT / "print_profiles_user.json"
+_USER_FILE = _DEFAULT_USER_FILE
+
+
+def _resolve_calibrate_user_file() -> Path:
+    """Return the user-profiles path for calibrate reads and atomic writes.
+
+    Respects an explicit monkeypatch of ``_USER_FILE`` (used by unit tests).
+    Otherwise aligns with ``print_settings._resolve_user_file()`` so running
+    ``calibrate.py`` inside a worktree updates an existing shared XDG (or
+    env/cwd/repo) profile file in place instead of creating a shadowing
+    worktree-root copy. When no user file exists yet, prefers
+    ``VIBE_PRINT_PROFILES_USER_PATH``, then the shared XDG path when invoked
+    from a linked git worktree (``.git`` is a file), else ``_DEFAULT_USER_FILE``.
+    """
+    if _USER_FILE != _DEFAULT_USER_FILE:
+        return _USER_FILE
+    resolved = _resolve_user_file()
+    if isinstance(resolved, Path):
+        return resolved
+    env_path = os.getenv("VIBE_PRINT_PROFILES_USER_PATH")
+    if env_path:
+        return Path(env_path)
+    if (_REPO_ROOT / ".git").is_file():
+        xdg_path = _xdg_user_profiles_path()
+        if xdg_path is not None:
+            return xdg_path
+    return _DEFAULT_USER_FILE
 
 # Profile names that may freely receive calibrations even with ``--yes``
 # and no ``--profile``. These are hardcoded shipped fallback names and
@@ -340,6 +369,7 @@ def _atomic_write_json(path: Path, data: dict, knob: str) -> None:
     file. ``os.replace`` is atomic on POSIX.
     """
     payload = _serialise_canonical(data)
+    path.parent.mkdir(parents=True, exist_ok=True)
     pid = os.getpid()
     tmp_path = Path(f"{path}.tmp.{pid}.{knob}")
     try:
@@ -564,13 +594,15 @@ def _render_success(
     fresh_profile_with_slip_only: bool,
     fresh_profile_without_slot: bool,
     next_knob: str | None,
+    user_file: Path | None = None,
 ) -> str:
     """Render the post-write success block. See design Q8 resolution."""
+    target_name = user_file.name if user_file is not None else _USER_FILE.name
     lines = [
         "",
         f"WROTE {profile_name}.{grade}.{field} = "
         f"{_format_value(after_value)} mm to "
-        f"{_USER_FILE.name}",
+        f"{target_name}",
         "",
         f"Downstream consumers now resolve "
         f"{grade}.{field} = {_format_value(after_value)} mm:",
@@ -655,6 +687,7 @@ def _run_one_knob(
     profile_name: str,
     profile_source: str,
     next_knob: str | None,
+    user_file: Path | None = None,
 ) -> int:
     """Run the T6 → T7 → T8 cycle for a single knob.
 
@@ -684,8 +717,11 @@ def _run_one_knob(
     after_value = _compute_radial(diameter, rt.nominal)
 
     # 3. Read raw user file, locate target entry.
-    raw = _read_user_profiles_raw(_USER_FILE)
-    user_file_existed = _USER_FILE.exists()
+    target_user_file = (
+        user_file if user_file is not None else _resolve_calibrate_user_file()
+    )
+    raw = _read_user_profiles_raw(target_user_file)
+    user_file_existed = target_user_file.exists()
     target_entry, was_legacy_flat = _resolve_target_entry(
         raw, profile_name
     )
@@ -737,7 +773,7 @@ def _run_one_knob(
             )
 
     preview = _render_preview(
-        user_file=_USER_FILE,
+        user_file=target_user_file,
         user_file_exists=user_file_existed,
         profile_name=profile_name,
         profile_existed=profile_existed,
@@ -766,7 +802,7 @@ def _run_one_knob(
     # 7. Atomic write.
     new_raw = copy.deepcopy(raw)
     new_raw[profile_name] = after_entry
-    _atomic_write_json(_USER_FILE, new_raw, knob)
+    _atomic_write_json(target_user_file, new_raw, knob)
 
     # 8. Success block.
     fresh_profile = not profile_existed
@@ -788,6 +824,7 @@ def _run_one_knob(
         fresh_profile_with_slip_only=fresh_other_uncalibrated,
         fresh_profile_without_slot=fresh_without_slot,
         next_knob=next_knob,
+        user_file=target_user_file,
     )
     print(success)
     return 0
@@ -912,13 +949,14 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     profile_name, profile_source = _resolve_active_profile_name(args)
+    user_file = _resolve_calibrate_user_file()
 
     # FR17 — print resolved profile name BEFORE any prompt or write.
     print(
         f"Profile: {profile_name}  "
         f"(resolved from {profile_source})"
     )
-    print(f"File:    {_USER_FILE}")
+    print(f"File:    {user_file}")
     print()
 
     if args.knob == "all":
@@ -930,7 +968,7 @@ def main(argv: list[str] | None = None) -> int:
     # mid-session write (which creates the entry on disk) doesn't mask
     # the fact that the profile was freshly created by THIS session.
     # Used by the end-of-session slot-gap surfacing below.
-    pre_session_raw = _read_user_profiles_raw(_USER_FILE)
+    pre_session_raw = _read_user_profiles_raw(user_file)
     profile_was_fresh_at_session_start = (
         profile_name not in pre_session_raw
     )
@@ -968,7 +1006,8 @@ def main(argv: list[str] | None = None) -> int:
     for i, knob in enumerate(knobs):
         next_knob = knobs[i + 1] if i + 1 < len(knobs) else None
         rc = _run_one_knob(
-            knob, args, profile_name, profile_source, next_knob
+            knob, args, profile_name, profile_source, next_knob,
+            user_file=user_file,
         )
         if rc != 0:
             return rc
@@ -987,7 +1026,7 @@ def main(argv: list[str] | None = None) -> int:
         "slip" not in knobs
         and profile_was_fresh_at_session_start
     ):
-        post_session_raw = _read_user_profiles_raw(_USER_FILE)
+        post_session_raw = _read_user_profiles_raw(user_file)
         post_entry = post_session_raw.get(profile_name, {})
         post_slip = (
             post_entry.get("slip", {})

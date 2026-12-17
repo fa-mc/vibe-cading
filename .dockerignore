@@ -1,0 +1,19 @@
+# Exclude in-repo git worktrees, VCS metadata, local scratch/tool dotdirs,
+# build artifacts, and local secrets from Docker build contexts.
+/.worktrees/
+.claude/
+.agents/
+.agent/
+.git/
+tmp/
+output/
+build/
+dist/
+.pytest_cache/
+**/__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+.env
+print_profiles_user.json
+machine_profiles_user.json

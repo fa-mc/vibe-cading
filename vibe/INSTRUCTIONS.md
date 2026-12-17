@@ -14,7 +14,7 @@ Keep cold-start context lean: read these task-specific references only when your
 | Writing/debugging CAD geometry, boolean cutters, recesses, multi-part assemblies, sweeps, or tolerance constants | [vibe/references/cad-pitfalls.md](references/cad-pitfalls.md) |
 | Creating/updating a visual contract SVG, inspecting previews against drawings, or reverse-engineering STEP/STL files | [vibe/references/step-and-validation.md](references/step-and-validation.md) |
 | Pushing to the live OCP viewer, writing `demo()`, or building an `assemble()` module | [vibe/references/viewer-and-demos.md](references/viewer-and-demos.md) |
-| Remote writes (`git push`, release tags, multi-worktree/multi-repo writes), GitHub issue/PR comments and issue creation, porting code across branches, force-pushing, deleting branches, opening/merging PRs, or session wrap-up sweeps | [vibe/references/git-and-pr-policy.md](references/git-and-pr-policy.md) |
+| Creating/removing worktrees, remote writes (`git push`, release tags, multi-worktree/multi-repo writes), GitHub issue/PR comments and issue creation, porting code across branches, force-pushing, deleting branches, opening/merging PRs, or session wrap-up sweeps | [vibe/references/git-and-pr-policy.md](references/git-and-pr-policy.md) |
 | Running a fresh-context independent review | [vibe/agents/reviewer.md](agents/reviewer.md) |
 | Domain specs & tooling guides | [docs/lego-technic.md](../docs/lego-technic.md), [docs/print-tolerances.md](../docs/print-tolerances.md), [docs/screws.md](../docs/screws.md), [docs/mcp.md](../docs/mcp.md), [docs/viewer.md](../docs/viewer.md), [docs/agentic-workflow.md](../docs/agentic-workflow.md) |
 
@@ -45,10 +45,11 @@ Keep cold-start context lean: read these task-specific references only when your
 
 ## 3. Git & PR Invariants
 
-Full clauses live in [vibe/references/git-and-pr-policy.md](references/git-and-pr-policy.md) — read it before any remote write (`git push`, release tags, multi-worktree/multi-repo writes), GitHub issue/PR comment or issue creation, cross-branch code port, force-push, branch deletion, PR open/merge, or session wrap-up sweep. Always-active invariants:
+Full clauses live in [vibe/references/git-and-pr-policy.md](references/git-and-pr-policy.md) — read it before creating/removing worktrees or performing any remote write (`git push`, release tags, multi-worktree/multi-repo writes), GitHub issue/PR comment or issue creation, cross-branch code port, force-push, branch deletion, PR open/merge, or session wrap-up sweep. Always-active invariants:
 
+- **Worktrees (Always Isolated):** Never assume only one session is running. Keep the primary checkout clean on `main` (fast-forward only); do all write work, builds, tests, and scratch inside an isolated worktree at `.worktrees/<slug>` (`git worktree add .worktrees/<slug> -b <branch>` — one path component, no nesting, no symlinked `.worktrees/`). Before writing, confirm `git rev-parse --show-toplevel` equals that worktree; run Python/CLI commands with `PYTHONPATH` targeting the worktree (never the primary checkout); remove with `git worktree remove .worktrees/<slug>` on merge. *(Why: isolates concurrent sessions while keeping a standard single-clone repo root for tooling and rule discovery — see [lineage](INSTRUCTIONS-lineage.md).)*
 - **Commits:** Do not commit unless explicitly asked in the **current turn**. Always stage explicit paths (`git add <file>`), never `git add .` / `-A` / `commit -a`.
-- **Hard Destructive Bans:** NEVER force-push or delete `main` (or shared long-lived branches). NEVER force-push an active-review PR without explicit current-turn confirmation. NEVER delete an unmerged branch without explicit current-turn confirmation; autonomous deletion of a merged feature branch requires `git merge-tree --write-tree main <branch> == git rev-parse main^{tree}`.
+- **Hard Destructive Bans:** NEVER force-push or delete `main` (or shared long-lived branches). NEVER force-push an active-review PR without explicit current-turn confirmation. NEVER delete an unmerged branch without explicit current-turn confirmation; autonomous deletion of a merged feature branch requires `git merge-tree --write-tree main <branch> == git rev-parse main^{tree}`. NEVER run `git clean` with doubled force (`-ff`, `-f -f`, `--force --force`) or `clean.requireForce=false` (it deletes every worktree under `.worktrees/` and its unpushed work), and never run `git worktree prune` while trees are being moved.
 - **Remote Writes & GitHub Actions:** Pass explicit target flags (`--repo`, `git -C`) on multi-target write commands; perform an as-shipped read against the canonical remote source after pushes, tags, PRs, or comments; get explicit human approval before opening a new GitHub issue, mentioning uninvolved users, posting security-sensitive comments, or posting to an unpointed destination.
 - **PR Flow:** Address PR review follow-ups inline on the same branch (see carve-outs in reference). Once an open, non-draft PR has authorized scope, a passing fresh-context [reviewer](agents/reviewer.md) verdict posted via `gh pr review --comment`, and all required CI checks green, squash-merge autonomously (`gh pr merge <num> --squash --admin`) and verify `MERGED` as-shipped — **except** policy-level changes (autonomy, review gates, licensing) and releases, which always require explicit human sign-off.
 - **`TODO.md` (Backlog & Parking Lot):** Park non-immediate refactors and ideas under `## Session backlog / parking lot` in [TODO.md](../TODO.md). Commits touching only `TODO.md` push directly to `origin/main` without a PR.
@@ -138,10 +139,10 @@ Full specification: [docs/agentic-workflow.md](../docs/agentic-workflow.md). Thi
 
 ### Workspace Initialization
 
-1. Create `tmp/` if missing (git-ignored).
-2. Copy `print_profiles.json.example` → `print_profiles_user.json` if missing (never overwrite an existing calibrated profile).
-3. Copy `.env.example` → `.env` if missing.
-4. For `gh` CLI calls, authenticate via `set -a && . ./.env && set +a && gh ...` (never `gh auth login`, never `export $(grep ... | xargs)`).
+1. Create `tmp/` if missing (git-ignored, per worktree).
+2. For calibrated printer profiles shared across all worktrees without symlinks, place `print_profiles_user.json` at `${XDG_CONFIG_HOME:-~/.config}/vibe-cading/print_profiles_user.json` (do not create a worktree-local `print_profiles_user.json` if a shared XDG file exists — a local file shadows the XDG file completely and is deleted on `git worktree remove`). On a single-clone setup with no shared XDG file, copy `print_profiles.json.example` → `print_profiles_user.json` if missing (never overwrite an existing calibrated profile).
+3. For `.env` (per worktree — never symlink across worktrees): on a fresh clone copy `.env.example` → `.env`; in a new worktree, either file-copy the primary checkout's `.env` (`cp` without echoing secrets) or source the primary checkout's `.env` by path when running `gh`.
+4. For `gh` CLI calls, authenticate via `set -a && . <path-to-.env> && set +a && gh ...` (never `gh auth login`, never `export $(grep ... | xargs)`).
 
 ### Reference-Doc Freshness
 

@@ -183,3 +183,30 @@ rendering (verified byte-identical at 5,357/5,357 bytes between CadQuery and
 two-layer AST + clean-subprocess guards (`check_backend_isolation.py`) ensures
 components can be authored in either CadQuery or `build123d` — and installed
 with zero `cadquery` present — without breaking public contracts.
+
+## Worktrees (Always Isolated)
+
+*Added 2026-12-17.* Standardized on mandatory per-task git worktrees under
+`.worktrees/<slug>` inside the primary checkout (leaving the primary checkout as
+a clean `main` anchor).
+
+*Why in-repo `.worktrees/<slug>` rather than a parent container directory or single checkout:*
+1. **Concurrent-session safety:** Assuming a single session operating on one
+   working tree causes branch switches, staging state, `build.py` outputs, and
+   `tmp/` scratch to collide whenever two sessions run in parallel.
+2. **Standard clone layout & tool discovery:** Keeping the repository root
+   itself as a direct git checkout matches standard open-source `git clone`
+   ergonomics and ensures tools whose rule/workspace discovery walks upward to
+   `.git` keep every active worktree inside the project root.
+3. **Defense-in-depth exclusions & safety:** Committing `/.worktrees/` to
+   `.gitignore`, `.dockerignore`, `.flake8`, and `pytest.ini` (`norecursedirs`
+   as explicit defense-in-depth alongside pytest's built-in `.*` skip) prevents
+   linters, test collectors, and Docker build contexts from walking nested
+   worktrees; verifying `git rev-parse --show-toplevel` guards against leftover
+   non-worktree directories silently targeting the main clone; banning
+   doubled-force `git clean` (`-ff` / `clean.requireForce=false`) prevents
+   wiping nested worktrees; and reading/writing non-secret
+   `print_profiles_user.json` via
+   `${XDG_CONFIG_HOME:-~/.config}/vibe-cading/print_profiles_user.json` (in both
+   `print_settings.py` and `calibrate.py`) avoids fragile cross-worktree
+   symlinks and prevents worktree teardown from wiping calibrations.

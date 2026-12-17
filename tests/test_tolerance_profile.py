@@ -1084,3 +1084,69 @@ def test_all_seven_holes_default_tolerance_and_solid(monkeypatch):
             f"{type(hole).__name__}.solid returned {type(solid).__name__}, expected Solid"
         )
         assert solid.solid_count == 1
+
+
+# --------------------------------------------------------------------------
+# _resolve_user_file precedence (env > cwd > repo root > XDG config > None)
+# --------------------------------------------------------------------------
+
+def test_resolve_user_file_cascade_including_xdg_config(tmp_path, monkeypatch):
+    """Verify full ``_resolve_user_file`` precedence including ``~/.config/vibe-cading/``.
+
+    Falsifier: if the XDG config fallback is missing or ordered ahead of
+    cwd / repo-root overrides, either the worktree-shared config is ignored
+    or a local worktree override fails to shadow it.
+    """
+    env_dir = tmp_path / "env"
+    cwd_dir = tmp_path / "cwd"
+    repo_dir = tmp_path / "repo"
+    xdg_dir = tmp_path / "xdg"
+    home_dir = tmp_path / "home"
+    for d in (env_dir, cwd_dir, repo_dir, xdg_dir, home_dir):
+        d.mkdir()
+
+    monkeypatch.delenv("VIBE_PRINT_PROFILES_USER_PATH", raising=False)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(xdg_dir))
+    monkeypatch.setenv("HOME", str(home_dir))
+    monkeypatch.chdir(cwd_dir)
+    monkeypatch.setattr(print_settings_module, "_REPO_ROOT", repo_dir)
+
+    # Nothing present → None.
+    assert print_settings_module._resolve_user_file() is None
+
+    # Default ~/.config fallback when XDG_CONFIG_HOME is unset/empty.
+    monkeypatch.setenv("XDG_CONFIG_HOME", "")
+    home_cfg = home_dir / ".config" / "vibe-cading" / "print_profiles_user.json"
+    home_cfg.parent.mkdir(parents=True)
+    home_cfg.write_text("{}")
+    assert print_settings_module._resolve_user_file() == home_cfg
+
+    # Relative XDG_CONFIG_HOME is ignored per XDG Base Directory spec.
+    rel_cfg = cwd_dir / "rel_xdg" / "vibe-cading" / "print_profiles_user.json"
+    rel_cfg.parent.mkdir(parents=True)
+    rel_cfg.write_text("{}")
+    monkeypatch.setenv("XDG_CONFIG_HOME", "rel_xdg")
+    assert print_settings_module._resolve_user_file() == home_cfg
+
+    # Absolute XDG_CONFIG_HOME takes precedence over ~/.config.
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(xdg_dir))
+    xdg_cfg = xdg_dir / "vibe-cading" / "print_profiles_user.json"
+    xdg_cfg.parent.mkdir(parents=True)
+    xdg_cfg.write_text("{}")
+    assert print_settings_module._resolve_user_file() == xdg_cfg
+
+    # Repo-root override beats XDG config.
+    repo_cfg = repo_dir / "print_profiles_user.json"
+    repo_cfg.write_text("{}")
+    assert print_settings_module._resolve_user_file() == repo_cfg
+
+    # CWD override beats repo root.
+    cwd_cfg = cwd_dir / "print_profiles_user.json"
+    cwd_cfg.write_text("{}")
+    assert print_settings_module._resolve_user_file() == cwd_cfg
+
+    # Explicit VIBE_PRINT_PROFILES_USER_PATH beats everything else.
+    env_cfg = env_dir / "custom_profiles.json"
+    env_cfg.write_text("{}")
+    monkeypatch.setenv("VIBE_PRINT_PROFILES_USER_PATH", str(env_cfg))
+    assert print_settings_module._resolve_user_file() == env_cfg
