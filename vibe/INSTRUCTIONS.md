@@ -141,7 +141,7 @@ Full specification: [docs/agentic-workflow.md](../docs/agentic-workflow.md). Thi
 
 1. Create `tmp/` if missing (git-ignored, per worktree).
 2. For calibrated printer profiles shared across all worktrees without symlinks, place `print_profiles_user.json` at `${XDG_CONFIG_HOME:-~/.config}/vibe-cading/print_profiles_user.json` (do not create a worktree-local `print_profiles_user.json` if a shared XDG file exists — a local file shadows the XDG file completely and is deleted on `git worktree remove`). On a single-clone setup with no shared XDG file, copy `print_profiles.json.example` → `print_profiles_user.json` if missing (never overwrite an existing calibrated profile).
-3. For `.env` (per worktree — never symlink across worktrees): on a fresh clone copy `.env.example` → `.env`; in a new worktree, either file-copy the primary checkout's `.env` (`cp` without echoing secrets) or source the primary checkout's `.env` by path when running `gh`.
+3. For `.env` (per worktree — never symlink across worktrees): on a fresh clone copy `.env.example` → `.env`; in a new worktree, **prefer file-copying** the primary checkout's `.env` (`cp`, without echoing secrets) so both `gh` and Python (`PRINT_PROFILE`) work automatically. If you instead source the primary checkout's `.env` by path for `gh`, also set `VIBE_ENV_PATH=<primary>/.env` (or `PRINT_PROFILE`) for Python/CLI runs so builds do not silently fall back to `fdm_standard`.
 4. For `gh` CLI calls, authenticate via `set -a && . <path-to-.env> && set +a && gh ...` (never `gh auth login`, never `export $(grep ... | xargs)`).
 
 ### Reference-Doc Freshness

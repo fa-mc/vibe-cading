@@ -91,14 +91,16 @@ from pathlib import Path
 # this module path, so refreshes are pinned to the same canonical profile.
 #
 # Residual assumption (cheap-fix boundary): a contributor who *also* maintains a
-# local ``print_profiles_user.json`` that redefines ``fdm_standard``'s own leaves
-# would still shadow the shipped values, because ``_load_json_profiles()`` deep-
-# merges the user file over the shipped defaults at the leaf level.  Suppressing
-# that merge would require a new hook in the shared ``print_settings`` loader
-# (out-of-scope shared-surface change), so it is documented rather than coded:
-# the check is reproducible iff no local user-file override of ``fdm_standard``
-# exists.  CI and fresh clones carry no user file at all, so the canonical path
-# is unaffected; only a self-inflicted local override of fdm_standard would drift.
+# local ``print_profiles_user.json`` (or a shared
+# ``~/.config/vibe-cading/print_profiles_user.json``) that redefines
+# ``fdm_standard``'s own leaves would still shadow the shipped values, because
+# ``_load_json_profiles()`` deep-merges the user file over the shipped defaults
+# at the leaf level. Suppressing that merge would require a new hook in the
+# shared ``print_settings`` loader (out-of-scope shared-surface change), so it
+# is documented rather than coded: the check is reproducible iff no local or
+# XDG user-file override of ``fdm_standard`` exists. CI runners carry no user
+# file at all, so the canonical path is unaffected; only a self-inflicted
+# override of ``fdm_standard`` would drift.
 os.environ["PRINT_PROFILE"] = "fdm_standard"
 
 # vibe_cading/tools/model_loader.py owns sys.path management.  Add REPO_ROOT

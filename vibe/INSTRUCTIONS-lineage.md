@@ -209,4 +209,4 @@ a clean `main` anchor).
    `print_profiles_user.json` via
    `${XDG_CONFIG_HOME:-~/.config}/vibe-cading/print_profiles_user.json` (in both
    `print_settings.py` and `calibrate.py`) avoids fragile cross-worktree
-   symlinks and prevents worktree teardown from wiping calibrations.
+   symlinks and prevents worktree teardown from wiping calibrations on the host.

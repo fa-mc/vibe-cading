@@ -91,21 +91,22 @@ def _resolve_calibrate_user_file() -> Path:
     """Return the user-profiles path for calibrate reads and atomic writes.
 
     Respects an explicit monkeypatch of ``_USER_FILE`` (used by unit tests).
-    Otherwise aligns with ``print_settings._resolve_user_file()`` so running
-    ``calibrate.py`` inside a worktree updates an existing shared XDG (or
-    env/cwd/repo) profile file in place instead of creating a shadowing
-    worktree-root copy. When no user file exists yet, prefers
-    ``VIBE_PRINT_PROFILES_USER_PATH``, then the shared XDG path when invoked
-    from a linked git worktree (``.git`` is a file), else ``_DEFAULT_USER_FILE``.
+    Otherwise honors an explicit ``VIBE_PRINT_PROFILES_USER_PATH`` (even before
+    creation), else updates the existing file resolved by
+    ``print_settings._resolve_user_file()`` (cwd, repo root, or shared XDG) in
+    place so calibrating inside a worktree never creates a shadowing
+    worktree-root copy. When no user file exists yet, defaults to the shared
+    XDG path when invoked from a linked git worktree (``.git`` is a file),
+    else ``_DEFAULT_USER_FILE``.
     """
     if _USER_FILE != _DEFAULT_USER_FILE:
         return _USER_FILE
-    resolved = _resolve_user_file()
-    if isinstance(resolved, Path):
-        return resolved
     env_path = os.getenv("VIBE_PRINT_PROFILES_USER_PATH")
     if env_path:
         return Path(env_path)
+    resolved = _resolve_user_file()
+    if isinstance(resolved, Path):
+        return resolved
     if (_REPO_ROOT / ".git").is_file():
         xdg_path = _xdg_user_profiles_path()
         if xdg_path is not None:
@@ -597,12 +598,12 @@ def _render_success(
     user_file: Path | None = None,
 ) -> str:
     """Render the post-write success block. See design Q8 resolution."""
-    target_name = user_file.name if user_file is not None else _USER_FILE.name
+    target_label = str(user_file) if user_file is not None else _USER_FILE.name
     lines = [
         "",
         f"WROTE {profile_name}.{grade}.{field} = "
         f"{_format_value(after_value)} mm to "
-        f"{target_name}",
+        f"{target_label}",
         "",
         f"Downstream consumers now resolve "
         f"{grade}.{field} = {_format_value(after_value)} mm:",
