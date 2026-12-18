@@ -210,3 +210,17 @@ a clean `main` anchor).
    `${XDG_CONFIG_HOME:-~/.config}/vibe-cading/print_profiles_user.json` (in both
    `print_settings.py` and `calibrate.py`) avoids fragile cross-worktree
    symlinks and prevents worktree teardown from wiping calibrations on the host.
+
+## Exporting Models — Confirm Profile / Filament First
+
+*Added 2026-12-18.* Added by maintainer directive after printing parts in TPU 72D
+that came out with loose holes because the then-active maintainer-local
+`PRINT_PROFILE` default (`slip.radial = 0.11`) was looser than needed for TPU 72D.
+Asking the user to confirm which tolerance profile or filament to export under
+(whenever not already specified in the request), always passing the confirmed
+profile explicitly (avoiding cwd-dependent `.env` drift across worktrees), and
+surfacing `build.toml` / class-default targets that pin `profile`/`material` and
+ignore `PRINT_PROFILE` catches mismatched filament tolerances before slicing and
+printing — without interfering with canonical `fdm_standard` visual-contract
+renders or calibration gauges whose constructors take no tolerance profile
+(profile-dependent gauges such as `AxleCrossHoleGauge` remain covered by the rule).
