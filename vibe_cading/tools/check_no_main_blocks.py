@@ -16,10 +16,10 @@
 #!/usr/bin/env python3
 """AST-based check forbidding ``if __name__ == "__main__":`` blocks in the model trees.
 
-Per ``vibe/INSTRUCTIONS.md`` § "OCP Viewer — Dedicated Entry Point", model
-class files MUST NOT contain ``if __name__ == "__main__":`` viewer blocks;
-``tools/view.py`` is the only sanctioned entry point.  This script walks
-every ``vibe_cading/**/*.py`` and ``parts/**/*.py`` file's top-level ``If``
+Per ``vibe/references/viewer-and-demos.md``, model class files MUST NOT
+contain ``if __name__ == "__main__":`` viewer blocks; preview via
+``vibe_cading/tools/render_png.py`` or ``vibe_cading/tools/render_3d.py``.
+This script walks every ``vibe_cading/**/*.py`` and ``parts/**/*.py`` file's top-level ``If``
 nodes and fails non-zero on the literal AST shape
 ``Compare(Name('__name__'), [Eq()], [Constant('__main__')])``.
 
@@ -101,8 +101,9 @@ def main() -> int:
         for v in violations:
             print(f"  - {v.relative_to(repo_root)}")
         print(f"\n{len(violations)} file(s) violate the policy.")
-        print("Use `tools/view.py <module.path.ClassName>` (optionally with "
-              "--demo) instead.")
+        print("Use `vibe_cading/tools/render_png.py <module.path.ClassName> --sheet` "
+              "or `vibe_cading/tools/render_3d.py <module.path.ClassName>` "
+              "(optionally with --demo) instead.")
         return 1
     print("OK: no `if __name__ == \"__main__\":` blocks under vibe_cading/ or parts/.")
     return 0

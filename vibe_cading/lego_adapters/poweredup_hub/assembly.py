@@ -19,7 +19,7 @@ Per this project's *Assembly modules* convention (see
 ``vibe/INSTRUCTIONS.md``), a demonstration spanning more than one class belongs in a
 module-level ``assemble()`` function, viewable via::
 
-    python3 vibe_cading/tools/view.py --assembly \\
+    python3 vibe_cading/tools/render_3d.py --assembly \\
         vibe_cading.lego_adapters.poweredup_hub.assembly
 
 This is **not** a registrable ``visual_contracts.toml`` row -- the freshness
@@ -129,8 +129,8 @@ def assemble(
     cross-class assembly modules copy, so it carries only parameters every
     consumer can actually supply (TL phase-4 review, finding M3 -- the
     prior ``**kwargs`` / ``*_kwargs`` shape was unreachable dead surface:
-    ``vibe_cading/tools/view.py``'s ``--assembly`` path calls ``assemble()``
-    with no arguments).
+    ``model_loader.load_assembly``'s ``--assembly`` path calls ``assemble()``
+    with no arguments by default).
     """
     housing = PoweredUpHubHousing(profile=profile)
     cover = PoweredUpHubCover(profile=profile)

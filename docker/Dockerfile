@@ -54,11 +54,11 @@ RUN (getent group ${USER_GID} > /dev/null || groupadd --gid ${USER_GID} ${USERNA
 # Build with: docker build --target build123d -f docker/Dockerfile .
 FROM base AS build123d
 ARG USERNAME=dev
-RUN pip install --no-cache-dir build123d==0.12.0 ocp_vscode
+RUN pip install --no-cache-dir build123d==0.12.0
 USER ${USERNAME}
 
 # ── cadquery target (default final stage for docker compose) ─────────────────
 FROM base AS cadquery
 ARG USERNAME=dev
-RUN pip install --no-cache-dir cadquery==2.8.0 ocp_vscode
+RUN pip install --no-cache-dir cadquery==2.8.0
 USER ${USERNAME}

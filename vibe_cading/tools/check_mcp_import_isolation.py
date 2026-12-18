@@ -25,7 +25,7 @@ library-only consumers.  Concretely:
   any ``vibe_cading.mcp`` module — except the ``vibe_cading/mcp/`` subtree
   itself (which legitimately uses the SDK in ``__main__.py`` / ``server.py``)
   and ``vibe_cading/tools/`` (CLI entry points, not library surface — same
-  carve-out the no-main-block and ocp_vscode guards already use).
+  carve-out the no-main-block guard already uses).
 * After a plain ``import vibe_cading``, neither ``mcp`` nor any
   ``vibe_cading.mcp.*`` may appear in ``sys.modules``.
 

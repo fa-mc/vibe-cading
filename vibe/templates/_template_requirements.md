@@ -1,7 +1,7 @@
 # Requirements: [Task Name]
 <!-- Filename: YYYY-MM-DD-<task-slug>_req.md  (tracked in git under docs/design_plans/)
-     Optional artifact: use for large, ambiguous, or multi-PR initiatives where locking requirements
-     separately from the design brief saves rework. Everyday tasks go straight to _template_design.md. -->
+     Optional artifact: use for Track 3 (large, ambiguous, or multi-PR) initiatives where locking requirements
+     separately from the design brief saves rework. Track 2 everyday parts do not require a brief or requirements doc. -->
 
 ## Meta
 - **Date**: <!-- YYYY-MM-DD (must match filename prefix) -->

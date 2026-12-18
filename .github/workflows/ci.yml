@@ -70,14 +70,13 @@ jobs:
             echo "$unexpected" >&2
             exit 1
           fi
-      - name: Check no ocp_vscode imports outside vibe_cading/tools/view.py
+      - name: Check no ocp_vscode imports under vibe_cading/ or parts/
         run: |
           set -euo pipefail
           matches=$(grep -rlE --include='*.py' '(from|import) ocp_vscode' vibe_cading/ parts/ || true)
-          unexpected=$(echo "$matches" | grep -vE '^vibe_cading/tools/view\.py$' || true)
-          if [ -n "$unexpected" ]; then
-            echo "Unexpected ocp_vscode importers:" >&2
-            echo "$unexpected" >&2
+          if [ -n "$matches" ]; then
+            echo "Forbidden ocp_vscode import(s) found:" >&2
+            echo "$matches" >&2
             exit 1
           fi
       - name: MCP import isolation (Layer A AST + Layer B live-import)
@@ -195,6 +194,7 @@ jobs:
             tests/test_tolerance_profile.py \
             tests/tools/test_surface_diff.py \
             tests/tools/test_dfam_check.py \
+            tests/tools/test_render_3d.py \
             tests/mcp/test_tools.py \
             -v
       - name: Visual contract freshness (build123d backend)

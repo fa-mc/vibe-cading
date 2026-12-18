@@ -458,8 +458,9 @@ def _collect_constructors(
             continue
         if child.name.startswith("_"):
             continue
-        # ``demo`` is a viewer-only convention surfaced by ``tools/view.py
-        # --demo`` — see ``vibe/INSTRUCTIONS.md`` § "OCP Viewer".  It is not
+        # ``demo`` is a preview-only convention surfaced by ``--demo`` on
+        # ``render_png.py`` / ``render_3d.py`` / ``preview.py`` — see
+        # ``vibe/references/viewer-and-demos.md``.  It is not
         # a class constructor and MUST be excluded from the engine_api wire
         # contract so the post-Wave-B sweep keeps the JSON byte-identical
         # vs. pre-sweep output.

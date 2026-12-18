@@ -80,6 +80,7 @@ from vibe_cading.geometry.svg import (  # noqa: E402
 )
 from vibe_cading.tools.model_loader import (  # noqa: E402
     expand_views,
+    export_pieces_step,
     instantiate,
     load_target_pieces,
     parse_params,
@@ -251,10 +252,16 @@ def main() -> None:
             "Run --list-views to see all available names."
         ),
     )
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
         "--assembly",
         action="store_true",
         help="Treat target as an assembly module exposing assemble()",
+    )
+    mode.add_argument(
+        "--demo",
+        action="store_true",
+        help="Invoke ClassName.demo(**params) on the target class",
     )
     parser.add_argument(
         "--explode",
@@ -269,9 +276,19 @@ def main() -> None:
     )
     parser.add_argument(
         "--format",
-        choices=["svg", "png", "sheet", "both"],
+        choices=["svg", "png", "sheet", "both", "html", "glb"],
         default="svg",
-        help="Output format: svg (default), png, multi-view sheet, or both (svg + sheet)",
+        help=(
+            "Output format: svg (default), png, multi-view sheet, both "
+            "(svg + sheet), html (zero-server 3D WebGL viewer), or glb "
+            "(binary glTF 2.0)"
+        ),
+    )
+    parser.add_argument(
+        "--export",
+        default=None,
+        metavar="PATH",
+        help="Also export target as a STEP file (multi-body compound for assemblies/demos)",
     )
     parser.add_argument(
         "--list-views",
@@ -294,14 +311,25 @@ def main() -> None:
     out_dir = Path(args.out)
 
     # Preserve exact fast class path for default SVG-only class invocations.
-    if args.format == "svg" and not args.assembly and not args.explode and not args.model.lower().endswith((".step", ".stp")):
+    if (
+        args.format == "svg"
+        and not args.assembly
+        and not args.demo
+        and not args.explode
+        and not args.export
+        and not args.model.lower().endswith((".step", ".stp"))
+    ):
         export_previews(
             args.model, out_dir, params, views=args.views, annotate=args.annotate
         )
         return
 
     label, pieces = load_target_pieces(
-        args.model, params, assembly=args.assembly, explode=args.explode
+        args.model,
+        params,
+        assembly=args.assembly,
+        demo=args.demo,
+        explode=args.explode,
     )
     if args.format in ("svg", "both"):
         combined = pieces_to_solid(pieces)
@@ -324,6 +352,22 @@ def main() -> None:
             p = out_dir / f"{label}_sheet.png"
             render_contact_sheet(pieces, p, views=sheet_views, title=label)
             print(f"WROTE {p}")
+
+    if args.format in ("html", "glb"):
+        from vibe_cading.tools.render_3d import export_glb, render_html
+
+        if args.format == "html":
+            p = out_dir / f"{label}_3d.html"
+            render_html(pieces, p, title=label)
+            print(f"WROTE {p}")
+        else:
+            p = out_dir / f"{label}.glb"
+            export_glb(pieces, p)
+            print(f"WROTE {p}")
+
+    if args.export:
+        step_path = export_pieces_step(pieces, args.export)
+        print(f"WROTE {step_path}")
 
 
 if __name__ == "__main__":

@@ -37,14 +37,11 @@ Printed parts and files:
 - ``ShaftCrown``: Fixed bottom gear driving the sinusoidal cam ramp.
 - ``ShaftBody``: Outer body tracking the sine wave and transmitting it to a Lego axle.
 
-For individual part previews (recommended for OCP Viewer):
+Preview individual parts or both together via ``render_3d.py`` or ``render_png.py --sheet``::
 
-    python3 shaft_crown.py
-    python3 shaft_body.py
-
-For the assembled preview:
-
-    python3 shaft_with_saver.py
+    python3 vibe_cading/tools/render_3d.py vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown
+    python3 vibe_cading/tools/render_3d.py vibe_cading.lego_adapters.servos.shaft_body.ShaftBody
+    python3 vibe_cading/tools/render_3d.py vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown vibe_cading.lego_adapters.servos.shaft_body.ShaftBody
 """
 
 from __future__ import annotations

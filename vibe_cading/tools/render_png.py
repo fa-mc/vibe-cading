@@ -47,34 +47,10 @@ from vibe_cading.tools.model_loader import (  # noqa: E402
     expand_views,
     load_target_pieces,
     parse_params,
+    resolve_color,
 )
 
 DEFAULT_SHEET_VIEWS: list[str] = ["iso_ne", "iso_sw", "top", "front"]
-
-_NAMED_RGB: dict[str, tuple[float, float, float]] = {
-    "royalblue": (0.255, 0.412, 0.882),
-    "blue": (0.26, 0.52, 0.96),
-    "red": (0.86, 0.16, 0.14),
-    "green": (0.30, 0.70, 0.42),
-    "seagreen": (0.180, 0.545, 0.341),
-    "orange": (0.95, 0.55, 0.15),
-    "amber": (0.96, 0.64, 0.20),
-    "gold": (0.95, 0.78, 0.15),
-    "purple": (0.56, 0.45, 0.88),
-    "mediumpurple": (0.576, 0.439, 0.859),
-    "tomato": (0.95, 0.39, 0.28),
-    "coral": (0.95, 0.50, 0.31),
-    "steelblue": (0.275, 0.510, 0.706),
-    "khaki": (0.85, 0.80, 0.48),
-    "gray": (0.55, 0.55, 0.58),
-    "grey": (0.55, 0.55, 0.58),
-    "silver": (0.75, 0.76, 0.78),
-    "dimgray": (0.41, 0.41, 0.44),
-    "black": (0.12, 0.12, 0.14),
-    "white": (0.94, 0.94, 0.95),
-    "yellow": (0.95, 0.85, 0.20),
-    "cyan": (0.15, 0.75, 0.85),
-}
 
 
 def _import_vtk():
@@ -87,32 +63,6 @@ def _import_vtk():
             "environment to use render_png."
         ) from exc
     return vtk
-
-
-def resolve_color(color: Any) -> tuple[float, float, float]:
-    """Convert an RGB tuple, ``#RRGGBB`` hex string, or CSS color name to ``(r, g, b)``."""
-    if isinstance(color, (tuple, list)) and len(color) == 3:
-        return (float(color[0]), float(color[1]), float(color[2]))
-    if isinstance(color, str):
-        key = color.strip().lower()
-        if key in _NAMED_RGB:
-            return _NAMED_RGB[key]
-        if key.startswith("#") and len(key) == 7:
-            return (
-                int(key[1:3], 16) / 255.0,
-                int(key[3:5], 16) / 255.0,
-                int(key[5:7], 16) / 255.0,
-            )
-        try:
-            vtk = _import_vtk()
-
-            nc = vtk.vtkNamedColors()
-            if nc.ColorExists(key):
-                rgb = nc.GetColor3d(key)
-                return (float(rgb[0]), float(rgb[1]), float(rgb[2]))
-        except Exception:
-            pass
-    return _NAMED_RGB["blue"]
 
 
 def _build_polydata_normals(solid_or_shape: Any):
@@ -396,8 +346,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("target", help="Dotted module.ClassName, assembly module, or .step file")
     parser.add_argument("--params", nargs="*", default=[], metavar="key=value",
                         help="Optional constructor keyword arguments")
-    parser.add_argument("--assembly", action="store_true",
-                        help="Treat target as an assembly module exposing assemble()")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--assembly", action="store_true",
+                      help="Treat target as an assembly module exposing assemble()")
+    mode.add_argument("--demo", action="store_true",
+                      help="Invoke ClassName.demo(**params) on the target class")
     parser.add_argument("--explode", default=None, metavar="AXIS=MM",
                         help="Explode multi-piece targets along X/Y/Z by N mm per piece")
     parser.add_argument("--out", default=str(REPO_ROOT / "tmp" / "preview"),
@@ -414,7 +367,7 @@ def main(argv: list[str] | None = None) -> int:
 
     params = parse_params(args.params) if args.params else {}
     label, pieces = load_target_pieces(
-        args.target, params, assembly=args.assembly, explode=args.explode
+        args.target, params, assembly=args.assembly, demo=args.demo, explode=args.explode
     )
     out_dir = Path(args.out)
 

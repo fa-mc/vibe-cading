@@ -166,7 +166,7 @@ After cloning:
 
 1. Copy `print_profiles.json.example` → `${XDG_CONFIG_HOME:-~/.config}/vibe-cading/print_profiles_user.json` (or local `print_profiles_user.json`).
 2. Export a calibration gauge to STEP and print it on your machine — e.g. the all-in-one M3 gauge:
-   `python3 vibe_cading/tools/view.py vibe_cading.mechanical.calibration.profile_calibration_gauge.ProfileCalibrationGauge --export tmp/profile_gauge.step`
+   `python3 vibe_cading/tools/render_3d.py vibe_cading.mechanical.calibration.profile_calibration_gauge.ProfileCalibrationGauge --export tmp/profile_gauge.step`
    (or a standalone gauge such as `vibe_cading.lego.axle_hole_gauge.AxleHoleGauge`; preview first with `vibe_cading/tools/preview.py … --views iso_ne`).
 3. Run the matching calibration: `python3 vibe_cading/tools/calibrate.py profile` (or `slip` / `free` / `press`) — it writes the measured values into your user `print_profiles_user.json`.
 4. Set `PRINT_PROFILE=<your_profile>` in `.env` (defaults to `fdm_standard`).

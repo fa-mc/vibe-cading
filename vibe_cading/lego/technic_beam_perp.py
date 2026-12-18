@@ -419,7 +419,7 @@ class PerpendicularHolesLiftarm:
           positions 0, 2, 4 and main at positions 1, 3.
         * ``all-perp`` — all holes bored along ±Y through the narrow side faces.
 
-        A single-instance ``view.py PerpendicularHolesLiftarm`` call cannot show all
+        A single-instance preview of ``PerpendicularHolesLiftarm`` cannot show all
         three at once; this demo earns its keep because the visual contrast between
         all-main (flat-face entry holes), alternating (mixed), and all-perp (side-face
         entry holes only) is the primary contributor-onboarding comparison for this

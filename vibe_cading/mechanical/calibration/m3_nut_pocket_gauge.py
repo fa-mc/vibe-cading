@@ -102,7 +102,7 @@ class MThreeNutPocketGauge:
     labels:
         When ``True`` (default) each pocket is engraved with its width on
         the top face — kept for physical prints, ``build.py`` and
-        ``tools/view.py``.  When ``False`` the gauge is geometry-only (no
+        ``render_3d.py``.  When ``False`` the gauge is geometry-only (no
         engraving); the visual-contract render sets ``labels=False`` because
         ``cq.text()`` glyph tessellation is host-font-dependent and not
         reproducible across CI / clone hosts (see

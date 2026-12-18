@@ -75,8 +75,7 @@ gear.solid.export_step("gear.step")   # backend-neutral Solid export
   per-material clearances live in a separate **tolerance profile** you calibrate once.
   The same model bores a tight hole on one printer and a loose one on another — the
   profile absorbs that, not your code.
-- **Built for humans *and* AI agents.** Drive it from Python, from the live OCP CAD
-  viewer, or from any [MCP](docs/mcp.md) client. An agentic workflow
+- **Built for humans *and* AI agents.** Drive it from Python, from headless shaded PNG sheets & zero-server offline 3D HTML/GLB previews ([docs/viewer.md](docs/viewer.md)), or from any [MCP](docs/mcp.md) client. An agentic workflow
   ([AGENTS.md](AGENTS.md) + fresh-context independent review) ships in-repo so models
   can be designed, validated, and reviewed by AI agents.
 - **RC ↔ Lego Technic.** A library of reusable mechanical components (screws, gears,
@@ -105,7 +104,7 @@ and four runnable demos under [`examples/`](examples/).
 
 ## Quick start
 
-Run inside the provided **Docker container** ([`docker/compose.yaml`](docker/compose.yaml) — Python 3.11 + CadQuery + `ocp_vscode`) or in a local Python 3.11+ environment with `cadquery` installed:
+Run inside the provided **Docker container** ([`docker/compose.yaml`](docker/compose.yaml) — Python 3.11 + CadQuery) or in a local Python 3.11+ environment with `cadquery` installed:
 
 1. Clone the repo:
    ```bash
@@ -121,18 +120,12 @@ Run inside the provided **Docker container** ([`docker/compose.yaml`](docker/com
    ```bash
    python3 examples/gear_from_iso.py
    ```
-4. *(Optional)* Preview any part live in the standalone OCP CAD browser viewer
-   (port 3939). **Start the viewer server first** — `view.py` only pushes to
-   one, it does not launch one — then open `http://localhost:3939/viewer` in a
-   browser tab (or an agent session's internal browser):
+4. *(Optional)* Preview any part as a headless shaded 4-view PNG contact sheet or a zero-server offline 3D HTML/GLB viewer (opens directly via `file://` in any browser, zero server required):
    ```bash
-   python3 -m ocp_vscode --host 0.0.0.0 --port 3939   # then open http://localhost:3939/viewer
+   python3 vibe_cading/tools/render_png.py vibe_cading.mechanical.gears.spur.SpurGear --params module=1.0 teeth=20 face_width=5.0 --sheet
+   python3 vibe_cading/tools/render_3d.py vibe_cading.mechanical.gears.spur.SpurGear --params module=1.0 teeth=20 face_width=5.0 --format both
    ```
-   With the viewer open, push any part to it:
-   ```bash
-   python3 vibe_cading/tools/view.py vibe_cading.mechanical.gears.spur.SpurGear --params module=1.0 teeth=20 face_width=5.0
-   ```
-   Details and troubleshooting: [docs/viewer.md](docs/viewer.md).
+   Details and options: [docs/viewer.md](docs/viewer.md).
 5. **Before your first print**, calibrate the slip fit for your printer + material:
    print the axle gauge and run `python3 vibe_cading/tools/calibrate.py slip` — it
    writes the measured `slip.radial` into your gitignored `print_profiles_user.json`

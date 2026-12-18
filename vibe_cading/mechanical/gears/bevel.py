@@ -406,7 +406,7 @@ class BevelGear(Gear):
         """Show a meshing 90° miter bevel pair posed at the shaft angle.
 
         Constructs a miter pair (module=2, teeth=20/20, face_width=6, bore=5)
-        and poses it via :meth:`mesh_with`.  A single-instance ``view.py``
+        and poses it via :meth:`mesh_with`.  A single-instance preview
         invocation cannot show the intersecting-axis pose; this demo earns its
         keep by returning both gears at the correct apex-coincident angle.
         """
