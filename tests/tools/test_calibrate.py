@@ -807,10 +807,13 @@ def test_no_third_party_imports():
         / "m3_clearance_gauge.py",
         _REPO_ROOT / "vibe_cading" / "mechanical" / "calibration"
         / "m3_nut_pocket_gauge.py",
+        _REPO_ROOT / "vibe_cading" / "mechanical" / "calibration"
+        / "profile_calibration_gauge.py",
     ]
     allowed_stdlib = {
-        "argparse", "copy", "errno", "glob", "inspect", "json", "os", "sys",
-        "tempfile", "pathlib", "warnings", "math", "typing", "__future__",
+        "argparse", "copy", "errno", "glob", "importlib", "inspect", "json",
+        "os", "sys", "tempfile", "pathlib", "warnings", "math", "typing",
+        "__future__",
     }
     allowed_internal_prefixes = ("vibe_cading", "cadquery", "cq")
 
@@ -956,3 +959,280 @@ def test_calibrate_honors_explicit_env_path_even_before_creation(
     assert explicit_target.exists()
     assert "bambu_p1s__pla" in json.loads(explicit_target.read_text())
     assert "bambu_p1s__pla" not in json.loads(xdg_file.read_text())
+
+
+# ── T30 — All-in-one ``calibrate.py profile`` mode ───────────────────────────
+def test_calibrate_profile_mode_writes_all_knobs_atomically(
+    calibrate, tmp_path, monkeypatch
+):
+    """``calibrate.py profile`` writes press/slip/free radial, axial, and slot.
+
+    Falsifier: wrong M3 nominal subtraction (3.00 vs 3.20) or missing axial
+    propagation across grades fails the exact-value assertions.
+    """
+    rc = calibrate.main([
+        "profile",
+        "--press-diameter", "2.90",
+        "--slip-diameter", "3.05",
+        "--free-diameter", "3.30",
+        "--axial", "0.20",
+        "--slot", "0.10",
+        "--slot-built-radial", "0.025",
+        "--yes",
+        "--profile", "bambu_p1s__tpu72d",
+    ])
+    assert rc == 0
+    data = json.loads(calibrate._USER_FILE.read_text())
+    entry = data["bambu_p1s__tpu72d"]
+    assert entry["press"]["radial"] == pytest.approx(-0.05)   # (2.90 - 3.00)/2
+    assert entry["slip"]["radial"] == pytest.approx(0.025)    # (3.05 - 3.00)/2
+    assert entry["free"]["radial"] == pytest.approx(0.05)     # (3.30 - 3.20)/2
+    assert entry["free"]["axial"] == pytest.approx(0.20)
+    assert entry["slip"]["axial"] == pytest.approx(0.20)
+    assert entry["press"]["axial"] == pytest.approx(0.20)
+    assert entry["slip"]["slot"] == pytest.approx(0.10)
+
+
+def test_calibrate_profile_mode_compensates_slot_when_slip_radial_changes(
+    calibrate, capsys
+):
+    """Single-pass ``--slip-diameter`` + ``--slot`` compensates ``slip.slot``
+    so ``TechnicAxleHole`` ``ARM_WIDTH`` matches the approved gauge cross-slot,
+    and warns that ``TIP_TO_TIP`` shifts under the new ``slip.radial``.
+
+    Falsifier: storing raw ``--slot`` (0.10) unchanged when ``slip.radial``
+    drops from 0.05 to -0.025 shrinks ``ARM_WIDTH`` by 0.15 mm and fails the
+    exact compensated-slot and warning assertions.
+    """
+    rc = calibrate.main([
+        "profile",
+        "--slip-diameter", "2.95",
+        "--slot", "0.10",
+        "--yes",
+        "--profile", "bambu_p1s__tpu72d",
+    ])
+    assert rc == 0
+    out = capsys.readouterr().out
+    data = json.loads(calibrate._USER_FILE.read_text())
+    entry = data["bambu_p1s__tpu72d"]
+    # Gauge built on fdm_standard (r_built = 0.05); r_new = (2.95 - 3.00)/2 = -0.025.
+    # Compensated slot = 0.10 + (0.05 - (-0.025)) = 0.175 preserves
+    # ARM_WIDTH = 1.83 + 2*(-0.025) + 2*(0.175) = 2.130 == 1.83 + 2*0.05 + 2*0.10.
+    assert entry["slip"]["radial"] == pytest.approx(-0.025)
+    assert entry["slip"]["slot"] == pytest.approx(0.175)
+    assert "WARNING: slip.slot compensated" in out
+    assert "TIP_TO_TIP" in out
+
+
+def test_calibrate_profile_mode_warns_when_slip_radial_changes_with_existing_slot(
+    calibrate, capsys
+):
+    """Changing ``slip.radial`` without ``--slot`` warns when ``slip.slot`` exists."""
+    calibrate._USER_FILE.write_text(json.dumps({
+        "bambu_p1s__tpu72d": {
+            "slip": {"radial": 0.05, "axial": 0.20, "slot": 0.10},
+        },
+    }))
+    rc = calibrate.main([
+        "profile",
+        "--slip-diameter", "2.95",
+        "--yes",
+        "--profile", "bambu_p1s__tpu72d",
+    ])
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "WARNING: slip.radial changed" in out
+    assert "ARM_WIDTH and TIP_TO_TIP" in out
+
+
+def test_calibrate_profile_mode_axial_not_prompted_and_low_axial_warns(
+    calibrate, monkeypatch, capsys
+):
+    """Interactive profile mode skips axial; explicit ``--axial < 0.20`` warns.
+
+    Falsifier: prompting for axial interactively or silently writing 0.00
+    without warning fails these assertions.
+    """
+    seen_prompts: list[str] = []
+
+    def _fake_input(prompt: str) -> str:
+        seen_prompts.append(prompt)
+        return ""
+
+    monkeypatch.setattr("builtins.input", _fake_input)
+    rc_int = calibrate.main(["profile", "--profile", "bambu_p1s__tpu72d"])
+    assert rc_int == 0
+    assert seen_prompts
+    assert not any("axial" in p.lower() or "z+" in p.lower() for p in seen_prompts)
+
+    capsys.readouterr()
+    rc_low = calibrate.main([
+        "profile",
+        "--axial", "0.00",
+        "--yes",
+        "--profile", "bambu_p1s__tpu72d",
+    ])
+    assert rc_low == 0
+    out = capsys.readouterr().out
+    assert "WARNING: --axial 0.00 mm is below the shipped fdm_standard allowance" in out
+    data = json.loads(calibrate._USER_FILE.read_text())
+    assert data["bambu_p1s__tpu72d"]["free"]["axial"] == pytest.approx(0.0)
+
+
+def test_calibrate_profile_mode_shank_diameter_override(calibrate):
+    """``--shank-diameter`` replaces the 3.00 mm nominal for press/slip math."""
+    rc = calibrate.main([
+        "profile",
+        "--press-diameter", "2.90",
+        "--slip-diameter", "3.00",
+        "--shank-diameter", "2.92",
+        "--yes",
+        "--profile", "bambu_p1s__tpu72d",
+    ])
+    assert rc == 0
+    data = json.loads(calibrate._USER_FILE.read_text())
+    entry = data["bambu_p1s__tpu72d"]
+    assert entry["press"]["radial"] == pytest.approx(-0.01)  # (2.90 - 2.92)/2
+    assert entry["slip"]["radial"] == pytest.approx(0.04)    # (3.00 - 2.92)/2
+
+
+def test_calibrate_rejects_mismatched_mode_flags(calibrate, capsys):
+    """Passing profile-only flags to legacy knobs or ``--diameter`` to profile exits 2."""
+    rc1 = calibrate.main([
+        "profile", "--diameter", "3.30", "--yes", "--profile", "bambu_p1s__tpu72d",
+    ])
+    err1 = capsys.readouterr().err
+    assert rc1 == 2
+    assert "--diameter" in err1
+
+    rc2 = calibrate.main([
+        "free", "--press-diameter", "2.90", "--yes", "--profile", "bambu_p1s__tpu72d",
+    ])
+    err2 = capsys.readouterr().err
+    assert rc2 == 2
+    assert "--press-diameter" in err2
+
+
+def test_calibrate_profile_mode_yes_without_measurements_errors(calibrate):
+    """``calibrate.py profile --yes`` without any measurements exits 2."""
+    rc = calibrate.main([
+        "profile", "--yes", "--profile", "bambu_p1s__tpu72d",
+    ])
+    assert rc == 2
+    assert not calibrate._USER_FILE.exists()
+
+
+def test_calibrate_profile_mode_fresh_profile_emits_safety_warnings(
+    calibrate, capsys
+):
+    """Fresh profile written without --slot/--axial emits accurate safety notes.
+
+    Falsifier: returning early before fresh-profile warnings or misreporting
+    per-field defaults fails these assertions.
+    """
+    rc = calibrate.main([
+        "profile",
+        "--free-diameter", "3.30",
+        "--yes",
+        "--profile", "bambu_p1s__fresh_tpu",
+    ])
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "slip.slot" in out
+    assert "0.10 mm" in out
+    assert "free.axial=0.20" in out
+    assert "slip.axial=0.00" in out
+    assert "press.axial=0.00" in out
+    assert "press.radial=0.04" in out
+
+
+def test_calibrate_profile_mode_preserves_siblings_in_xdg_file(
+    calibrate, tmp_path, monkeypatch
+):
+    """Updating one knob via profile mode preserves untouched siblings & profiles."""
+    import vibe_cading.print_settings as ps
+
+    wt_dir = tmp_path / "worktree"
+    xdg_dir = tmp_path / "xdg"
+    wt_dir.mkdir()
+    (wt_dir / ".git").write_text("gitdir: /tmp/fake/.git/worktrees/wt\n")
+    xdg_file = xdg_dir / "vibe-cading" / "print_profiles_user.json"
+    xdg_file.parent.mkdir(parents=True)
+    xdg_file.write_text(json.dumps({
+        "bambu_p1s__tpu72d": {
+            "free": {"radial": 0.15, "axial": 0.20},
+            "slip": {"radial": 0.05, "axial": 0.20, "slot": 0.10},
+        },
+        "other_printer": {"free": {"radial": 0.12}},
+    }))
+
+    monkeypatch.delenv("VIBE_PRINT_PROFILES_USER_PATH", raising=False)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(xdg_dir))
+    monkeypatch.chdir(wt_dir)
+    monkeypatch.setattr(ps, "_REPO_ROOT", wt_dir)
+    monkeypatch.setattr(calibrate, "_REPO_ROOT", wt_dir)
+    default_wt_user = wt_dir / "print_profiles_user.json"
+    monkeypatch.setattr(calibrate, "_DEFAULT_USER_FILE", default_wt_user)
+    monkeypatch.setattr(calibrate, "_USER_FILE", default_wt_user)
+
+    rc = calibrate.main([
+        "profile", "--press-diameter", "2.90", "--yes",
+        "--profile", "bambu_p1s__tpu72d",
+    ])
+    assert rc == 0
+    data = json.loads(xdg_file.read_text())
+    assert data["other_printer"] == {"free": {"radial": 0.12}}
+    assert data["bambu_p1s__tpu72d"]["press"]["radial"] == pytest.approx(-0.05)
+    assert data["bambu_p1s__tpu72d"]["slip"]["slot"] == pytest.approx(0.10)
+    assert data["bambu_p1s__tpu72d"]["free"]["axial"] == pytest.approx(0.20)
+
+
+def test_calibrate_profile_mode_shipped_petg_uses_universal_built_radial_no_fresh_note(
+    calibrate, capsys
+):
+    """Shipped ``petg`` is recognized as shipped and uses universal r_built=0.05."""
+    rc = calibrate.main([
+        "profile",
+        "--slip-diameter", "3.10",
+        "--slot", "0.10",
+        "--yes",
+        "--profile", "petg",
+    ])
+    assert rc == 0
+    out = capsys.readouterr().out
+    data = json.loads(calibrate._USER_FILE.read_text())
+    assert data["petg"]["slip"]["radial"] == pytest.approx(0.05)
+    assert data["petg"]["slip"]["slot"] == pytest.approx(0.10)
+    assert "fresh profile" not in out
+    assert "WARNING: slip.slot compensated" not in out
+
+
+def test_calibrate_profile_mode_warns_on_unused_slot_built_radial(
+    calibrate, capsys
+):
+    """Passing ``--slot-built-radial`` without ``--slot`` warns explicitly."""
+    rc = calibrate.main([
+        "profile",
+        "--free-diameter", "3.30",
+        "--slot-built-radial", "0.02",
+        "--yes",
+        "--profile", "bambu_p1s__tpu72d",
+    ])
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "WARNING: --slot-built-radial was passed without --slot" in out
+
+
+def test_calibrate_profile_mode_handles_closed_stdin_gracefully(
+    calibrate, monkeypatch, capsys
+):
+    """Closed stdin (EOFError) short-circuits remaining prompts and exits 0."""
+    monkeypatch.setattr(
+        "builtins.input",
+        lambda *_: (_ for _ in ()).throw(EOFError()),
+    )
+    rc = calibrate.main(["profile", "--profile", "bambu_p1s__tpu72d"])
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "No measurements entered" in out
+    assert out.count("EOF on stdin") == 1
