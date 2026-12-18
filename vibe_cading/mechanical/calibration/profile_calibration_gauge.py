@@ -38,12 +38,7 @@ from vibe_cading.geometry import Solid
 from vibe_cading.lego.constants import AXLE_HOLE_TIP_TO_TIP
 from vibe_cading.lego.cutters.technic_axle_hole import TechnicAxleHole
 from vibe_cading.mechanical.screws.constants import METRIC_SIZES
-from vibe_cading.print_settings import (
-    FitGrade,
-    ProfileSpec,
-    ToleranceProfile,
-    resolve_profile,
-)
+from vibe_cading.print_settings import FitGrade, ToleranceProfile
 
 # ── Nominal M3 SHCS dimensions (sourced from screws/constants.py) ────────────
 M3_MAJOR_DIA: float = float(METRIC_SIZES["M3"]["major"])              # 3.0 mm
@@ -65,6 +60,10 @@ DEFAULT_RADIAL_DIAMETERS: tuple[float, ...] = (
 # Layer-aligned (0.20 mm grid) M3 socket-head flush verification offsets.
 DEFAULT_AXIAL_OFFSETS: tuple[float, ...] = (0.00, 0.20, 0.40, 0.60)
 DEFAULT_SLOT_OFFSETS: tuple[float, ...] = (0.00, 0.05, 0.10, 0.15, 0.20)
+# Universal baseline slip.radial (mm) used for the optional S+ cross-slot row
+# so a single exported gauge is 100% profile-independent across all printers
+# and filaments (override explicitly in Stage 2 if re-verifying at a new radial).
+DEFAULT_SLOT_SLIP_RADIAL: float = 0.05
 
 _OVERCUT: float = 1.0  # waste-side boolean overcut (mm)
 _CORNER_CHAMFER: float = 1.0  # vertical corner chamfer for handling (mm)
@@ -125,17 +124,16 @@ class ProfileCalibrationGauge:
     include_slot:
         When ``True``, append a Lego Technic ``+`` cross-slot sweep row for
         ``slip.slot``. Defaults to ``False`` so the standard repo gauge needs
-        only an M3 screw and reads no ``ToleranceProfile``.
+        only an M3 screw. Both ``False`` and ``True`` are 100% profile-
+        independent (never read ``PRINT_PROFILE``).
     slot_offsets:
         Swept ``slip.slot`` allowances (mm) used when ``include_slot=True``.
     slot_slip_radial:
-        Explicit ``slip.radial`` (mm) used to size the cross-slot tip-to-tip
-        and arm base width when ``include_slot=True``. If ``None``, resolves
-        ``resolve_profile(profile).slip.radial``. Ignored when
-        ``include_slot=False``.
-    profile:
-        Optional tolerance profile consulted only when ``include_slot=True``
-        and ``slot_slip_radial is None``.
+        Fixed ``slip.radial`` (mm) used to size the cross-slot tip-to-tip and
+        arm base width when ``include_slot=True``. Defaults to
+        ``DEFAULT_SLOT_SLIP_RADIAL`` (``0.05 mm``) so a single printed gauge is
+        universal across all printers and filaments; override explicitly for a
+        Stage 2 verification gauge. Ignored when ``include_slot=False``.
     depth:
         Block thickness along Z (mm). Default ``8.0`` mm.
     radial_pitch:
@@ -159,8 +157,7 @@ class ProfileCalibrationGauge:
         axial_offsets: Sequence[float] = DEFAULT_AXIAL_OFFSETS,
         include_slot: bool = False,
         slot_offsets: Sequence[float] = DEFAULT_SLOT_OFFSETS,
-        slot_slip_radial: float | None = None,
-        profile: ProfileSpec = None,
+        slot_slip_radial: float = DEFAULT_SLOT_SLIP_RADIAL,
         depth: float = 8.0,
         radial_pitch: float = 8.5,
         axial_pitch: float = 12.0,
@@ -215,15 +212,10 @@ class ProfileCalibrationGauge:
         if self.engrave_depth <= 0.0 or self.engrave_depth >= self.depth:
             raise ValueError("engrave_depth must be between 0 and depth")
 
-        # Keep default include_slot=False strictly profile-independent.
-        self.slot_slip_radial: float | None = None
-        if self.include_slot:
-            if slot_slip_radial is not None:
-                self.slot_slip_radial = float(slot_slip_radial)
-            else:
-                self.slot_slip_radial = float(
-                    resolve_profile(profile).slip.radial
-                )
+        # Strictly profile-independent for both include_slot=False and True.
+        self.slot_slip_radial: float | None = (
+            float(slot_slip_radial) if self.include_slot else None
+        )
 
         # Split radial sweep into balanced rows of at most max_radial_cols.
         self._radial_rows: tuple[tuple[float, ...], ...] = self._split_rows(
@@ -349,8 +341,7 @@ class ProfileCalibrationGauge:
         axial_step: float = 0.20,
         half_span: int = 2,
         include_slot: bool = False,
-        slot_slip_radial: float | None = None,
-        profile: ProfileSpec = None,
+        slot_slip_radial: float = DEFAULT_SLOT_SLIP_RADIAL,
         **kwargs,
     ) -> ProfileCalibrationGauge:
         """Build an optional Stage 2 zoom-in / window-shift gauge.
@@ -402,7 +393,6 @@ class ProfileCalibrationGauge:
             include_slot=effective_include_slot,
             slot_offsets=slot_vals,
             slot_slip_radial=slot_slip_radial,
-            profile=profile,
             **kwargs,
         )
 

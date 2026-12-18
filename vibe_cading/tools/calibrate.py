@@ -114,12 +114,25 @@ def _resolve_calibrate_user_file() -> Path:
             return xdg_path
     return _DEFAULT_USER_FILE
 
+_SHIPPED_PROFILES_PATH = _REPO_ROOT / "vibe_cading" / "print_profiles.json"
+
+
+def _load_shipped_profile_names() -> frozenset[str]:
+    """Return shipped profile names from print_profiles.json."""
+    try:
+        with open(_SHIPPED_PROFILES_PATH, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict) and data:
+            return frozenset(str(k) for k in data.keys())
+    except (OSError, json.JSONDecodeError):
+        pass
+    return frozenset({"fdm_standard", "resin_precise", "cnc", "petg"})
+
+
 # Profile names that may freely receive calibrations even with ``--yes``
-# and no ``--profile``. These are hardcoded shipped fallback names and
-# cannot be "typo'd into existence".
-_SHIPPED_PROFILE_NAMES: frozenset[str] = frozenset(
-    {"fdm_standard", "resin_precise", "cnc"}
-)
+# and no ``--profile``. These are shipped fallback names in print_profiles.json
+# and cannot be "typo'd into existence".
+_SHIPPED_PROFILE_NAMES: frozenset[str] = _load_shipped_profile_names()
 
 # Hardcoded representative consumer lists per knob. The full inventory
 # lives in the design brief §2; here we name 3-4 prominent ones each so
@@ -892,8 +905,6 @@ Examples:
 """
 
 
-_SHIPPED_PROFILES_PATH = _REPO_ROOT / "vibe_cading" / "print_profiles.json"
-
 # Per-field dataclass defaults used by ``print_settings._profile_from_nested``
 # when a fresh non-shipped profile omits a field. Kept in sync so the
 # fresh-profile warning accurately tells users what omitted fields resolve to.
@@ -910,6 +921,11 @@ _PROFILE_NESTED_DEFAULTS: dict[tuple[str, str], float] = {
 # below this threshold triggers a warning because ISO 4762 M3 head height
 # tolerance (2.86-3.00 mm) biases top-entry counterbores toward Z+0.00.
 _SHIPPED_FDM_AXIAL_FLOOR = 0.20
+
+# Universal Stage-1 ``ProfileCalibrationGauge(include_slot=True)`` baseline
+# ``slot_slip_radial`` (mm). Kept in sync with ``DEFAULT_SLOT_SLIP_RADIAL`` in
+# ``profile_calibration_gauge.py`` without importing CadQuery on the CLI path.
+_DEFAULT_GAUGE_SLOT_RADIAL = 0.05
 
 
 def _shipped_profile_entry(profile_name: str) -> dict[str, Any]:
@@ -929,15 +945,15 @@ def _shipped_profile_entry(profile_name: str) -> dict[str, Any]:
     return {}
 
 
-def _default_slot_built_radial(pre_entry: dict, profile_name: str) -> float:
-    """Return the ``slip.radial`` in effect when a gauge was built for ``profile_name``."""
+def _effective_pre_slip_radial(pre_entry: dict, profile_name: str) -> float:
+    """Return the target profile's pre-write effective ``slip.radial``."""
     if _entry_has_grade_field(pre_entry, "slip", "radial"):
         return float(pre_entry["slip"]["radial"])
     shipped = _shipped_profile_entry(profile_name)
     slip = shipped.get("slip")
     if isinstance(slip, dict) and "radial" in slip:
         return float(slip["radial"])
-    return 0.05
+    return _DEFAULT_GAUGE_SLOT_RADIAL
 
 
 def _prompt_optional_float(
@@ -1072,8 +1088,14 @@ def _run_profile_calibration(
         return None
 
     shank_nominal = float(shank_d) if shank_d is not None else m3_major
-    r_pre_effective = _default_slot_built_radial(pre_entry, profile_name)
+    r_pre_effective = _effective_pre_slip_radial(pre_entry, profile_name)
     r_effective = r_pre_effective
+
+    if slot_built_radial is not None and slot is None:
+        warnings_to_show.append(
+            "WARNING: --slot-built-radial was passed without --slot and has "
+            "no effect."
+        )
 
     if press_d is not None:
         val = _compute_radial(press_d, shank_nominal)
@@ -1109,7 +1131,7 @@ def _run_profile_calibration(
         r_built = (
             float(slot_built_radial)
             if slot_built_radial is not None
-            else r_pre_effective
+            else _DEFAULT_GAUGE_SLOT_RADIAL
         )
         delta_r = round(r_effective - r_built, 4)
         compensated_slot = round(float(slot) + (r_built - r_effective), 4)
@@ -1282,8 +1304,8 @@ def _build_parser() -> argparse.ArgumentParser:
         type=float,
         default=None,
         help="slip.radial value (mm) used when the printed gauge's S+ cross "
-             "row was generated (profile mode; defaults to the profile's "
-             "pre-write slip.radial or shipped fallback).",
+             "row was generated (profile mode; defaults to 0.05 mm, the "
+             "universal ProfileCalibrationGauge baseline).",
     )
     parser.add_argument(
         "--profile",
@@ -1357,7 +1379,8 @@ def main(argv: list[str] | None = None) -> int:
             f"WARNING: --gauge {args.gauge!r} is a v2 placeholder; "
             f"v1 routes every knob to its single default gauge "
             f"(MThreeClearanceGauge for free, MThreeNutPocketGauge "
-            f"for press, AxleHoleGauge for slip).",
+            f"for press, AxleHoleGauge for slip, ProfileCalibrationGauge "
+            f"for profile).",
             file=sys.stderr,
         )
 

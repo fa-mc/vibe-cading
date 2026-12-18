@@ -73,24 +73,27 @@ def test_axial_counterbore_floors_and_top_entry_direction():
         assert not _point_inside_solid(solid, x, y, 1.0)
 
 
-def test_default_gauge_is_profile_independent(monkeypatch):
-    """With include_slot=False, ProfileCalibrationGauge never calls resolve_profile().
+def test_gauge_is_universal_and_profile_independent(monkeypatch):
+    """Both default and include_slot=True gauges never call resolve_profile().
 
-    Falsifier: calling resolve_profile unconditionally raises AssertionError
-    immediately on construction.
+    Falsifier: importing or calling print_settings.resolve_profile raises
+    AssertionError immediately on construction.
     """
-    import vibe_cading.mechanical.calibration.profile_calibration_gauge as pg_mod
+    import vibe_cading.print_settings as ps_mod
 
     def _forbid_resolve(*args, **kwargs):
         raise AssertionError(
-            "resolve_profile() must not be called when include_slot=False"
+            "ProfileCalibrationGauge must be universal and never call resolve_profile()"
         )
 
-    monkeypatch.setattr(pg_mod, "resolve_profile", _forbid_resolve)
+    monkeypatch.setattr(ps_mod, "resolve_profile", _forbid_resolve)
     monkeypatch.setenv("PRINT_PROFILE", "petg")
-    g = ProfileCalibrationGauge(labels=False)
-    assert g.solid.solid_count == 1
-    assert g.slot_slip_radial is None
+    g_default = ProfileCalibrationGauge(labels=False)
+    g_slot = ProfileCalibrationGauge(include_slot=True, labels=False)
+    assert g_default.solid.solid_count == 1
+    assert g_default.slot_slip_radial is None
+    assert g_slot.solid.solid_count == 1
+    assert g_slot.slot_slip_radial == pytest.approx(0.05)
 
 
 def test_include_slot_adds_cross_row_and_honors_slip_radial():

@@ -1187,6 +1187,42 @@ def test_calibrate_profile_mode_preserves_siblings_in_xdg_file(
     assert data["bambu_p1s__tpu72d"]["free"]["axial"] == pytest.approx(0.20)
 
 
+def test_calibrate_profile_mode_shipped_petg_uses_universal_built_radial_no_fresh_note(
+    calibrate, capsys
+):
+    """Shipped ``petg`` is recognized as shipped and uses universal r_built=0.05."""
+    rc = calibrate.main([
+        "profile",
+        "--slip-diameter", "3.10",
+        "--slot", "0.10",
+        "--yes",
+        "--profile", "petg",
+    ])
+    assert rc == 0
+    out = capsys.readouterr().out
+    data = json.loads(calibrate._USER_FILE.read_text())
+    assert data["petg"]["slip"]["radial"] == pytest.approx(0.05)
+    assert data["petg"]["slip"]["slot"] == pytest.approx(0.10)
+    assert "fresh profile" not in out
+    assert "WARNING: slip.slot compensated" not in out
+
+
+def test_calibrate_profile_mode_warns_on_unused_slot_built_radial(
+    calibrate, capsys
+):
+    """Passing ``--slot-built-radial`` without ``--slot`` warns explicitly."""
+    rc = calibrate.main([
+        "profile",
+        "--free-diameter", "3.30",
+        "--slot-built-radial", "0.02",
+        "--yes",
+        "--profile", "bambu_p1s__tpu72d",
+    ])
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "WARNING: --slot-built-radial was passed without --slot" in out
+
+
 def test_calibrate_profile_mode_handles_closed_stdin_gracefully(
     calibrate, monkeypatch, capsys
 ):
