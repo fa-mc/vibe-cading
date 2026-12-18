@@ -894,7 +894,11 @@ Examples:
 def _prompt_optional_float(label: str, *, min_value: float | None = None) -> float | None:
     """Prompt for an optional float measurement; blank Enter returns None."""
     while True:
-        raw = input(f"  {label} (mm, Enter to skip): ").strip()
+        try:
+            raw = input(f"  {label} (mm, Enter to skip): ").strip()
+        except EOFError:
+            print("  (EOF on stdin; skipping remaining prompts.)")
+            return None
         if not raw:
             return None
         try:
@@ -981,34 +985,48 @@ def _run_profile_calibration(
             profile_existed = profile_name in raw
 
     target_entry, _ = _resolve_target_entry(raw, profile_name)
-    after_entry = _migrate_if_legacy_flat(target_entry)
+    pre_entry = _migrate_if_legacy_flat(target_entry)
+    after_entry = copy.deepcopy(pre_entry)
 
-    updates: list[tuple[str, str, float]] = []
+    updates: list[tuple[str, str, float | None, float]] = []
+
+    def _pre_val(grade: str, field: str) -> float | None:
+        if _entry_has_grade_field(pre_entry, grade, field):
+            return float(pre_entry[grade][field])
+        return None
+
     if press_d is not None:
         val = _compute_radial(press_d, m3_major)
+        updates.append(("press", "radial", _pre_val("press", "radial"), val))
         after_entry = _build_after_entry(after_entry, "press", "radial", val)
-        updates.append(("press", "radial", val))
     if slip_d is not None:
         val = _compute_radial(slip_d, m3_major)
+        updates.append(("slip", "radial", _pre_val("slip", "radial"), val))
         after_entry = _build_after_entry(after_entry, "slip", "radial", val)
-        updates.append(("slip", "radial", val))
     if free_d is not None:
         val = _compute_radial(free_d, m3_clearance)
+        updates.append(("free", "radial", _pre_val("free", "radial"), val))
         after_entry = _build_after_entry(after_entry, "free", "radial", val)
-        updates.append(("free", "radial", val))
     if axial is not None:
         val = round(float(axial), 4)
         for grade in ("free", "slip", "press"):
+            updates.append((grade, "axial", _pre_val(grade, "axial"), val))
             after_entry = _build_after_entry(after_entry, grade, "axial", val)
-            updates.append((grade, "axial", val))
     if slot is not None:
         val = round(float(slot), 4)
+        updates.append(("slip", "slot", _pre_val("slip", "slot"), val))
         after_entry = _build_after_entry(after_entry, "slip", "slot", val)
-        updates.append(("slip", "slot", val))
 
     print(f"Planned updates for {profile_name} ({profile_source}):")
-    for grade, field, val in updates:
-        print(f"  {grade}.{field} = {_format_value(val)} mm")
+    for grade, field, before_val, after_val in updates:
+        before_str = (
+            f"{_format_value(before_val)} mm"
+            if before_val is not None
+            else "(unset)"
+        )
+        print(
+            f"  {grade}.{field}: {before_str} -> {_format_value(after_val)} mm"
+        )
     print(f"Target file: {user_file}")
 
     confirmed = True if args.yes else _prompt_confirm()
@@ -1020,6 +1038,36 @@ def _run_profile_calibration(
     new_raw[profile_name] = after_entry
     _atomic_write_json(user_file, new_raw, "profile")
     print(f"WROTE {len(updates)} field(s) to {user_file} under '{profile_name}'.")
+
+    # Fresh-profile safety notes (matching legacy single-knob contract):
+    # surface uncalibrated fields that default to 0.0 (NOT fdm_standard) and
+    # the Stage-2b slip.slot floor gap when slot was not written.
+    if not profile_existed and profile_name not in _SHIPPED_PROFILE_NAMES:
+        expected_fields = [
+            (g, f)
+            for g in ("free", "slip", "press")
+            for f in ("radial", "axial")
+        ]
+        missing = [
+            f"{g}.{f}"
+            for g, f in expected_fields
+            if not _entry_has_grade_field(after_entry, g, f)
+        ]
+        if missing:
+            print(
+                f"Note: fresh profile '{profile_name}' leaves uncalibrated "
+                f"fields ({', '.join(missing)}) unset, so they resolve to "
+                f"_fitgrade_from_dict defaults (0.0 for axial, NOT "
+                f"fdm_standard)."
+            )
+        if not _entry_has_grade_field(after_entry, "slip", "slot"):
+            print(
+                "Note: this fresh profile has no `slip.slot` value, so it "
+                "will resolve to 0.0 (NOT the shipped fdm_standard floor of "
+                "0.10 mm). If you want the conservative narrow-slot floor, "
+                'add `"slot": 0.10` under "slip" in print_profiles_user.json '
+                "(or re-run with --slot)."
+            )
     return 0
 
 

@@ -147,57 +147,60 @@ The four shipped profiles in [`_FALLBACK_PROFILES`](../vibe_cading/print_setting
 
 The project ships defaults forgiving enough that most users never tune — only the fussy fits earn a calibration cycle. The fewer the knobs a user must measure, the more reliably the system works out-of-the-box.
 
-### v1 user-tunable knobs (calibration helper coverage)
+### User-tunable knobs (calibration helper coverage)
 
-[`vibe_cading/tools/calibrate.py`](../vibe_cading/tools/calibrate.py) walks the three radial knobs interactively:
+[`vibe_cading/tools/calibrate.py`](../vibe_cading/tools/calibrate.py) supports both per-knob calibration (`free`, `press`, `slip`, `all`) and single-print all-in-one calibration (`profile` against [`ProfileCalibrationGauge`](../vibe_cading/mechanical/calibration/profile_calibration_gauge.py)):
 
-| Knob          | Why it earns a calibration cycle                                                                            | Calibration command                       |
-|---------------|-------------------------------------------------------------------------------------------------------------|-------------------------------------------|
-| `free.radial` | M3 clearance holes are the most common consumer — wrong here, every plate binds.                            | `python3 vibe_cading/tools/calibrate.py free`  |
-| `press.radial`| Press fits are unforgiving: too loose and the nut spins, too tight and the print cracks.                    | `python3 vibe_cading/tools/calibrate.py press` |
-| `slip.radial` | Lego axle slip fit is the canonical "must feel right" interface — opt-in only.                              | `python3 vibe_cading/tools/calibrate.py slip`  |
+| Knob / mode   | Why it earns a calibration cycle                                                                            | Calibration command                            |
+|---------------|-------------------------------------------------------------------------------------------------------------|------------------------------------------------|
+| `profile`     | All-in-one M3-screw calibration (`press`/`slip`/`free` radial + `axial` + optional `slip.slot`) in one print. | `python3 vibe_cading/tools/calibrate.py profile` |
+| `free.radial` | M3 clearance holes are the most common consumer — wrong here, every plate binds.                            | `python3 vibe_cading/tools/calibrate.py free`    |
+| `press.radial`| Press fits are unforgiving: too loose and the nut spins, too tight and the print cracks.                    | `python3 vibe_cading/tools/calibrate.py press`   |
+| `slip.radial` | Lego axle slip fit is the canonical "must feel right" interface — opt-in only.                              | `python3 vibe_cading/tools/calibrate.py slip`    |
 
-The helper prints the gauge, you measure the best-fitting variant, the tool back-solves the radial allowance via `radial = (D − N) / 2` against the live source-of-truth nominal, and atomically writes it to your `print_profiles_user.json` via per-knob field-level merge.
+The helper guides you through measuring the best-fitting variant, back-solves radial allowances via `radial = (D − N) / 2` against the live source-of-truth nominal, and atomically writes the result to your `print_profiles_user.json` via field-level merge.
 
 #### New-contributor quick start
 
 After cloning:
 
-1. Copy `print_profiles.json.example` → `print_profiles_user.json` (the workspace initializer does this).
-2. Export a calibration gauge to STEP and print it on your machine — e.g. the Lego axle slip-fit gauge:
-   `python3 vibe_cading/tools/view.py vibe_cading.lego.axle_hole_gauge.AxleHoleGauge --export tmp/axle_gauge.step`
-   (preview first with `vibe_cading/tools/preview.py … --views iso_ne` to confirm it looks right).
-3. Run the matching calibration: `python3 vibe_cading/tools/calibrate.py slip` — it writes the measured `slip.radial` into your gitignored `print_profiles_user.json`.
+1. Copy `print_profiles.json.example` → `${XDG_CONFIG_HOME:-~/.config}/vibe-cading/print_profiles_user.json` (or local `print_profiles_user.json`).
+2. Export a calibration gauge to STEP and print it on your machine — e.g. the all-in-one M3 gauge:
+   `python3 vibe_cading/tools/view.py vibe_cading.mechanical.calibration.profile_calibration_gauge.ProfileCalibrationGauge --export tmp/profile_gauge.step`
+   (or a standalone gauge such as `vibe_cading.lego.axle_hole_gauge.AxleHoleGauge`; preview first with `vibe_cading/tools/preview.py … --views iso_ne`).
+3. Run the matching calibration: `python3 vibe_cading/tools/calibrate.py profile` (or `slip` / `free` / `press`) — it writes the measured values into your user `print_profiles_user.json`.
 4. Set `PRINT_PROFILE=<your_profile>` in `.env` (defaults to `fdm_standard`).
 
-`slip.radial` is the one knob almost everyone re-tunes; `free` and `press` defaults work for most FDM printers out of the box.
+`slip.radial` is the one knob almost everyone re-tunes; `free` and `press` defaults work for most rigid-PLA printers out of the box (compliant filaments like TPU 72D benefit from calibrating all three radial grades via `ProfileCalibrationGauge`).
 
 #### Default gauges and nominal sources
 
-Each calibratable knob has a default gauge and a live nominal it back-solves against:
+Each calibratable knob / mode has a default gauge and live nominal source(s):
 
-| Knob          | Gauge                                              | Nominal source                                          |
-|---------------|----------------------------------------------------|---------------------------------------------------------|
-| `free.radial` | `MThreeClearanceGauge` (M3 clearance hole)         | `METRIC_SIZES["M3"]["clearance"] = 3.2 mm`              |
-| `press.radial`| `MThreeNutPocketGauge` (M3 nut press-fit pocket)   | `MetricHexNut.DIMENSIONS["M3"]["width_flats"] = 5.5 mm` |
-| `slip.radial` | `AxleHoleGauge` (Lego axle slip fit — opt-in)      | `AXLE_HOLE_TIP_TO_TIP = 4.80 mm`                        |
+| Knob / mode   | Gauge                                                                  | Nominal source                                          |
+|---------------|------------------------------------------------------------------------|---------------------------------------------------------|
+| `profile`     | `ProfileCalibrationGauge` (all-in-one M3 screw; optional `include_slot=True`) | M3 `major = 3.0 mm` (`press`/`slip`), `clearance = 3.2 mm` (`free`), `socket_head_h = 3.0 mm` (`axial`) |
+| `free.radial` | `MThreeClearanceGauge` (M3 clearance hole)                             | `METRIC_SIZES["M3"]["clearance"] = 3.2 mm`              |
+| `press.radial`| `MThreeNutPocketGauge` (M3 nut press-fit pocket)                       | `MetricHexNut.DIMENSIONS["M3"]["width_flats"] = 5.5 mm` |
+| `slip.radial` | `AxleHoleGauge` (Lego axle slip fit — opt-in)                          | `AXLE_HOLE_TIP_TO_TIP = 4.80 mm`                        |
 
-Print the gauge first with `python3 vibe_cading/tools/preview.py <module.path.GaugeClass> --views iso_ne`, then run the matching `calibrate.py <knob>`. One-shot non-interactive form:
+Print the gauge first with `python3 vibe_cading/tools/preview.py <module.path.GaugeClass> --views iso_ne`, then run the matching `calibrate.py <knob>`. One-shot non-interactive forms:
 
 ```bash
 python3 vibe_cading/tools/calibrate.py free --diameter 3.30 --yes \
     --profile bambu_p1s__pla_overture
+
+python3 vibe_cading/tools/calibrate.py profile \
+    --press-diameter 2.90 --slip-diameter 3.05 --free-diameter 3.30 \
+    --axial 0.20 --yes --profile bambu_p1s__tpu72d
 ```
 
 For the slip-fit calibration procedure (axle judging criteria), see [docs/lego-technic.md](lego-technic.md) → *Tuning Tolerances*.
 
-### Default-floor-only knobs
+### Optional / default-floor knobs
 
-- **`slip.slot = 0.10`** on `fdm_standard` — the conservative narrow-slot floor for FDM Lego axle holes. Per-printer calibration is *not* a v1 requirement: the floor is loose enough for nearly every consumer FDM machine. If your printer's corner blowout is unusual, override `slip.slot` in `print_profiles_user.json` (see §5 below).
-
-### Out of scope for v1
-
-- **`free.axial` / `slip.axial` / `press.axial`** — all shipped at `0.20` mm on `fdm_standard`. Layer-line sag is forgiving at this value; most users never tune. If your printer's first-layer settings cause binding under counterbore heads, override `axial` globally in your user file rather than per-grade.
+- **`slip.slot = 0.10`** on `fdm_standard` — the conservative narrow-slot floor for FDM Lego axle holes. Not included on the default `ProfileCalibrationGauge` (`include_slot=False`); pass `include_slot=True` (and `calibrate.py profile --slot <val>`) or override `slip.slot` in `print_profiles_user.json` (see §5 below) if tuning Lego Technic cross-axle fits.
+- **`free.axial` / `slip.axial` / `press.axial`** — all shipped at `0.20` mm on `fdm_standard`. Layer-line sag is forgiving at this value and most users keep `0.20` mm; `calibrate.py profile --axial <val>` writes all three grades together if you choose to tune head-flush counterbore depth (note that `0.20 mm` layer heights quantize `0.10 mm` Z steps and top-entry counterbores do not measure downward-facing ceiling sag).
 
 ---
 

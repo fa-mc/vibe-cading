@@ -83,7 +83,9 @@ class ProfileCalibrationGauge:
     1. Print flat (engraved labels facing up, holes vertical) in the target
        filament with your normal slicer settings.
     2. **Radial holes (top 1–2 rows):** Insert an M3 screw shank from the
-       labelled top face (avoiding first-layer elephant's foot):
+       labelled top face (avoiding first-layer elephant's foot; use the smooth
+       unthreaded shoulder if available, as rolled 6g M3 threads measure
+       2.874–2.980 mm OD and can bias ``press``/``slip`` readings tighter):
        - **Press fit** (firm thumb push, zero wobble):
          ``press.radial = (D_press - 3.00) / 2``
        - **Slip fit** (smooth slide, zero radial play):
@@ -92,7 +94,10 @@ class ProfileCalibrationGauge:
          ``free.radial = (D_free - 3.20) / 2``
     3. **Axial counterbores (``Z+`` row):** Drop the M3 socket-head screw into
        each pocket from the top face. The smallest ``Z+`` offset whose head
-       sits flush with (not proud of) the top face gives ``axial``.
+       sits flush with (not proud of) the top face gives ``axial``. *(Note:
+       standard 0.20 mm layer heights quantize 0.10 mm Z steps and top-entry
+       floors do not exhibit downward-pocket ceiling sag; keep the shipped
+       0.20 mm axial allowance unless you specifically observe binding.)*
     4. **Optional slot row (``include_slot=True``, ``S+`` row):** Insert a Lego
        Technic cross axle from the top face. The smallest ``S+`` offset that
        slides cleanly without excessive rotational slop gives ``slip.slot``.
@@ -102,7 +107,8 @@ class ProfileCalibrationGauge:
     ----------
     radial_diameters:
         Swept M3 through-hole diameters (mm). Sequences longer than
-        ``max_radial_cols`` (default 8) split cleanly into two equal rows.
+        ``max_radial_cols`` (default 8) split cleanly into balanced rows of at
+        most ``max_radial_cols`` holes.
     axial_offsets:
         Swept M3 socket-head counterbore depth allowances (mm) added to the
         nominal 3.0 mm SHCS head height.
@@ -141,7 +147,6 @@ class ProfileCalibrationGauge:
         self,
         radial_diameters: Sequence[float] = DEFAULT_RADIAL_DIAMETERS,
         axial_offsets: Sequence[float] = DEFAULT_AXIAL_OFFSETS,
-        *,
         include_slot: bool = False,
         slot_offsets: Sequence[float] = DEFAULT_SLOT_OFFSETS,
         slot_slip_radial: float | None = None,
@@ -219,6 +224,31 @@ class ProfileCalibrationGauge:
         self._head_bore_dia: float = M3_SHCS_HEAD_DIA + _AXIAL_HEAD_CLEARANCE
         self._shaft_bore_dia: float = M3_CLEARANCE_DIA + _AXIAL_SHAFT_CLEARANCE
         self._margin_x: float = 6.0
+
+        min_wall = 1.0  # minimum ligament between adjacent holes/pockets (mm)
+        if len(self.radial_diameters) > 1 and (
+            self.radial_pitch <= max(self.radial_diameters) + min_wall
+        ):
+            raise ValueError(
+                f"radial_pitch ({self.radial_pitch} mm) must exceed max "
+                f"radial diameter ({max(self.radial_diameters)} mm) + {min_wall} mm"
+            )
+        if len(self.axial_offsets) > 1 and (
+            self.axial_pitch <= self._head_bore_dia + min_wall
+        ):
+            raise ValueError(
+                f"axial_pitch ({self.axial_pitch} mm) must exceed axial head "
+                f"bore ({self._head_bore_dia} mm) + {min_wall} mm"
+            )
+        if self.include_slot and len(self.slot_offsets) > 1:
+            assert self.slot_slip_radial is not None
+            slot_env = AXLE_HOLE_TIP_TO_TIP + 2.0 * self.slot_slip_radial
+            if self.slot_pitch <= slot_env + min_wall:
+                raise ValueError(
+                    f"slot_pitch ({self.slot_pitch} mm) must exceed slot "
+                    f"envelope ({slot_env:.2f} mm) + {min_wall} mm"
+                )
+
         self._compute_layout()
 
         self._solid: Solid = self._build()
@@ -305,7 +335,6 @@ class ProfileCalibrationGauge:
         radial_centers: Sequence[float] = (),
         axial_center: float | None = None,
         slot_center: float | None = None,
-        *,
         step: float = 0.05,
         half_span: int = 2,
         include_slot: bool = False,
@@ -370,6 +399,11 @@ class ProfileCalibrationGauge:
         start_x = -((count - 1) / 2.0) * pitch
         return [start_x + i * pitch for i in range(count)]
 
+    @staticmethod
+    def _format_sweep_value(value: float, use_three_dp: bool) -> str:
+        """Format a numeric label at 2 dp (or 3 dp for sub-0.01 mm steps)."""
+        return f"{value:.3f}" if use_three_dp else f"{value:.2f}"
+
     def _build(self) -> Solid:
         base = (
             cq.Workplane("XY")
@@ -383,6 +417,16 @@ class ProfileCalibrationGauge:
         label_specs: list[tuple[str, tuple[float, float, float]]] = []
         label_z = self.depth - self.engrave_depth / 2.0
 
+        radial_3dp = any(
+            abs(round(d, 2) - round(d, 4)) > 1e-6 for d in self.radial_diameters
+        )
+        axial_3dp = any(
+            abs(round(a, 2) - round(a, 4)) > 1e-6 for a in self.axial_offsets
+        )
+        slot_3dp = any(
+            abs(round(s, 2) - round(s, 4)) > 1e-6 for s in self.slot_offsets
+        )
+
         # ── Row(s) 1: M3 radial through-holes ────────────────────────────────
         for row_idx, row_dias in enumerate(self._radial_rows):
             y_hole = self._radial_row_y[row_idx]
@@ -395,7 +439,9 @@ class ProfileCalibrationGauge:
                     .circle(dia / 2.0)
                     .extrude(self.depth + 2.0 * _OVERCUT)
                 )
-                label_specs.append((f"{dia:.2f}", (x, y_lbl, label_z)))
+                label_specs.append(
+                    (self._format_sweep_value(dia, radial_3dp), (x, y_lbl, label_z))
+                )
 
         # ── Row 2: M3 socket-head counterbore depth sweep (axial) ────────────
         for x, ax in zip(
@@ -417,7 +463,9 @@ class ProfileCalibrationGauge:
                 .circle(self._head_bore_dia / 2.0)
                 .extrude(recess_depth + _OVERCUT)
             )
-            label_specs.append((f"Z+{ax:.2f}", (x, self._axial_lbl_y, label_z)))
+            label_specs.append(
+                (f"Z+{self._format_sweep_value(ax, axial_3dp)}", (x, self._axial_lbl_y, label_z))
+            )
 
         # ── Row 3 (opt-in): Lego Technic '+' cross-slot sweep (slip.slot) ────
         if self.include_slot:
@@ -446,7 +494,7 @@ class ProfileCalibrationGauge:
                 )
                 cutters.append(cross)
                 label_specs.append(
-                    (f"S+{sl:.2f}", (x, self._slot_lbl_y, label_z))
+                    (f"S+{self._format_sweep_value(sl, slot_3dp)}", (x, self._slot_lbl_y, label_z))
                 )
 
         # Single combined boolean cut for all holes/pockets/slots.

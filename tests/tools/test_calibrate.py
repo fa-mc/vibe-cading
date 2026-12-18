@@ -999,3 +999,79 @@ def test_calibrate_profile_mode_yes_without_measurements_errors(calibrate):
     ])
     assert rc == 2
     assert not calibrate._USER_FILE.exists()
+
+
+def test_calibrate_profile_mode_fresh_profile_emits_safety_warnings(
+    calibrate, capsys
+):
+    """Fresh profile written without --slot/--axial emits both safety notes.
+
+    Falsifier: returning early before fresh-profile warnings leaves slip.slot
+    and uncalibrated axial fields at 0.0 without notifying the user.
+    """
+    rc = calibrate.main([
+        "profile",
+        "--free-diameter", "3.30",
+        "--yes",
+        "--profile", "bambu_p1s__fresh_tpu",
+    ])
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "slip.slot" in out
+    assert "0.10 mm" in out
+    assert "uncalibrated fields" in out
+
+
+def test_calibrate_profile_mode_preserves_siblings_in_xdg_file(
+    calibrate, tmp_path, monkeypatch
+):
+    """Updating one knob via profile mode preserves untouched siblings & profiles."""
+    import vibe_cading.print_settings as ps
+
+    wt_dir = tmp_path / "worktree"
+    xdg_dir = tmp_path / "xdg"
+    wt_dir.mkdir()
+    (wt_dir / ".git").write_text("gitdir: /tmp/fake/.git/worktrees/wt\n")
+    xdg_file = xdg_dir / "vibe-cading" / "print_profiles_user.json"
+    xdg_file.parent.mkdir(parents=True)
+    xdg_file.write_text(json.dumps({
+        "bambu_p1s__tpu72d": {
+            "free": {"radial": 0.15, "axial": 0.20},
+            "slip": {"radial": 0.05, "axial": 0.20, "slot": 0.10},
+        },
+        "other_printer": {"free": {"radial": 0.12}},
+    }))
+
+    monkeypatch.delenv("VIBE_PRINT_PROFILES_USER_PATH", raising=False)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(xdg_dir))
+    monkeypatch.chdir(wt_dir)
+    monkeypatch.setattr(ps, "_REPO_ROOT", wt_dir)
+    monkeypatch.setattr(calibrate, "_REPO_ROOT", wt_dir)
+    default_wt_user = wt_dir / "print_profiles_user.json"
+    monkeypatch.setattr(calibrate, "_DEFAULT_USER_FILE", default_wt_user)
+    monkeypatch.setattr(calibrate, "_USER_FILE", default_wt_user)
+
+    rc = calibrate.main([
+        "profile", "--press-diameter", "2.90", "--yes",
+        "--profile", "bambu_p1s__tpu72d",
+    ])
+    assert rc == 0
+    data = json.loads(xdg_file.read_text())
+    assert data["other_printer"] == {"free": {"radial": 0.12}}
+    assert data["bambu_p1s__tpu72d"]["press"]["radial"] == pytest.approx(-0.05)
+    assert data["bambu_p1s__tpu72d"]["slip"]["slot"] == pytest.approx(0.10)
+    assert data["bambu_p1s__tpu72d"]["free"]["axial"] == pytest.approx(0.20)
+
+
+def test_calibrate_profile_mode_handles_closed_stdin_gracefully(
+    calibrate, monkeypatch, capsys
+):
+    """Closed stdin (EOFError) exits cleanly without an unhandled traceback."""
+    monkeypatch.setattr(
+        "builtins.input",
+        lambda *_: (_ for _ in ()).throw(EOFError()),
+    )
+    rc = calibrate.main(["profile", "--profile", "bambu_p1s__tpu72d"])
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "No measurements entered" in out

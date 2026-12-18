@@ -148,4 +148,18 @@ def test_validation_rejects_invalid_inputs():
     with pytest.raises(ValueError):
         ProfileCalibrationGauge(depth=3.5, axial_offsets=(0.4,), labels=False)
     with pytest.raises(ValueError):
+        ProfileCalibrationGauge(radial_pitch=2.0, labels=False)
+    with pytest.raises(ValueError):
+        ProfileCalibrationGauge(axial_pitch=5.0, labels=False)
+    with pytest.raises(ValueError):
+        ProfileCalibrationGauge(
+            include_slot=True, slot_slip_radial=0.05, slot_pitch=4.0, labels=False
+        )
+    with pytest.raises(ValueError):
         ProfileCalibrationGauge.fine_stage(radial_centers=(3.0,), step=0.0)
+
+
+def test_label_formatting_switches_to_3dp_for_fine_steps():
+    """Sub-0.01 mm steps (e.g. 0.025 mm) format at 3 dp instead of rounding."""
+    assert ProfileCalibrationGauge._format_sweep_value(2.775, True) == "2.775"
+    assert ProfileCalibrationGauge._format_sweep_value(2.80, False) == "2.80"

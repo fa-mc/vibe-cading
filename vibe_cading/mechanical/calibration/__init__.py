@@ -15,6 +15,13 @@
 
 """Printable calibration gauges for the active print-tolerance profile.
 
+This sub-package collects sweep gauges consumed by ``vibe_cading/tools/calibrate.py``:
+single-anchor gauges (``MThreeClearanceGauge``, ``MThreeNutPocketGauge`` — each
+exposing ``.solid`` and a public swept-dimension tuple per FR11) and the
+multi-row all-in-one ``ProfileCalibrationGauge`` (whose multi-band layout is
+structurally distinct from single-row gauges, so a shared ``_SweepGaugeBase``
+remains deferred per design brief R7).
+
 Lazy PEP 562 re-exports keep package import backend-neutral until a concrete
 gauge class is accessed.
 """
