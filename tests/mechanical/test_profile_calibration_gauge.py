@@ -149,10 +149,11 @@ def test_labelled_build_produces_single_solid():
 
 
 def test_bold_labels_remove_more_volume_than_legacy_regular():
-    """Default bold 4.2 mm labels cut substantially more volume than regular 2.4 mm.
+    """Default bold 4.2 mm labels cut more than both regular 4.2 mm and legacy 2.4 mm.
 
-    Falsifier: ignoring label_kind='bold' or keeping 2.4 mm fontsize leaves
-    engraved cut volume equal to the legacy thin-stroke engraving.
+    Falsifier: dropping ``label_kind='bold'`` leaves cut volume equal to
+    ``regular_42_cut`` (failing the 1.3x weight check), and keeping legacy
+    2.4 mm font size fails the 4.0x combined size+weight check.
     """
     base_vol = ProfileCalibrationGauge(
         radial_diameters=(3.00, 3.20),
@@ -166,14 +167,46 @@ def test_bold_labels_remove_more_volume_than_legacy_regular():
         label_fontsize=2.4,
         label_kind="regular",
     ).solid.volume
+    regular_42_vol = ProfileCalibrationGauge(
+        radial_diameters=(3.00, 3.20),
+        axial_offsets=(0.00,),
+        labels=True,
+        label_fontsize=4.2,
+        label_kind="regular",
+    ).solid.volume
     bold_vol = ProfileCalibrationGauge(
         radial_diameters=(3.00, 3.20),
         axial_offsets=(0.00,),
         labels=True,
     ).solid.volume
     legacy_cut = base_vol - legacy_vol
+    regular_42_cut = base_vol - regular_42_vol
     bold_cut = base_vol - bold_vol
-    assert bold_cut > legacy_cut * 3.0
+    assert bold_cut > regular_42_cut * 1.3
+    assert bold_cut > legacy_cut * 4.0
+
+
+def test_three_dp_labels_cap_fontsize_and_build():
+    """3-dp labels cap font size at 3.2 mm so adjacent Stage 2 labels stay separated.
+
+    Falsifier: removing the ``_LABEL_FONTSIZE_3DP_CAP`` clamp makes the 4.2 mm
+    build cut noticeably more volume than the explicit 3.2 mm build.
+    """
+    g_capped = ProfileCalibrationGauge(
+        radial_diameters=(2.975, 3.000),
+        axial_offsets=(0.00,),
+        labels=True,
+        label_fontsize=4.2,
+    )
+    g_explicit = ProfileCalibrationGauge(
+        radial_diameters=(2.975, 3.000),
+        axial_offsets=(0.00,),
+        labels=True,
+        label_fontsize=3.2,
+    )
+    assert g_capped.solid.solid_count == 1
+    assert g_explicit.solid.solid_count == 1
+    assert g_capped.solid.volume == pytest.approx(g_explicit.solid.volume, rel=1e-6)
 
 
 def test_validation_rejects_invalid_inputs():

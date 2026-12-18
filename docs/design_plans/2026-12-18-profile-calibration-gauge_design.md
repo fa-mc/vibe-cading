@@ -128,6 +128,7 @@ Add `ProfileCalibrationGauge` under `vibe_cading/mechanical/calibration/profile_
 
 ## Decisions & Notes
 - 2026-12-18 (user): Keep `include_slot=False` as the repo default, enable `include_slot=True` for the user's personal TPU 72D calibration export; Stage 2 fine step = `0.05 mm`.
+- 2026-12-18 (PR #115 addendum): Upgraded engraved labels for reliable `0.4 mm` nozzle printing — `label_kind="bold"` and `label_fontsize=4.2 mm` (capped at `_LABEL_FONTSIZE_3DP_CAP = 3.2 mm` when any row requires 3-dp labels), raising glyph stem stroke width from `~0.22–0.24 mm` to `~0.75–0.81 mm` (`~0.57–0.62 mm` at the 3-dp cap). Moved `Z+` and `S+` prefixes to left row headers so per-feature markings stay compact, and widened pitches to `radial_pitch = 12.0 mm`, `axial_pitch = 13.0 mm`, `slot_pitch = 12.0 mm` (`margin_x = 7.0 mm`), giving updated envelopes `101.55 × 54.0 × 8.0 mm` (default) and `101.55 × 71.0 × 8.0 mm` (`include_slot=True`), matching the regenerated SVG contracts above.
 
 ---
 

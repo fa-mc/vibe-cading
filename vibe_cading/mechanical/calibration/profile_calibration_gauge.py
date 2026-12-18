@@ -68,6 +68,7 @@ DEFAULT_SLOT_SLIP_RADIAL: float = 0.05
 _OVERCUT: float = 1.0  # waste-side boolean overcut (mm)
 _CORNER_CHAMFER: float = 1.0  # vertical corner chamfer for handling (mm)
 _MAX_COLS_PER_RADIAL_ROW: int = 8
+_LABEL_FONTSIZE_3DP_CAP: float = 3.2
 
 
 class ProfileCalibrationGauge:
@@ -549,7 +550,9 @@ class ProfileCalibrationGauge:
 
         any_3dp = radial_3dp or axial_3dp or slot_3dp
         effective_fontsize = (
-            min(self.label_fontsize, 3.2) if any_3dp else self.label_fontsize
+            min(self.label_fontsize, _LABEL_FONTSIZE_3DP_CAP)
+            if any_3dp
+            else self.label_fontsize
         )
         engraving = engraved_labels(
             label_specs,
