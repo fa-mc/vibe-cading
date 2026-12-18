@@ -807,10 +807,13 @@ def test_no_third_party_imports():
         / "m3_clearance_gauge.py",
         _REPO_ROOT / "vibe_cading" / "mechanical" / "calibration"
         / "m3_nut_pocket_gauge.py",
+        _REPO_ROOT / "vibe_cading" / "mechanical" / "calibration"
+        / "profile_calibration_gauge.py",
     ]
     allowed_stdlib = {
-        "argparse", "copy", "errno", "glob", "inspect", "json", "os", "sys",
-        "tempfile", "pathlib", "warnings", "math", "typing", "__future__",
+        "argparse", "copy", "errno", "glob", "importlib", "inspect", "json",
+        "os", "sys", "tempfile", "pathlib", "warnings", "math", "typing",
+        "__future__",
     }
     allowed_internal_prefixes = ("vibe_cading", "cadquery", "cq")
 
@@ -956,3 +959,43 @@ def test_calibrate_honors_explicit_env_path_even_before_creation(
     assert explicit_target.exists()
     assert "bambu_p1s__pla" in json.loads(explicit_target.read_text())
     assert "bambu_p1s__pla" not in json.loads(xdg_file.read_text())
+
+
+# ── T30 — All-in-one ``calibrate.py profile`` mode ───────────────────────────
+def test_calibrate_profile_mode_writes_all_knobs_atomically(
+    calibrate, tmp_path, monkeypatch
+):
+    """``calibrate.py profile`` writes press/slip/free radial, axial, and slot.
+
+    Falsifier: wrong M3 nominal subtraction (3.00 vs 3.20) or missing axial
+    propagation across grades fails the exact-value assertions.
+    """
+    rc = calibrate.main([
+        "profile",
+        "--press-diameter", "2.90",
+        "--slip-diameter", "3.05",
+        "--free-diameter", "3.30",
+        "--axial", "0.20",
+        "--slot", "0.10",
+        "--yes",
+        "--profile", "bambu_p1s__tpu72d",
+    ])
+    assert rc == 0
+    data = json.loads(calibrate._USER_FILE.read_text())
+    entry = data["bambu_p1s__tpu72d"]
+    assert entry["press"]["radial"] == pytest.approx(-0.05)   # (2.90 - 3.00)/2
+    assert entry["slip"]["radial"] == pytest.approx(0.025)    # (3.05 - 3.00)/2
+    assert entry["free"]["radial"] == pytest.approx(0.05)     # (3.30 - 3.20)/2
+    assert entry["free"]["axial"] == pytest.approx(0.20)
+    assert entry["slip"]["axial"] == pytest.approx(0.20)
+    assert entry["press"]["axial"] == pytest.approx(0.20)
+    assert entry["slip"]["slot"] == pytest.approx(0.10)
+
+
+def test_calibrate_profile_mode_yes_without_measurements_errors(calibrate):
+    """``calibrate.py profile --yes`` without any measurements exits 2."""
+    rc = calibrate.main([
+        "profile", "--yes", "--profile", "bambu_p1s__tpu72d",
+    ])
+    assert rc == 2
+    assert not calibrate._USER_FILE.exists()

@@ -2637,6 +2637,77 @@
       ]
     },
     {
+      "module": "vibe_cading.mechanical.calibration.profile_calibration_gauge",
+      "name": "ProfileCalibrationGauge",
+      "fqn": "vibe_cading.mechanical.calibration.profile_calibration_gauge.ProfileCalibrationGauge",
+      "doc": "All-in-one printable gauge for calibrating a ``ToleranceProfile``.\n\nOrigin ``(0, 0, 0)``: the block is plan-centred \u2014 its XY centroid sits at\n``(0, 0)`` \u2014 and its bottom face lies flat on the ``Z = 0`` print bed; the\nblock extrudes upward to ``Z = depth``. All hole, counterbore, and optional\ncross-slot axes are parallel to Z, with labels engraved on the ``+Z`` top\nface.\n\nCalibration procedure (M3 socket-head cap screw)\n------------------------------------------------\n1. Print flat (engraved labels facing up, holes vertical) in the target\n   filament with your normal slicer settings.\n2. **Radial holes (top 1\u20132 rows):** Insert an M3 screw shank from the\n   labelled top face (avoiding first-layer elephant's foot):\n   - **Press fit** (firm thumb push, zero wobble):\n     ``press.radial = (D_press - 3.00) / 2``\n   - **Slip fit** (smooth slide, zero radial play):\n     ``slip.radial = (D_slip - 3.00) / 2``\n   - **Free fit** (drops/slides freely, zero thread drag):\n     ``free.radial = (D_free - 3.20) / 2``\n3. **Axial counterbores (``Z+`` row):** Drop the M3 socket-head screw into\n   each pocket from the top face. The smallest ``Z+`` offset whose head\n   sits flush with (not proud of) the top face gives ``axial``.\n4. **Optional slot row (``include_slot=True``, ``S+`` row):** Insert a Lego\n   Technic cross axle from the top face. The smallest ``S+`` offset that\n   slides cleanly without excessive rotational slop gives ``slip.slot``.\n5. Pass the readings to ``vibe_cading/tools/calibrate.py profile``.\n\nParameters\n----------\nradial_diameters:\n    Swept M3 through-hole diameters (mm). Sequences longer than\n    ``max_radial_cols`` (default 8) split cleanly into two equal rows.\naxial_offsets:\n    Swept M3 socket-head counterbore depth allowances (mm) added to the\n    nominal 3.0 mm SHCS head height.\ninclude_slot:\n    When ``True``, append a Lego Technic ``+`` cross-slot sweep row for\n    ``slip.slot``. Defaults to ``False`` so the standard repo gauge needs\n    only an M3 screw and reads no ``ToleranceProfile``.\nslot_offsets:\n    Swept ``slip.slot`` allowances (mm) used when ``include_slot=True``.\nslot_slip_radial:\n    Explicit ``slip.radial`` (mm) used to size the cross-slot tip-to-tip\n    and arm base width when ``include_slot=True``. If ``None``, resolves\n    ``resolve_profile(profile).slip.radial``. Ignored when\n    ``include_slot=False``.\nprofile:\n    Optional tolerance profile consulted only when ``include_slot=True``\n    and ``slot_slip_radial is None``.\ndepth:\n    Block thickness along Z (mm). Default ``8.0`` mm.\nradial_pitch:\n    Centre-to-centre X spacing between adjacent radial holes (mm).\naxial_pitch:\n    Centre-to-centre X spacing between adjacent axial counterbores (mm).\nslot_pitch:\n    Centre-to-centre X spacing between adjacent cross-slots (mm).\nmax_radial_cols:\n    Maximum holes per radial row before splitting into two rows (default 8).\nengrave_depth:\n    Top-face label engraving depth (mm). Default ``0.6`` mm.\nlabels:\n    When ``True`` (default), engraves numeric labels on the top face.\n    Set ``False`` for host-independent visual-contract rendering.",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "radial_diameters",
+              "type": "Sequence[float]",
+              "required": false,
+              "default": "DEFAULT_RADIAL_DIAMETERS",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "axial_offsets",
+              "type": "Sequence[float]",
+              "required": false,
+              "default": "DEFAULT_AXIAL_OFFSETS",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        },
+        {
+          "kind": "classmethod",
+          "name": "fine_stage",
+          "doc": "Build an optional Stage 2 zoom-in / window-shift gauge.\n\nGenerates deduplicated, sorted sweeps of ``center + k * step`` for\n``k in [-half_span, +half_span]`` around each Stage 1 reading. Use\n``step=0.05`` (default) to shift past a Stage 1 boundary, or\n``step=0.025`` for high-resolution nozzles / resin / CNC.",
+          "params": [
+            {
+              "name": "radial_centers",
+              "type": "Sequence[float]",
+              "required": false,
+              "default": "()",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "axial_center",
+              "type": "float | None",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "slot_center",
+              "type": "float | None",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ]
+    },
+    {
       "module": "vibe_cading.mechanical.enclosures.cable_clip",
       "name": "CableClip",
       "fqn": "vibe_cading.mechanical.enclosures.cable_clip.CableClip",

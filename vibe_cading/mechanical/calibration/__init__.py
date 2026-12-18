@@ -15,24 +15,49 @@
 
 """Printable calibration gauges for the active print-tolerance profile.
 
-This sub-package collects single-anchor sweep gauges consumed by the
-``tools/calibrate.py`` CLI helper. Each gauge exposes a public
-``.solid`` and a public swept-dimension tuple (``.diameters`` or
-``.widths``) so the helper can read the swept values live (FR11) and
-the user can pick the best-fitting variant off a single printed part.
-
-The shape mirrors :class:`vibe_cading.lego.axle_hole_gauge.AxleHoleGauge`
-(flat block + label band + engraved labels). New single-anchor sweep
-gauges added here should follow the same convention. A shared
-``_SweepGaugeBase`` is intentionally deferred until a third exemplar
-materialises (see design brief R7).
+Lazy PEP 562 re-exports keep package import backend-neutral until a concrete
+gauge class is accessed.
 """
 
-from vibe_cading.mechanical.calibration.m3_clearance_gauge import (
-    MThreeClearanceGauge,
-)
-from vibe_cading.mechanical.calibration.m3_nut_pocket_gauge import (
-    MThreeNutPocketGauge,
-)
+from __future__ import annotations
 
-__all__ = ["MThreeClearanceGauge", "MThreeNutPocketGauge"]
+import importlib
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from vibe_cading.mechanical.calibration.m3_clearance_gauge import (
+        MThreeClearanceGauge,
+    )
+    from vibe_cading.mechanical.calibration.m3_nut_pocket_gauge import (
+        MThreeNutPocketGauge,
+    )
+    from vibe_cading.mechanical.calibration.profile_calibration_gauge import (
+        ProfileCalibrationGauge,
+    )
+
+_LAZY_EXPORTS: dict[str, tuple[str, str]] = {
+    "MThreeClearanceGauge": (".m3_clearance_gauge", "MThreeClearanceGauge"),
+    "MThreeNutPocketGauge": (".m3_nut_pocket_gauge", "MThreeNutPocketGauge"),
+    "ProfileCalibrationGauge": (
+        ".profile_calibration_gauge",
+        "ProfileCalibrationGauge",
+    ),
+}
+
+__all__ = [
+    "MThreeClearanceGauge",
+    "MThreeNutPocketGauge",
+    "ProfileCalibrationGauge",
+]
+
+
+def __getattr__(name: str):
+    if name in _LAZY_EXPORTS:
+        module_name, attr_name = _LAZY_EXPORTS[name]
+        module = importlib.import_module(module_name, __name__)
+        return getattr(module, attr_name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__() -> list[str]:
+    return sorted(set(globals()) | set(__all__))

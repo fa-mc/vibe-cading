@@ -55,6 +55,7 @@ import copy
 import errno
 import glob
 import json
+import math
 import os
 import sys
 from pathlib import Path
@@ -851,13 +852,15 @@ Knobs and their default gauges:
   slip.radial   → AxleHoleGauge (Lego axle, nominal 4.80 mm) — opt-in
                   consumers: TechnicAxleHole, Magnet.to_cutter,
                   Bearing.shaft_cutter
+  profile       → ProfileCalibrationGauge (all-in-one M3 screw gauge:
+                  press/slip/free radial + axial + optional slip.slot)
 
 Prerequisite: print the relevant gauge first. Generate a preview SVG
 with:
   python3 tools/preview.py \\
-      vibe_cading.mechanical.calibration.m3_clearance_gauge.MThreeClearanceGauge \\
+      vibe_cading.mechanical.calibration.profile_calibration_gauge.ProfileCalibrationGauge \\
       --views iso_ne
-(swap the class for MThreeNutPocketGauge / AxleHoleGauge as needed).
+(or MThreeClearanceGauge / MThreeNutPocketGauge / AxleHoleGauge).
 
 Writes the calibrated values into print_profiles_user.json under the
 active profile name (resolved via --profile, PRINT_PROFILE, or
@@ -883,7 +886,141 @@ Examples:
       --profile bambu_p1s__pla_overture
   python3 tools/calibrate.py press
   python3 tools/calibrate.py slip
+  python3 tools/calibrate.py profile --press-diameter 2.95 --slip-diameter 3.05 \\
+      --free-diameter 3.30 --axial 0.20 --yes --profile bambu_p1s__tpu72d
 """
+
+
+def _prompt_optional_float(label: str, *, min_value: float | None = None) -> float | None:
+    """Prompt for an optional float measurement; blank Enter returns None."""
+    while True:
+        raw = input(f"  {label} (mm, Enter to skip): ").strip()
+        if not raw:
+            return None
+        try:
+            val = float(raw)
+        except ValueError:
+            print(f"  Invalid number: {raw!r}. Enter a number in mm or press Enter to skip.")
+            continue
+        if not math.isfinite(val):
+            print("  Value must be finite.")
+            continue
+        if min_value is not None and val < min_value:
+            print(f"  Value must be >= {min_value}.")
+            continue
+        return val
+
+
+def _run_profile_calibration(
+    args: argparse.Namespace,
+    profile_name: str,
+    profile_source: str,
+    user_file: Path,
+) -> int:
+    """Calibrate multiple ToleranceProfile knobs from ProfileCalibrationGauge."""
+    from vibe_cading.mechanical.screws.constants import METRIC_SIZES
+
+    m3_major = float(METRIC_SIZES["M3"]["major"])          # 3.0 mm
+    m3_clearance = float(METRIC_SIZES["M3"]["clearance"])  # 3.2 mm
+
+    press_d = args.press_diameter
+    slip_d = args.slip_diameter
+    free_d = args.free_diameter
+    axial = args.axial
+    slot = args.slot
+
+    for flag_name, val, min_v in (
+        ("--press-diameter", press_d, 0.001),
+        ("--slip-diameter", slip_d, 0.001),
+        ("--free-diameter", free_d, 0.001),
+        ("--axial", axial, 0.0),
+        ("--slot", slot, 0.0),
+    ):
+        if val is not None:
+            if not math.isfinite(val) or val < min_v:
+                print(
+                    f"ERROR: {flag_name} must be finite and >= {min_v} "
+                    f"(got {val!r}).",
+                    file=sys.stderr,
+                )
+                return 2
+
+    any_cli_value = any(
+        v is not None for v in (press_d, slip_d, free_d, axial, slot)
+    )
+    if not any_cli_value:
+        if args.yes:
+            print(
+                "ERROR: 'calibrate.py profile --yes' requires at least one "
+                "measurement (--press-diameter, --slip-diameter, "
+                "--free-diameter, --axial, or --slot).",
+                file=sys.stderr,
+            )
+            return 2
+        print("Enter your readings from ProfileCalibrationGauge:")
+        press_d = _prompt_optional_float("M3 press-fit hole diameter", min_value=0.001)
+        slip_d = _prompt_optional_float("M3 slip-fit hole diameter", min_value=0.001)
+        free_d = _prompt_optional_float("M3 free-fit hole diameter", min_value=0.001)
+        axial = _prompt_optional_float("M3 head flush axial offset (Z+)", min_value=0.0)
+        slot = _prompt_optional_float("Optional Technic cross-slot offset (S+)", min_value=0.0)
+        if all(v is None for v in (press_d, slip_d, free_d, axial, slot)):
+            print("No measurements entered; nothing written.")
+            return 0
+
+    raw = _read_user_profiles_raw(user_file)
+    profile_existed = profile_name in raw
+    if (
+        not profile_existed
+        and profile_name not in _SHIPPED_PROFILE_NAMES
+        and not args.yes
+        and not args.profile
+    ):
+        confirmed_name = _prompt_profile_name_confirmation(profile_name)
+        if confirmed_name != profile_name:
+            profile_name = confirmed_name
+            profile_existed = profile_name in raw
+
+    target_entry, _ = _resolve_target_entry(raw, profile_name)
+    after_entry = _migrate_if_legacy_flat(target_entry)
+
+    updates: list[tuple[str, str, float]] = []
+    if press_d is not None:
+        val = _compute_radial(press_d, m3_major)
+        after_entry = _build_after_entry(after_entry, "press", "radial", val)
+        updates.append(("press", "radial", val))
+    if slip_d is not None:
+        val = _compute_radial(slip_d, m3_major)
+        after_entry = _build_after_entry(after_entry, "slip", "radial", val)
+        updates.append(("slip", "radial", val))
+    if free_d is not None:
+        val = _compute_radial(free_d, m3_clearance)
+        after_entry = _build_after_entry(after_entry, "free", "radial", val)
+        updates.append(("free", "radial", val))
+    if axial is not None:
+        val = round(float(axial), 4)
+        for grade in ("free", "slip", "press"):
+            after_entry = _build_after_entry(after_entry, grade, "axial", val)
+            updates.append((grade, "axial", val))
+    if slot is not None:
+        val = round(float(slot), 4)
+        after_entry = _build_after_entry(after_entry, "slip", "slot", val)
+        updates.append(("slip", "slot", val))
+
+    print(f"Planned updates for {profile_name} ({profile_source}):")
+    for grade, field, val in updates:
+        print(f"  {grade}.{field} = {_format_value(val)} mm")
+    print(f"Target file: {user_file}")
+
+    confirmed = True if args.yes else _prompt_confirm()
+    if not confirmed:
+        print("Aborted; no changes written.")
+        return 0
+
+    new_raw = copy.deepcopy(raw)
+    new_raw[profile_name] = after_entry
+    _atomic_write_json(user_file, new_raw, "profile")
+    print(f"WROTE {len(updates)} field(s) to {user_file} under '{profile_name}'.")
+    return 0
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -896,16 +1033,47 @@ def _build_parser() -> argparse.ArgumentParser:
         "knob",
         nargs="?",
         default="all",
-        choices=("all", "free", "press", "slip"),
+        choices=("all", "free", "press", "slip", "profile"),
         help="Knob to calibrate. Default 'all' runs free then press in "
-             "sequence (slip is opt-in and only runs when named).",
+             "sequence (slip is opt-in; 'profile' records all knobs from "
+             "ProfileCalibrationGauge in one atomic write).",
     )
     parser.add_argument(
         "--diameter",
         type=float,
         default=None,
-        help="Best-fitting gauge variant in mm. If omitted, the tool "
-             "prompts interactively.",
+        help="Best-fitting gauge variant in mm (for free/press/slip). If "
+             "omitted, the tool prompts interactively.",
+    )
+    parser.add_argument(
+        "--press-diameter",
+        type=float,
+        default=None,
+        help="M3 press-fit hole diameter in mm (profile mode; nominal 3.0).",
+    )
+    parser.add_argument(
+        "--slip-diameter",
+        type=float,
+        default=None,
+        help="M3 slip-fit hole diameter in mm (profile mode; nominal 3.0).",
+    )
+    parser.add_argument(
+        "--free-diameter",
+        type=float,
+        default=None,
+        help="M3 free-fit hole diameter in mm (profile mode; nominal 3.2).",
+    )
+    parser.add_argument(
+        "--axial",
+        type=float,
+        default=None,
+        help="M3 socket-head flush axial offset Z+ in mm (profile mode).",
+    )
+    parser.add_argument(
+        "--slot",
+        type=float,
+        default=None,
+        help="Optional Technic cross-slot offset S+ in mm (profile mode).",
     )
     parser.add_argument(
         "--profile",
@@ -1003,6 +1171,11 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 2
+
+    if args.knob == "profile":
+        return _run_profile_calibration(
+            args, profile_name, profile_source, user_file
+        )
 
     for i, knob in enumerate(knobs):
         next_knob = knobs[i + 1] if i + 1 < len(knobs) else None

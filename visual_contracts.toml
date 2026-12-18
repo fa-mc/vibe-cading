@@ -405,3 +405,28 @@ model   = "vibe_cading.mechanical.enclosures.cable_clip.CableClip"
 view    = "iso_ne"
 backend = "build123d"
 
+# ── ProfileCalibrationGauge (all-in-one M3-screw tolerance calibration block) ─
+# Design brief: docs/design_plans/2026-12-18-profile-calibration-gauge_design.md
+# labels = false so host-dependent cq.text() glyphs do not drift across CI hosts.
+
+[[contract]]
+svg   = "visual_contracts/2026-12-18-profile-calibration-gauge_design_iso_ne.svg"
+model = "vibe_cading.mechanical.calibration.profile_calibration_gauge.ProfileCalibrationGauge"
+view  = "iso_ne"
+[contract.params]
+labels = false
+
+[[contract]]
+svg   = "visual_contracts/2026-12-18-profile-calibration-gauge_design_top.svg"
+model = "vibe_cading.mechanical.calibration.profile_calibration_gauge.ProfileCalibrationGauge"
+view  = "top"
+[contract.params]
+labels = false
+
+[[contract]]
+svg   = "visual_contracts/2026-12-18-profile-calibration-gauge_design_front.svg"
+model = "vibe_cading.mechanical.calibration.profile_calibration_gauge.ProfileCalibrationGauge"
+view  = "front"
+[contract.params]
+labels = false
+
