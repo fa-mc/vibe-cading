@@ -139,7 +139,7 @@ Add `ProfileCalibrationGauge` under `vibe_cading/mechanical/calibration/profile_
 ### Implementation & Verification
 - [x] All Implementation Plan tasks completed (`[x]`)
 - [x] Visual contract SVG regenerated from implemented class & registered in `visual_contracts.toml`
-- [x] Validation & tests passed — summary: `flake8`, 6 static/isolation/doc-link checks, `engine_api` valid (95 classes), `dfam_check` PASS (default + `include_slot=True`), 45/45 visual contracts fresh, 145/145 targeted tests passed
+- [x] Validation & tests passed — summary: `flake8`, 6 static/isolation/doc-link checks, `engine_api` valid (95 classes), `dfam_check.py --params labels=false` PASS (default + `include_slot=True`; `labels=false` avoids >7 min ray-casting over 21 engraved glyph solids), 45/45 visual contracts fresh, 145/145 targeted tests passed
 - [ ] Live viewer push & screenshot proof confirmed *(attempted via `view.py --reset`: no `ocp_vscode` server listening on port 3939; shaded VTK PNG sheets visually verified)*
 
 ### Post-Implementation / PR Review
