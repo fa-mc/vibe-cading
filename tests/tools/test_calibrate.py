@@ -977,6 +977,7 @@ def test_calibrate_profile_mode_writes_all_knobs_atomically(
         "--free-diameter", "3.30",
         "--axial", "0.20",
         "--slot", "0.10",
+        "--slot-built-radial", "0.025",
         "--yes",
         "--profile", "bambu_p1s__tpu72d",
     ])
@@ -992,6 +993,126 @@ def test_calibrate_profile_mode_writes_all_knobs_atomically(
     assert entry["slip"]["slot"] == pytest.approx(0.10)
 
 
+def test_calibrate_profile_mode_compensates_slot_when_slip_radial_changes(
+    calibrate, capsys
+):
+    """Single-pass ``--slip-diameter`` + ``--slot`` compensates ``slip.slot``
+    so ``TechnicAxleHole`` ``ARM_WIDTH`` matches the approved gauge cross-slot,
+    and warns that ``TIP_TO_TIP`` shifts under the new ``slip.radial``.
+
+    Falsifier: storing raw ``--slot`` (0.10) unchanged when ``slip.radial``
+    drops from 0.05 to -0.025 shrinks ``ARM_WIDTH`` by 0.15 mm and fails the
+    exact compensated-slot and warning assertions.
+    """
+    rc = calibrate.main([
+        "profile",
+        "--slip-diameter", "2.95",
+        "--slot", "0.10",
+        "--yes",
+        "--profile", "bambu_p1s__tpu72d",
+    ])
+    assert rc == 0
+    out = capsys.readouterr().out
+    data = json.loads(calibrate._USER_FILE.read_text())
+    entry = data["bambu_p1s__tpu72d"]
+    # Gauge built on fdm_standard (r_built = 0.05); r_new = (2.95 - 3.00)/2 = -0.025.
+    # Compensated slot = 0.10 + (0.05 - (-0.025)) = 0.175 preserves
+    # ARM_WIDTH = 1.83 + 2*(-0.025) + 2*(0.175) = 2.130 == 1.83 + 2*0.05 + 2*0.10.
+    assert entry["slip"]["radial"] == pytest.approx(-0.025)
+    assert entry["slip"]["slot"] == pytest.approx(0.175)
+    assert "WARNING: slip.slot compensated" in out
+    assert "TIP_TO_TIP" in out
+
+
+def test_calibrate_profile_mode_warns_when_slip_radial_changes_with_existing_slot(
+    calibrate, capsys
+):
+    """Changing ``slip.radial`` without ``--slot`` warns when ``slip.slot`` exists."""
+    calibrate._USER_FILE.write_text(json.dumps({
+        "bambu_p1s__tpu72d": {
+            "slip": {"radial": 0.05, "axial": 0.20, "slot": 0.10},
+        },
+    }))
+    rc = calibrate.main([
+        "profile",
+        "--slip-diameter", "2.95",
+        "--yes",
+        "--profile", "bambu_p1s__tpu72d",
+    ])
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "WARNING: slip.radial changed" in out
+    assert "ARM_WIDTH and TIP_TO_TIP" in out
+
+
+def test_calibrate_profile_mode_axial_not_prompted_and_low_axial_warns(
+    calibrate, monkeypatch, capsys
+):
+    """Interactive profile mode skips axial; explicit ``--axial < 0.20`` warns.
+
+    Falsifier: prompting for axial interactively or silently writing 0.00
+    without warning fails these assertions.
+    """
+    seen_prompts: list[str] = []
+
+    def _fake_input(prompt: str) -> str:
+        seen_prompts.append(prompt)
+        return ""
+
+    monkeypatch.setattr("builtins.input", _fake_input)
+    rc_int = calibrate.main(["profile", "--profile", "bambu_p1s__tpu72d"])
+    assert rc_int == 0
+    assert seen_prompts
+    assert not any("axial" in p.lower() or "z+" in p.lower() for p in seen_prompts)
+
+    capsys.readouterr()
+    rc_low = calibrate.main([
+        "profile",
+        "--axial", "0.00",
+        "--yes",
+        "--profile", "bambu_p1s__tpu72d",
+    ])
+    assert rc_low == 0
+    out = capsys.readouterr().out
+    assert "WARNING: --axial 0.00 mm is below the shipped fdm_standard allowance" in out
+    data = json.loads(calibrate._USER_FILE.read_text())
+    assert data["bambu_p1s__tpu72d"]["free"]["axial"] == pytest.approx(0.0)
+
+
+def test_calibrate_profile_mode_shank_diameter_override(calibrate):
+    """``--shank-diameter`` replaces the 3.00 mm nominal for press/slip math."""
+    rc = calibrate.main([
+        "profile",
+        "--press-diameter", "2.90",
+        "--slip-diameter", "3.00",
+        "--shank-diameter", "2.92",
+        "--yes",
+        "--profile", "bambu_p1s__tpu72d",
+    ])
+    assert rc == 0
+    data = json.loads(calibrate._USER_FILE.read_text())
+    entry = data["bambu_p1s__tpu72d"]
+    assert entry["press"]["radial"] == pytest.approx(-0.01)  # (2.90 - 2.92)/2
+    assert entry["slip"]["radial"] == pytest.approx(0.04)    # (3.00 - 2.92)/2
+
+
+def test_calibrate_rejects_mismatched_mode_flags(calibrate, capsys):
+    """Passing profile-only flags to legacy knobs or ``--diameter`` to profile exits 2."""
+    rc1 = calibrate.main([
+        "profile", "--diameter", "3.30", "--yes", "--profile", "bambu_p1s__tpu72d",
+    ])
+    err1 = capsys.readouterr().err
+    assert rc1 == 2
+    assert "--diameter" in err1
+
+    rc2 = calibrate.main([
+        "free", "--press-diameter", "2.90", "--yes", "--profile", "bambu_p1s__tpu72d",
+    ])
+    err2 = capsys.readouterr().err
+    assert rc2 == 2
+    assert "--press-diameter" in err2
+
+
 def test_calibrate_profile_mode_yes_without_measurements_errors(calibrate):
     """``calibrate.py profile --yes`` without any measurements exits 2."""
     rc = calibrate.main([
@@ -1004,10 +1125,10 @@ def test_calibrate_profile_mode_yes_without_measurements_errors(calibrate):
 def test_calibrate_profile_mode_fresh_profile_emits_safety_warnings(
     calibrate, capsys
 ):
-    """Fresh profile written without --slot/--axial emits both safety notes.
+    """Fresh profile written without --slot/--axial emits accurate safety notes.
 
-    Falsifier: returning early before fresh-profile warnings leaves slip.slot
-    and uncalibrated axial fields at 0.0 without notifying the user.
+    Falsifier: returning early before fresh-profile warnings or misreporting
+    per-field defaults fails these assertions.
     """
     rc = calibrate.main([
         "profile",
@@ -1019,7 +1140,10 @@ def test_calibrate_profile_mode_fresh_profile_emits_safety_warnings(
     out = capsys.readouterr().out
     assert "slip.slot" in out
     assert "0.10 mm" in out
-    assert "uncalibrated fields" in out
+    assert "free.axial=0.20" in out
+    assert "slip.axial=0.00" in out
+    assert "press.axial=0.00" in out
+    assert "press.radial=0.04" in out
 
 
 def test_calibrate_profile_mode_preserves_siblings_in_xdg_file(
@@ -1066,7 +1190,7 @@ def test_calibrate_profile_mode_preserves_siblings_in_xdg_file(
 def test_calibrate_profile_mode_handles_closed_stdin_gracefully(
     calibrate, monkeypatch, capsys
 ):
-    """Closed stdin (EOFError) exits cleanly without an unhandled traceback."""
+    """Closed stdin (EOFError) short-circuits remaining prompts and exits 0."""
     monkeypatch.setattr(
         "builtins.input",
         lambda *_: (_ for _ in ()).throw(EOFError()),
@@ -1075,3 +1199,4 @@ def test_calibrate_profile_mode_handles_closed_stdin_gracefully(
     assert rc == 0
     out = capsys.readouterr().out
     assert "No measurements entered" in out
+    assert out.count("EOF on stdin") == 1

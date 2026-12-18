@@ -67,7 +67,8 @@ def test_backend_tagging_and_filtering() -> None:
     bd_contracts = filter_contracts_by_backend(contracts, "build123d")
     all_contracts = filter_contracts_by_backend(contracts, "all")
 
-    assert len(cq_contracts) == 45
+    assert len(cq_contracts) >= 45
+    assert any("ProfileCalibrationGauge" in c.model for c in cq_contracts)
     assert len(bd_contracts) >= 1
     assert any("CableClip" in c.model for c in bd_contracts)
     assert len(all_contracts) == len(cq_contracts) + len(bd_contracts)

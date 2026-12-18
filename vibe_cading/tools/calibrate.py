@@ -853,7 +853,8 @@ Knobs and their default gauges:
                   consumers: TechnicAxleHole, Magnet.to_cutter,
                   Bearing.shaft_cutter
   profile       → ProfileCalibrationGauge (all-in-one M3 screw gauge:
-                  press/slip/free radial + axial + optional slip.slot)
+                  press/slip/free radial + optional slip.slot; explicit
+                  --axial override available for measured head heights)
 
 Prerequisite: print the relevant gauge first. Generate a preview SVG
 with:
@@ -887,24 +888,77 @@ Examples:
   python3 tools/calibrate.py press
   python3 tools/calibrate.py slip
   python3 tools/calibrate.py profile --press-diameter 2.95 --slip-diameter 3.05 \\
-      --free-diameter 3.30 --axial 0.20 --yes --profile bambu_p1s__tpu72d
+      --free-diameter 3.30 --yes --profile bambu_p1s__tpu72d
 """
 
 
-def _prompt_optional_float(label: str, *, min_value: float | None = None) -> float | None:
-    """Prompt for an optional float measurement; blank Enter returns None."""
+_SHIPPED_PROFILES_PATH = _REPO_ROOT / "vibe_cading" / "print_profiles.json"
+
+# Per-field dataclass defaults used by ``print_settings._profile_from_nested``
+# when a fresh non-shipped profile omits a field. Kept in sync so the
+# fresh-profile warning accurately tells users what omitted fields resolve to.
+_PROFILE_NESTED_DEFAULTS: dict[tuple[str, str], float] = {
+    ("free", "radial"): 0.15,
+    ("free", "axial"): 0.20,
+    ("slip", "radial"): 0.05,
+    ("slip", "axial"): 0.0,
+    ("press", "radial"): 0.04,
+    ("press", "axial"): 0.0,
+}
+
+# Shipped ``fdm_standard`` axial allowance floor (mm). Passing ``--axial``
+# below this threshold triggers a warning because ISO 4762 M3 head height
+# tolerance (2.86-3.00 mm) biases top-entry counterbores toward Z+0.00.
+_SHIPPED_FDM_AXIAL_FLOOR = 0.20
+
+
+def _shipped_profile_entry(profile_name: str) -> dict[str, Any]:
+    """Return shipped profile dict if ``profile_name`` exists, else fdm_standard."""
+    try:
+        with open(_SHIPPED_PROFILES_PATH, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, json.JSONDecodeError):
+        return {}
+    if isinstance(data, dict):
+        entry = data.get(profile_name)
+        if isinstance(entry, dict):
+            return entry
+        fallback = data.get("fdm_standard")
+        if isinstance(fallback, dict):
+            return fallback
+    return {}
+
+
+def _default_slot_built_radial(pre_entry: dict, profile_name: str) -> float:
+    """Return the ``slip.radial`` in effect when a gauge was built for ``profile_name``."""
+    if _entry_has_grade_field(pre_entry, "slip", "radial"):
+        return float(pre_entry["slip"]["radial"])
+    shipped = _shipped_profile_entry(profile_name)
+    slip = shipped.get("slip")
+    if isinstance(slip, dict) and "radial" in slip:
+        return float(slip["radial"])
+    return 0.05
+
+
+def _prompt_optional_float(
+    label: str, *, min_value: float | None = None
+) -> float | None:
+    """Prompt for an optional float measurement; blank Enter returns None.
+
+    Propagates ``EOFError`` so callers can short-circuit remaining prompts
+    after the first EOF instead of repeating the notice.
+    """
     while True:
-        try:
-            raw = input(f"  {label} (mm, Enter to skip): ").strip()
-        except EOFError:
-            print("  (EOF on stdin; skipping remaining prompts.)")
-            return None
+        raw = input(f"  {label} (mm, Enter to skip): ").strip()
         if not raw:
             return None
         try:
             val = float(raw)
         except ValueError:
-            print(f"  Invalid number: {raw!r}. Enter a number in mm or press Enter to skip.")
+            print(
+                f"  Invalid number: {raw!r}. "
+                f"Enter a number in mm or press Enter to skip."
+            )
             continue
         if not math.isfinite(val):
             print("  Value must be finite.")
@@ -932,11 +986,14 @@ def _run_profile_calibration(
     free_d = args.free_diameter
     axial = args.axial
     slot = args.slot
+    shank_d = args.shank_diameter
+    slot_built_radial = args.slot_built_radial
 
     for flag_name, val, min_v in (
         ("--press-diameter", press_d, 0.001),
         ("--slip-diameter", slip_d, 0.001),
         ("--free-diameter", free_d, 0.001),
+        ("--shank-diameter", shank_d, 0.001),
         ("--axial", axial, 0.0),
         ("--slot", slot, 0.0),
     ):
@@ -948,6 +1005,14 @@ def _run_profile_calibration(
                     file=sys.stderr,
                 )
                 return 2
+
+    if slot_built_radial is not None and not math.isfinite(slot_built_radial):
+        print(
+            f"ERROR: --slot-built-radial must be finite "
+            f"(got {slot_built_radial!r}).",
+            file=sys.stderr,
+        )
+        return 2
 
     any_cli_value = any(
         v is not None for v in (press_d, slip_d, free_d, axial, slot)
@@ -962,11 +1027,21 @@ def _run_profile_calibration(
             )
             return 2
         print("Enter your readings from ProfileCalibrationGauge:")
-        press_d = _prompt_optional_float("M3 press-fit hole diameter", min_value=0.001)
-        slip_d = _prompt_optional_float("M3 slip-fit hole diameter", min_value=0.001)
-        free_d = _prompt_optional_float("M3 free-fit hole diameter", min_value=0.001)
-        axial = _prompt_optional_float("M3 head flush axial offset (Z+)", min_value=0.0)
-        slot = _prompt_optional_float("Optional Technic cross-slot offset (S+)", min_value=0.0)
+        try:
+            press_d = _prompt_optional_float(
+                "M3 press-fit hole diameter", min_value=0.001
+            )
+            slip_d = _prompt_optional_float(
+                "M3 slip-fit hole diameter", min_value=0.001
+            )
+            free_d = _prompt_optional_float(
+                "M3 free-fit hole diameter", min_value=0.001
+            )
+            slot = _prompt_optional_float(
+                "Optional Technic cross-slot offset (S+)", min_value=0.0
+            )
+        except EOFError:
+            print("  (EOF on stdin; skipping remaining prompts.)")
         if all(v is None for v in (press_d, slip_d, free_d, axial, slot)):
             print("No measurements entered; nothing written.")
             return 0
@@ -989,33 +1064,98 @@ def _run_profile_calibration(
     after_entry = copy.deepcopy(pre_entry)
 
     updates: list[tuple[str, str, float | None, float]] = []
+    warnings_to_show: list[str] = []
 
     def _pre_val(grade: str, field: str) -> float | None:
         if _entry_has_grade_field(pre_entry, grade, field):
             return float(pre_entry[grade][field])
         return None
 
+    shank_nominal = float(shank_d) if shank_d is not None else m3_major
+    r_pre_effective = _default_slot_built_radial(pre_entry, profile_name)
+    r_effective = r_pre_effective
+
     if press_d is not None:
-        val = _compute_radial(press_d, m3_major)
+        val = _compute_radial(press_d, shank_nominal)
         updates.append(("press", "radial", _pre_val("press", "radial"), val))
         after_entry = _build_after_entry(after_entry, "press", "radial", val)
     if slip_d is not None:
-        val = _compute_radial(slip_d, m3_major)
+        val = _compute_radial(slip_d, shank_nominal)
         updates.append(("slip", "radial", _pre_val("slip", "radial"), val))
         after_entry = _build_after_entry(after_entry, "slip", "radial", val)
+        r_effective = val
     if free_d is not None:
         val = _compute_radial(free_d, m3_clearance)
         updates.append(("free", "radial", _pre_val("free", "radial"), val))
         after_entry = _build_after_entry(after_entry, "free", "radial", val)
     if axial is not None:
         val = round(float(axial), 4)
+        if val < _SHIPPED_FDM_AXIAL_FLOOR:
+            warnings_to_show.append(
+                f"WARNING: --axial {val:.2f} mm is below the shipped "
+                f"fdm_standard allowance ({_SHIPPED_FDM_AXIAL_FLOOR:.2f} mm). "
+                f"ISO 4762 M3 socket head height runs 2.86-3.00 mm (up to "
+                f"0.14 mm under the 3.00 mm pocket nominal) and top-entry "
+                f"counterbores do not measure downward-facing ceiling sag. "
+                f"Writing {val:.2f} mm to free/slip/press.axial removes the "
+                f"sag allowance for nut/bearing/magnet pockets; omit --axial "
+                f"unless you measured head height and verified downward "
+                f"pockets."
+            )
         for grade in ("free", "slip", "press"):
             updates.append((grade, "axial", _pre_val(grade, "axial"), val))
             after_entry = _build_after_entry(after_entry, grade, "axial", val)
     if slot is not None:
-        val = round(float(slot), 4)
-        updates.append(("slip", "slot", _pre_val("slip", "slot"), val))
-        after_entry = _build_after_entry(after_entry, "slip", "slot", val)
+        r_built = (
+            float(slot_built_radial)
+            if slot_built_radial is not None
+            else r_pre_effective
+        )
+        delta_r = round(r_effective - r_built, 4)
+        compensated_slot = round(float(slot) + (r_built - r_effective), 4)
+        if abs(delta_r) > 1e-6:
+            tip_shift = 2.0 * delta_r
+            warnings_to_show.append(
+                f"WARNING: slip.slot compensated from {float(slot):.4f} to "
+                f"{compensated_slot:.4f} mm (r_built={r_built:+.4f} -> "
+                f"r_new={r_effective:+.4f} mm) so TechnicAxleHole ARM_WIDTH "
+                f"matches the cross-slot approved on the gauge. TIP_TO_TIP "
+                f"still shifts by {tip_shift:+.3f} mm under the new "
+                f"slip.radial — for critical Lego Technic fits, re-verify "
+                f"with a Stage 2 gauge built at "
+                f"slot_slip_radial={r_effective:.4f} (or calibrate "
+                f"slip.radial directly with 'calibrate.py slip')."
+            )
+            if compensated_slot < 0.0:
+                warnings_to_show.append(
+                    f"WARNING: compensated slip.slot ({compensated_slot:.4f} "
+                    f"mm) is negative; strongly recommend printing a Stage 2 "
+                    f"gauge at slot_slip_radial={r_effective:.4f} before "
+                    f"relying on narrow-slot fits."
+                )
+        updates.append(
+            ("slip", "slot", _pre_val("slip", "slot"), compensated_slot)
+        )
+        after_entry = _build_after_entry(
+            after_entry, "slip", "slot", compensated_slot
+        )
+    elif (
+        slip_d is not None
+        and _entry_has_grade_field(pre_entry, "slip", "slot")
+        and abs(r_effective - r_pre_effective) > 1e-6
+    ):
+        delta_r = round(r_effective - r_pre_effective, 4)
+        shift = 2.0 * delta_r
+        warnings_to_show.append(
+            f"WARNING: slip.radial changed by {delta_r:+.4f} mm while "
+            f"existing slip.slot ({_pre_val('slip', 'slot'):.4f} mm) was left "
+            f"unchanged, shifting TechnicAxleHole ARM_WIDTH and TIP_TO_TIP by "
+            f"{shift:+.3f} mm. Re-verify Technic fits with AxleHoleGauge or a "
+            f"Stage 2 gauge built with include_slot=True."
+        )
+
+    for msg in warnings_to_show:
+        print(msg)
 
     print(f"Planned updates for {profile_name} ({profile_source}):")
     for grade, field, before_val, after_val in updates:
@@ -1040,25 +1180,25 @@ def _run_profile_calibration(
     print(f"WROTE {len(updates)} field(s) to {user_file} under '{profile_name}'.")
 
     # Fresh-profile safety notes (matching legacy single-knob contract):
-    # surface uncalibrated fields that default to 0.0 (NOT fdm_standard) and
-    # the Stage-2b slip.slot floor gap when slot was not written.
+    # surface exact _profile_from_nested defaults for omitted fields and the
+    # Stage-2b slip.slot floor gap when slot was not written.
     if not profile_existed and profile_name not in _SHIPPED_PROFILE_NAMES:
         expected_fields = [
             (g, f)
             for g in ("free", "slip", "press")
             for f in ("radial", "axial")
         ]
-        missing = [
-            f"{g}.{f}"
+        missing_details = [
+            f"{g}.{f}={_PROFILE_NESTED_DEFAULTS[(g, f)]:.2f}"
             for g, f in expected_fields
             if not _entry_has_grade_field(after_entry, g, f)
         ]
-        if missing:
+        if missing_details:
             print(
                 f"Note: fresh profile '{profile_name}' leaves uncalibrated "
-                f"fields ({', '.join(missing)}) unset, so they resolve to "
-                f"_fitgrade_from_dict defaults (0.0 for axial, NOT "
-                f"fdm_standard)."
+                f"fields unset; they resolve to _profile_from_nested defaults "
+                f"({', '.join(missing_details)}) — note that slip.axial and "
+                f"press.axial default to 0.00 (NOT fdm_standard 0.20)."
             )
         if not _entry_has_grade_field(after_entry, "slip", "slot"):
             print(
@@ -1097,13 +1237,15 @@ def _build_parser() -> argparse.ArgumentParser:
         "--press-diameter",
         type=float,
         default=None,
-        help="M3 press-fit hole diameter in mm (profile mode; nominal 3.0).",
+        help="M3 press-fit hole diameter in mm (profile mode; nominal 3.0 "
+             "or --shank-diameter).",
     )
     parser.add_argument(
         "--slip-diameter",
         type=float,
         default=None,
-        help="M3 slip-fit hole diameter in mm (profile mode; nominal 3.0).",
+        help="M3 slip-fit hole diameter in mm (profile mode; nominal 3.0 "
+             "or --shank-diameter).",
     )
     parser.add_argument(
         "--free-diameter",
@@ -1112,16 +1254,36 @@ def _build_parser() -> argparse.ArgumentParser:
         help="M3 free-fit hole diameter in mm (profile mode; nominal 3.2).",
     )
     parser.add_argument(
+        "--shank-diameter",
+        type=float,
+        default=None,
+        help="Caliper-measured M3 screw shank/major diameter in mm for "
+             "press/slip radial math (profile mode; default 3.00). Pass this "
+             "when testing with rolled 6g threads (2.874-2.980 mm) to avoid "
+             "negative radial bias.",
+    )
+    parser.add_argument(
         "--axial",
         type=float,
         default=None,
-        help="M3 socket-head flush axial offset Z+ in mm (profile mode).",
+        help="Explicit opt-in axial allowance override in mm (profile mode; "
+             "writes free/slip/press.axial; warns if below 0.20 mm).",
     )
     parser.add_argument(
         "--slot",
         type=float,
         default=None,
-        help="Optional Technic cross-slot offset S+ in mm (profile mode).",
+        help="Optional Technic cross-slot offset S+ in mm (profile mode). "
+             "Auto-compensated when slip.radial changes vs. the gauge's "
+             "build-time radial.",
+    )
+    parser.add_argument(
+        "--slot-built-radial",
+        type=float,
+        default=None,
+        help="slip.radial value (mm) used when the printed gauge's S+ cross "
+             "row was generated (profile mode; defaults to the profile's "
+             "pre-write slip.radial or shipped fallback).",
     )
     parser.add_argument(
         "--profile",
@@ -1149,9 +1311,43 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+_PROFILE_ONLY_FLAGS: tuple[tuple[str, str], ...] = (
+    ("press_diameter", "--press-diameter"),
+    ("slip_diameter", "--slip-diameter"),
+    ("free_diameter", "--free-diameter"),
+    ("shank_diameter", "--shank-diameter"),
+    ("axial", "--axial"),
+    ("slot", "--slot"),
+    ("slot_built_radial", "--slot-built-radial"),
+)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = _build_parser()
     args = parser.parse_args(argv)
+
+    # Reject mismatched mode flags explicitly rather than silently ignoring them.
+    if args.knob == "profile" and args.diameter is not None:
+        print(
+            "ERROR: --diameter cannot be used with 'profile' mode. "
+            "Use --press-diameter, --slip-diameter, and/or --free-diameter.",
+            file=sys.stderr,
+        )
+        return 2
+    if args.knob != "profile":
+        bad_flags = [
+            flag
+            for attr, flag in _PROFILE_ONLY_FLAGS
+            if getattr(args, attr) is not None
+        ]
+        if bad_flags:
+            print(
+                f"ERROR: {', '.join(bad_flags)} can only be used with "
+                f"'profile' mode (got '{args.knob}'). Use --diameter for "
+                f"single-knob modes.",
+                file=sys.stderr,
+            )
+            return 2
 
     if args.gauge is not None:
         # v1: only the per-knob default gauge is valid. Accept the

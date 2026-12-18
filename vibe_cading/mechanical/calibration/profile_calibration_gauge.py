@@ -13,12 +13,13 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Unified printable calibration gauge for all ``ToleranceProfile`` knobs.
+"""Unified printable calibration gauge for ``ToleranceProfile`` radial knobs.
 
-Calibrates ``press.radial``, ``slip.radial``, ``free.radial``, and ``axial``
-using a single M3 socket-head cap screw in one compact print (default
-``0.05 mm`` diameter step = ``0.025 mm`` radial step across two 8-hole rows,
-covering tight compliant filaments like TPU 72D through loose PLA/PETG).
+Calibrates ``press.radial``, ``slip.radial``, and ``free.radial`` (with a
+layer-aligned M3 socket-head axial flush-seating verification row) using a
+single M3 socket-head cap screw in one compact print (default ``0.05 mm``
+diameter step = ``0.025 mm`` radial step across two 8-hole rows, covering
+tight compliant filaments like TPU 72D through loose PLA/PETG).
 
 An optional ``include_slot=True`` flag appends a Lego Technic ``+`` cross-slot
 row (cut with :class:`~vibe_cading.lego.cutters.technic_axle_hole.TechnicAxleHole`)
@@ -61,7 +62,8 @@ DEFAULT_RADIAL_DIAMETERS: tuple[float, ...] = (
     2.80, 2.85, 2.90, 2.95, 3.00, 3.05, 3.10, 3.15,
     3.20, 3.25, 3.30, 3.35, 3.40, 3.45, 3.50, 3.55,
 )
-DEFAULT_AXIAL_OFFSETS: tuple[float, ...] = (0.00, 0.10, 0.20, 0.30, 0.40)
+# Layer-aligned (0.20 mm grid) M3 socket-head flush verification offsets.
+DEFAULT_AXIAL_OFFSETS: tuple[float, ...] = (0.00, 0.20, 0.40, 0.60)
 DEFAULT_SLOT_OFFSETS: tuple[float, ...] = (0.00, 0.05, 0.10, 0.15, 0.20)
 
 _OVERCUT: float = 1.0  # waste-side boolean overcut (mm)
@@ -84,23 +86,31 @@ class ProfileCalibrationGauge:
        filament with your normal slicer settings.
     2. **Radial holes (top 1–2 rows):** Insert an M3 screw shank from the
        labelled top face (avoiding first-layer elephant's foot; use the smooth
-       unthreaded shoulder if available, as rolled 6g M3 threads measure
-       2.874–2.980 mm OD and can bias ``press``/``slip`` readings tighter):
+       unthreaded shoulder if available, or measure the screw OD with calipers
+       and pass ``--shank-diameter`` to ``calibrate.py profile``, as rolled 6g
+       M3 threads measure 2.874–2.980 mm OD and can bias ``press``/``slip``
+       readings tighter):
        - **Press fit** (firm thumb push, zero wobble):
          ``press.radial = (D_press - 3.00) / 2``
        - **Slip fit** (smooth slide, zero radial play):
          ``slip.radial = (D_slip - 3.00) / 2``
        - **Free fit** (drops/slides freely, zero thread drag):
          ``free.radial = (D_free - 3.20) / 2``
-    3. **Axial counterbores (``Z+`` row):** Drop the M3 socket-head screw into
-       each pocket from the top face. The smallest ``Z+`` offset whose head
-       sits flush with (not proud of) the top face gives ``axial``. *(Note:
-       standard 0.20 mm layer heights quantize 0.10 mm Z steps and top-entry
-       floors do not exhibit downward-pocket ceiling sag; keep the shipped
-       0.20 mm axial allowance unless you specifically observe binding.)*
+    3. **Axial counterbore check (``Z+`` row, 0.20 mm layer-aligned):** Drop the
+       M3 socket-head screw into each pocket from the top face to verify flush
+       seating at the shipped ``0.20 mm`` allowance (or check whether binding
+       requires a larger ``axial`` value via ``calibrate.py profile --axial``).
+       Because ISO 4762 M3 heads can measure 2.86–3.00 mm and top-entry floors
+       do not show downward-pocket ceiling sag, keep the shipped ``0.20 mm``
+       axial allowance unless you observe binding.
     4. **Optional slot row (``include_slot=True``, ``S+`` row):** Insert a Lego
        Technic cross axle from the top face. The smallest ``S+`` offset that
-       slides cleanly without excessive rotational slop gives ``slip.slot``.
+       slides cleanly without excessive rotational slop gives ``slip.slot``
+       relative to ``slot_slip_radial``. If ``slip.radial`` also changed in the
+       same pass, ``calibrate.py profile`` compensates ``slip.slot`` to preserve
+       the approved arm width and warns that ``TIP_TO_TIP`` shifts (for critical
+       Lego Technic fits, re-verify with a gauge built at the new
+       ``slot_slip_radial``).
     5. Pass the readings to ``vibe_cading/tools/calibrate.py profile``.
 
     Parameters
@@ -215,7 +225,7 @@ class ProfileCalibrationGauge:
                     resolve_profile(profile).slip.radial
                 )
 
-        # Split radial sweep into 1 or 2 rows.
+        # Split radial sweep into balanced rows of at most max_radial_cols.
         self._radial_rows: tuple[tuple[float, ...], ...] = self._split_rows(
             self.radial_diameters, self.max_radial_cols
         )
@@ -295,12 +305,12 @@ class ProfileCalibrationGauge:
         # label_offset_from_band_centre).
         band_specs: list[tuple[str, float, float, float]] = []
         for idx in range(len(self._radial_rows)):
-            # Radial row: label sits above holes (+2.8), holes below (-2.2).
+            # Radial row: holes at -2.0, label above holes at +3.0.
             band_specs.append((f"radial_{idx}", 13.0, -2.0, 3.0))
-        # Axial row: pockets centred (+1.5), label sits below (-4.7).
+        # Axial row: pockets at +1.5, label below pockets at -4.7.
         band_specs.append(("axial", 16.0, 1.5, -4.7))
         if self.include_slot:
-            # Cross-slot row: slots above (+1.5), label sits below (-4.7).
+            # Cross-slot row: slots at +1.5, label below slots at -4.7.
             band_specs.append(("slot", 15.0, 1.5, -4.7))
 
         margin_y = 3.0
@@ -336,6 +346,7 @@ class ProfileCalibrationGauge:
         axial_center: float | None = None,
         slot_center: float | None = None,
         step: float = 0.05,
+        axial_step: float = 0.20,
         half_span: int = 2,
         include_slot: bool = False,
         slot_slip_radial: float | None = None,
@@ -347,35 +358,41 @@ class ProfileCalibrationGauge:
         Generates deduplicated, sorted sweeps of ``center + k * step`` for
         ``k in [-half_span, +half_span]`` around each Stage 1 reading. Use
         ``step=0.05`` (default) to shift past a Stage 1 boundary, or
-        ``step=0.025`` for high-resolution nozzles / resin / CNC.
+        ``step=0.025`` for high-resolution nozzles / resin / CNC. Axial sweeps
+        default to ``axial_step=0.20`` (standard FDM layer height) so floors
+        stay layer-aligned.
         """
         if step <= 0.0:
             raise ValueError("step must be positive")
+        if axial_step <= 0.0:
+            raise ValueError("axial_step must be positive")
         if half_span < 0:
             raise ValueError("half_span must be non-negative")
 
-        def _sweep(centers: Sequence[float], min_val: float) -> tuple[float, ...]:
+        def _sweep(
+            centers: Sequence[float], step_val: float, min_val: float
+        ) -> tuple[float, ...]:
             vals: set[float] = set()
             for c in centers:
                 for k in range(-half_span, half_span + 1):
-                    v = round(float(c) + k * float(step), 4)
+                    v = round(float(c) + k * float(step_val), 4)
                     if v >= min_val:
                         vals.add(v)
             return tuple(sorted(vals))
 
         radial_vals = (
-            _sweep(radial_centers, min_val=1.0)
+            _sweep(radial_centers, step, min_val=1.0)
             if radial_centers
             else DEFAULT_RADIAL_DIAMETERS
         )
         axial_vals = (
-            _sweep((axial_center,), min_val=0.0)
+            _sweep((axial_center,), axial_step, min_val=0.0)
             if axial_center is not None
             else DEFAULT_AXIAL_OFFSETS
         )
         effective_include_slot = include_slot or (slot_center is not None)
         slot_vals = (
-            _sweep((slot_center,), min_val=0.0)
+            _sweep((slot_center,), step, min_val=0.0)
             if slot_center is not None
             else DEFAULT_SLOT_OFFSETS
         )

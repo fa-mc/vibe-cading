@@ -179,7 +179,7 @@ Each calibratable knob / mode has a default gauge and live nominal source(s):
 
 | Knob / mode   | Gauge                                                                  | Nominal source                                          |
 |---------------|------------------------------------------------------------------------|---------------------------------------------------------|
-| `profile`     | `ProfileCalibrationGauge` (all-in-one M3 screw; optional `include_slot=True`) | M3 `major = 3.0 mm` (`press`/`slip`), `clearance = 3.2 mm` (`free`), `socket_head_h = 3.0 mm` (`axial`) |
+| `profile`     | `ProfileCalibrationGauge` (all-in-one M3 screw; optional `include_slot=True`) | M3 `major = 3.0 mm` (or `--shank-diameter`) for `press`/`slip`, `clearance = 3.2 mm` for `free`; `Z+` row verifies `socket_head_h = 3.0 mm` flush seating |
 | `free.radial` | `MThreeClearanceGauge` (M3 clearance hole)                             | `METRIC_SIZES["M3"]["clearance"] = 3.2 mm`              |
 | `press.radial`| `MThreeNutPocketGauge` (M3 nut press-fit pocket)                       | `MetricHexNut.DIMENSIONS["M3"]["width_flats"] = 5.5 mm` |
 | `slip.radial` | `AxleHoleGauge` (Lego axle slip fit — opt-in)                          | `AXLE_HOLE_TIP_TO_TIP = 4.80 mm`                        |
@@ -192,15 +192,19 @@ python3 vibe_cading/tools/calibrate.py free --diameter 3.30 --yes \
 
 python3 vibe_cading/tools/calibrate.py profile \
     --press-diameter 2.90 --slip-diameter 3.05 --free-diameter 3.30 \
-    --axial 0.20 --yes --profile bambu_p1s__tpu72d
+    --yes --profile bambu_p1s__tpu72d
 ```
+
+> **Single-pass M3 gauge notes (`calibrate.py profile`):**
+> - **Rolled M3 thread diameter:** Standard 6g M3 screw threads measure `2.874–2.980 mm` OD (under the `3.00 mm` nominal). Use the smooth unthreaded shoulder if your screw has one, or measure the tested shank with calipers and pass `--shank-diameter <mm>` so `press.radial` and `slip.radial` are not biased tight.
+> - **Consumer geometry semantics:** `profile` mode calibrates `press.radial` and `slip.radial` from a round M3 shank as a fast single-print baseline. For critical hex-nut press pockets (`MetricHexNut`, `width_flats = 5.5 mm`) or Lego Technic axles (`AxleHoleGauge`, `4.80 mm`), the standalone `calibrate.py press` and `calibrate.py slip` gauges remain the canonical hardware-specific instruments.
 
 For the slip-fit calibration procedure (axle judging criteria), see [docs/lego-technic.md](lego-technic.md) → *Tuning Tolerances*.
 
 ### Optional / default-floor knobs
 
-- **`slip.slot = 0.10`** on `fdm_standard` — the conservative narrow-slot floor for FDM Lego axle holes. Not included on the default `ProfileCalibrationGauge` (`include_slot=False`); pass `include_slot=True` (and `calibrate.py profile --slot <val>`) or override `slip.slot` in `print_profiles_user.json` (see §5 below) if tuning Lego Technic cross-axle fits.
-- **`free.axial` / `slip.axial` / `press.axial`** — all shipped at `0.20` mm on `fdm_standard`. Layer-line sag is forgiving at this value and most users keep `0.20` mm; `calibrate.py profile --axial <val>` writes all three grades together if you choose to tune head-flush counterbore depth (note that `0.20 mm` layer heights quantize `0.10 mm` Z steps and top-entry counterbores do not measure downward-facing ceiling sag).
+- **`slip.slot = 0.10`** on `fdm_standard` — the conservative narrow-slot floor for FDM Lego axle holes. Not included on the default `ProfileCalibrationGauge` (`include_slot=False`); pass `include_slot=True` (and `calibrate.py profile --slot <val>`) or override `slip.slot` in `print_profiles_user.json` (see §5 below) if tuning Lego Technic cross-axle fits. Because `TechnicAxleHole` sizes `ARM_WIDTH` from `slip.radial + slip.slot` and `TIP_TO_TIP` from `slip.radial`, passing `--slot` in the same run that changes `slip.radial` automatically compensates `slip.slot` by `r_built - r_new` (override `r_built` with `--slot-built-radial` if needed) to preserve the approved `ARM_WIDTH`, and warns that `TIP_TO_TIP` shifts; for critical Technic fits, re-verify with a Stage 2 gauge built at `slot_slip_radial=<new slip.radial>` or `calibrate.py slip`.
+- **`free.axial` / `slip.axial` / `press.axial`** — all shipped at `0.20` mm on `fdm_standard`. The `Z+0.00 .. Z+0.60 mm` (0.20 mm layer-aligned) counterbore row on `ProfileCalibrationGauge` verifies flush head seating rather than replacing `axial` by default (`calibrate.py profile` does not prompt for `axial` interactively). ISO 4762 M3 socket head height runs `2.86–3.00 mm` and top-entry counterbores do not measure downward-facing ceiling sag, so keep `0.20` mm unless you observe binding; explicit `calibrate.py profile --axial <val>` writes all three grades and warns if `< 0.20` mm.
 
 ---
 

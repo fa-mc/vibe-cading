@@ -25,7 +25,7 @@ def _point_inside_solid(solid: Solid, x: float, y: float, z: float) -> bool:
 
 
 def test_default_gauge_topology_and_envelope():
-    """Default 16-hole (2x8) + 5-axial block is a single solid with expected bbox.
+    """Default 16-hole (2x8) + 4-axial block is a single solid with expected bbox.
 
     Falsifier: broken boolean cuts split the solid or miscompute the 2x8 layout.
     """
@@ -39,6 +39,7 @@ def test_default_gauge_topology_and_envelope():
     assert bb.xlen == pytest.approx(75.05, abs=1e-2)
     assert bb.ylen == pytest.approx(48.0, abs=1e-2)
     assert len(gauge.radial_diameters) == 16
+    assert len(gauge.axial_offsets) == 4
     assert gauge.radial_diameters == DEFAULT_RADIAL_DIAMETERS
     assert gauge.axial_offsets == DEFAULT_AXIAL_OFFSETS
     assert gauge.include_slot is False
@@ -73,18 +74,23 @@ def test_axial_counterbore_floors_and_top_entry_direction():
 
 
 def test_default_gauge_is_profile_independent(monkeypatch):
-    """With include_slot=False, ProfileCalibrationGauge ignores PRINT_PROFILE.
+    """With include_slot=False, ProfileCalibrationGauge never calls resolve_profile().
 
-    Falsifier: calling resolve_profile unconditionally causes volume/bbox drift
-    between fdm_standard and petg.
+    Falsifier: calling resolve_profile unconditionally raises AssertionError
+    immediately on construction.
     """
-    monkeypatch.setenv("PRINT_PROFILE", "fdm_standard")
-    g_fdm = ProfileCalibrationGauge(labels=False)
-    monkeypatch.setenv("PRINT_PROFILE", "petg")
-    g_petg = ProfileCalibrationGauge(labels=False)
+    import vibe_cading.mechanical.calibration.profile_calibration_gauge as pg_mod
 
-    assert g_fdm.solid.volume == pytest.approx(g_petg.solid.volume, rel=1e-6)
-    assert g_fdm.solid.bounding_box() == g_petg.solid.bounding_box()
+    def _forbid_resolve(*args, **kwargs):
+        raise AssertionError(
+            "resolve_profile() must not be called when include_slot=False"
+        )
+
+    monkeypatch.setattr(pg_mod, "resolve_profile", _forbid_resolve)
+    monkeypatch.setenv("PRINT_PROFILE", "petg")
+    g = ProfileCalibrationGauge(labels=False)
+    assert g.solid.solid_count == 1
+    assert g.slot_slip_radial is None
 
 
 def test_include_slot_adds_cross_row_and_honors_slip_radial():
@@ -108,14 +114,14 @@ def test_include_slot_adds_cross_row_and_honors_slip_radial():
 
 
 def test_fine_stage_deduplicates_and_builds():
-    """fine_stage() deduplicates overlapping sweeps and builds a single solid.
+    """fine_stage() deduplicates sweeps, aligns axial to 0.20 mm, and builds cleanly.
 
     Falsifier: duplicate/unsorted centers produce duplicate overlapping cuts or
-    non-monotonic radial_diameters.
+    off-grid Stage 2 axial defaults.
     """
     g = ProfileCalibrationGauge.fine_stage(
         radial_centers=(2.90, 3.00),
-        axial_center=0.10,
+        axial_center=0.20,
         slot_center=0.05,
         step=0.05,
         half_span=2,
@@ -123,7 +129,7 @@ def test_fine_stage_deduplicates_and_builds():
         labels=False,
     )
     assert g.radial_diameters == (2.80, 2.85, 2.90, 2.95, 3.00, 3.05, 3.10)
-    assert g.axial_offsets == (0.0, 0.05, 0.1, 0.15, 0.2)
+    assert g.axial_offsets == (0.0, 0.2, 0.4, 0.6)
     assert g.include_slot is True
     assert g.slot_offsets == (0.0, 0.05, 0.1, 0.15)
     assert g.solid.solid_count == 1
@@ -157,6 +163,8 @@ def test_validation_rejects_invalid_inputs():
         )
     with pytest.raises(ValueError):
         ProfileCalibrationGauge.fine_stage(radial_centers=(3.0,), step=0.0)
+    with pytest.raises(ValueError):
+        ProfileCalibrationGauge.fine_stage(radial_centers=(3.0,), axial_step=0.0)
 
 
 def test_label_formatting_switches_to_3dp_for_fine_steps():
