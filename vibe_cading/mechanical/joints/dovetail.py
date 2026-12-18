@@ -112,7 +112,7 @@ class DovetailJoint:
         """Single-instance solid view — returns the male pin with the
         joint's default attachment overlap (1 mm).
 
-        Provides a ``tools/view.py vibe_cading.mechanical.joints.dovetail.DovetailJoint``
+        Provides a single-instance ``render_3d.py`` / ``render_png.py``
         rendering.  The 1 mm default preserves the historical
         ``male(overlap=1.0)`` signature so the visualised pin matches the
         shape a caller would union into a host body.

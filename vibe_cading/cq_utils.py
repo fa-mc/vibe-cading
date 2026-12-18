@@ -101,7 +101,7 @@ def engraved_labels(
     function of tracked repo state — the block, the holes/pockets, and the axis
     convention — which is exactly what the visual contract exists to protect.
     The default ``labels=True`` preserves engravings for physical prints,
-    ``build.py``, and ``tools/view.py``.
+    ``build.py``, ``render_png.py``, and ``render_3d.py``.
 
     Parameters
     ----------

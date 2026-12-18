@@ -224,3 +224,44 @@ ignore `PRINT_PROFILE` catches mismatched filament tolerances before slicing and
 printing — without interfering with canonical `fdm_standard` visual-contract
 renders or calibration gauges whose constructors take no tolerance profile
 (profile-dependent gauges such as `AxleCrossHoleGauge` remain covered by the rule).
+
+## Chat-Native Visual Proof & Retiring Mandatory Track 2 Briefs / Visual Contracts
+
+*Changed 2026-12-18.* Adopted by maintainer directive to align verification with
+chat-first AI sessions (no VS Code IDE or `:3939` viewer daemon) and remove
+unnecessary boilerplate on everyday Track 2 parts:
+
+1. **Removed `vibe_cading/tools/view.py` and `ocp_vscode`:** The standalone
+   `ocp_vscode` WebSocket relay required an IDE or running background server
+   plus an open browser tab, and routinely sat unreachable in headless chat
+   sessions (forcing waivers on every PR). Replaced with two chat-native,
+   server-free tools: headless Phong-shaded 4-view PNG contact sheets
+   (`vibe_cading/tools/render_png.py --sheet`) as the default standing visual
+   proof after geometry changes, and a zero-server, zero-CDN offline HTML5 WebGL
+   + binary glTF 2.0 (`.glb`) exporter (`vibe_cading/tools/render_3d.py`) for
+   interactive click-to-orbit inspection (pure stdlib + `Solid.tessellate()`,
+   working identically in CadQuery and zero-CadQuery `build123d` installs).
+   Tightened `.github/workflows/ci.yml` to ban any `ocp_vscode` import under
+   `vibe_cading/` or `parts/`.
+   *Preserved provenance for the standing visual-proof & non-delegation rules:*
+   (a) The 2026-05-17 `LegoTechnicBeam` hole-axis error passed four text-only
+   reviews before visual inspection caught it — which is why shaded visual
+   inspection after every geometry change remains mandatory even after retiring
+   mandatory Track 2 SVG contracts; (b) in round 74 of the PoweredUp-hub work,
+   a subagent re-datumed a housing and reported new dimensions without fresh
+   visual verification, leaving the user inspecting stale geometry — which is
+   why delegation to a subagent never discharges visual inspection from the
+   reporting agent.
+2. **Retired mandatory Track 2 design briefs & byte-pinned visual contract SVGs
+   (replaced formal Track 2 brief+SVG Human Design Gate with chat go-ahead):**
+   Everyday single-part changes (Track 2) now align on requirements and key
+   dimensions in chat with an explicit go-ahead before coding (retiring the
+   formal brief + `_iso_ne.svg` Human Design Gate on Track 2) and rely on
+   shaded PNG sheets (`render_png.py --sheet`), `dfam_check.py`,
+   `section_slicer.py`, unit tests, and fresh-context independent review rather
+   than committing a design brief and byte-pinned HLR SVG for every part.
+   Formal design briefs, pre-code independent review, and the formal Human
+   Design Gate remain required for Track 3 (large architectural,
+   shared-contract, multi-part assembly, or multi-PR changes), and existing
+   entries in `visual_contracts.toml` remain CI-enforced so historical models
+   keep regression protection.

@@ -26,9 +26,9 @@ The cam valleys on the bottom face are the exact inverse of the sinusoidal
 ramp on ShaftCrown: when deflected, the crown peaks slide into the body's
 valleys, compressing the spring; on release the spring restores alignment.
 
-Run directly to preview in OCP Viewer::
+Preview via::
 
-    python3 shaft_body.py
+    python3 vibe_cading/tools/render_3d.py vibe_cading.lego_adapters.servos.shaft_body.ShaftBody
 """
 
 from __future__ import annotations

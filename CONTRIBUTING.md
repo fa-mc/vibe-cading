@@ -33,7 +33,7 @@ For non-trivial geometry changes, please open an issue first describing the use 
 
 ## 🛠️ 3. Dev Setup
 
-The repo ships a Docker environment ([`docker/Dockerfile`](docker/Dockerfile) + [`docker/compose.yaml`](docker/compose.yaml)) with everything pre-installed (Python 3.11, CadQuery, `ocp_vscode`, `gh`). You can also develop directly against a local Python 3.11+ environment with `cadquery` installed (see [README.md > Quick start](README.md#quick-start)).
+The repo ships a Docker environment ([`docker/Dockerfile`](docker/Dockerfile) + [`docker/compose.yaml`](docker/compose.yaml)) with everything pre-installed (Python 3.11, CadQuery, `gh`). You can also develop directly against a local Python 3.11+ environment with `cadquery` installed (see [README.md > Quick start](README.md#quick-start)).
 
 **Clone and start the container:**
 
@@ -44,7 +44,7 @@ docker compose -f docker/compose.yaml up -d --build
 docker compose -f docker/compose.yaml exec dev bash
 ```
 
-Compose mounts the checkout directly at `/workspaces/vibe-cading` (overridable via `VIBE_WORKDIR` in `docker/.env` or the environment) and publishes port `3939` so the standalone OCP CAD viewer is reachable at `http://localhost:3939/viewer` (or from another device on your network when bound to `--host 0.0.0.0`). If running multiple checkouts concurrently, give each its own `VIBE_PROJECT` and `VIBE_VIEWER_PORT`.
+Compose mounts the checkout directly at `/workspaces/vibe-cading` (overridable via `VIBE_WORKDIR` in `docker/.env` or the environment). If running multiple checkouts concurrently, give each its own `VIBE_PROJECT`.
 
 **On native Linux**, if your (non-root) host user is not UID 1000, build with `USER_UID=$(id -u) USER_GID=$(id -g) docker compose -f docker/compose.yaml up -d --build` so bind-mounted files keep the right owner. Don't pass `USER_UID=0` — the image builds a non-root user and that combination fails. `--build` matters: a bare `up -d` reuses the existing image tag and silently ignores changed UID args. On **macOS**, and on **Windows** with the clone on an NTFS drive, leave these alone — Docker Desktop maps ownership for you. On **WSL2 with the clone inside the Linux filesystem**, the bind mount is real ext4, so treat it like native Linux.
 
@@ -59,8 +59,8 @@ Inside a container session, `git` may report `detected dubious ownership` on a U
 **Local dev loop:**
 
 ```bash
-python3 vibe_cading/tools/preview.py <module.path.ClassName>   # iterate on geometry
-python3 vibe_cading/tools/view.py    <module.path.ClassName>   # live OCP viewer
+python3 vibe_cading/tools/render_png.py <module.path.ClassName> --sheet  # shaded 4-view PNG
+python3 vibe_cading/tools/render_3d.py  <module.path.ClassName>          # zero-server 3D HTML/GLB
 python -m pytest tests/ -v                         # unit + smoke tests
 python vibe_cading/tools/check_no_main_blocks.py               # CI-enforced lint
 flake8 .                                           # CI-enforced lint
@@ -88,7 +88,7 @@ We hold the codebase to a high standard of structural quality and mathematical r
 
 We strongly recommend using an AI coding agent for non-trivial geometry work. The repository uses a **functional 2-seat + ad-hoc workers** workflow rather than rigid multi-role personas:
 
-- **Main Agent ([`vibe/INSTRUCTIONS.md`](vibe/INSTRUCTIONS.md))** — runs the primary loop with you: requirements clarification, CAD/domain design, code architecture, implementation, validation, and session wrap-ups, governed by phase gates (a concise design brief + visual contract SVG before coding non-trivial parts).
+- **Main Agent ([`vibe/INSTRUCTIONS.md`](vibe/INSTRUCTIONS.md))** — runs the primary loop with you: requirements clarification, CAD/domain design, code architecture, implementation, shaded PNG / 3D HTML visual checks, validation, and session wrap-ups, governed by phase gates (a design brief for Track 3 architectural / multi-part assembly initiatives; lightweight chat alignment + shaded PNG & DfAM verification for everyday Track 2 parts).
 - **Independent Reviewer ([`vibe/agents/reviewer.md`](vibe/agents/reviewer.md))** — the sole shipped subagent persona (`strong` tier). Spawned in a **fresh context** as an adversarial verifier for PR diffs, large architectural briefs, and instruction-graph edits.
 - **Ad-Hoc Scouts & Workers (`cheap` / `mid`, escalatable to `strong`)** — optional context-isolation or parallel fan-out subagents (STEP/STL analysis dumps, repo scans, mechanical multi-file edits) with plain task briefs.
 
@@ -96,12 +96,11 @@ The human contributor drives backlog prioritisation (PM) and retains final autho
 
 **Canonical instructions.** The tool-neutral core instruction set lives at [`vibe/INSTRUCTIONS.md`](vibe/INSTRUCTIONS.md), with task-specific detailed references under [`vibe/references/`](vibe/references/) loaded on demand to keep cold-start context lean. Every AI host enters through the universal [`AGENTS.md`](AGENTS.md) at the repo root — no host-specific wrappers or runtime scaffolders are required. See [docs/agentic-workflow.md](docs/agentic-workflow.md) for the full workflow specification.
 
-**How to use the workflow for a complex new model:**
+**How to use the workflow for a new model or architecture change:**
 
-1. Provide requirements and any reference material (STEP file, spec, drawing). The agent writes a concise *Design Brief* to `docs/design_plans/` with an embedded visual-contract `_iso_ne.svg` preview and DfAM-FDM check.
-2. Review the brief and SVG. Approve once dimensions, coordinate system, and geometry look right.
-3. The agent implements the model, regenerates the visual contract SVG, runs validation tools (§7), and pushes the result to the live viewer.
-4. Before merge, an independent fresh-context [`reviewer`](vibe/agents/reviewer.md) audits the PR diff and empirical checks.
+1. For everyday parts (Track 2): provide requirements and any reference material (STEP file, spec, drawing). Align on key dimensions in chat, implement, verify with `dfam_check.py`, `render_png.py --sheet`, and tests. For large architectural / shared-contract / multi-part assemblies (Track 3), the agent writes a *Design Brief* to `docs/design_plans/` for pre-code review and your approval before coding.
+2. Inspect the shaded contact sheet (`render_png.py --sheet`) or zero-server 3D HTML preview (`render_3d.py`) and run validation tools (§7).
+3. Before merge, an independent fresh-context [`reviewer`](vibe/agents/reviewer.md) audits the PR diff and empirical checks.
 
 *Note: Canonical reviewer, reference, command, skill, and template sources are tracked under [`vibe/agents/`](vibe/agents/), [`vibe/references/`](vibe/references/), [`vibe/commands/`](vibe/commands/), [`vibe/skills/`](vibe/skills/), and [`vibe/templates/`](vibe/templates/).*
 
@@ -112,10 +111,10 @@ The human contributor drives backlog prioritisation (PM) and retains final autho
 These rules are CI-enforced or workflow-required. Skim them before submitting.
 
 - **AGPLv3 header on new `.py` files** in `vibe_cading/` (including `vibe_cading/tools/`) and `examples/`. Copy from any existing file. Empty `__init__.py` exempt; `parts/` is optional and not CI-enforced. Enforced via `vibe_cading/tools/check_license_headers.py` (runs inside `python build.py`).
-- **No `if __name__ == "__main__":` blocks under `vibe_cading/` (excluding `vibe_cading/tools/`) or `parts/`.** Model class files are pure class definitions; use [`vibe_cading/tools/view.py`](vibe_cading/tools/view.py) to launch the OCP viewer instead. CI-enforced via AST walker [`vibe_cading/tools/check_no_main_blocks.py`](vibe_cading/tools/check_no_main_blocks.py) + grep belt-and-braces.
-- **No `ocp_vscode` imports outside `vibe_cading/tools/view.py`.** CI-enforced.
+- **No `if __name__ == "__main__":` blocks under `vibe_cading/` (excluding `vibe_cading/tools/`) or `parts/`.** Model class files are pure class definitions; use [`vibe_cading/tools/render_png.py`](vibe_cading/tools/render_png.py) or [`vibe_cading/tools/render_3d.py`](vibe_cading/tools/render_3d.py) to preview models instead. CI-enforced via AST walker [`vibe_cading/tools/check_no_main_blocks.py`](vibe_cading/tools/check_no_main_blocks.py) + grep belt-and-braces.
+- **No `ocp_vscode` imports under `vibe_cading/` or `parts/`.** CI-enforced.
 - **`build.toml` registration is explicit.** Never auto-add a `[[build]]` entry for a new class — propose it in your PR description and let the maintainer/reviewer confirm before committing the change. The build manifest is intentional, not derived.
-- **Visual Contract Deliverable (CAD tasks).** Any PR introducing a new model class — or changing visible geometry (axis convention, hole pattern, dimensions affecting orientation) — must include a preview SVG (`visual_contracts/<YYYY-MM-DD>-<task-slug>_design_iso_ne.svg`, registered in `visual_contracts.toml`) generated via `python3 vibe_cading/tools/preview.py`. Numeric specs alone do not surface axis-orientation errors. See [vibe/references/step-and-validation.md](vibe/references/step-and-validation.md) for the full rule and rationale.
+- **Visual Contracts (CI-enforced for existing entries; optional for new Track 2 parts).** Existing entries in `visual_contracts.toml` must stay fresh (`python3 vibe_cading/tools/check_visual_contract_freshness.py --update` when intentionally changing an existing registered model's visible geometry). Adding new visual-contract SVGs is optional for everyday Track 2 parts — use `render_png.py --sheet` for visual verification. See [vibe/references/step-and-validation.md](vibe/references/step-and-validation.md).
 - **`tmp/` for scratch.** All ad-hoc debug scripts, parameter sweeps, gauge probes, and one-off STEP exports live in `tmp/` (gitignored). Never commit them.
 - **No inline-code-in-shell.** `python3 -c '<embedded body>'` and `bash -c '<embedded body>'` are disallowed — write a file in `tmp/` first. Quoting bugs and silently-truncated logic are a reliable failure mode.
 
@@ -127,11 +126,12 @@ Before opening a PR, validate locally:
 
 | Tool | When to use |
 |---|---|
-| `python3 vibe_cading/tools/preview.py <module.path.ClassName>` | Generate orthographic SVGs (top, front, left, iso_ne) to visually validate orientation and dimensions against drawings. |
-| `python3 vibe_cading/tools/view.py <module.path.ClassName>` | Push to the standalone OCP CAD Viewer (port 3939) for live 3D inspection. Supports `--demo` and `--assembly`. Needs a viewer server running via `python3 -m ocp_vscode --host 0.0.0.0` ([docs/viewer.md](docs/viewer.md)). |
+| `python3 vibe_cading/tools/render_png.py <module.path.ClassName> --sheet` | Render a headless 4-view Phong-shaded PNG contact sheet (`iso_ne`, `iso_sw`, `top`, `front`). Supports `--demo`, `--assembly`, and `--explode`. |
+| `python3 vibe_cading/tools/render_3d.py <module.path.ClassName>` | Generate a zero-server offline 3D WebGL `.html` viewer and/or binary `.glb` (`--format html\|glb\|both`). Supports `--demo`, `--assembly`, `--explode`, and `--export PATH.step` ([docs/viewer.md](docs/viewer.md)). |
+| `python3 vibe_cading/tools/preview.py <module.path.ClassName>` | Generate orthographic hidden-line SVGs (or wrap `--format sheet\|png\|html\|glb`) to visually validate orientation and dimensions against drawings. |
 | `python3 vibe_cading/tools/section_slicer.py` | Slice a part along an axis to verify internal features (blind holes, snap rings, counterbores) that external views can't show. |
 | `python3 vibe_cading/tools/boolean_diff.py <reference.step> <module.path.ClassName> --model` | Quantitative volume comparison against a reference STEP file. |
-| `python3 vibe_cading/tools/calibrate.py [all\|free\|slip\|press]` | Calibrate your `print_profiles_user.json` against a printed gauge (see `--help` for flags). |
+| `python3 vibe_cading/tools/calibrate.py [all\|free\|slip\|press\|profile]` | Calibrate your `print_profiles_user.json` against a printed gauge (see `--help` for flags). |
 | `python -m pytest tests/ -v` | Run the unit + smoke test suite. |
 
 ---
@@ -147,7 +147,7 @@ PRs are gated by two workflows. Both run on `pull_request` (read-only token, for
 3. AST check (`vibe_cading/tools/check_no_main_blocks.py`): no `__main__` blocks under `vibe_cading/` (excluding `vibe_cading/tools/`) or `parts/`.
 4. Dead-code AST check (`vibe_cading/tools/check_dead_code.py`): no unreachable statements or unresolved `self` attributes.
 5. Grep belt-and-braces for `__main__` blocks under `vibe_cading/` (excluding `vibe_cading/tools/`) or `parts/`.
-6. No `ocp_vscode` imports outside `vibe_cading/tools/view.py`.
+6. Zero `ocp_vscode` imports under `vibe_cading/` or `parts/`.
 7. MCP import isolation (`vibe_cading/tools/check_mcp_import_isolation.py` + grep twin): keeps `mcp` / `vibe_cading.mcp` isolated from library-only consumers.
 8. Backend isolation (`vibe_cading/tools/check_backend_isolation.py`): enforces zero `cadquery` / `build123d` imports in core geometry, protocols, `print_settings`, CLI tools, MCP, and `build.py`, plus zero backend/OCCT loading on clean subprocess import.
 9. `python -m pytest tests/ -v` — unit + smoke tests.

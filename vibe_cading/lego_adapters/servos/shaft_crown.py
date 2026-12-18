@@ -22,9 +22,9 @@ traces a sinusoid as a function of angle, with two peaks at 90° and 270°.
 Printed orientation: spline-socket face (Z=0) on the print bed.
 No supports needed.
 
-Run directly to preview in OCP Viewer::
+Preview via::
 
-    python3 shaft_crown.py
+    python3 vibe_cading/tools/render_3d.py vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown
 """
 
 from __future__ import annotations

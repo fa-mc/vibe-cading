@@ -93,6 +93,7 @@ LAYER_B_MODULES: tuple[str, ...] = (
     "vibe_cading.tools.preview",
     "vibe_cading.tools.dfam_check",
     "vibe_cading.tools.render_png",
+    "vibe_cading.tools.render_3d",
     "vibe_cading.tools.step_primitives",
     "vibe_cading.mcp.tools",
 )

@@ -16,16 +16,22 @@ section to the new version and date.
 ## [Unreleased]
 
 ### Added
+- `vibe_cading/tools/render_3d.py` — zero-server, zero-CDN offline 3D HTML5 WebGL viewer and binary glTF 2.0 (`.glb`) exporter (pure stdlib + `Solid.tessellate()`, supporting `--demo`, `--assembly`, `--explode`, `--format html|glb|both`, and `--export PATH.step`; runs identically in CadQuery and zero-CadQuery `build123d` environments).
+- `vibe_cading/tools/model_loader.py`: added `load_demo()`, `demo=True` support on `load_target_pieces()` / `load_target_solid()`, and `export_pieces_step()`; wired `--demo` into `render_png.py` and `--demo` / `--format html|glb` / `--export` into `preview.py`.
 - `ProfileCalibrationGauge` (`vibe_cading/mechanical/calibration/profile_calibration_gauge.py`) — all-in-one printable M3-screw calibration block (`2.80 .. 3.55 mm` at `0.05 mm` Ø step across two 8-hole rows for `press`/`slip`/`free` radial + `Z+0.00 .. Z+0.60 mm` layer-aligned socket-head counterbore verification row, opt-in `include_slot=True` Technic cross-slot row for `slip.slot`, and `fine_stage()` factory), plus `calibrate.py profile` single-pass atomic multi-knob CLI support (with `--shank-diameter`, `--slot-built-radial` arm-width compensation, and explicit opt-in `--axial`).
 - `vibe_cading/tools/dfam_check.py` — automated DfAM-FDM B-Rep printability verification CLI and library (`topology`, `C1` overhangs, `C2` bridge spans, `C3` wall/pin/floor thickness, `C3b` small holes, `C4` layer-grid alignment, `C5` floating islands).
 - `vibe_cading/tools/render_png.py` — reusable headless VTK Phong-shaded PNG and multi-view contact-sheet renderer (`--sheet`, `--explode`), factored out of `gen_gallery.py`.
 - Unified target loading in `vibe_cading/tools/model_loader.py` (`load_assembly`, `explode_pieces`, `load_target_pieces`, `load_target_solid`) and in-memory analysis seams on `step_summary`, `hole_finder`, `face_catalog`, `section_slicer`, and `boolean_diff`.
-- `preview.py` enhancements: `export_previews_for_solid`, `--assembly`, `--explode`, `--annotate`, `--format {svg,png,sheet,both}`, and `.step` support.
+- `preview.py` enhancements: `export_previews_for_solid`, `--assembly`, `--explode`, `--annotate`, `--format {svg,png,sheet,both,html,glb}`, `--demo`, `--export`, and `.step` support.
 - `vibe-cading-engine` MCP tool-contract `1.1`: single-build `compile_model` with `geometry_summary` + `png`/`sheet` `ImageContent` attachments, plus `inspect_model`, `section_model`, and `check_interference`.
 
 ### Changed
+- **Chat-native visual verification & lighter Track 2 workflow:** replaced the standing Live OCP Viewer push requirement with headless shaded PNG contact sheets (`render_png.py --sheet`) plus optional zero-server 3D HTML/GLB previews (`render_3d.py`), made Track 2 design briefs and new visual-contract SVGs optional, and replaced Track 2's formal brief+SVG Human Design Gate with lightweight chat alignment + explicit go-ahead before coding (keeping formal briefs, pre-code review, and the Human Design Gate required for Track 3 architecture/multi-part assemblies, and keeping existing `visual_contracts.toml` rows CI-enforced).
 - `vibe_cading/print_settings.py` and `vibe_cading/tools/calibrate.py`: support `${XDG_CONFIG_HOME:-~/.config}/vibe-cading/print_profiles_user.json` as a fallback shared user-profile location (after `VIBE_PRINT_PROFILES_USER_PATH`, cwd, and repo root) so git worktrees share calibrated tolerances without symlinks; `calibrate.py` now reads/writes the resolved file (defaulting to the XDG path when invoked from a linked worktree with no existing user file).
 - Repo ignores and excludes: exclude `/.worktrees/` in `.gitignore`, `.dockerignore`, `.flake8`, and `pytest.ini` for in-repo isolated git worktrees.
+
+### Removed
+- **Breaking (`0.6.0`):** removed `vibe_cading/tools/view.py`, `vibe/commands/view.md`, `vibe/commands/view-web.md`, and `ocp_vscode` from `docker/Dockerfile` and `docker/compose.yaml` (replaced by `vibe_cading/tools/render_png.py --sheet`, `vibe_cading/tools/render_3d.py`, and `vibe/commands/view-3d.md`); tightened `.github/workflows/ci.yml` to forbid any `ocp_vscode` import under `vibe_cading/` or `parts/`.
 
 ### Fixed
 - `TeardropHole` (`vibe_cading/mechanical/holes.py`): build a single closed tangent 2D teardrop profile instead of invalid wire `.union()`.

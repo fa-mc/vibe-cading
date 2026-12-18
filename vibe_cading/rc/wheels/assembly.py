@@ -168,7 +168,7 @@ def assemble(
     profile: ProfileSpec = None,
     **spec_overrides: Any,
 ) -> list[AssemblyPiece]:
-    """Build colour-coded ``(solid, name, color)`` tuples for ``view.py --assembly``."""
+    """Build colour-coded ``(solid, name, color)`` tuples for ``--assembly`` previews."""
     wheel = RcWheel(
         preset=preset,
         hub_interface=hub_interface,

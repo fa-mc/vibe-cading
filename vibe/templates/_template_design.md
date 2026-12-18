@@ -20,15 +20,11 @@
 ### Coordinate system
 <!-- For CAD tasks: origin (0, 0, 0), axis directions, print frame, and visual source grounding the orientation (or explicit statement if symmetric/conventional). -->
 
-### Visual contract (CAD tasks)
-<!-- REQUIRED for new CAD model classes and tasks changing visible geometry.
-     See vibe/references/step-and-validation.md. Embed the co-located iso_ne preview SVG immediately below.
-     Optional for refactors / internal API changes / non-CAD tasks. -->
+### Visual contract (optional)
+<!-- Optional for Track 3 briefs when byte-pinned HLR regression coverage is desired.
+     See vibe/references/step-and-validation.md. If committed, register in visual_contracts.toml. -->
 
-![Design preview — iso_ne](../../visual_contracts/<YYYY-MM-DD>-<task-slug>_design_iso_ne.svg)
-
-<!-- Optional additional views for asymmetric or hole-pattern-bearing geometry:
-     ![top](../../visual_contracts/<slug>_design_top.svg)  ![front](../../visual_contracts/<slug>_design_front.svg) -->
+<!-- ![Design preview — iso_ne](../../visual_contracts/<YYYY-MM-DD>-<task-slug>_design_iso_ne.svg) -->
 
 ### Alternatives rejected
 <!-- - Option X: rejected because ... -->
@@ -89,14 +85,13 @@
 ## Sign-Off
 
 ### Pre-Implementation Gates
-- [ ] **Pre-code Independent Reviewer** *(required for large architectural / shared-contract / multi-PR briefs; mark N/A for everyday part / feature)* — verdict appended below
-- [ ] **Human Design Gate** *(required before coding non-trivial tasks; visual contract `_iso_ne.svg` embedded and reviewed for CAD tasks)*
+- [ ] **Pre-code Independent Reviewer** *(required for Track 3 architectural / shared-contract / multi-part assembly / multi-PR briefs)* — verdict appended below
+- [ ] **Human Design Gate** *(required before coding Track 3 tasks)*
 
 ### Implementation & Verification
 - [ ] All Implementation Plan tasks completed (`[x]`)
-- [ ] Visual contract SVG regenerated from implemented class & registered in `visual_contracts.toml` *(if CAD task)*
-- [ ] Validation & tests passed — summary: <!-- e.g. "N/N tests pass, dfam_check 7/7, build.py 19/19" -->
-- [ ] Live viewer push & screenshot proof confirmed *(if model/geometry changed)*
+- [ ] Shaded PNG sheet (`render_png.py --sheet`) visually inspected *(+ `render_3d.py` HTML/GLB if interactive 3D requested, and any existing `visual_contracts.toml` rows refreshed if modified)*
+- [ ] Validation & tests passed — summary: <!-- e.g. "N/N tests pass, dfam_check PASS, build.py 19/19" -->
 
 ### Post-Implementation / PR Review
 - [ ] **Independent Reviewer** (fresh-context PR diff review via `vibe/agents/reviewer.md`) — verdict: <!-- APPROVE | APPROVE WITH COMMENTS -->
