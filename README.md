@@ -102,7 +102,7 @@ and four runnable demos under [`examples/`](examples/).
 
 ## Quick start
 
-Run inside the provided **Docker container** ([`docker/compose.yaml`](docker/compose.yaml) — Python 3.11 + CadQuery) or in a local Python 3.11+ environment with `cadquery` installed:
+Run inside the provided **Docker container** ([`docker/compose.yaml`](docker/compose.yaml) — Python 3.11 + legacy CadQuery default, or the zero-CadQuery `build123d` Docker stage below) or in a local Python 3.11+ environment with `build123d` or `cadquery` installed:
 
 1. Clone the repo:
    ```bash
