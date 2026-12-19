@@ -27,7 +27,7 @@ this file overrides it.
 | [`vibe/references/`](vibe/references/) | On-demand detailed references (CAD pitfalls, STEP/visual contracts, viewer/demos, git/PR policy) — read when triggered by the task. |
 | [`vibe/agents/reviewer.md`](vibe/agents/reviewer.md) | Sole shipped subagent persona (`strong` tier) — fresh-context adversarial verifier for PRs, large architectural briefs, and instruction-graph edits. |
 | [`vibe/commands/`](vibe/commands/) | Reusable command recipes (preview, view-3d, section, step-analyze, diff, build, init-workspace). |
-| [`vibe/skills/`](vibe/skills/) | Modeling-tool-agnostic design skills (e.g. `dfam-fdm` — design for FDM printing). Each has a `SKILL.md` entry and tool-specific adapters under `references/stacks/`. |
+| [`vibe/skills/`](vibe/skills/) | Modeling-tool-agnostic design skills (`dfam-fdm`, `structural-integrity`, `material-selection`, `parametric-design-ux`, `mesh-remix`). Each has a `SKILL.md` entry and optional tool-specific adapters under `references/stacks/`. |
 | [`vibe/templates/`](vibe/templates/) | Design-brief and optional requirements templates. |
 | [`docs/agentic-workflow.md`](docs/agentic-workflow.md) | Full workflow specification (Main Agent + Independent Reviewer + ad-hoc Scouts/Workers). |
 
