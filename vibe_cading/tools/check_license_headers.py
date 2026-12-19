@@ -1,50 +1,64 @@
 #!/usr/bin/env python3
-"""License-header gate for ``vibe_cading/``, ``tools/``, and ``examples/``.
+# SPDX-License-Identifier: Apache-2.0
+"""License-header gate for ``vibe_cading/`` and ``examples/``.
 
-Per ``CONTRIBUTING.md`` §1 ("License & CLA"), every new Python file
-in ``vibe_cading/`` or ``tools/`` must carry the AGPLv3 header at the
-top of the file.  Empty ``__init__.py`` files are exempt.
+Per ``CONTRIBUTING.md`` §1 ("License"), every new Python file in
+``vibe_cading/`` (including ``vibe_cading/tools/``) must carry the Apache-2.0
+SPDX header near the top of the file (within the first 5 lines).  Empty
+``__init__.py`` files are exempt.
 
-``examples/*.py`` is also walked — the release teaching surface ships
-under AGPLv3 alongside the library it demonstrates (non-recursive: the
-four example scripts sit directly under ``examples/``; subpackages are
-not part of the v1 surface).
+``examples/*.py`` is also walked — the release teaching surface ships under
+Apache-2.0 alongside the library it demonstrates (non-recursive: the four
+example scripts sit directly under ``examples/``; subpackages are not part of
+the v1 surface).
 
-``parts/`` is intentionally NOT walked — project-specific end-products
-under ``parts/`` are not the OSS library distribution surface.
-Contributors are still welcome to add the header on a per-file basis
-for clarity, but it is not enforced.
+``parts/`` is intentionally NOT walked — project-specific end-products under
+``parts/`` are not the OSS library distribution surface.  Contributors are
+still welcome to add the header on a per-file basis for clarity, but it is not
+enforced.
 
-``experiments/`` is intentionally NOT walked — R&D code carries no
-release contract.
+``experiments/`` is intentionally NOT walked — R&D code carries no release
+contract.
 """
-import glob
+from pathlib import Path
 import sys
 
-HEADER_SNIPPET = "vibe-cading is free software: you can redistribute it and/or modify"
+HEADER_SNIPPET = "SPDX-License-Identifier: Apache-2.0"
+HEADER_SCAN_LINES = 5
+REPO_ROOT = Path(__file__).resolve().parents[2]
+SCAN_PATTERNS = ("vibe_cading/**/*.py", "examples/*.py")
 
 
-def check_headers():
-    missing = []
-    for pattern in ("vibe_cading/**/*.py", "tools/**/*.py", "examples/*.py"):
-        for file_path in glob.glob(pattern, recursive=True):
-            if file_path.endswith("__init__.py"):
-                with open(file_path, "r", encoding="utf-8") as f:
-                    if not f.read().strip():
-                        continue
-            with open(file_path, "r", encoding="utf-8") as f:
-                content = f.read()
-                if HEADER_SNIPPET not in content:
-                    missing.append(file_path)
+def find_missing_headers(root: Path = REPO_ROOT) -> tuple[int, list[str]]:
+    """Return ``(checked_count, missing_relative_paths)`` under ``root``."""
+    checked = 0
+    missing: list[str] = []
+    for pattern in SCAN_PATTERNS:
+        for file_path in sorted(root.glob(pattern)):
+            if not file_path.is_file():
+                continue
+            content = file_path.read_text(encoding="utf-8")
+            if file_path.name == "__init__.py" and not content.strip():
+                continue
+            checked += 1
+            head = "\n".join(content.splitlines()[:HEADER_SCAN_LINES])
+            if HEADER_SNIPPET not in head:
+                missing.append(file_path.relative_to(root).as_posix())
+    return checked, missing
 
+
+def check_headers(root: Path = REPO_ROOT) -> None:
+    checked, missing = find_missing_headers(root)
+    if checked == 0:
+        print(f"ERROR: no Python files found to check under {root}.")
+        sys.exit(1)
     if missing:
-        print("The following files are missing the AGPLv3 license header:")
+        print("The following files are missing the Apache-2.0 SPDX license header:")
         for m in missing:
             print(f"  - {m}")
         sys.exit(1)
-    else:
-        print("All Python files have the AGPLv3 license header.")
-        sys.exit(0)
+    print(f"All {checked} Python files have the Apache-2.0 SPDX license header.")
+    sys.exit(0)
 
 
 if __name__ == "__main__":

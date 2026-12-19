@@ -397,11 +397,9 @@ arg, change a type or required-ness, change a field's meaning) bumps the
   ([`check_mcp_import_isolation.py`](../vibe_cading/tools/check_mcp_import_isolation.py)
   and [`check_backend_isolation.py`](../vibe_cading/tools/check_backend_isolation.py))
   enforce this so a plain `import vibe_cading` never drags the SDK or a CAD kernel.
-- **AGPL §13.** The stdio transport is intentionally **not** an AGPL §13
-  network-interaction surface (no network listener, single-tenant local trust).
-  Adding any HTTP/SSE/WebSocket transport *would* engage §13 and require a
-  Corresponding-Source offer to remote users — do not add one without that
-  licensing call.
+- **Local stdio trust boundary.** The stdio transport uses stdin/stdout only
+  (no network listener, single-tenant local trust). Do not add an HTTP, SSE, or
+  WebSocket listener without an explicit security/auth design review.
 
 **Further reading:** [requirements](design_plans/2026-06-18-mcp-subpackage_req.md)
 · [design](design_plans/2026-06-18-mcp-subpackage_design.md)

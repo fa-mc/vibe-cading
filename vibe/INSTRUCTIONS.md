@@ -156,5 +156,5 @@ Full specification: [docs/agentic-workflow.md](../docs/agentic-workflow.md). Thi
 
 ### Licensing & Open Source
 
-- **AGPLv3 Headers:** Every new `.py` file under `vibe_cading/` (including `vibe_cading/tools/`) and `examples/` MUST carry the AGPLv3 header at top (CI-enforced via `vibe_cading/tools/check_license_headers.py`; empty `__init__.py` exempt; `parts/` optional).
+- **Apache-2.0 SPDX Headers:** Every new `.py` file under `vibe_cading/` (including `vibe_cading/tools/`) and `examples/` MUST carry `# SPDX-License-Identifier: Apache-2.0` near the top of the file (CI-enforced via `vibe_cading/tools/check_license_headers.py`; empty `__init__.py` exempt; `parts/` optional).
 - **Release Versioning:** `pyproject.toml` `[project].version` is the SemVer source of truth (`vibe_cading.__version__`), bumped in the **same PR** that changes public API; `vibe_cading.__commit__` is build provenance. Full process: [docs/releasing.md](../docs/releasing.md).

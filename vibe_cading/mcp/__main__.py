@@ -1,17 +1,4 @@
-# This file is part of vibe-cading.
-#
-# vibe-cading is free software: you can redistribute it and/or modify
-# it under the terms of the GNU Affero General Public License as
-# published by the Free Software Foundation, either version 3 of the
-# License, or (at your option) any later version.
-#
-# vibe-cading is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU Affero General Public License for more details.
-#
-# You should have received a copy of the GNU Affero General Public License
-# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+# SPDX-License-Identifier: Apache-2.0
 
 """``python -m vibe_cading.mcp`` entry point (R1/R6).
 
@@ -32,14 +19,10 @@ body runs directly under ``python -m``), so it does not trip
 ``check_no_main_blocks.py`` — and this docstring deliberately avoids spelling
 out the literal guarded form, which the grep belt-and-braces twin would match.
 
-> **AGPL §13 posture.**  The stdio transport is intentionally **not** an AGPL
-> §13 network-interaction surface — stdin/stdout is not "interacting through a
-> computer network", there is no network listener, and the server is
-> single-tenant local-trust, so §13's remote-source-offer obligation is not
-> engaged.  Any *future* HTTP/SSE/WebSocket transport (which the ``uvicorn`` /
-> ``starlette`` already in the ``mcp`` dependency tree make trivially reachable)
-> WOULD engage §13 and require a Corresponding-Source offer to remote users —
-> do not add one without that licensing call.
+> **Local stdio trust boundary.**  The stdio transport uses stdin/stdout only
+> (no network listener, single-tenant local trust).  Do not add an HTTP, SSE,
+> or WebSocket transport without an explicit security and authentication design
+> review.
 
 > **SDK surface** — verified live against ``mcp 1.28.0`` (``mcp>=1,<2``):
 > ``mcp.server.stdio.stdio_server()`` is an async context manager yielding

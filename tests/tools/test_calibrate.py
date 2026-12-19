@@ -4,7 +4,7 @@ Covers the design's 28-row Tests table for the helper itself (test
 rows 1–21 and 26; gauge geometry rows 22–23 in
 ``tests/mechanical/test_calibration_gauges.py``; refactor rows 24–25
 in ``tests/test_metric_nut.py``; license/third-party rows 27–28 are
-covered by ``tools/check_license_headers.py`` and the
+covered by ``vibe_cading/tools/check_license_headers.py`` and the
 no-third-party-imports check at the bottom of this file).
 """
 

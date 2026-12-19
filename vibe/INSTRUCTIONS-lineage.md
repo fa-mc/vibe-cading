@@ -282,3 +282,20 @@ verification checks aligns `vibe-cading`'s open-source value with shareable
 parametric design hosts: `vibe-cading` acts as the durable engineering-skills and
 generator SDK while downstream web/customization services expose safe,
 tolerance-calibrated Designs to non-CAD users.
+
+## Permissive License Transition (`AGPL-3.0-or-later` → `Apache-2.0`) & CLA Retirement
+
+*Changed 2026-12-18 (explicit human policy sign-off).* Transitioned `vibe-cading`
+from `AGPL-3.0-or-later` to `Apache-2.0` (adding root `NOTICE`, updating
+`pyproject.toml` to `0.7.0` / `Apache-2.0`, switching `.py` headers and
+`vibe_cading/tools/check_license_headers.py` to `# SPDX-License-Identifier: Apache-2.0`,
+and retiring `CLA.md`, `signatures/`, and `.github/workflows/cla.yml`).
+
+*Why:* A verified `git log` + `git blame` audit on `HEAD` confirmed zero surviving
+external-contributor lines (`RSon130` and `xing-cqkd` contributions had already
+been removed in PRs #102 and #114). Moving Core to `Apache-2.0` lets creators and
+downstream services safely import Core SDK primitives, cutters, and skills into
+both open-source and proprietary/commercial designs without copyleft friction,
+while retaining patent grant/retaliation (§3), trademark protection (§6),
+attribution (`NOTICE`, §4(d)), and built-in inbound = outbound contributions (§5)
+that retire the CLA workflow cleanly.
