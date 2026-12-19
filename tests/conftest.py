@@ -16,12 +16,15 @@ if str(_REPO_ROOT) not in sys.path:
 
 @pytest.fixture(autouse=True)
 def _isolate_user_profile_env(tmp_path, monkeypatch):
-    """Isolate tests from host XDG / env user-profile overrides.
+    """Isolate tests from host ``local/``, XDG, and ``.env`` user-config overrides.
 
-    Prevents a developer's machine-wide
-    ``~/.config/vibe-cading/print_profiles_user.json`` or ambient
-    ``VIBE_PRINT_PROFILES_USER_PATH`` from leaking into unrelated tests.
-    Individual tests can still override either variable via ``monkeypatch``.
+    Sets ``VIBE_PRINT_PROFILES_USER_PATH`` and ``VIBE_PRESETS_PATH`` to ``""``
+    rather than deleting them so ``vibe_cading._env.load_env_file()``
+    (``os.environ.setdefault``) cannot re-inject paths from a developer's
+    ``.env``. Individual tests can still override any variable via
+    ``monkeypatch``.
     """
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "_isolated_xdg"))
-    monkeypatch.delenv("VIBE_PRINT_PROFILES_USER_PATH", raising=False)
+    monkeypatch.setenv("VIBE_USER_CONFIG_DIR", str(tmp_path / "_isolated_local"))
+    monkeypatch.setenv("VIBE_PRINT_PROFILES_USER_PATH", "")
+    monkeypatch.setenv("VIBE_PRESETS_PATH", "")

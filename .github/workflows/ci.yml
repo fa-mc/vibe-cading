@@ -130,7 +130,7 @@ jobs:
             tests/mcp/test_tool_contract_snapshot.py \
             -v
 
-  # Build smoke + in-memory topology check + visual/reference contract gates.
+  # Visual and reference contract gates (topology checks moved to tests/test_topology.py).
   build-and-contracts:
     runs-on: ubuntu-latest
     steps:
@@ -142,24 +142,6 @@ jobs:
           cache-dependency-path: requirements-ci.txt
       - name: Install CI dependencies
         run: pip install -r requirements-ci.txt
-      - name: Build smoke + Topology check
-        # Builds every [[build]] entry in build.toml to output/ (gitignored),
-        # enforces Apache-2.0 SPDX headers via check_license_headers.py, and validates
-        # solid contiguity in-memory via check_topology.check_workplane —
-        # avoiding 19 separate CadQuery process startups and duplicate rebuilds.
-        #
-        # FR3 allowlist: per-target --ignore-override entries keyed by FQ class
-        # path. Every override carries a why-comment so a future contributor
-        # removing the assembly notices the stale entry.
-        run: |
-          python build.py --check-topology \
-            --ignore-override vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountAssembly=1 \
-            --ignore-override experiments.slipper_gear.directional.steep.SlipperGearSteep=5 \
-            --ignore-override vibe_cading.mechanical.hinge.PrintInPlaceHinge=1
-          # Allowlist rationale:
-          # - ServoMountAssembly (=1): ServoMountBase + ServoMountClamp (2 bodies).
-          # - SlipperGearSteep (=5): plate + ring + 4 spring parts (6 bodies).
-          # - PrintInPlaceHinge (=1): leaf_a + leaf_b (2 bodies).
       - name: Visual contract freshness
         # Regenerates every tracked CadQuery design SVG registered in visual_contracts.toml
         # (batched per distinct (model, params) pair) and byte-compares against
@@ -191,10 +173,13 @@ jobs:
             tests/test_geometry.py \
             tests/test_backend_isolation.py \
             tests/test_build123d_pilot.py \
+            tests/test_topology.py \
             tests/test_tolerance_profile.py \
             tests/tools/test_surface_diff.py \
             tests/tools/test_dfam_check.py \
             tests/tools/test_render_3d.py \
+            tests/tools/test_presets.py \
+            tests/tools/test_export.py \
             tests/mcp/test_tools.py \
             -v
       - name: Visual contract freshness (build123d backend)

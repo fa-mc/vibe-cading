@@ -77,7 +77,7 @@ next. Rule IDs refer to [`references/materials.md`](references/materials.md).
 5. **ToleranceProfile mapping (`MAT7`).** Map the selected filament to an active
    `ToleranceProfile` key from [`vibe_cading/print_profiles.json`](../../../vibe_cading/print_profiles.json)
    or a calibrated user key (`<machine>__<material>[__<brand>]` in
-   `print_profiles_user.json`). If no matching key exists, do **not** let an
+   `local/print_profiles_user.json`). If no matching key exists, do **not** let an
    unknown name fall back to `fdm_standard` with a warning — confirm with the
    user whether to pick an existing profile or calibrate one with
    [`vibe_cading/tools/calibrate.py`](../../../vibe_cading/tools/calibrate.py).

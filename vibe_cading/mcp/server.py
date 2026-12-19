@@ -10,7 +10,7 @@ It concentrates *all* SDK ceremony so ``tools.py`` / ``context.py`` /
 ``contract.py`` stay SDK-free and unit-testable:
 
 * It builds the low-level ``mcp.server.Server``.
-* It registers the seven tools from ``tools.TOOLS`` via the SDK's
+* It registers the eight tools from ``tools.TOOLS`` via the SDK's
   ``@server.list_tools()`` / ``@server.call_tool()`` decorators.
 * It owns the **one** ``try/except`` that converts a handler's plain-dict
   return or raised exception into the MCP wire envelope — a
@@ -109,7 +109,7 @@ def _dispatch(handler: Any, args: dict[str, Any]) -> types.CallToolResult:
 
 
 def build_server() -> Server:
-    """Construct the MCP ``Server`` with the seven engine tools registered.
+    """Construct the MCP ``Server`` with the eight engine tools registered.
 
     Returns the configured low-level ``Server``; ``__main__.py`` drives it over
     stdio.  Factored out so the smoke / contract-snapshot tests can introspect

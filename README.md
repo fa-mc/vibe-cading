@@ -128,11 +128,11 @@ Run inside the provided **Docker container** ([`docker/compose.yaml`](docker/com
    Details and options: [docs/viewer.md](docs/viewer.md).
 5. **Before your first print**, calibrate the slip fit for your printer + material:
    print the axle gauge and run `python3 vibe_cading/tools/calibrate.py slip` — it
-   writes the measured `slip.radial` into your gitignored `print_profiles_user.json`
+   writes the measured `slip.radial` into your gitignored `local/print_profiles_user.json`
    so Lego pins and axles fit. (Why it matters, plus the other knobs:
    [docs/print-tolerances.md](docs/print-tolerances.md).)
 
-→ Full dev environment, the local test/lint/build loop (`python build.py`), and
+→ Full dev environment, the local test/lint/export loop (`vibe_cading/tools/export.py`), and
 adding your own parts: **[CONTRIBUTING.md](CONTRIBUTING.md)**.
 
 **Just want the library in your own project?** It's on PyPI:
@@ -189,7 +189,7 @@ Printed fits are printer- and material-dependent. vibe-cading keeps real-world
 *nominal* geometry fixed and carries the per-machine clearance separately in a
 **tolerance profile** — `fdm_standard`, `resin_precise`, `cnc`, and `petg` ship in-repo,
 selected via `PRINT_PROFILE` and overridable per-machine in a gitignored
-`print_profiles_user.json`.
+`local/print_profiles_user.json`.
 
 `slip.radial` (the Lego-axle slip fit) is the one knob almost everyone re-tunes;
 calibrate it by printing a gauge and running `python3 vibe_cading/tools/calibrate.py slip`.

@@ -1,184 +1,76 @@
-# ── Build configuration ───────────────────────────────────────────────────────
-# Each [[build]] entry generates one STEP file under output/.
-# "model"  : full dotted import path to the class (e.g. vibe_cading.<sub>.<Class>
-#            for library content, or parts.<vehicle>.<file>.<Class> for
-#            project-specific end-products).
-# "output" : path under output/ for the generated STEP file
-# "params" : keyword arguments passed to the class __init__
+# ── Public example preset registry ────────────────────────────────────────────
+# Curated OSS library presets demonstrating the [presets.<id>] schema used by
+# `vibe_cading/tools/export.py`, `vibe_cading/tools/check_topology.py --config`,
+# and MCP (`list_presets` / `compile_model(preset=...)`).
+#
+# Personal, printer-calibrated, and experimental presets belong in gitignored
+# `local/presets.toml` (shared across linked `.worktrees/<slug>` worktrees;
+# override with `VIBE_PRESETS_PATH`). Entries in `local/presets.toml` with the
+# same ID cleanly override entries here.
+#
+# Export a single preset on demand (no batch `output/` dump):
+#   python3 vibe_cading/tools/export.py --list
+#   python3 vibe_cading/tools/export.py --preset technic_beam_5stud --format stl
 # ─────────────────────────────────────────────────────────────────────────────
 
-# ── Technic axle → bearing sleeve adapters (Lego↔non-Lego bridge) ─────────────
-
-[[build]]
-model  = "vibe_cading.lego_adapters.technic_axle_to_bearing_sleeve.TechnicAxleToBearingSleeve"
-output = "technic_ball_bearing/axle_sleeve_5mm_id.step"
-[build.params]
-bearing_id       = 5.0
-length           = 2.5
-flange_od        = 7.0
-flange_thickness = 0.8
-
-[[build]]
-model  = "vibe_cading.lego_adapters.technic_axle_to_bearing_sleeve.TechnicAxleToBearingSleeve"
-output = "technic_ball_bearing/axle_sleeve_8mm_id.step"
-[build.params]
-bearing_id       = 8.0
-length           = 3.0
-flange_od        = 10.5
-flange_thickness = 1.0
-
-# ── RC hex tire hubs ──────────────────────────────────────────────────────────
-
-# FreespinHexHub -> HexHubWithBearing swap approved by the human 2026-08-27
-# (see docs/design_plans/2026-08-25-rc-hex-hub-bearing_design.md). All-defaults
-# construction; explicit here for reference.
-[[build]]
-model  = "vibe_cading.rc.hex_hub_bearing.hex_hub_with_bearing.HexHubWithBearing"
-output = "rc/hex_hub_with_bearing.step"
-
-# ── Arrma Vorteks 223S (project-specific end-products) ────────────────────────
-
-[[build]]
-# Replaces the old parts.arrma_vorteks_223s.esc_mount.EscMount (2026-09-03) —
-# that was an unmeasured stub (plain notched plate, no holes); this is the
-# reverse-engineered replacement for the vehicle's actual BLX185 3S ESC/
-# receiver-box mount plate. Same output path — it is the same physical slot.
-model  = "vibe_cading.rc.arrma_223s_esc_mount.Arrma223sEscMount"
-output = "rc/vorteks_223s/esc_mount.step"
-[build.params]
-# all defaults — explicit here for reference
-base_thickness       = 7.0
-accessory_thickness  = 5.0
-material             = "petg"
-
-[[build]]
-model  = "parts.arrma_vorteks_223s.motor_mount_plate.MotorMountPlate"
-output = "xlego/motors/mount_plate_370.step"
-[build.params]
-gearbox_screw_size     = "M2.5"
-motor_screw_size       = "M3"
-motor_hole_dist        = 17.0
-motor_boss_clearance_diameter = 9.0
-material               = "PETG"
-
-# ── Slipper gear assemblies (R&D — sourced from experiments/) ─────────────────
-# Slipper gear designs are R&D experiments retained in repo for personal
-# iteration.  Not part of the OSS library surface; see
-# `.agents/plans/2026-05-13-pre-oss-models-structure_design.md` Round 3 §"Slipper
-# gear disposition" for rationale.
-
-[[build]]
-model  = "experiments.slipper_gear.directional.steep.SlipperGearSteep"
-output = "xlego/slipper_gear/slipper_gear_20t_assembly.step"
-[build.params]
-teeth          = 20
-
-# ── SG90 servo replacement-shaft + saver assembly (Lego adapter) ──────────────
-
-[[build]]
-model  = "vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown"
-output = "xlego/servos/shaft_crown_sg90.step"
-[build.params]
-servo_profile = "SG90"
-
-[[build]]
-model  = "vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown"
-output = "xlego/servos/shaft_crown_spmsa370.step"
-[build.params]
-servo_profile = "SPMSA370"
-
-[[build]]
-model  = "vibe_cading.lego_adapters.servos.shaft_body.ShaftBody"
-output = "xlego/servos/shaft_body.step"
-[build.params]
-# Uses generic default params
-
-[[build]]
-model  = "vibe_cading.lego_adapters.servos.shaft.Shaft"
-output = "xlego/servos/shaft.step"
-[build.params]
-# Uses generic default params
-
-
-[[build]]
-model  = "vibe_cading.lego_adapters.servos.sg90.servo_mount_half.ServoCase"
-output = "xlego/servos/sg90/servo_mount_half.step"
-[build.params]
-# Uses generic default params
-
-[[build]]
-model  = "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountAssembly"
-output = "xlego/servos/sg90/servo_mount_assembly.step"
-
-# ── Lego adapters — special-purpose primitives ───────────────────────────────
-
-[[build]]
-model  = "vibe_cading.lego_adapters.axle_to_pin_bore_adapter.AxleToPinBoreAdapter"
-output = "xlego/axle_to_pin_bore_adapter.step"
-[build.params]
-# No params required
-
-# TechnicPinHoleBushing — Technic pin hole to machine screw, one variant per
-# screw size. fit/bore_fit default to "slip" (see class docstring: a printed
-# and measured M3 unit showed shipped "press" radial values don't model
-# genuine interference on a real printer). `profile = "bambu_p1s__petg"` is
-# a maintainer-local scoped calibration key (print_profiles_user.json,
-# gitignored) — slip.radial=0.02 (retightened from an initial 0.04 after
-# the M2.5 unit still measured loose in both ID and OD) reproducing a
-# 4.76 mm OD without touching the shared "bambu_p1s" key's slip.radial=0.11
-# used by unrelated consumers (Lego axle-hole fits, bearing shaft cutouts).
-# On a fresh clone without that key, these fall back through
-# get_profile()'s default chain. `length=3.6` (shorter than the
-# BEAM_THICKNESS default) per these builds' intended use.
-# M4 omitted — test-printed and found unprintable (wall too thin; M4's
-# clearance bore is intrinsically close to the whole barrel OD, which is
-# fixed by the Lego pin hole). Still constructible programmatically via
-# `bore_nominal_diameter`, just not a registered build target.
-[[build]]
-model  = "vibe_cading.lego_adapters.technic_pin_hole_bushing.TechnicPinHoleBushing"
-output = "xlego/bushings/technic_pin_hole_bushing_m2.step"
-[build.params]
-bore_nominal_diameter = 2.2   # METRIC_SIZES["M2"]["clearance"]
-length                = 3.6
-profile               = "bambu_p1s__petg"
-
-[[build]]
-model  = "vibe_cading.lego_adapters.technic_pin_hole_bushing.TechnicPinHoleBushing"
-output = "xlego/bushings/technic_pin_hole_bushing_m2_5.step"
-[build.params]
-bore_nominal_diameter = 2.7   # METRIC_SIZES["M2.5"]["clearance"]
-length                = 3.6
-profile               = "bambu_p1s__petg"
-
-[[build]]
-model  = "vibe_cading.lego_adapters.technic_pin_hole_bushing.TechnicPinHoleBushing"
-output = "xlego/bushings/technic_pin_hole_bushing_m3.step"
-[build.params]
-# bore_nominal_diameter omitted — M3 (3.2 mm) is the class default
-length  = 3.6
-profile = "bambu_p1s__petg"
-
-# ── Lego Technic primitives (vibe_cading.lego.*) ──────────────────────────────
-
-[[build]]
-model  = "vibe_cading.lego.technic_beam.LegoTechnicBeam"
-output = "lego/technic_beam_5stud.step"
-[build.params]
+[presets.technic_beam_5stud]
+model = "vibe_cading.lego.technic_beam.LegoTechnicBeam"
+description = "5-stud Lego Technic beam (8 mm pitch)"
+tags = ["lego", "technic", "example"]
+format = "step"
+backend = "cadquery"
+notes = "Print flat on Z=0 bed; pin holes vertical along Z."
+[presets.technic_beam_5stud.params]
 length_in_studs = 5
 
-[[build]]
-model  = "vibe_cading.lego.technic_beam_perp.PerpendicularHolesLiftarm"
-output = "lego/perpendicular_holes_liftarm_5hole.step"
-[build.params]
+[presets.technic_perp_liftarm_5hole]
+model = "vibe_cading.lego.technic_beam_perp.PerpendicularHolesLiftarm"
+description = "5-hole Technic liftarm with alternating perpendicular holes"
+tags = ["lego", "technic", "example"]
+format = "step"
+backend = "cadquery"
+notes = "Print flat on Z=0 bed."
+[presets.technic_perp_liftarm_5hole.params]
 num_holes = 5
 
-# ── Mechanical Utilities ──────────────────────────────────────────────────────
-[[build]]
-model  = "vibe_cading.mechanical.hinge.PrintInPlaceHinge"
-output = "mechanical/hinge_print_in_place.step"
-[build.params]
+[presets.print_in_place_hinge]
+model = "vibe_cading.mechanical.hinge.PrintInPlaceHinge"
+description = "Compact 20x20 mm print-in-place hinge"
+tags = ["mechanical", "hinge", "print-in-place", "example"]
+format = "step"
+backend = "cadquery"
+notes = "Print flat on Z=0 bed; verify free-fit radial gap for your filament."
+[presets.print_in_place_hinge.params]
 leaf_a_length = 20.0
 leaf_b_length = 20.0
 width = 20.0
 thickness = 4.0
 knuckle_diameter = 10.0
+
+[presets.hex_hub_with_bearing]
+model = "vibe_cading.rc.hex_hub_bearing.hex_hub_with_bearing.HexHubWithBearing"
+description = "RC 12 mm hex wheel hub with bearing pocket"
+tags = ["rc", "hub", "example"]
+format = "step"
+backend = "cadquery"
+notes = "All defaults; confirm tolerance profile before exporting."
+
+[presets.arrma_223s_esc_mount]
+model = "vibe_cading.rc.arrma_223s_esc_mount.Arrma223sEscMount"
+description = "Arrma Vorteks 223S BLX185 ESC / receiver-box mount plate"
+tags = ["rc", "vorteks_223s", "petg", "example"]
+format = "step"
+backend = "cadquery"
+notes = "Pinned to material='petg'; override via --params material=<profile>."
+[presets.arrma_223s_esc_mount.params]
+base_thickness = 7.0
+accessory_thickness = 5.0
+material = "petg"
+
+[presets.cable_clip]
+model = "vibe_cading.mechanical.enclosures.cable_clip.CableClip"
+description = "Native build123d snap-in C-saddle cable clip (6 mm cable, M3 ears)"
+tags = ["mechanical", "enclosure", "build123d", "example"]
+format = "step"
+backend = "build123d"
+notes = "Requires optional build123d backend; zero CadQuery dependency."

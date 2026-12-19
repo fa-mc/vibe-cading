@@ -32,6 +32,7 @@ _FORBIDDEN_RUNTIME_ROOTS: tuple[str, ...] = ("cadquery", "build123d", "OCP")
 
 _SINGLE_FILES: tuple[str, ...] = (
     "vibe_cading/__init__.py",
+    "vibe_cading/_user_config.py",
     "vibe_cading/protocols.py",
     "vibe_cading/print_settings.py",
     "vibe_cading/mechanical/protocols.py",
@@ -48,7 +49,6 @@ _SINGLE_FILES: tuple[str, ...] = (
     "vibe_cading/rc/wheels/__init__.py",
     "vibe_cading/rc/wheels/faces/__init__.py",
     "vibe_cading/rc/wheels/faces/protocol.py",
-    "build.py",
 )
 
 _SCAN_DIRS: tuple[str, ...] = (
@@ -63,6 +63,7 @@ _ALLOW_LOCAL_BY_RELPATH: dict[str, frozenset[str]] = {
 
 LAYER_B_MODULES: tuple[str, ...] = (
     "vibe_cading",
+    "vibe_cading._user_config",
     "vibe_cading.geometry",
     "vibe_cading.protocols",
     "vibe_cading.print_settings",
@@ -76,6 +77,8 @@ LAYER_B_MODULES: tuple[str, ...] = (
     "vibe_cading.rc.wheels.hub_interfaces",
     "vibe_cading.rc.wheels.faces.protocol",
     "vibe_cading.tools.model_loader",
+    "vibe_cading.tools.presets",
+    "vibe_cading.tools.export",
     "vibe_cading.tools.preview",
     "vibe_cading.tools.dfam_check",
     "vibe_cading.tools.render_png",

@@ -603,3 +603,127 @@ def test_zero_cadquery_mcp_cable_clip_build123d():
     for art in r["artifacts"]:
         assert Path(art["path"]).exists()
 
+
+def test_list_presets_and_validation(tmp_path, monkeypatch):
+    """list_presets merges local over public and filters deterministically (zero CAD)."""
+    local_cfg = tmp_path / "local"
+    local_cfg.mkdir()
+    (local_cfg / "presets.toml").write_text(
+        """
+[presets.technic_beam_5stud]
+model = "vibe_cading.lego.technic_beam.LegoTechnicBeam"
+description = "Local override beam"
+tags = ["lego", "custom"]
+format = "stl"
+backend = "cadquery"
+[presets.technic_beam_5stud.params]
+length_in_studs = 7
+
+[presets.local_clip]
+model = "vibe_cading.mechanical.enclosures.cable_clip.CableClip"
+description = "Personal cable clip"
+tags = ["enclosure"]
+format = "stl"
+backend = "build123d"
+""".lstrip(),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("VIBE_USER_CONFIG_DIR", str(local_cfg))
+
+    all_res = T.list_presets({})
+    assert all_res["tool_contract_version"] == TOOL_CONTRACT_VERSION
+    assert all_res["count"] == len(all_res["presets"])
+    by_id = {p["id"]: p for p in all_res["presets"]}
+    assert by_id["technic_beam_5stud"]["source"] == "local"
+    assert by_id["technic_beam_5stud"]["params"]["length_in_studs"] == 7
+    assert by_id["local_clip"]["format"] == "stl"
+
+    only_bd = T.list_presets({"backend": "build123d"})
+    assert {p["id"] for p in only_bd["presets"]} == {"cable_clip", "local_clip"}
+
+    only_custom = T.list_presets({"tag": "custom"})
+    assert [p["id"] for p in only_custom["presets"]] == ["technic_beam_5stud"]
+
+    only_q = T.list_presets({"query": "local override beam"})
+    assert [p["id"] for p in only_q["presets"]] == ["technic_beam_5stud"]
+
+    for bad_args in (
+        {"source": "bogus"},
+        {"backend": "blender"},
+        {"tag": 123},
+        {"query": ["x"]},
+    ):
+        with pytest.raises(T._ToolError) as exc:
+            T.list_presets(bad_args)
+        assert exc.value.error_code == "bad_params"
+
+
+def test_compile_model_preset_validation_errors():
+    """compile_model rejects neither/both target, bad preset type, and unknown preset."""
+    for bad_args in (
+        {},
+        {"class_path": _REAL_FQN, "preset": "technic_beam_5stud"},
+        {"preset": ""},
+        {"preset": 123},
+        {"class_path": ""},
+        {"class_path": _REAL_FQN, "preset": ""},
+    ):
+        with pytest.raises(T._ToolError) as exc:
+            T.compile_model(bad_args)
+        assert exc.value.error_code == "bad_params"
+
+    with pytest.raises(T._ToolError) as exc:
+        T.compile_model({"preset": "no_such_preset_id"})
+    assert exc.value.error_code == "preset_not_found"
+
+
+def test_compile_model_preset_preserves_typed_list_param(tmp_path, monkeypatch):
+    """compile_model(preset=...) bypasses stringify/reparse so list params survive intact."""
+    pytest.importorskip("cadquery")
+    from vibe_cading.lego import technic_beam_perp
+
+    seen_hole_axes: list[object] = []
+    orig_init = technic_beam_perp.PerpendicularHolesLiftarm.__init__
+
+    def _spy_init(self, *args, **kwargs):
+        seen_hole_axes.append(kwargs.get("hole_axes"))
+        return orig_init(self, *args, **kwargs)
+
+    monkeypatch.setattr(technic_beam_perp.PerpendicularHolesLiftarm, "__init__", _spy_init)
+
+    user_presets = tmp_path / "presets.toml"
+    user_presets.write_text(
+        """
+[presets.perp_list_test]
+model = "vibe_cading.lego.technic_beam_perp.PerpendicularHolesLiftarm"
+description = "Test preset with list-typed hole_axes"
+format = "stl"
+backend = "cadquery"
+[presets.perp_list_test.params]
+num_holes = 3
+hole_axes = ["perp", "main", "perp"]
+""".lstrip(),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("VIBE_PRESETS_PATH", str(user_presets))
+
+    r = T.compile_model({"preset": "perp_list_test"})
+    assert seen_hole_axes == [["perp", "main", "perp"]]
+    assert isinstance(seen_hole_axes[0], list)
+    assert r["tool_contract_version"] == TOOL_CONTRACT_VERSION
+    assert r["preset"] == "perp_list_test"
+    assert [a["format"] for a in r["artifacts"]] == ["stl"]
+    assert Path(r["artifacts"][0]["path"]).exists()
+    assert r["geometry_summary"]["solids"] == 1
+
+
+def test_compile_model_preset_cable_clip_build123d():
+    """compile_model(preset='cable_clip') runs in zero-CadQuery build123d environments."""
+    pytest.importorskip("build123d")
+    r = T.compile_model({"preset": "cable_clip", "outputs": ["step"]})
+    assert r["tool_contract_version"] == TOOL_CONTRACT_VERSION
+    assert r["preset"] == "cable_clip"
+    assert r["geometry_summary"]["solids"] == 1
+    assert r["geometry_summary"]["topology_ok"] is True
+    assert Path(r["artifacts"][0]["path"]).exists()
+

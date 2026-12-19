@@ -11,10 +11,10 @@
     fused into one printed body, with tolerance-profile-driven fit grades on
     both the axle-clearance bore and the bearing pocket (see
     ``docs/design_plans/2026-08-25-rc-hex-hub-bearing_design.md``). This
-    class is kept for backward compatibility with its existing ``build.toml``
-    registration (``rc/hex_wheel_hub_12mm.step``) and may be removed in a
-    future release once that registration is migrated. New designs should
-    use ``HexHubWithBearing`` instead.
+    class is kept for backward compatibility (superseded by
+    ``HexHubWithBearing`` in the public ``build.toml`` example preset registry)
+    and may be removed in a future release. New designs should use
+    ``HexHubWithBearing`` instead.
 
 Coordinate system
 -----------------
@@ -58,9 +58,9 @@ class FreespinHexHub:
     .. deprecated::
         Superseded by
         :class:`vibe_cading.rc.hex_hub_bearing.hex_hub_with_bearing.HexHubWithBearing`.
-        Kept for backward compatibility with its existing ``build.toml``
-        registration; may be removed in a future release. Instantiating
-        this class emits a :class:`DeprecationWarning`.
+        Kept for backward compatibility with legacy callers; may be removed in
+        a future release. Instantiating this class emits a
+        :class:`DeprecationWarning`.
 
     The hub body rotates freely around a fixed stub axle on two MR85-2RS
     ball bearings, one seated in each end face.  This is the standard

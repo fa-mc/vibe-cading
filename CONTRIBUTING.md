@@ -14,7 +14,7 @@ This project is built using an **AI-first, Agentic Workflow**. Please skim the d
 
 **Contributions (No CLA Required).** Under Apache-2.0 Section 5 (*Submission of Contributions*), any contribution intentionally submitted via pull request is licensed under Apache-2.0 with no separate Contributor License Agreement required. You retain copyright on your work.
 
-**SPDX license header.** Every new `.py` file under [`vibe_cading/`](vibe_cading/) (including [`vibe_cading/tools/`](vibe_cading/tools/)) or [`examples/`](examples/) must carry `# SPDX-License-Identifier: Apache-2.0` near the top of the file (line 1, or line 2 after a `#!/usr/bin/env python3` shebang). Empty `__init__.py` files are exempt; [`parts/`](parts/) is optional and not enforced by CI. This is enforced by [`vibe_cading/tools/check_license_headers.py`](vibe_cading/tools/check_license_headers.py) which runs in CI lint and inside `python build.py`.
+**SPDX license header.** Every new `.py` file under [`vibe_cading/`](vibe_cading/) (including [`vibe_cading/tools/`](vibe_cading/tools/)) or [`examples/`](examples/) must carry `# SPDX-License-Identifier: Apache-2.0` near the top of the file (line 1, or line 2 after a `#!/usr/bin/env python3` shebang). Empty `__init__.py` files are exempt; [`parts/`](parts/) is optional and not enforced by CI. This is enforced by [`vibe_cading/tools/check_license_headers.py`](vibe_cading/tools/check_license_headers.py) in `ci/lint`.
 
 ---
 
@@ -48,8 +48,8 @@ Inside a container session, `git` may report `detected dubious ownership` on a U
 
 **First-clone checklist:**
 
-1. **Initialize the workspace.** From inside your AI agent host: *"please initialize the project"* (or manually per [vibe/INSTRUCTIONS.md](vibe/INSTRUCTIONS.md) §*Workspace Initialization*). This creates `tmp/`, copies `print_profiles.json.example` → `print_profiles_user.json` (if missing), and copies `.env.example` → `.env` (if missing).
-2. **Calibrate your printer's `slip.radial`.** The shipped `fdm_standard` profile is a reasonable starting point, but the slip fit for Lego pins/axles is printer-specific. Print the axle gauge and run `python3 vibe_cading/tools/calibrate.py slip` — the calibrated value lands in your gitignored `print_profiles_user.json`. Full procedure in [docs/print-tolerances.md](docs/print-tolerances.md).
+1. **Initialize the workspace.** From inside your AI agent host: *"please initialize the project"* (or manually per [vibe/INSTRUCTIONS.md](vibe/INSTRUCTIONS.md) §*Workspace Initialization*). This creates `tmp/`, copies `print_profiles.json.example` → `local/print_profiles_user.json` (if missing), and copies `.env.example` → `.env` (if missing).
+2. **Calibrate your printer's `slip.radial`.** The shipped `fdm_standard` profile is a reasonable starting point, but the slip fit for Lego pins/axles is printer-specific. Print the axle gauge and run `python3 vibe_cading/tools/calibrate.py slip` — the calibrated value lands in your gitignored `local/print_profiles_user.json`. Full procedure in [docs/print-tolerances.md](docs/print-tolerances.md).
 3. **Try an example.** `python3 examples/lego_technic_beam.py` writes a STEP file under `examples/build/` — confirms your environment works end-to-end.
 
 **Local dev loop:**
@@ -57,10 +57,11 @@ Inside a container session, `git` may report `detected dubious ownership` on a U
 ```bash
 python3 vibe_cading/tools/render_png.py <module.path.ClassName> --sheet  # shaded 4-view PNG
 python3 vibe_cading/tools/render_3d.py  <module.path.ClassName>          # zero-server 3D HTML/GLB
-python -m pytest tests/ -v                         # unit + smoke tests
-python vibe_cading/tools/check_no_main_blocks.py               # CI-enforced lint
-flake8 .                                           # CI-enforced lint
-python build.py                                    # CI-enforced full build smoke
+python3 vibe_cading/tools/export.py --list                               # list public + local presets
+python3 vibe_cading/tools/export.py --preset technic_beam_5stud --format stl
+python -m pytest tests/ -v                                               # unit + topology + smoke tests
+python vibe_cading/tools/check_no_main_blocks.py                         # CI-enforced lint
+flake8 .                                                                 # CI-enforced lint
 ```
 
 Run these locally before opening a PR — they mirror the CI gates (§8).
@@ -88,7 +89,7 @@ We strongly recommend using an AI coding agent for non-trivial geometry work. Th
 - **Independent Reviewer ([`vibe/agents/reviewer.md`](vibe/agents/reviewer.md))** — the sole shipped subagent persona (`strong` tier). Spawned in a **fresh context** as an adversarial verifier for PR diffs, large architectural briefs, and instruction-graph edits.
 - **Ad-Hoc Scouts & Workers (`cheap` / `mid`, escalatable to `strong`)** — optional context-isolation or parallel fan-out subagents (STEP/STL analysis dumps, repo scans, mechanical multi-file edits) with plain task briefs.
 
-The human contributor drives backlog prioritisation (PM) and retains final authority over project policy, licensing, releases, explicit `build.toml` registration, destructive git actions, and human design gates (routine PR merges after independent fresh-context review and green CI follow [vibe/references/git-and-pr-policy.md](vibe/references/git-and-pr-policy.md)).
+The human contributor drives backlog prioritisation (PM) and retains final authority over project policy, licensing, releases, public `build.toml` example preset registrations, destructive git actions, and human design gates (routine PR merges after independent fresh-context review and green CI follow [vibe/references/git-and-pr-policy.md](vibe/references/git-and-pr-policy.md)).
 
 **Canonical instructions.** The tool-neutral core instruction set lives at [`vibe/INSTRUCTIONS.md`](vibe/INSTRUCTIONS.md), with task-specific detailed references under [`vibe/references/`](vibe/references/) loaded on demand to keep cold-start context lean. Every AI host enters through the universal [`AGENTS.md`](AGENTS.md) at the repo root — no host-specific wrappers or runtime scaffolders are required. See [docs/agentic-workflow.md](docs/agentic-workflow.md) for the full workflow specification.
 
@@ -106,10 +107,10 @@ The human contributor drives backlog prioritisation (PM) and retains final autho
 
 These rules are CI-enforced or workflow-required. Skim them before submitting.
 
-- **Apache-2.0 SPDX header on new `.py` files** in `vibe_cading/` (including `vibe_cading/tools/`) and `examples/` (`# SPDX-License-Identifier: Apache-2.0`). Empty `__init__.py` exempt; `parts/` is optional and not CI-enforced. Enforced via `vibe_cading/tools/check_license_headers.py` (runs in CI lint and inside `python build.py`).
+- **Apache-2.0 SPDX header on new `.py` files** in `vibe_cading/` (including `vibe_cading/tools/`) and `examples/` (`# SPDX-License-Identifier: Apache-2.0`). Empty `__init__.py` exempt; `parts/` is optional and not CI-enforced. Enforced via `vibe_cading/tools/check_license_headers.py` in `ci/lint`.
 - **No `if __name__ == "__main__":` blocks under `vibe_cading/` (excluding `vibe_cading/tools/`) or `parts/`.** Model class files are pure class definitions; use [`vibe_cading/tools/render_png.py`](vibe_cading/tools/render_png.py) or [`vibe_cading/tools/render_3d.py`](vibe_cading/tools/render_3d.py) to preview models instead. CI-enforced via AST walker [`vibe_cading/tools/check_no_main_blocks.py`](vibe_cading/tools/check_no_main_blocks.py) + grep belt-and-braces.
 - **No `ocp_vscode` imports under `vibe_cading/` or `parts/`.** CI-enforced.
-- **`build.toml` registration is explicit.** Never auto-add a `[[build]]` entry for a new class — propose it in your PR description and let the maintainer/reviewer confirm before committing the change. The build manifest is intentional, not derived.
+- **Public `build.toml` preset registration is explicit.** Root [`build.toml`](build.toml) is a curated public example preset registry (personal presets live in gitignored `local/presets.toml`). Never auto-add a `[presets.<id>]` entry to `build.toml` — propose it in your PR description and let the maintainer confirm before committing.
 - **Visual Contracts (CI-enforced for existing entries; optional for new Track 2 parts).** Existing entries in `visual_contracts.toml` must stay fresh (`python3 vibe_cading/tools/check_visual_contract_freshness.py --update` when intentionally changing an existing registered model's visible geometry). Adding new visual-contract SVGs is optional for everyday Track 2 parts — use `render_png.py --sheet` for visual verification. See [vibe/references/step-and-validation.md](vibe/references/step-and-validation.md).
 - **`tmp/` for scratch.** All ad-hoc debug scripts, parameter sweeps, gauge probes, and one-off STEP exports live in `tmp/` (gitignored). Never commit them.
 - **No inline-code-in-shell.** `python3 -c '<embedded body>'` and `bash -c '<embedded body>'` are disallowed — write a file in `tmp/` first. Quoting bugs and silently-truncated logic are a reliable failure mode.
@@ -127,7 +128,8 @@ Before opening a PR, validate locally:
 | `python3 vibe_cading/tools/preview.py <module.path.ClassName>` | Generate orthographic hidden-line SVGs (or wrap `--format sheet\|png\|html\|glb`) to visually validate orientation and dimensions against drawings. |
 | `python3 vibe_cading/tools/section_slicer.py` | Slice a part along an axis to verify internal features (blind holes, snap rings, counterbores) that external views can't show. |
 | `python3 vibe_cading/tools/boolean_diff.py <reference.step> <module.path.ClassName> --model` | Quantitative volume comparison against a reference STEP file. |
-| `python3 vibe_cading/tools/calibrate.py [all\|free\|slip\|press\|profile]` | Calibrate your `print_profiles_user.json` against a printed gauge (see `--help` for flags). |
+| `python3 vibe_cading/tools/calibrate.py [all\|free\|slip\|press\|profile]` | Calibrate your `local/print_profiles_user.json` against a printed gauge (see `--help` for flags). |
+| `python3 vibe_cading/tools/export.py --preset <id> [--format step\|stl]` | Export a single STEP or STL on demand from public `build.toml` / `local/presets.toml` (or pass a dotted class path). |
 | `python -m pytest tests/ -v` | Run the unit + smoke test suite. |
 
 ---
@@ -140,20 +142,18 @@ PRs are gated by two workflows. Both run on `pull_request` (read-only token, for
 
 1. `flake8 .` — style + import lint (config in [`.flake8`](.flake8)).
 2. `py_compile` over `vibe_cading/` (including `vibe_cading/tools/`) and `parts/` — syntax sanity for `.py` files.
-3. Apache-2.0 SPDX license header check (`vibe_cading/tools/check_license_headers.py`) over `vibe_cading/` and `examples/`.
+3. Apache-2.0 SPDX license header check (`vibe_cading/tools/check_license_headers.py`) over `vibe_cading/` and `examples/` — enforced in `ci/lint`.
 4. AST check (`vibe_cading/tools/check_no_main_blocks.py`): no `__main__` blocks under `vibe_cading/` (excluding `vibe_cading/tools/`) or `parts/`.
 5. Dead-code AST check (`vibe_cading/tools/check_dead_code.py`): no unreachable statements or unresolved `self` attributes.
 6. Grep belt-and-braces for `__main__` blocks under `vibe_cading/` (excluding `vibe_cading/tools/`) or `parts/`.
 7. Zero `ocp_vscode` imports under `vibe_cading/` or `parts/`.
 8. MCP import isolation (`vibe_cading/tools/check_mcp_import_isolation.py` + grep twin): keeps `mcp` / `vibe_cading.mcp` isolated from library-only consumers.
-9. Backend isolation (`vibe_cading/tools/check_backend_isolation.py`): enforces zero `cadquery` / `build123d` imports in core geometry, protocols, `print_settings`, CLI tools, MCP, and `build.py`, plus zero backend/OCCT loading on clean subprocess import.
-10. `python -m pytest tests/ -v` — unit + smoke tests.
-11. `python build.py` — full STEP-build smoke (also runs `vibe_cading/tools/check_license_headers.py`).
-12. **Topology check** — runs [`vibe_cading/tools/check_topology.py`](vibe_cading/tools/check_topology.py) against every `[[build]]` entry in [`build.toml`](build.toml) and fails on any disconnected-body regression (floating artifacts, failed boolean cuts, un-merged outer components) that the build smoke would silently pass. Three classes are allowlisted as legitimate multi-body assemblies (`ServoMountAssembly`, `SlipperGearSteep`, `PrintInPlaceHinge`); the allowlist is inline in [`.github/workflows/ci.yml`](.github/workflows/ci.yml). To reproduce a CI failure locally, run `python3 vibe_cading/tools/check_topology.py <fq.class.path> [--params k=v …] [--ignore N]` for the failing target — see the workflow step for the exact invocation and the per-target `--ignore` values.
-13. **Doc link check** (`vibe_cading/tools/check_doc_links.py`) — validates that relative file links in tracked Markdown docs resolve on disk (skips `docs/design_plans/`).
-14. **Visual contract freshness** (`vibe_cading/tools/check_visual_contract_freshness.py`) — regenerates every `_design_*.svg` registered in [`visual_contracts.toml`](visual_contracts.toml) and byte-compares it against the committed file.
-15. **Reference conformance** (`vibe_cading/tools/check_reference_conformance.py`) — scores components in [`reference_contracts.toml`](reference_contracts.toml) against reference geometry via `vibe_cading/tools/surface_diff.py` (third-party uncommittable references skip in CI with notice).
-16. **MCP SDK tests** — installs `.[mcp]` and runs `tests/mcp/test_stdio_smoke.py` and `tests/mcp/test_tool_contract_snapshot.py`.
+9. Backend isolation (`vibe_cading/tools/check_backend_isolation.py`): enforces zero `cadquery` / `build123d` imports in core geometry, protocols, `_user_config`, `print_settings`, CLI tools, and MCP, plus zero backend/OCCT loading on clean subprocess import.
+10. `python -m pytest tests/ -v` — unit, smoke, and multi-backend topology tests (including [`tests/test_topology.py`](tests/test_topology.py), which checks all legacy parameterizations plus every public `[presets.<id>]` entry in [`build.toml`](build.toml), with the three multi-body assembly overrides `ServoMountAssembly`, `SlipperGearSteep`, and `PrintInPlaceHinge`). Also runs in zero-CadQuery `ci/test-build123d` for `build123d` presets.
+11. **Doc link check** (`vibe_cading/tools/check_doc_links.py`) — validates that relative file links in tracked Markdown docs resolve on disk (skips `docs/design_plans/`).
+12. **Visual contract freshness** (`vibe_cading/tools/check_visual_contract_freshness.py`) — regenerates every `_design_*.svg` registered in [`visual_contracts.toml`](visual_contracts.toml) and byte-compares it against the committed file.
+13. **Reference conformance** (`vibe_cading/tools/check_reference_conformance.py`) — scores components in [`reference_contracts.toml`](reference_contracts.toml) against reference geometry via `vibe_cading/tools/surface_diff.py` (third-party uncommittable references skip in CI with notice).
+14. **MCP SDK tests** — installs `.[mcp]` and runs `tests/mcp/test_stdio_smoke.py` and `tests/mcp/test_tool_contract_snapshot.py`.
 
 **[`.github/workflows/engine-api.yml`](.github/workflows/engine-api.yml)** runs when `vibe_cading/`, `parts/`, `vibe_cading/tools/engine_api/`, or `vibe_cading/engine_api.json` change:
 
@@ -173,13 +173,13 @@ If the engine-api gate fails, run `python3 vibe_cading/tools/gen_engine_api.py` 
 3. **Add the `# SPDX-License-Identifier: Apache-2.0` header** to your new file.
 4. **Validate:** preview, view, slice (if internal features), calibrate-aware tolerances.
 5. **Regenerate vibe_cading/engine_api.json:** `python3 vibe_cading/tools/gen_engine_api.py` — commit the diff alongside your class.
-6. **Propose a `build.toml` entry** in your PR description (do not auto-add — see §6).
+6. **Optionally propose a public `build.toml` preset** in your PR description (do not auto-add — see §6). Personal presets belong in gitignored `local/presets.toml`.
 
 ---
 
 ## 🎯 10. Print Tolerances & Calibration
 
-This repo uses a profile-driven tolerance system so the same model bores a working slip fit on every printer. The shipped `vibe_cading/print_profiles.json` is a calibration **starting point**, not a contract — most contributors override at least `slip.radial` for their machine in the gitignored `print_profiles_user.json`. Set `PRINT_PROFILE=<name>` in `.env` to switch the active profile.
+This repo uses a profile-driven tolerance system so the same model bores a working slip fit on every printer. The shipped `vibe_cading/print_profiles.json` is a calibration **starting point**, not a contract — most contributors override at least `slip.radial` for their machine in the gitignored `local/print_profiles_user.json` (shared across linked `.worktrees/<slug>` worktrees; XDG fallback outside a checkout). Set `PRINT_PROFILE=<name>` in `.env` to switch the active profile.
 
 Full calibration workflow, fit-grade taxonomy, and field-level deep-merge semantics: [docs/print-tolerances.md](docs/print-tolerances.md).
 

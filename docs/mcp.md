@@ -15,7 +15,7 @@ This page is the canonical, user-facing reference. The implementation lives unde
 | | |
 |---|---|
 | **Server name** | `vibe-cading-engine` |
-| **Tool-contract version** | `1.1` |
+| **Tool-contract version** | `1.2` |
 | **Transport** | MCP **stdio** (JSON-RPC on stdin/stdout) — no network listener, no port, no API key |
 | **Trust model** | single-tenant, local-trust (the client and server run on the same machine) |
 | **Launch** | `python3 -m vibe_cading.mcp` |
@@ -53,7 +53,7 @@ Install it with:  pip install -e ".[mcp]"
 python3 -m vibe_cading.mcp
 ```
 
-This serves the seven engine tools over stdio and blocks until the client
+This serves the eight engine tools over stdio and blocks until the client
 disconnects. There is nothing to configure on the server side — no port, no
 config file, no credentials.
 
@@ -102,7 +102,7 @@ default Python.
 
 ## Tools
 
-The server registers seven tools. Every result is a single JSON object (see
+The server registers eight tools. Every result is a single JSON object (see
 [Response & error envelope](#response--error-envelope)); every result echoes
 `tool_contract_version` so a client can detect a surface change.
 
@@ -123,7 +123,7 @@ the committed contract, it does **not** re-walk the AST).
 
 ```json
 {
-  "tool_contract_version": "1.1",
+  "tool_contract_version": "1.2",
   "engine_api_schema_version": "<from engine_api.json>",
   "count": 2,
   "classes": [
@@ -160,7 +160,7 @@ silently picking one; a miss returns `class_not_found`.
 
 ```json
 {
-  "tool_contract_version": "1.1",
+  "tool_contract_version": "1.2",
   "engine_api_schema_version": "1.2",
   "class": {
     "fqn": "...",
@@ -185,13 +185,13 @@ pointers** (path + anchor — never inlined prose).
 
 | Arg | Type | Effect |
 |---|---|---|
-| `profile` | string | Tolerance-profile name (e.g. `fdm_standard`). Absent ⇒ the resolved default, which honours `.env` `PRINT_PROFILE` / `print_profiles_user.json`. An unknown name resolves to `fdm_standard`; the returned `tolerance_profile.name` reflects the *resolved* profile so a typo is visible. |
+| `profile` | string | Tolerance-profile name (e.g. `fdm_standard`). Absent ⇒ the resolved default, which honours `.env` `PRINT_PROFILE` / `local/print_profiles_user.json`. An unknown name resolves to `fdm_standard`; the returned `tolerance_profile.name` reflects the *resolved* profile so a typo is visible. |
 
 **Result:**
 
 ```json
 {
-  "tool_contract_version": "1.1",
+  "tool_contract_version": "1.2",
   "schema_version": "1.1",
   "tolerance_profile": {
     "name": "fdm_standard",
@@ -219,7 +219,7 @@ rot into a lie.
 
 ### 4. `compile_model`
 
-Compile a model class **once on the local machine** and return artifact
+Compile a model class or named preset **once on the local machine** and return artifact
 **file paths** plus a compact `geometry_summary` (`solids`, `topology_ok`,
 `volume_mm3`, `bbox`).
 
@@ -227,9 +227,10 @@ Compile a model class **once on the local machine** and return artifact
 
 | Arg | Type | Effect |
 |---|---|---|
-| `class_path` | string **(required)** | Dotted `module.ClassName` of the model to compile. |
-| `params` | object | Constructor kwargs as a JSON object, e.g. `{"length_in_studs": 5}`. Cast through the same ladder as the CLI (`int → float → bool → str`). |
-| `outputs` | array of `"step"` \| `"stl"` \| `"svg"` \| `"png"` \| `"sheet"` | Formats to produce. Default `["step"]`. |
+| `class_path` | string | Dotted `module.ClassName` of the model to compile (mutually exclusive with `preset`). |
+| `preset` | string | Preset ID from `build.toml` / `local/presets.toml` (mutually exclusive with `class_path`). Echoed in result `"preset"`. Missing preset returns `preset_not_found`. |
+| `params` | object | Constructor kwargs as a JSON object, e.g. `{"length_in_studs": 5}`. When `preset` is supplied, caller kwargs merge over natively typed TOML preset params (lists, dicts, and strings preserved unmodified). |
+| `outputs` | array of `"step"` \| `"stl"` \| `"svg"` \| `"png"` \| `"sheet"` | Formats to produce. Default `["step"]` (or `[preset.format]` when `preset` is supplied). |
 | `views` | array of string | View names for `svg`/`png`/`sheet` output (or `["all"]` to expand to all 14 named views). Defaults to `["iso_ne"]` for `svg`/`png`, and `["iso_ne", "iso_sw", "top", "front"]` for `sheet`. |
 | `return_inline` | boolean | Opt-in inline SVG text (<= 256 KiB cap) or `ImageContent` attachment for `png`/`sheet` (<= 512 KiB cap). Default `false`. STEP/STL are **never** inlined. |
 
@@ -237,7 +238,7 @@ Compile a model class **once on the local machine** and return artifact
 
 ```json
 {
-  "tool_contract_version": "1.1",
+  "tool_contract_version": "1.2",
   "geometry_summary": {
     "solids": 1,
     "topology_ok": true,
@@ -256,6 +257,7 @@ With `return_inline: true`:
 - A `png` or `sheet` artifact under 512 KiB sets `"inline_attached": true` and appends a `types.ImageContent` (`image/png`) block after the JSON `TextContent` in the MCP `CallToolResult` (over cap: `"note": "png exceeded inline cap; path-only"`).
 
 > **Notes.**
+> - When `preset` is supplied, the result echoes `"preset": "<id>"` and defaults `outputs` to `[preset.format]`.
 > - Artifacts are written under a `vibe_cading_mcp_*` directory in the OS temp
 >   root (never the repo tree). Cleanup is left to the OS temp reaper so the
 >   returned path is still valid when the client opens it.
@@ -302,7 +304,7 @@ cross-section SVGs and optional edge geometry reports.
 
 ```json
 {
-  "tool_contract_version": "1.1",
+  "tool_contract_version": "1.2",
   "axis": "Z",
   "slices": [
     {
@@ -332,6 +334,32 @@ When both are given, `rotate_xyz` is applied first (extrinsic X → Y → Z arou
 
 **Result:** `{tool_contract_version, interferes, vol_a_mm3, vol_b_mm3, intersection_volume_mm3, vol_a_minus_b_mm3, vol_b_minus_a_mm3, jaccard}` (`interferes = intersection_volume_mm3 > 1e-6`).
 
+### 8. `list_presets`
+
+List curated public presets (`build.toml`) overlaid by personal presets (`local/presets.toml`,
+or `VIBE_PRESETS_PATH`). Pure stdlib — loads zero CAD kernels.
+
+**Arguments** (all optional):
+
+| Arg | Type | Effect |
+|---|---|---|
+| `tag` | string | Filter by exact tag (case-insensitive). |
+| `query` | string | Case-insensitive substring match against `id`, `model`, `description`, `tags`, and `notes`. |
+| `source` | `"all"` \| `"public"` \| `"local"` | Default `"all"`. |
+| `backend` | `"all"` \| `"cadquery"` \| `"build123d"` | Default `"all"`. |
+
+**Result:**
+
+```json
+{
+  "tool_contract_version": "1.2",
+  "count": 1,
+  "presets": [
+    { "id": "technic_beam_5stud", "model": "...", "source": "public", "backend": "cadquery", "format": "step", "pinned_profile": null }
+  ]
+}
+```
+
 ---
 
 ## Response & error envelope
@@ -358,6 +386,7 @@ novel OCCT one, is converted to this envelope.
 | `bad_class_path` | A target `class_path` is not a dotted `module.ClassName`. |
 | `module_not_found` | Could not import the module named by `class_path`. |
 | `class_not_found` | The class / `assemble()` attribute does not exist (also a `query_engine_class` miss). |
+| `preset_not_found` | `compile_model` was given a `preset` ID that does not exist in `build.toml` or `local/presets.toml`. |
 | `ambiguous_class` | `query_engine_class` short name matches more than one class (`detail` lists the fqns). |
 | `model_error` | The model or STEP file raised while resolving its solid (e.g. no `.solid`, non-`Solid` return value, invalid STEP). |
 | `bad_view` | `compile_model` got an unknown `svg`/`png`/`sheet` view name. |
@@ -373,14 +402,14 @@ exactly what changed:
 
 | Field | Versions | Appears on |
 |---|---|---|
-| `tool_contract_version` (`1.1`) | The **tool surface** — names, argument schemas, result shapes. | Every result. |
+| `tool_contract_version` (`1.2`) | The **tool surface** — names, argument schemas, result shapes. | Every result. |
 | `engine_api_schema_version` | The **class-record schema** that introspection reads. | `list_engine_classes`, `query_engine_class`. |
 | `schema_version` (`1.1`) | The **`get_design_context` payload** shape. | `get_design_context`. |
 
 Each follows the same additive-vs-breaking discipline: an **additive** change
 (new optional arg with a default, new tool, new result field, new constant in the
 allowlist) bumps the **minor**; a **breaking** change (rename/remove a tool or
-arg, change a type or required-ness, change a field's meaning) bumps the
+arg, change a type or tighten optional → required, change a field's meaning) bumps the
 **major**. See [`contract.py`](../vibe_cading/mcp/contract.py) for the policy.
 
 ---

@@ -863,6 +863,7 @@ def test_calibrate_updates_shared_xdg_file_without_shadowing(
     }))
 
     monkeypatch.delenv("VIBE_PRINT_PROFILES_USER_PATH", raising=False)
+    monkeypatch.delenv("VIBE_USER_CONFIG_DIR", raising=False)
     monkeypatch.delenv("PRINT_PROFILE", raising=False)
     monkeypatch.setenv("XDG_CONFIG_HOME", str(xdg_dir))
     monkeypatch.chdir(wt_dir)
@@ -886,28 +887,33 @@ def test_calibrate_updates_shared_xdg_file_without_shadowing(
     assert updated["bambu_p1s__pla"]["free"]["radial"] == pytest.approx(0.11)
 
 
-def test_calibrate_first_write_in_worktree_targets_xdg_config(
+def test_calibrate_first_write_in_worktree_targets_local_config(
     calibrate, tmp_path, monkeypatch
 ):
-    """First-ever calibration inside a linked worktree writes to XDG config.
+    """First-ever calibration inside a linked worktree writes to <primary>/local/.
 
     Falsifier: writing to the worktree root loses the calibration silently on
-    ``git worktree remove``.
+    ``git worktree remove`` instead of sharing it across worktrees.
     """
     import vibe_cading.print_settings as ps
 
-    wt_dir = tmp_path / "worktree"
+    primary = tmp_path / "primary"
+    wt_admin = primary / ".git" / "worktrees" / "wt"
+    wt_dir = primary / ".worktrees" / "wt"
     xdg_dir = tmp_path / "xdg"
-    wt_dir.mkdir()
-    (wt_dir / ".git").write_text("gitdir: /tmp/fake/.git/worktrees/wt\n")
+    wt_admin.mkdir(parents=True)
+    wt_dir.mkdir(parents=True)
+    (wt_admin / "commondir").write_text("../..\n", encoding="utf-8")
+    (wt_dir / ".git").write_text(f"gitdir: {wt_admin}\n", encoding="utf-8")
 
     monkeypatch.delenv("VIBE_PRINT_PROFILES_USER_PATH", raising=False)
+    monkeypatch.delenv("VIBE_USER_CONFIG_DIR", raising=False)
     monkeypatch.delenv("PRINT_PROFILE", raising=False)
     monkeypatch.setenv("XDG_CONFIG_HOME", str(xdg_dir))
     monkeypatch.chdir(wt_dir)
     monkeypatch.setattr(ps, "_REPO_ROOT", wt_dir)
     monkeypatch.setattr(calibrate, "_REPO_ROOT", wt_dir)
-    default_wt_user = wt_dir / "print_profiles_user.json"
+    default_wt_user = wt_dir / "local" / "print_profiles_user.json"
     monkeypatch.setattr(calibrate, "_DEFAULT_USER_FILE", default_wt_user)
     monkeypatch.setattr(calibrate, "_USER_FILE", default_wt_user)
 
@@ -915,11 +921,39 @@ def test_calibrate_first_write_in_worktree_targets_xdg_config(
         "free", "--diameter", "3.30", "--yes", "--profile", "bambu_p1s__pla",
     ])
     assert rc == 0
-    xdg_file = xdg_dir / "vibe-cading" / "print_profiles_user.json"
-    assert xdg_file.exists()
+    primary_local_file = primary / "local" / "print_profiles_user.json"
+    assert primary_local_file.exists()
     assert not default_wt_user.exists()
-    written = json.loads(xdg_file.read_text())
+    assert not (xdg_dir / "vibe-cading" / "print_profiles_user.json").exists()
+    written = json.loads(primary_local_file.read_text())
     assert "bambu_p1s__pla" in written
+
+
+def test_calibrate_honors_vibe_user_config_dir(calibrate, tmp_path, monkeypatch):
+    """Explicit ``VIBE_USER_CONFIG_DIR`` redirects writes even when nonexistent."""
+    import vibe_cading.print_settings as ps
+
+    cfg_dir = tmp_path / "custom_local"
+    wt_dir = tmp_path / "wt"
+    wt_dir.mkdir()
+    monkeypatch.delenv("VIBE_PRINT_PROFILES_USER_PATH", raising=False)
+    monkeypatch.setenv("VIBE_USER_CONFIG_DIR", str(cfg_dir))
+    monkeypatch.delenv("PRINT_PROFILE", raising=False)
+    monkeypatch.chdir(wt_dir)
+    monkeypatch.setattr(ps, "_REPO_ROOT", wt_dir)
+    monkeypatch.setattr(calibrate, "_REPO_ROOT", wt_dir)
+    default_wt_user = wt_dir / "local" / "print_profiles_user.json"
+    monkeypatch.setattr(calibrate, "_DEFAULT_USER_FILE", default_wt_user)
+    monkeypatch.setattr(calibrate, "_USER_FILE", default_wt_user)
+
+    rc = calibrate.main([
+        "free", "--diameter", "3.30", "--yes", "--profile", "bambu_p1s__pla",
+    ])
+    assert rc == 0
+    target = cfg_dir / "print_profiles_user.json"
+    assert target.exists()
+    assert "bambu_p1s__pla" in json.loads(target.read_text())
+    assert not default_wt_user.exists()
 
 
 def test_calibrate_honors_explicit_env_path_even_before_creation(
@@ -1167,6 +1201,7 @@ def test_calibrate_profile_mode_preserves_siblings_in_xdg_file(
     }))
 
     monkeypatch.delenv("VIBE_PRINT_PROFILES_USER_PATH", raising=False)
+    monkeypatch.delenv("VIBE_USER_CONFIG_DIR", raising=False)
     monkeypatch.setenv("XDG_CONFIG_HOME", str(xdg_dir))
     monkeypatch.chdir(wt_dir)
     monkeypatch.setattr(ps, "_REPO_ROOT", wt_dir)

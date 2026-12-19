@@ -1,6 +1,6 @@
 # Agentic Workflow
 
-This repository uses a **functional 2-seat + ad-hoc workers** workflow rather than rigid human-org-chart personas. The human contributor owns backlog prioritization (PM), project policy, licensing, releases, explicit `build.toml` registration, destructive git actions, and human design gates; routine PR merges after independent fresh-context review and green CI follow [vibe/references/git-and-pr-policy.md](../vibe/references/git-and-pr-policy.md).
+This repository uses a **functional 2-seat + ad-hoc workers** workflow rather than rigid human-org-chart personas. The human contributor owns backlog prioritization (PM), project policy, licensing, releases, public `build.toml` preset registrations, destructive git actions, and human design gates; routine PR merges after independent fresh-context review and green CI follow [vibe/references/git-and-pr-policy.md](../vibe/references/git-and-pr-policy.md).
 
 ## Seats
 

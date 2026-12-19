@@ -283,6 +283,28 @@ parametric design hosts: `vibe-cading` acts as the durable engineering-skills an
 generator SDK while downstream web/customization services expose safe,
 tolerance-calibrated Designs to non-CAD users.
 
+## Primary-Checkout `local/` User Config & Retiring Batch `build.py`
+
+*Added 2026-12-18.* Replaced the XDG-first `print_profiles_user.json` default
+(PR #111) with a single gitignored `<primary_checkout_root>/local/` directory
+holding non-secret per-user config (`print_profiles_user.json`, `presets.toml`),
+and replaced batch `build.py` → `output/` with a curated 6-entry public example
+`build.toml`, layered `vibe_cading/tools/presets.py`, on-demand
+`vibe_cading/tools/export.py`, additive MCP `1.2` (`list_presets` and
+`compile_model(preset=...)`), and multi-backend `tests/test_topology.py`.
+
+*Why:* XDG `~/.config/vibe-cading/` was invisible inside `docker/compose.yaml`
+bind-mounts and harder to sync with the checkout (e.g. via a private companion
+repo, Gist, or Syncthing), while pure-stdlib `.git`/`commondir` parsing in
+`vibe_cading/_user_config.py` shares `local/` across every `.worktrees/<slug>`
+worktree without symlinks (retaining XDG as fallback for wheel-only installs).
+Meanwhile, batch-building `output/` wasted disk, tangled maintainer presets with
+CI topology checks, and hid backend-specific targets behind a CadQuery-centric
+runner. Keeping `.env` separate at repo root ensures secrets never enter a
+synced `local/` folder, and pinning `VIBE_USER_CONFIG_DIR` + `=""` env vars in
+`tests/conftest.py` and `check_visual_contract_freshness.py` prevents `.env`
+`os.environ.setdefault` or local overrides from shadowing `fdm_standard`.
+
 ## Permissive License Transition (`AGPL-3.0-or-later` → `Apache-2.0`) & CLA Retirement
 
 *Changed 2026-12-18 (explicit human policy sign-off).* Transitioned `vibe-cading`

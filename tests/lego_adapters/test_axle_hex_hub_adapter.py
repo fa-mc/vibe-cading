@@ -9,9 +9,8 @@ cross-check (Tests 2, 5, 6, 10, 13, 14) is exercised separately via
 ``section_slicer.py`` during Developer validation (see the design brief and
 the implementation report) rather than duplicated here as brittle edge-count
 assertions -- those are exactly the class of check the project's Mandatory
-Slicing rule requires empirical, human-inspectable confirmation of. Test 16
-(full-tree ``build.py`` rebuild) is deferred until ``build.toml`` registration
-is approved (Out of Scope).
+Slicing rule requires empirical, human-inspectable confirmation of. Full
+topology regression runs in ``tests/test_topology.py``.
 """
 
 from __future__ import annotations
