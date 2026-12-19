@@ -148,7 +148,7 @@ beam is as deep (along its short transverse axis) as it is tall.
 | End radius                 | 3.9 mm   | Rounded ends = half of beam width (7.8 / 2); per Cailliau |
 | 1M beam total length       | 8.0 mm   | One-hole beam (measured center-to-edge × 2)  |
 | nM beam total length       | (n-1)×8 + 8 mm | e.g. 5M = 40 mm, 9M = 72 mm          |
-| Printed hole clearance     | `2 × slip.radial` mm | Profile-driven via `TechnicPinHole(fit="slip")`; calibrate `slip.radial` in `print_profiles_user.json` per `docs/print-tolerances.md` §4 |
+| Printed hole clearance     | `2 × slip.radial` mm | Profile-driven via `TechnicPinHole(fit="slip")`; calibrate `slip.radial` in `local/print_profiles_user.json` per `docs/print-tolerances.md` §4 |
 
 Numeric values above (beam thickness, beam width, end radius, counterbore
 diameter, counterbore depth) are sourced from
@@ -162,7 +162,7 @@ real-liftarm counterbore tolerance range of **6.0–6.2 mm diameter** and
 **0.8–1.0 mm depth**. This document records the real-liftarm-faithful values
 (6.0 × 0.8 mm) as the reference. The project's code defaults in
 [`TechnicPinHole.standard()`](../vibe_cading/lego/cutters/technic_pin_hole.py)
-(see lines 25–26) use **6.2 × 1.0 mm**, the **loose / FDM-friendly edge**
+(see lines 17–18) use **6.2 × 1.0 mm**, the **loose / FDM-friendly edge**
 of the Cailliau range. The code defaults are intentional, not a doc/code
 drift: FDM-printed parts benefit from the looser counterbore so a real
 LEGO pin's collar seats reliably despite layer-line variation.
@@ -294,7 +294,7 @@ constant:
 
    (4.80 is `AXLE_HOLE_TIP_TO_TIP`; `radial` is half-extra-material on
    diameter.)
-4. Write the result into the untracked `print_profiles_user.json` (it
+4. Write the result into the gitignored `local/print_profiles_user.json` (it
    field-level deep-merges over `print_profiles.json`), e.g. for a fitting
    `D = 5.00`:
 
@@ -320,7 +320,7 @@ The shipped `fdm_standard` profile already ships a conservative
 `slip.slot = 0.10` — a geometric floor that puts the cross-arm slot in the
 tight half of the proven working band. The arm fit is **forgiving** (~0.20 mm
 acceptable band), so most users **leave `slot` at its shipped default and
-calibrate only `slip.radial`**. Override `slot` in `print_profiles_user.json`
+calibrate only `slip.radial`**. Override `slot` in `local/print_profiles_user.json`
 only on an unusual printer whose narrow-slot tightening differs markedly.
 
 > **Legacy-flat divergence.** A `print_profiles_user.json` still in the

@@ -1,20 +1,20 @@
 <h1 align="center">vibe-cading</h1>
 
 <p align="center">
-  <b>A parametric, AI-friendly Code-CAD library in Python.</b><br>
+  <b>A parametric Code-CAD engine and engineering-skills toolkit built for AI agents.</b><br>
   Reusable mechanical components — plus adapters that bridge RC hardware to Lego&nbsp;Technic.
 </p>
 
 <p align="center">
   <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/License-Apache_2.0-blue.svg"></a>
-  <img alt="Python 3.11" src="https://img.shields.io/badge/python-3.11-blue.svg">
-  <img alt="Built with CadQuery" src="https://img.shields.io/badge/CAD-CadQuery-orange.svg">
+  <img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-blue.svg">
+  <img alt="CAD: build123d & CadQuery (deprecating)" src="https://img.shields.io/badge/CAD-build123d%20%7C%20CadQuery%20(deprecating)-orange.svg">
 </p>
 
-Built on OpenCASCADE (via a backend-agnostic `vibe_cading.geometry.Solid` public API currently backed by [CadQuery](https://cadquery.readthedocs.io/)), **every part is a Python class
-whose geometry regenerates from typed parameters** — change a number, get a new part.
-Standard families (screws, gears, nuts) build straight from real-world size tables.
-And it's designed to be driven by humans *and* AI agents.
+Built on OpenCASCADE behind a backend-agnostic `vibe_cading.geometry.Solid` public API, **every part is a Python class whose geometry regenerates from typed parameters** — change a number, get a new part.
+Standard families (screws, gears, nuts) build straight from real-world size tables, paired with an [MCP server](docs/mcp.md), a zero-`OCP` declarative Design Contract (`vibe_cading/design/`), an offline B-Rep build runner (`vibe_cading/tools/design_build.py`), and five tool-agnostic engineering skills (`vibe/skills/`) so **AI coding agents can design, verify, and ship printable 3D models end to end**.
+
+> **Backend roadmap:** Most existing library models are backed by [CadQuery](https://cadquery.readthedocs.io/), which **we plan to deprecate in favor of [`build123d`](https://build123d.readthedocs.io/)**. All public APIs, protocols, CLI tools, and MCP tools already isolate backends behind `vibe_cading.geometry.Solid` (and pass zero-CadQuery `build123d` CI); **new models should target `build123d`**.
 
 ---
 
@@ -66,18 +66,16 @@ gear.solid.export_step("gear.step")   # backend-neutral Solid export
   so one class yields a whole catalogue of real-world parts.
 - **Parametric both ways.** Forward is params → part. *Reverse* goes the other
   direction: bring an existing **STEP** file, let the engine's analysis tools
-  measure it, and rebuild it — by hand or with an AI agent — as editable parametric
-  code. `boolean_diff` then confirms the rebuild matches the original to within ~1%
-  by volume. That's how the **SG90 servo body** (`Sg90Servo`) that the servo-mount
-  sample above is built around was made: measured from a reference STEP, rebuilt
-  as a parametric class. Works best on simple prismatic parts.
+  measure it, and rebuild it as editable parametric code. `boolean_diff` then
+  confirms the rebuild matches the original to within ~1% by volume. That's how
+  the **SG90 servo body** (`Sg90Servo`) that the servo-mount sample above is
+  built around was made: measured from a reference STEP, rebuilt as a parametric
+  class. Works best on simple prismatic parts.
 - **Print-ready fits.** Real-world *nominal* geometry stays fixed; per-machine,
   per-material clearances live in a separate **tolerance profile** you calibrate once.
   The same model bores a tight hole on one printer and a loose one on another — the
   profile absorbs that, not your code.
-- **Built for humans *and* AI agents.** Drive it from Python, from headless shaded PNG sheets & zero-server offline 3D HTML/GLB previews ([docs/viewer.md](docs/viewer.md)), or from any [MCP](docs/mcp.md) client. An agentic workflow
-  ([AGENTS.md](AGENTS.md) + fresh-context independent review) ships in-repo so models
-  can be designed, validated, and reviewed by AI agents.
+- **Built for AI agents.** Ships with an [MCP server](docs/mcp.md), a machine-readable class catalog ([`vibe_cading/engine_api.json`](vibe_cading/engine_api.json) schema `1.3`), a pure-stdlib zero-`OCP` Design Contract ([`vibe_cading/design/`](vibe_cading/design/)) emitting JSON Schema 2020-12, an offline sandbox-ready B-Rep CLI runner ([`vibe_cading/tools/design_build.py`](vibe_cading/tools/design_build.py)), headless shaded PNG sheets & zero-server offline 3D HTML/GLB previews ([docs/viewer.md](docs/viewer.md)), five tool-agnostic engineering skills ([`vibe/skills/`](vibe/skills/): `dfam-fdm`, `structural-integrity`, `material-selection`, `parametric-design-ux`, `mesh-remix`), and an in-repo agentic workflow ([AGENTS.md](AGENTS.md) + fresh-context independent review).
 - **RC ↔ Lego Technic.** A library of reusable mechanical components (screws, gears,
   joints, bearings, heat-set inserts, hinges, standoffs) plus adapters that mate RC
   hardware to the 8&nbsp;mm Lego Technic stud grid (motor mounts, ESC holders, axle adapters).
@@ -135,18 +133,19 @@ Run inside the provided **Docker container** ([`docker/compose.yaml`](docker/com
 → Full dev environment, the local test/lint/export loop (`vibe_cading/tools/export.py`), and
 adding your own parts: **[CONTRIBUTING.md](CONTRIBUTING.md)**.
 
-**Just want the library in your own project?** It's on PyPI:
+**Just want the library in your own project or agent environment?** It's on PyPI:
 
 ```bash
-pip install vibe_cading            # the library (default CadQuery backend)
+pip install vibe_cading            # the library (legacy CadQuery default; planned deprecation)
 pip install "vibe_cading[mcp]"     # + the MCP server for AI agents
 ```
 
-**Using the optional `build123d` backend (zero-CadQuery install):**
+**Using the recommended `build123d` backend (zero-CadQuery install):**
 
-`cadquery==2.8.0` depends on `cadquery-ocp` (with VTK) whereas `build123d==0.12.0`
-depends on `cadquery-ocp-novtk` (without VTK); both wheels install into the same
-`OCP` namespace, so keep each backend in its own virtual environment or Docker stage:
+We plan to deprecate CadQuery in favor of `build123d`. `cadquery==2.8.0` depends on
+`cadquery-ocp` (with VTK) whereas `build123d==0.12.0` depends on `cadquery-ocp-novtk`
+(without VTK); both wheels install into the same `OCP` namespace, so keep each backend
+in its own virtual environment or Docker stage:
 
 ```bash
 # Clean zero-CadQuery build123d environment (runs Solid, tools, MCP, CableClip):
@@ -208,7 +207,8 @@ The `free` and `press` defaults work for most FDM printers out of the box.
 | Look up Lego Technic dimensions | [docs/lego-technic.md](docs/lego-technic.md) |
 | Look up fastener sizes & fits | [docs/screws.md](docs/screws.md) |
 | Drive the engine from an MCP client | [docs/mcp.md](docs/mcp.md) |
-| Run the live 3D viewer (standalone browser) | [docs/viewer.md](docs/viewer.md) |
+| Render shaded PNG sheets & offline 3D HTML/GLB previews | [docs/viewer.md](docs/viewer.md) |
+| Browse tool-agnostic CAD/DfAM engineering skills | [vibe/skills/](vibe/skills/) |
 | Understand the agentic workflow | [docs/agentic-workflow.md](docs/agentic-workflow.md) |
 | **Onboard an AI coding agent** | **[AGENTS.md](AGENTS.md)** → [vibe/INSTRUCTIONS.md](vibe/INSTRUCTIONS.md) |
 

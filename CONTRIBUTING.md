@@ -1,6 +1,6 @@
 # Contributing to vibe-cading
 
-Welcome! `vibe-cading` is an open-source Python Code-CAD library with a backend-agnostic public geometry boundary (`vibe_cading.geometry.Solid` over OpenCASCADE, currently backed by [CadQuery](https://github.com/CadQuery/cadquery)).
+Welcome! `vibe-cading` is an open-source Python Code-CAD engine and engineering-skills toolkit **built for AI agents**, with a backend-agnostic public geometry boundary (`vibe_cading.geometry.Solid` over OpenCASCADE). Most existing library models are backed by [CadQuery](https://github.com/CadQuery/cadquery) — which **we plan to deprecate in favor of [`build123d`](https://github.com/gumyr/build123d)** — so **new models should target `build123d`** whenever practical.
 
 The primary goal is a robust, generic Code-CAD toolkit for mechanical design (fasteners, joints, enclosures), with practical examples showing how to interface domain-specific ecosystems like **RC (radio-controlled) components** and **Lego Technic**.
 
@@ -29,7 +29,7 @@ For non-trivial geometry changes, please open an issue first describing the use 
 
 ## 🛠️ 3. Dev Setup
 
-The repo ships a Docker environment ([`docker/Dockerfile`](docker/Dockerfile) + [`docker/compose.yaml`](docker/compose.yaml)) with everything pre-installed (Python 3.11, CadQuery, `gh`). You can also develop directly against a local Python 3.11+ environment with `cadquery` installed (see [README.md > Quick start](README.md#quick-start)).
+The repo ships a multi-stage Docker environment ([`docker/Dockerfile`](docker/Dockerfile) + [`docker/compose.yaml`](docker/compose.yaml)) with Python 3.11 + `gh` — defaulting to the legacy CadQuery stage, plus a zero-CadQuery `build123d` stage (`docker build --target build123d -f docker/Dockerfile -t vibe-cading:build123d .`). You can also develop directly against a local Python 3.11+ environment with `build123d` (`pip install --no-deps -e . && pip install "build123d==0.12.0"`) or `cadquery` installed (see [README.md > Quick start](README.md#quick-start)).
 
 **Clone and start the container:**
 
@@ -125,6 +125,8 @@ Before opening a PR, validate locally:
 |---|---|
 | `python3 vibe_cading/tools/render_png.py <module.path.ClassName> --sheet` | Render a headless 4-view Phong-shaded PNG contact sheet (`iso_ne`, `iso_sw`, `top`, `front`). Supports `--demo`, `--assembly`, and `--explode`. |
 | `python3 vibe_cading/tools/render_3d.py <module.path.ClassName>` | Generate a zero-server offline 3D WebGL `.html` viewer and/or binary `.glb` (`--format html\|glb\|both`). Supports `--demo`, `--assembly`, `--explode`, and `--export PATH.step` ([docs/viewer.md](docs/viewer.md)). |
+| `python3 vibe_cading/tools/dfam_check.py <module.path.ClassName>` | Run automated DfAM-FDM B-Rep printability checks (topology, overhangs, bridges, wall/hole minimums, layer alignment, floating islands). |
+| `python3 vibe_cading/tools/design_build.py --design <module.path.ClassName> --out <dir>` | Offline sandbox-ready B-Rep build runner emitting deterministic `manifest.json` (`1.0`) + `.stl`/`.glb`/`.step` (supports `--describe`, `--strict-profile`, `--no-user-profiles`, `--allow-legacy`, `@/path/file.json`). |
 | `python3 vibe_cading/tools/preview.py <module.path.ClassName>` | Generate orthographic hidden-line SVGs (or wrap `--format sheet\|png\|html\|glb`) to visually validate orientation and dimensions against drawings. |
 | `python3 vibe_cading/tools/section_slicer.py` | Slice a part along an axis to verify internal features (blind holes, snap rings, counterbores) that external views can't show. |
 | `python3 vibe_cading/tools/boolean_diff.py <reference.step> <module.path.ClassName> --model` | Quantitative volume comparison against a reference STEP file. |
@@ -148,7 +150,7 @@ PRs are gated by two workflows. Both run on `pull_request` (read-only token, for
 6. Grep belt-and-braces for `__main__` blocks under `vibe_cading/` (excluding `vibe_cading/tools/`) or `parts/`.
 7. Zero `ocp_vscode` imports under `vibe_cading/` or `parts/`.
 8. MCP import isolation (`vibe_cading/tools/check_mcp_import_isolation.py` + grep twin): keeps `mcp` / `vibe_cading.mcp` isolated from library-only consumers.
-9. Backend isolation (`vibe_cading/tools/check_backend_isolation.py`): enforces zero `cadquery` / `build123d` imports in core geometry, protocols, `_user_config`, `print_settings`, CLI tools, and MCP, plus zero backend/OCCT loading on clean subprocess import.
+9. Backend isolation (`vibe_cading/tools/check_backend_isolation.py`): enforces zero `cadquery` / `build123d` imports in core geometry, `vibe_cading/design/`, protocols, `_user_config`, `print_settings`, CLI tools, and MCP; enforces a strict zero-`OCP` / zero-mesh (`OCP`, `trimesh`, `manifold3d`) static AST guard on `vibe_cading/design/`, `vibe_cading/geometry/glb.py`, `vibe_cading/print_settings.py`, `vibe_cading/lego/constants.py`, and `vibe_cading/mechanical/screws/constants.py`; and verifies zero backend/OCCT loading on clean subprocess import.
 10. `python -m pytest tests/ -v` — unit, smoke, and multi-backend topology tests (including [`tests/test_topology.py`](tests/test_topology.py), which checks all legacy parameterizations plus every public `[presets.<id>]` entry in [`build.toml`](build.toml), with the three multi-body assembly overrides `ServoMountAssembly`, `SlipperGearSteep`, and `PrintInPlaceHinge`). Also runs in zero-CadQuery `ci/test-build123d` for `build123d` presets.
 11. **Doc link check** (`vibe_cading/tools/check_doc_links.py`) — validates that relative file links in tracked Markdown docs resolve on disk (skips `docs/design_plans/`).
 12. **Visual contract freshness** (`vibe_cading/tools/check_visual_contract_freshness.py`) — regenerates every `_design_*.svg` registered in [`visual_contracts.toml`](visual_contracts.toml) and byte-compares it against the committed file.
@@ -169,9 +171,9 @@ If the engine-api gate fails, run `python3 vibe_cading/tools/gen_engine_api.py` 
 1. **Pick the right home:**
    - **Reusable, project-agnostic library classes** (screws, gears, joints, Lego primitives, Lego adapters, RC building blocks) live under [`vibe_cading/`](vibe_cading/) in an appropriate subpackage.
    - **Project- or vehicle-specific parts** (an ESC mount tied to one chassis) live under [`parts/<vehicle_or_project>/`](parts/).
-2. **Define a class** with a `.solid` property returning a [`vibe_cading.geometry.Solid`](vibe_cading/geometry/solid.py) (wrapping native backend geometry via `Solid.from_native(...)` at the return boundary), and `.to_cutter(profile: ProfileSpec = None) -> Solid` if it is a cutter producer. Use strict type hints on public parameters. Add a top-level docstring stating what `(0, 0, 0)` represents.
+2. **Define a class** (preferring `build123d` for new models as CadQuery moves toward deprecation) with a `.solid` property returning a [`vibe_cading.geometry.Solid`](vibe_cading/geometry/solid.py) (wrapping native backend geometry via `Solid.from_native(...)` at the return boundary), and `.to_cutter(profile: ProfileSpec = None) -> Solid` if it is a cutter producer. Optionally attach a declarative `DESIGN: DesignSpec` ([`vibe_cading/design/`](vibe_cading/design/)) for UI/Platform schema discovery. Use strict type hints on public parameters and add a top-level docstring stating what `(0, 0, 0)` represents.
 3. **Add the `# SPDX-License-Identifier: Apache-2.0` header** to your new file.
-4. **Validate:** preview, view, slice (if internal features), calibrate-aware tolerances.
+4. **Validate:** `dfam_check.py`, `render_png.py --sheet` / `render_3d.py`, `section_slicer.py` (if internal features), and profile-driven tolerances.
 5. **Regenerate vibe_cading/engine_api.json:** `python3 vibe_cading/tools/gen_engine_api.py` — commit the diff alongside your class.
 6. **Optionally propose a public `build.toml` preset** in your PR description (do not auto-add — see §6). Personal presets belong in gitignored `local/presets.toml`.
 
@@ -187,20 +189,20 @@ Full calibration workflow, fit-grade taxonomy, and field-level deep-merge semant
 
 ## 📦 11. Engine API Artifact
 
-[`vibe_cading/engine_api.json`](vibe_cading/engine_api.json) is a machine-readable index of every public model class in `vibe_cading/**` and `parts/**`. Downstream LLM code-gen tooling consumes it to call engine classes deterministically. It is generated, not hand-written, and **must stay in sync with `vibe_cading/**` + `parts/**`**.
+[`vibe_cading/engine_api.json`](vibe_cading/engine_api.json) (currently schema `1.3`) is a machine-readable index of every public model class in `vibe_cading/**` and `parts/**` (explicitly excluding `vibe_cading/mcp/`, `vibe_cading/geometry/`, and `vibe_cading/design/`), including constructors, capabilities, and static `DESIGN: DesignSpec` metadata when declared. Downstream AI agent tooling consumes it to call engine classes deterministically. It is generated, not hand-written, and **must stay in sync with `vibe_cading/**` + `parts/**`**.
 
 **Regenerate after editing any model class:**
 
     python3 vibe_cading/tools/gen_engine_api.py
 
-That walks the trees with a pure-`ast` extractor (no CadQuery import) and rewrites the file in place. Commit the regenerated artifact alongside your model changes.
+That walks the trees with a pure-`ast` extractor (no CadQuery or `build123d` import) and rewrites the file in place. Commit the regenerated artifact alongside your model changes.
 
 **Internal helpers MUST be `_`-prefixed.** The extractor's discovery rule (`_is_discoverable` in [`vibe_cading/tools/engine_api/extractor.py`](vibe_cading/tools/engine_api/extractor.py)) publishes **every** non-underscore top-level class under `vibe_cading/**` and `parts/**` as public, SemVer-relevant surface — it keys on the module-level class *name* and does **not** consult `__all__`. So any internal helper, mixin, or private cutter you don't intend as public API must start with an underscore (e.g. `_HoleMouthSelector`); otherwise it leaks into `engine_api.json`, and a later rename or removal reads as a breaking public-surface change that forces a version bump. Contract types are auto-excluded regardless of name: `typing.Protocol` / `abc.ABC` bases, and any class that declares an `@abstractmethod`.
 
 **Bumping `schema_version`.** The extractor pins `SCHEMA_VERSION` in [`vibe_cading/tools/engine_api/extractor.py`](vibe_cading/tools/engine_api/extractor.py); the validator imports the same constant. Bump it whenever the schema shape changes:
 
-- **Major** (`1.0` → `2.0`) for breaking changes — renaming or removing a field, dropping a class, narrowing a `type` annotation, making an optional param required.
-- **Minor** (`1.0` → `1.1`) for additive changes — a new top-level field with a default, a new class, a previously-omitted optional param, a new `constructors[].kind` value.
+- **Major** (`1.x` → `2.0`) for breaking changes — renaming or removing a field, dropping a class, narrowing a `type` annotation, making an optional param required.
+- **Minor** (`1.2` → `1.3`) for additive changes — a new top-level field with a default, a new class, a previously-omitted optional param, a new `constructors[].kind` value.
 
 The validator hard-fails on `schema_version` mismatch so the bump is forced to be intentional.
 
@@ -211,7 +213,7 @@ The validator hard-fails on `schema_version` mismatch so the bump is forced to b
 The full release-number policy and cut-a-release workflow live in [docs/releasing.md](docs/releasing.md). In short:
 
 - The package follows **SemVer**. `pyproject.toml` `[project].version` is the single source of truth, re-exported as `vibe_cading.__version__`. While pre-1.0, a **minor** bump signals a breaking public-surface change and a **patch** bump an additive/backward-compatible one.
-- **Bump the version in the same PR** that changes the public surface (model class signatures, `cq_utils`, `print_settings`, `tools/` CLIs, `engine_api.json`, the top-level re-export set). An absent-or-wrong bump is a blocking review finding — same discipline as `schema_version` above.
+- **Bump the version in the same PR** that changes the public surface (model class signatures, `geometry/`, `design/`, `protocols.py`, `cq_utils`, `print_settings`, nominal `constants.py`, `tools/` CLIs, `engine_api.json`, the top-level re-export set). An absent-or-wrong bump is a blocking review finding — same discipline as `schema_version` above.
 - `vibe_cading.__commit__` (40-char git SHA, injected by `hatch_build.py`) is **build provenance**, distinct from the version — never hand-edited.
 - Releases are cut by tagging `vX.Y.Z` on `main`; PyPI publication stays gated (see [docs/releasing.md](docs/releasing.md)).
 

@@ -2,9 +2,9 @@
 
 > **Canonical release process** — maintainer-confirmed 2026-06-15; the versioning
 > policy and release-cut workflow below are in force. Packaging shipped in **PR #30**
-> (commit `455ade0`): `pyproject.toml` on hatchling + `hatch_build.py` (#30 set
-> `version = "0.1.0"`; **now tracked at `0.3.0`**); `vibe_cading/__commit__.py` is
-> build-generated (untracked).
+> (commit `455ade0`): `pyproject.toml` on hatchling + `hatch_build.py` (current version
+> tracked in `[project].version` inside [`pyproject.toml`](../pyproject.toml));
+> `vibe_cading/__commit__.py` is build-generated (untracked).
 > PyPI publication is **gated behind a required-reviewer approval** on the `pypi`
 > environment — see Decision 1. Referenced from
 > [`CONTRIBUTING.md`](../CONTRIBUTING.md) §12 and [`vibe/INSTRUCTIONS.md`](../vibe/INSTRUCTIONS.md).
@@ -19,7 +19,7 @@ defines how that number is chosen, when it is bumped, and how a release is cut.
 | Identifier | Source of truth | Meaning | Who/what sets it |
 |---|---|---|---|
 | `vibe_cading.__commit__` | `vibe_cading/__commit__.py` (generated) | 40-char git SHA — strict **build provenance** / reproducibility | `hatch_build.py` at wheel-build time. **Never hand-edited.** |
-| `vibe_cading.__version__` | `pyproject.toml` `[project].version` | Human-facing **release number** (SemVer) | A human, per this document. |
+| `vibe_cading.__version__` | `pyproject.toml` `[project].version` | Package **release number** (SemVer) | Maintainer, per this document. |
 
 `__commit__` answers *"exactly which tree built this wheel?"*; `__version__` answers
 *"what compatibility contract does this release promise?"*. They move independently —
@@ -44,11 +44,14 @@ A change is **breaking** if it alters any of these in a non-backward-compatible 
 
 - Public constructor signatures and `.solid` / `.to_cutter()` / joint `.male()`
   contracts of exported model classes.
-- `vibe_cading/cq_utils.py` and base-class / `Protocol` contracts that external
-  contributors implement.
-- `vibe_cading.print_settings.get_profile()` and the `ToleranceProfile` shape.
-- Public names in `vibe_cading/lego/constants.py`.
-- `vibe_cading.tools.*` CLI flags and output formats that consumers script against.
+- `vibe_cading/geometry/` (`Solid`, `BBox`, `glb.pack_glb_bytes`, `io`, `svg`),
+  `vibe_cading/design/` (`DesignSpec`, `ParamSpec`, `AssetRef`, `AssetResolver`,
+  `DesignProtocol`), and base-class / `Protocol` contracts (`vibe_cading/protocols.py`,
+  `vibe_cading/cq_utils.py`).
+- `vibe_cading.print_settings` (`get_profile()`, `resolve_profile()`,
+  `load_profile_file()`, `track_profile_reads()`, and `ToleranceProfile`).
+- Public names in `vibe_cading/lego/constants.py` and `vibe_cading/mechanical/screws/constants.py`.
+- `vibe_cading.tools.*` CLI flags and output formats (including `design_build.py` `manifest.json` v1.0) that consumers script against.
 - The top-level `vibe_cading/__init__.py` re-export set.
 
 > The `engine_api.json` wire contract carries its **own** `schema_version`
