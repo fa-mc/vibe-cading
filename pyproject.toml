@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "vibe_cading"
 version = "0.7.1"
-description = "Parametric Python CAD models for mechanical parts, RC hardware, and Lego Technic adapters"
+description = "Parametric Python Code-CAD engine and engineering-skills toolkit built for AI agents"
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE", "LICENSE-FAQ.md"]
@@ -13,6 +13,10 @@ authors = [{ name = "madMarcus" }]
 requires-python = ">=3.11"
 keywords = [
     "cad",
+    "code-cad",
+    "ai-agents",
+    "mcp",
+    "build123d",
     "cadquery",
     "3d-printing",
     "parametric",
@@ -65,4 +69,8 @@ packages = ["vibe_cading"]
 include = [
     "/vibe_cading",
     "/hatch_build.py",
+    "/LICENSE",
+    "/NOTICE",
+    "/LICENSE-FAQ.md",
+    "/README.md",
 ]

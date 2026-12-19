@@ -184,6 +184,16 @@ two-layer AST + clean-subprocess guards (`check_backend_isolation.py`) ensures
 components can be authored in either CadQuery or `build123d` — and installed
 with zero `cadquery` present — without breaking public contracts.
 
+*Updated 2026-12-19 (PR #119):* Extended `check_backend_isolation.py` with leaf
+Layer B coverage (`vibe_cading.design.{schema,assets,protocol}`,
+`vibe_cading.geometry.glb`, `vibe_cading.lego.constants`,
+`vibe_cading.tools.design_build`) and a strict static AST guard rejecting
+`OCP`, `trimesh`, and `manifold3d` across `vibe_cading/design/`,
+`vibe_cading/geometry/glb.py`, `vibe_cading/print_settings.py`,
+`vibe_cading/lego/constants.py`, and `vibe_cading/mechanical/screws/constants.py`
+so downstream lightweight services and mesh workers can import shared contracts
+and nominal dimension tables without pulling OpenCASCADE.
+
 ## Worktrees (Always Isolated)
 
 *Added 2026-12-17.* Standardized on mandatory per-task git worktrees under
@@ -324,3 +334,21 @@ both open-source and proprietary/commercial designs without copyleft friction,
 while retaining patent grant/retaliation (§3), trademark protection (§6),
 attribution (`NOTICE`, §4(d)), and built-in inbound = outbound contributions (§5)
 that retire the CLA workflow cleanly.
+
+## AI-Agent Positioning & Planned CadQuery Deprecation in Favor of `build123d`
+
+*Changed 2026-12-19 (maintainer direction).* Updated repo docs (`README.md`,
+`CONTRIBUTING.md`, `pyproject.toml`) and `vibe/INSTRUCTIONS.md` §6 to position
+`vibe-cading` explicitly as a Code-CAD engine and engineering-skills toolkit
+built for AI agents (dropping "for humans" framing), record the strict
+zero-`OCP` contract boundary (`vibe_cading/design/`, `geometry/glb.py`,
+`print_settings.py`, nominal `constants.py`), and state the roadmap to deprecate
+CadQuery in favor of `build123d` (preferring `build123d` for new models while
+preserving existing CadQuery models untouched behind `Solid`).
+
+*Why:* `cadquery` (`cadquery-ocp` + VTK) and `build123d` (`cadquery-ocp-novtk`)
+conflict in the shared `OCP` namespace, forcing dual virtualenvs and heavier
+sandbox images. With `Solid`, zero-server `render_3d.py` / `glb.py`, `design/`,
+and `ci/test-build123d` all running CadQuery-free, steering new authoring to
+`build123d` avoids expanding the 65-file CadQuery footprint without incurring
+a risky 22k-line rewrite of calibrated legacy parts.
