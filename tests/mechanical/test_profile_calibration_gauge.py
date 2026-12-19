@@ -36,8 +36,8 @@ def test_default_gauge_topology_and_envelope():
     bb = solid.bounding_box()
     assert bb.zmin == pytest.approx(0.0, abs=1e-4)
     assert bb.zmax == pytest.approx(8.0, abs=1e-4)
-    assert bb.xlen == pytest.approx(75.05, abs=1e-2)
-    assert bb.ylen == pytest.approx(48.0, abs=1e-2)
+    assert bb.xlen == pytest.approx(101.55, abs=1e-2)
+    assert bb.ylen == pytest.approx(54.0, abs=1e-2)
     assert len(gauge.radial_diameters) == 16
     assert len(gauge.axial_offsets) == 4
     assert gauge.radial_diameters == DEFAULT_RADIAL_DIAMETERS
@@ -54,7 +54,7 @@ def test_axial_counterbore_floors_and_top_entry_direction():
     """
     gauge = ProfileCalibrationGauge(labels=False)
     solid = gauge.solid
-    xs = gauge._row_x_coords(len(gauge.axial_offsets), gauge.axial_pitch)
+    xs = gauge._axial_xs
     y = gauge._axial_row_y
     # Annulus radius between shaft bore (r=1.90) and head bore (r=3.05):
     annulus_dx = 2.45
@@ -97,7 +97,7 @@ def test_gauge_is_universal_and_profile_independent(monkeypatch):
 
 
 def test_include_slot_adds_cross_row_and_honors_slip_radial():
-    """include_slot=True adds Row 3 (Y=63 mm) and responds to slot_slip_radial.
+    """include_slot=True adds Row 3 (Y=71 mm) and responds to slot_slip_radial.
 
     Falsifier: ignoring include_slot or hardcoding slip_radial produces identical
     envelope or volume across distinct slot_slip_radial values.
@@ -110,7 +110,7 @@ def test_include_slot_adds_cross_row_and_honors_slip_radial():
     )
     assert g_tight.solid.solid_count == 1
     assert g_loose.solid.solid_count == 1
-    assert g_tight.solid.bounding_box().ylen == pytest.approx(63.0, abs=1e-2)
+    assert g_tight.solid.bounding_box().ylen == pytest.approx(71.0, abs=1e-2)
     assert g_tight.slot_offsets == DEFAULT_SLOT_OFFSETS
     # Wider cross-slots remove more volume than tighter ones.
     assert g_loose.solid.volume < g_tight.solid.volume - 5.0
@@ -148,6 +148,67 @@ def test_labelled_build_produces_single_solid():
     assert g.solid.solid_count == 1
 
 
+def test_bold_labels_remove_more_volume_than_legacy_regular():
+    """Default bold 4.2 mm labels cut more than both regular 4.2 mm and legacy 2.4 mm.
+
+    Falsifier: dropping ``label_kind='bold'`` leaves cut volume equal to
+    ``regular_42_cut`` (failing the 1.3x weight check), and keeping legacy
+    2.4 mm font size fails the 4.0x combined size+weight check.
+    """
+    base_vol = ProfileCalibrationGauge(
+        radial_diameters=(3.00, 3.20),
+        axial_offsets=(0.00,),
+        labels=False,
+    ).solid.volume
+    legacy_vol = ProfileCalibrationGauge(
+        radial_diameters=(3.00, 3.20),
+        axial_offsets=(0.00,),
+        labels=True,
+        label_fontsize=2.4,
+        label_kind="regular",
+    ).solid.volume
+    regular_42_vol = ProfileCalibrationGauge(
+        radial_diameters=(3.00, 3.20),
+        axial_offsets=(0.00,),
+        labels=True,
+        label_fontsize=4.2,
+        label_kind="regular",
+    ).solid.volume
+    bold_vol = ProfileCalibrationGauge(
+        radial_diameters=(3.00, 3.20),
+        axial_offsets=(0.00,),
+        labels=True,
+    ).solid.volume
+    legacy_cut = base_vol - legacy_vol
+    regular_42_cut = base_vol - regular_42_vol
+    bold_cut = base_vol - bold_vol
+    assert bold_cut > regular_42_cut * 1.3
+    assert bold_cut > legacy_cut * 4.0
+
+
+def test_three_dp_labels_cap_fontsize_and_build():
+    """3-dp labels cap font size at 3.2 mm so adjacent Stage 2 labels stay separated.
+
+    Falsifier: removing the ``_LABEL_FONTSIZE_3DP_CAP`` clamp makes the 4.2 mm
+    build cut noticeably more volume than the explicit 3.2 mm build.
+    """
+    g_capped = ProfileCalibrationGauge(
+        radial_diameters=(2.975, 3.000),
+        axial_offsets=(0.00,),
+        labels=True,
+        label_fontsize=4.2,
+    )
+    g_explicit = ProfileCalibrationGauge(
+        radial_diameters=(2.975, 3.000),
+        axial_offsets=(0.00,),
+        labels=True,
+        label_fontsize=3.2,
+    )
+    assert g_capped.solid.solid_count == 1
+    assert g_explicit.solid.solid_count == 1
+    assert g_capped.solid.volume == pytest.approx(g_explicit.solid.volume, rel=1e-6)
+
+
 def test_validation_rejects_invalid_inputs():
     """Invalid parameters fail loudly with ValueError."""
     with pytest.raises(ValueError):
@@ -164,6 +225,10 @@ def test_validation_rejects_invalid_inputs():
         ProfileCalibrationGauge(
             include_slot=True, slot_slip_radial=0.05, slot_pitch=4.0, labels=False
         )
+    with pytest.raises(ValueError):
+        ProfileCalibrationGauge(label_fontsize=0.0, labels=False)
+    with pytest.raises(ValueError):
+        ProfileCalibrationGauge(label_kind="thin", labels=False)
     with pytest.raises(ValueError):
         ProfileCalibrationGauge.fine_stage(radial_centers=(3.0,), step=0.0)
     with pytest.raises(ValueError):

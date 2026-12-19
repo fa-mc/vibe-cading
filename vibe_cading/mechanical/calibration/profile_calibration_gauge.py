@@ -68,6 +68,7 @@ DEFAULT_SLOT_SLIP_RADIAL: float = 0.05
 _OVERCUT: float = 1.0  # waste-side boolean overcut (mm)
 _CORNER_CHAMFER: float = 1.0  # vertical corner chamfer for handling (mm)
 _MAX_COLS_PER_RADIAL_ROW: int = 8
+_LABEL_FONTSIZE_3DP_CAP: float = 3.2
 
 
 class ProfileCalibrationGauge:
@@ -149,6 +150,14 @@ class ProfileCalibrationGauge:
     labels:
         When ``True`` (default), engraves numeric labels on the top face.
         Set ``False`` for host-independent visual-contract rendering.
+    label_fontsize:
+        Engraved label height (mm). Default ``4.2`` mm for crisp FDM strokes.
+        Automatically capped at ``3.2`` mm when any row needs 3-dp labels
+        (5 chars, e.g. ``"2.775"``) so adjacent markings stay separated.
+    label_kind:
+        Font style passed to :func:`vibe_cading.cq_utils.engraved_labels`
+        (``"regular"``, ``"bold"``, or ``"italic"``). Default ``"bold"`` for
+        reliable FDM printability on 0.4 mm nozzles.
     """
 
     def __init__(
@@ -159,12 +168,14 @@ class ProfileCalibrationGauge:
         slot_offsets: Sequence[float] = DEFAULT_SLOT_OFFSETS,
         slot_slip_radial: float = DEFAULT_SLOT_SLIP_RADIAL,
         depth: float = 8.0,
-        radial_pitch: float = 8.5,
-        axial_pitch: float = 12.0,
-        slot_pitch: float = 11.0,
+        radial_pitch: float = 12.0,
+        axial_pitch: float = 13.0,
+        slot_pitch: float = 12.0,
         max_radial_cols: int = _MAX_COLS_PER_RADIAL_ROW,
         engrave_depth: float = 0.6,
         labels: bool = True,
+        label_fontsize: float = 4.2,
+        label_kind: str = "bold",
     ) -> None:
         if not radial_diameters:
             raise ValueError("radial_diameters must contain at least one value")
@@ -190,6 +201,16 @@ class ProfileCalibrationGauge:
         self.max_radial_cols: int = int(max_radial_cols)
         self.engrave_depth: float = float(engrave_depth)
         self.labels: bool = bool(labels)
+        self.label_fontsize: float = float(label_fontsize)
+        self.label_kind: str = str(label_kind)
+
+        if self.label_fontsize <= 0.0:
+            raise ValueError("label_fontsize must be positive")
+        if self.label_kind not in ("regular", "bold", "italic"):
+            raise ValueError(
+                f"label_kind must be 'regular', 'bold', or 'italic' "
+                f"(got {self.label_kind!r})"
+            )
 
         if any(d <= 0.0 for d in self.radial_diameters):
             raise ValueError("All radial_diameters must be positive")
@@ -225,7 +246,7 @@ class ProfileCalibrationGauge:
         # Compute derived layout geometry.
         self._head_bore_dia: float = M3_SHCS_HEAD_DIA + _AXIAL_HEAD_CLEARANCE
         self._shaft_bore_dia: float = M3_CLEARANCE_DIA + _AXIAL_SHAFT_CLEARANCE
-        self._margin_x: float = 6.0
+        self._margin_x: float = 7.0
 
         min_wall = 1.0  # minimum ligament between adjacent holes/pockets (mm)
         if len(self.radial_diameters) > 1 and (
@@ -277,7 +298,7 @@ class ProfileCalibrationGauge:
             + 2.0 * self._margin_x
         )
         row_a_w = (
-            (len(self.axial_offsets) - 1) * self.axial_pitch
+            len(self.axial_offsets) * self.axial_pitch
             + self._head_bore_dia
             + 2.0 * self._margin_x
         )
@@ -286,24 +307,41 @@ class ProfileCalibrationGauge:
             assert self.slot_slip_radial is not None
             tip_to_tip = AXLE_HOLE_TIP_TO_TIP + 2.0 * self.slot_slip_radial
             row_s_w = (
-                (len(self.slot_offsets) - 1) * self.slot_pitch
+                len(self.slot_offsets) * self.slot_pitch
                 + tip_to_tip
                 + 2.0 * self._margin_x
             )
         self.width: float = max(row_r_w, row_a_w, row_s_w)
+
+        # Left row-header slot lets Z+ / S+ sit once on the left so per-hole
+        # markings stay compact (4 chars) and bold without crowding.
+        axial_all_xs = self._row_x_coords(
+            len(self.axial_offsets) + 1, self.axial_pitch
+        )
+        self._axial_hdr_x: float = axial_all_xs[0]
+        self._axial_xs: list[float] = axial_all_xs[1:]
+
+        self._slot_hdr_x: float = 0.0
+        self._slot_xs: list[float] = []
+        if self.include_slot:
+            slot_all_xs = self._row_x_coords(
+                len(self.slot_offsets) + 1, self.slot_pitch
+            )
+            self._slot_hdr_x = slot_all_xs[0]
+            self._slot_xs = slot_all_xs[1:]
 
         # Row bands stacked cleanly from +Y (top) to -Y (bottom).
         # Each band specifies (band_height, feature_offset_from_band_centre,
         # label_offset_from_band_centre).
         band_specs: list[tuple[str, float, float, float]] = []
         for idx in range(len(self._radial_rows)):
-            # Radial row: holes at -2.0, label above holes at +3.0.
-            band_specs.append((f"radial_{idx}", 13.0, -2.0, 3.0))
-        # Axial row: pockets at +1.5, label below pockets at -4.7.
-        band_specs.append(("axial", 16.0, 1.5, -4.7))
+            # Radial row: holes at -2.8, bold label above holes at +3.2.
+            band_specs.append((f"radial_{idx}", 15.0, -2.8, 3.2))
+        # Axial row: pockets at +2.2, bold label below pockets at -5.2.
+        band_specs.append(("axial", 18.0, 2.2, -5.2))
         if self.include_slot:
-            # Cross-slot row: slots at +1.5, label below slots at -4.7.
-            band_specs.append(("slot", 15.0, 1.5, -4.7))
+            # Cross-slot row: slots at +2.2, bold label below slots at -4.8.
+            band_specs.append(("slot", 17.0, 2.2, -4.8))
 
         margin_y = 3.0
         total_bands_h = sum(b[1] for b in band_specs)
@@ -451,10 +489,10 @@ class ProfileCalibrationGauge:
                 )
 
         # ── Row 2: M3 socket-head counterbore depth sweep (axial) ────────────
-        for x, ax in zip(
-            self._row_x_coords(len(self.axial_offsets), self.axial_pitch),
-            self.axial_offsets,
-        ):
+        label_specs.append(
+            ("Z+", (self._axial_hdr_x, self._axial_row_y, label_z))
+        )
+        for x, ax in zip(self._axial_xs, self.axial_offsets):
             # Generous through-shank clearance bore
             cutters.append(
                 cq.Workplane("XY", origin=(x, self._axial_row_y, -_OVERCUT))
@@ -471,16 +509,16 @@ class ProfileCalibrationGauge:
                 .extrude(recess_depth + _OVERCUT)
             )
             label_specs.append(
-                (f"Z+{self._format_sweep_value(ax, axial_3dp)}", (x, self._axial_lbl_y, label_z))
+                (self._format_sweep_value(ax, axial_3dp), (x, self._axial_lbl_y, label_z))
             )
 
         # ── Row 3 (opt-in): Lego Technic '+' cross-slot sweep (slip.slot) ────
         if self.include_slot:
             assert self.slot_slip_radial is not None
-            for x, sl in zip(
-                self._row_x_coords(len(self.slot_offsets), self.slot_pitch),
-                self.slot_offsets,
-            ):
+            label_specs.append(
+                ("S+", (self._slot_hdr_x, self._slot_row_y, label_z))
+            )
+            for x, sl in zip(self._slot_xs, self.slot_offsets):
                 slot_prof = ToleranceProfile(
                     name=f"slot_sweep_{sl:.4f}",
                     free=FitGrade(radial=0.0, axial=0.0, slot=0.0),
@@ -501,7 +539,7 @@ class ProfileCalibrationGauge:
                 )
                 cutters.append(cross)
                 label_specs.append(
-                    (f"S+{self._format_sweep_value(sl, slot_3dp)}", (x, self._slot_lbl_y, label_z))
+                    (self._format_sweep_value(sl, slot_3dp), (x, self._slot_lbl_y, label_z))
                 )
 
         # Single combined boolean cut for all holes/pockets/slots.
@@ -510,11 +548,18 @@ class ProfileCalibrationGauge:
             compound_cutter = compound_cutter.union(cutter)
         base = base.cut(compound_cutter)
 
+        any_3dp = radial_3dp or axial_3dp or slot_3dp
+        effective_fontsize = (
+            min(self.label_fontsize, _LABEL_FONTSIZE_3DP_CAP)
+            if any_3dp
+            else self.label_fontsize
+        )
         engraving = engraved_labels(
             label_specs,
-            fontsize=2.4,
+            fontsize=effective_fontsize,
             depth=self.engrave_depth,
             labels=self.labels,
+            kind=self.label_kind,
         )
         if engraving is not None:
             base = base.cut(engraving)

@@ -53,7 +53,7 @@ second caller materialises.
 
 from __future__ import annotations
 
-from typing import Sequence
+from typing import Literal, Sequence
 
 import cadquery as cq
 
@@ -66,6 +66,7 @@ def engraved_labels(
     fontsize: float,
     depth: float,
     labels: bool = True,
+    kind: Literal["regular", "bold", "italic"] = "regular",
 ) -> cq.Workplane | None:
     """Build one unioned compound of engraving solids, ready for a single cut.
 
@@ -119,6 +120,10 @@ def engraved_labels(
     labels:
         When ``False``, return ``None`` (no engraving — geometry-only part).
         Defaults to ``True``.
+    kind:
+        Font weight/style passed to ``text(kind=...)`` (``"regular"``,
+        ``"bold"``, or ``"italic"``). Defaults to ``"regular"`` so existing
+        callers stay unchanged; use ``"bold"`` for crisp FDM-printed markings.
 
     Returns
     -------
@@ -137,6 +142,7 @@ def engraved_labels(
                 text,
                 fontsize=fontsize,
                 distance=depth,
+                kind=kind,
                 halign="center",
                 valign="center",
             )
