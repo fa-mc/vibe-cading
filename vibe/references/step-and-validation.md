@@ -33,7 +33,7 @@ These SVGs are **git-tracked** (~20–165 KB each after 3 dp coordinate rounding
 python3 vibe_cading/tools/check_visual_contract_freshness.py --update [--backend cadquery|build123d]
 ```
 
-**Host-dependent rendering — never byte-pin font-rendered text in a contract.** Font glyph tessellation (`cq.Workplane.text()` / `build123d.Text()`) depends on the host's fontconfig font and freetype build, so it is not byte-reproducible across machines/CI. Any model engraving labels registered in `visual_contracts.toml` MUST expose `labels: bool = True` (preserving engravings for prints/`build.py`/`render_3d.py`), route CadQuery engraving through `cq_utils.engraved_labels(...)`, and register its visual-contract row with `labels = false` so the contract pins host-independent geometry. *(Why: PR #19 passed 9/9 locally but failed 6/9 in CI solely from font-glyph drift.)*
+**Host-dependent rendering — never byte-pin font-rendered text in a contract.** Font glyph tessellation (`cq.Workplane.text()` / `build123d.Text()`) depends on the host's fontconfig font and freetype build, so it is not byte-reproducible across machines/CI. Any model engraving labels registered in `visual_contracts.toml` MUST expose `labels: bool = True` (preserving engravings for prints/`export.py`/`render_3d.py`), route CadQuery engraving through `cq_utils.engraved_labels(...)`, and register its visual-contract row with `labels = false` so the contract pins host-independent geometry. *(Why: PR #19 passed 9/9 locally but failed 6/9 in CI solely from font-glyph drift.)*
 
 ---
 

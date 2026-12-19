@@ -20,7 +20,7 @@ Walks a contributor through calibrating the most-consumed print-tolerance
 knobs against printable mechanical gauges (M3 clearance hole, M3 nut
 press-fit pocket, opt-in Lego axle hole), and writes the calibrated
 values into the active ``<machine>__<material>[__<brand>]`` entry of
-``print_profiles_user.json`` via per-knob field-level merged atomic
+``local/print_profiles_user.json`` via per-knob field-level merged atomic
 writes — so every downstream ``get_profile()`` consumer inherits the
 calibrated values on the next call with zero source edits.
 
@@ -68,23 +68,23 @@ from typing import Any
 # ``_load_knob_runtime``.
 
 # Self-bootstrap sys.path so the script runs as a fresh subprocess from
-# any cwd (mirrors build.py:24). Required when invoked via
+# any cwd (mirrors export.py). Required when invoked via
 # ``python tools/calibrate.py …`` without PYTHONPATH set — most notably
 # by tests/tools/test_calibrate.py which subprocess.runs the --help path.
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
+from vibe_cading._user_config import resolve_user_config_dir
 from vibe_cading.print_settings import (
     _is_legacy_flat_entry,
     _migrate_flat_to_nested,
     _resolve_user_file,
-    _xdg_user_profiles_path,
     get_default_profile_name,
 )
 
 
-_DEFAULT_USER_FILE = _REPO_ROOT / "print_profiles_user.json"
+_DEFAULT_USER_FILE = _REPO_ROOT / "local" / "print_profiles_user.json"
 _USER_FILE = _DEFAULT_USER_FILE
 
 
@@ -93,25 +93,27 @@ def _resolve_calibrate_user_file() -> Path:
 
     Respects an explicit monkeypatch of ``_USER_FILE`` (used by unit tests).
     Otherwise honors an explicit ``VIBE_PRINT_PROFILES_USER_PATH`` (even before
-    creation), else updates the existing file resolved by
-    ``print_settings._resolve_user_file()`` (cwd, repo root, or shared XDG) in
-    place so calibrating inside a worktree never creates a shadowing
-    worktree-root copy. When no user file exists yet, defaults to the shared
-    XDG path when invoked from a linked git worktree (``.git`` is a file),
-    else ``_DEFAULT_USER_FILE``.
+    creation), then explicit ``VIBE_USER_CONFIG_DIR``, else updates the
+    existing file resolved by ``print_settings._resolve_user_file()`` in place
+    so calibrating inside a worktree never creates a shadowing copy. When no
+    user file exists yet, defaults to ``<resolve_user_config_dir>/print_profiles_user.json``
+    (``<primary_root>/local/print_profiles_user.json`` in a checkout/worktree,
+    or XDG fallback outside a checkout).
     """
     if _USER_FILE != _DEFAULT_USER_FILE:
         return _USER_FILE
     env_path = os.getenv("VIBE_PRINT_PROFILES_USER_PATH")
     if env_path:
         return Path(env_path)
+    env_dir = os.getenv("VIBE_USER_CONFIG_DIR")
+    if env_dir:
+        return Path(env_dir) / "print_profiles_user.json"
     resolved = _resolve_user_file()
     if isinstance(resolved, Path):
         return resolved
-    if (_REPO_ROOT / ".git").is_file():
-        xdg_path = _xdg_user_profiles_path()
-        if xdg_path is not None:
-            return xdg_path
+    cfg_dir = resolve_user_config_dir(_REPO_ROOT)
+    if cfg_dir is not None:
+        return cfg_dir / "print_profiles_user.json"
     return _DEFAULT_USER_FILE
 
 _SHIPPED_PROFILES_PATH = _REPO_ROOT / "vibe_cading" / "print_profiles.json"

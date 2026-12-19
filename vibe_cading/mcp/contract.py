@@ -34,18 +34,21 @@ Additive-vs-breaking policy
 ---------------------------
 Mirrors the ``engine_api`` additive discipline.
 
-* **Additive ⇒ bump minor** (e.g. ``1.0`` → ``1.1``): add a new optional arg
-  *with a default*; add a new tool; add a new field to a result envelope; add a
-  name to the ``get_design_context`` constant allowlist.  Existing clients keep
-  working unchanged.
+* **Additive ⇒ bump minor** (e.g. ``1.0`` → ``1.1`` → ``1.2``): add a new
+  optional arg *with a default*; add a new tool; add a new field to a result
+  envelope; add a name to the ``get_design_context`` constant allowlist; or
+  relax a required arg to optional when paired with a new alternative arg
+  (e.g. ``compile_model`` accepting either ``class_path`` or ``preset``).
+  Existing clients keep working unchanged.
 
   *Concrete example:* adding ``return_inline: bool = false`` to
   ``compile_model`` — old clients that never send it get the prior
   file-path-only behaviour.
 
 * **Breaking ⇒ bump major** (e.g. ``1.0`` → ``2.0``): rename or remove a tool
-  or an arg; change an arg's type or required-ness; change a result field's
-  name/type/meaning; change the ``query_engine_class`` lookup-key semantics.
+  or an arg; change an arg's type or tighten optional → required; change a
+  result field's name/type/meaning; change the ``query_engine_class``
+  lookup-key semantics.
 
   *Concrete example:* renaming ``query_engine_class``'s ``class_key`` arg to
   ``fqn`` — a client pinned to ``class_key`` silently sends an unknown arg and
@@ -59,4 +62,4 @@ snapshot fixture (``tests/mcp/tool_contract_snapshot.json``) in the **same PR**
 
 from __future__ import annotations
 
-TOOL_CONTRACT_VERSION = "1.1"
+TOOL_CONTRACT_VERSION = "1.2"

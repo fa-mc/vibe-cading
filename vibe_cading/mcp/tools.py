@@ -13,7 +13,7 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-"""The seven SDK-free MCP tool handlers + their JSON-schemas (R2/R3/R4/R9).
+"""The eight SDK-free MCP tool handlers + their JSON-schemas (R2/R3/R4/R9).
 
 Each handler is a plain ``def handler(args: dict) -> dict`` paired with a plain
 ``*_SCHEMA`` JSON-schema dict (no ``mcp`` SDK types).  ``server.py`` iterates the
@@ -318,16 +318,32 @@ COMPILE_MODEL_SCHEMA: dict[str, Any] = {
     "properties": {
         "class_path": {
             "type": "string",
-            "description": "Dotted 'module.ClassName' path of the model to compile.",
+            "description": (
+                "Dotted 'module.ClassName' path of the model to compile "
+                "(mutually exclusive with 'preset')."
+            ),
+        },
+        "preset": {
+            "type": "string",
+            "description": (
+                "Preset ID from build.toml / local/presets.toml to compile "
+                "(mutually exclusive with 'class_path')."
+            ),
         },
         "params": {
             "type": "object",
-            "description": "Constructor kwargs as a JSON object (e.g. {\"length_in_studs\": 5}).",
+            "description": (
+                "Constructor kwargs as a JSON object (e.g. {\"length_in_studs\": 5}). "
+                "When 'preset' is supplied, merged over preset params."
+            ),
         },
         "outputs": {
             "type": "array",
             "items": {"type": "string", "enum": ["step", "stl", "svg", "png", "sheet"]},
-            "description": "Artifact formats to produce. Defaults to [\"step\"].",
+            "description": (
+                "Artifact formats to produce. Defaults to [\"step\"] (or "
+                "[preset.format] when 'preset' is supplied)."
+            ),
         },
         "views": {
             "type": "array",
@@ -345,7 +361,6 @@ COMPILE_MODEL_SCHEMA: dict[str, Any] = {
             ),
         },
     },
-    "required": ["class_path"],
     "additionalProperties": False,
 }
 
@@ -369,6 +384,7 @@ def _load_target(
     step_path: Any = None,
     params_obj: Any = None,
     assembly: bool = False,
+    typed_params: bool = False,
 ) -> tuple[str, Any, list[tuple[Any, str, str]]]:
     """Load a model class, assembly module, or STEP file into ``(label, solid, pieces)``."""
     has_class = bool(class_path)
@@ -397,10 +413,16 @@ def _load_target(
     from vibe_cading.tools import model_loader
     from vibe_cading.tools.step_primitives import StepLoadError, load_step
 
-    try:
-        params = model_loader.parse_params(_params_object_to_kv(params_obj))
-    except ValueError as exc:
-        raise _ToolError("bad_params", f"Invalid params: {exc}", str(exc)) from exc
+    if typed_params:
+        # Preset compilation merges natively typed TOML + JSON values (lists,
+        # dicts, numeric-looking strings); bypass stringify+parse_params so
+        # values reach cls(**params) unmodified.
+        params = dict(params_obj)
+    else:
+        try:
+            params = model_loader.parse_params(_params_object_to_kv(params_obj))
+        except ValueError as exc:
+            raise _ToolError("bad_params", f"Invalid params: {exc}", str(exc)) from exc
 
     if has_step:
         if not isinstance(step_path, str):
@@ -579,13 +601,29 @@ def _require_bool(raw: Any, field: str) -> bool:
 
 
 def compile_model(args: dict[str, Any]) -> dict[str, Any]:
-    """Compile a model once on the local machine and return artifacts + geometry summary."""
-    class_path = args.get("class_path")
-    if not class_path:
+    """Compile a model class or preset once locally and return artifacts + geometry summary."""
+    raw_class_path = args.get("class_path")
+    raw_preset = args.get("preset")
+    has_class = raw_class_path is not None
+    has_preset = raw_preset is not None
+
+    if has_class and (not isinstance(raw_class_path, str) or not raw_class_path):
         raise _ToolError(
             "bad_params",
-            "compile_model requires a non-empty 'class_path'",
-            repr(class_path),
+            "compile_model 'class_path' must be a non-empty string",
+            repr(raw_class_path),
+        )
+    if has_preset and (not isinstance(raw_preset, str) or not raw_preset):
+        raise _ToolError(
+            "bad_params",
+            "compile_model 'preset' must be a non-empty string",
+            repr(raw_preset),
+        )
+    if has_class == has_preset:
+        raise _ToolError(
+            "bad_params",
+            "compile_model requires exactly one of 'class_path' or 'preset'",
+            f"class_path={raw_class_path!r}, preset={raw_preset!r}",
         )
 
     raw_params = args.get("params")
@@ -597,9 +635,37 @@ def compile_model(args: dict[str, Any]) -> dict[str, Any]:
             repr(params_obj),
         )
 
+    preset_id: str | None = None
+    preset_format: str | None = None
+    typed_params = False
+    if has_preset:
+        from vibe_cading.tools import presets as presets_mod
+
+        preset_id = raw_preset
+        try:
+            preset_entry = presets_mod.get_preset(preset_id)
+        except KeyError as exc:
+            raise _ToolError(
+                "preset_not_found",
+                f"Unknown preset {preset_id!r}",
+                preset_id,
+            ) from exc
+        except (FileNotFoundError, ValueError) as exc:
+            raise _ToolError(
+                "bad_params",
+                f"Could not load preset manifest: {exc}",
+                str(exc),
+            ) from exc
+        class_path = preset_entry["model"]
+        params_obj = {**preset_entry["params"], **params_obj}
+        preset_format = preset_entry["format"]
+        typed_params = True
+    else:
+        class_path = raw_class_path
+
     raw_outputs = args.get("outputs")
     if raw_outputs is None:
-        outputs = ["step"]
+        outputs = [preset_format] if preset_format is not None else ["step"]
     elif (
         not isinstance(raw_outputs, list)
         or not raw_outputs
@@ -649,6 +715,7 @@ def compile_model(args: dict[str, Any]) -> dict[str, Any]:
         class_path=class_path,
         params_obj=params_obj,
         assembly=False,
+        typed_params=typed_params,
     )
     out_dir = Path(tempfile.mkdtemp(prefix=_TEMP_PREFIX))
     artifacts: list[dict[str, Any]] = []
@@ -753,10 +820,76 @@ def compile_model(args: dict[str, Any]) -> dict[str, Any]:
             _attach_inline_png(artifact, sheet_path)
         artifacts.append(artifact)
 
-    return {
+    payload: dict[str, Any] = {
         "tool_contract_version": TOOL_CONTRACT_VERSION,
         "geometry_summary": geometry_summary,
         "artifacts": artifacts,
+    }
+    if preset_id is not None:
+        payload["preset"] = preset_id
+    return payload
+
+
+# --------------------------------------------------------------------------
+# Tool 8: list_presets
+# --------------------------------------------------------------------------
+
+LIST_PRESETS_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "tag": {
+            "type": "string",
+            "description": "Filter by exact tag (case-insensitive).",
+        },
+        "query": {
+            "type": "string",
+            "description": "Case-insensitive substring match against id/model/description/tags/notes.",
+        },
+        "source": {
+            "type": "string",
+            "enum": ["all", "public", "local"],
+            "default": "all",
+            "description": "Filter by registry source ('all', 'public', or 'local').",
+        },
+        "backend": {
+            "type": "string",
+            "enum": ["all", "cadquery", "build123d"],
+            "default": "all",
+            "description": "Filter by backend tag ('all', 'cadquery', or 'build123d').",
+        },
+    },
+    "additionalProperties": False,
+}
+
+
+def list_presets(args: dict[str, Any]) -> dict[str, Any]:
+    """List public (``build.toml``) and personal (``local/presets.toml``) presets."""
+    tag = args.get("tag")
+    query = args.get("query")
+    source = args.get("source", "all")
+    backend = args.get("backend", "all")
+
+    if tag is not None and not isinstance(tag, str):
+        raise _ToolError("bad_params", "list_presets 'tag' must be a string", repr(tag))
+    if query is not None and not isinstance(query, str):
+        raise _ToolError("bad_params", "list_presets 'query' must be a string", repr(query))
+
+    from vibe_cading.tools import presets as presets_mod
+
+    try:
+        items = presets_mod.list_presets(
+            tag=tag,
+            query=query,
+            source=source,
+            backend=backend,
+        )
+    except (FileNotFoundError, ValueError) as exc:
+        raise _ToolError("bad_params", f"Failed to list presets: {exc}", str(exc)) from exc
+
+    return {
+        "tool_contract_version": TOOL_CONTRACT_VERSION,
+        "count": len(items),
+        "presets": items,
     }
 
 
@@ -1282,5 +1415,12 @@ TOOLS: tuple[tuple[str, ToolHandler, dict[str, Any], str], ...] = (
         CHECK_INTERFERENCE_SCHEMA,
         "Check boolean intersection and volume differences between two parts "
         "with optional pose transforms.",
+    ),
+    (
+        "list_presets",
+        list_presets,
+        LIST_PRESETS_SCHEMA,
+        "List named model presets from public build.toml overlaid by local/presets.toml, "
+        "with optional tag, query, source, and backend filters.",
     ),
 )

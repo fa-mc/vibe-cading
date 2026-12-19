@@ -52,8 +52,8 @@
 
 ## Tests
 <!-- Concrete test cases with explicit assertions AND falsifiers (what broken code would fail the test).
-     PRE-MERGE REPRESENTATIVE-SCALE ROW (required for new model classes, build.toml changes, or build/pipeline tools):
-     include at least one row exercising the real full-scale path (e.g. `python3 build.py`, full `boolean_diff.py`, or full CI test suite)
+     PRE-MERGE REPRESENTATIVE-SCALE ROW (required for new model classes, build.toml preset changes, or export/pipeline tools):
+     include at least one row exercising the real full-scale path (e.g. `pytest tests/test_topology.py`, full `boolean_diff.py`, or full CI test suite)
      prior to merge. See vibe/INSTRUCTIONS.md §4. -->
 
 | # | Test description | Expected assertion & falsifier | File / location |
@@ -91,7 +91,7 @@
 ### Implementation & Verification
 - [ ] All Implementation Plan tasks completed (`[x]`)
 - [ ] Shaded PNG sheet (`render_png.py --sheet`) visually inspected *(+ `render_3d.py` HTML/GLB if interactive 3D requested, and any existing `visual_contracts.toml` rows refreshed if modified)*
-- [ ] Validation & tests passed — summary: <!-- e.g. "N/N tests pass, dfam_check PASS, build.py 19/19" -->
+- [ ] Validation & tests passed — summary: <!-- e.g. "N/N tests pass, dfam_check PASS, topology PASS" -->
 
 ### Post-Implementation / PR Review
 - [ ] **Independent Reviewer** (fresh-context PR diff review via `vibe/agents/reviewer.md`) — verdict: <!-- APPROVE | APPROVE WITH COMMENTS -->

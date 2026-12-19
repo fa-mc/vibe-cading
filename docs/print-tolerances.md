@@ -164,11 +164,11 @@ The helper guides you through measuring the best-fitting variant, back-solves ra
 
 After cloning:
 
-1. Copy `print_profiles.json.example` → `${XDG_CONFIG_HOME:-~/.config}/vibe-cading/print_profiles_user.json` (or local `print_profiles_user.json`).
+1. Copy `print_profiles.json.example` → `local/print_profiles_user.json` (shared across linked `.worktrees/<slug>` worktrees; XDG `${XDG_CONFIG_HOME:-~/.config}/vibe-cading/print_profiles_user.json` serves as fallback for wheel-only installs outside a checkout).
 2. Export a calibration gauge to STEP and print it on your machine — e.g. the all-in-one M3 gauge:
    `python3 vibe_cading/tools/render_3d.py vibe_cading.mechanical.calibration.profile_calibration_gauge.ProfileCalibrationGauge --export tmp/profile_gauge.step`
    (or a standalone gauge such as `vibe_cading.lego.axle_hole_gauge.AxleHoleGauge`; preview first with `vibe_cading/tools/preview.py … --views iso_ne`).
-3. Run the matching calibration: `python3 vibe_cading/tools/calibrate.py profile` (or `slip` / `free` / `press`) — it writes the measured values into your user `print_profiles_user.json`.
+3. Run the matching calibration: `python3 vibe_cading/tools/calibrate.py profile` (or `slip` / `free` / `press`) — it writes the measured values into your `local/print_profiles_user.json`.
 4. Set `PRINT_PROFILE=<your_profile>` in `.env` (defaults to `fdm_standard`).
 
 `slip.radial` is the one knob almost everyone re-tunes; `free` and `press` defaults work for most rigid-PLA printers out of the box (compliant filaments like TPU 72D benefit from calibrating all three radial grades via `ProfileCalibrationGauge`).
@@ -210,9 +210,17 @@ For the slip-fit calibration procedure (axle judging criteria), see [docs/lego-t
 
 ## 5. User Override Patterns (the field-level merge contract)
 
-User overrides in `print_profiles_user.json` recursively deep-merge onto the shipped defaults, **leaf-wins**. You override exactly the knob you measured; siblings inherit. See [`_deep_merge_profiles`](../vibe_cading/print_settings.py#L390) for the full semantics.
+User overrides in `print_profiles_user.json` recursively deep-merge onto the shipped defaults, **leaf-wins**. You override exactly the knob you measured; siblings inherit. See [`_deep_merge_profiles`](../vibe_cading/print_settings.py#L396) for the full semantics.
 
-**File resolution order (first existing file wins — layers are not merged):** `VIBE_PRINT_PROFILES_USER_PATH` env var → `./print_profiles_user.json` (cwd) → `<repo-root>/print_profiles_user.json` → `${XDG_CONFIG_HOME:-~/.config}/vibe-cading/print_profiles_user.json` (ignoring relative `XDG_CONFIG_HOME` per XDG spec). Keeping your calibrated file under `~/.config/vibe-cading/print_profiles_user.json` lets every git worktree share one canonical profile without symlinks; a worktree-local `print_profiles_user.json` shadows the shared XDG file entirely. `vibe_cading/tools/calibrate.py` reads and writes the resolved file (and defaults to the XDG path when invoked inside a linked worktree with no existing user file).
+**File resolution order (first existing file wins — layers are not merged):**
+1. `VIBE_PRINT_PROFILES_USER_PATH` env var (explicit file path, if set and exists).
+2. `VIBE_USER_CONFIG_DIR` env var — checks **only** `<dir>/print_profiles_user.json` and returns `None` if absent (short-circuits fallthrough for airtight test/CI isolation).
+3. Current working directory: `./local/print_profiles_user.json`, then legacy `./print_profiles_user.json`.
+4. Active checkout root: `<repo-root>/local/print_profiles_user.json`, then legacy `<repo-root>/print_profiles_user.json`.
+5. Primary checkout root (when running inside a linked git worktree): `<primary-root>/local/print_profiles_user.json`, then legacy `<primary-root>/print_profiles_user.json`.
+6. XDG fallback (wheel-only installs outside a checkout): `${XDG_CONFIG_HOME:-~/.config}/vibe-cading/print_profiles_user.json` (ignoring relative `XDG_CONFIG_HOME` per XDG spec).
+
+Keeping your calibrated file at `<primary-root>/local/print_profiles_user.json` lets every linked git worktree and Docker bind-mount share one gitignored file without symlinks. `vibe_cading/tools/calibrate.py` updates the existing resolved file in place (honoring explicit `VIBE_PRINT_PROFILES_USER_PATH` or `VIBE_USER_CONFIG_DIR` even before creation), and defaults to `<primary-root>/local/print_profiles_user.json` when no user file exists yet (or the XDG path in a wheel-only install).
 
 ### Worked example: a fresh user-key entry
 

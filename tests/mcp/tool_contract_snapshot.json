@@ -1,5 +1,5 @@
 {
-  "tool_contract_version": "1.1",
+  "tool_contract_version": "1.2",
   "tools": [
     {
       "description": "Check boolean intersection and volume differences between two parts with optional pose transforms.",
@@ -83,11 +83,11 @@
         "additionalProperties": false,
         "properties": {
           "class_path": {
-            "description": "Dotted 'module.ClassName' path of the model to compile.",
+            "description": "Dotted 'module.ClassName' path of the model to compile (mutually exclusive with 'preset').",
             "type": "string"
           },
           "outputs": {
-            "description": "Artifact formats to produce. Defaults to [\"step\"].",
+            "description": "Artifact formats to produce. Defaults to [\"step\"] (or [preset.format] when 'preset' is supplied).",
             "items": {
               "enum": [
                 "step",
@@ -101,8 +101,12 @@
             "type": "array"
           },
           "params": {
-            "description": "Constructor kwargs as a JSON object (e.g. {\"length_in_studs\": 5}).",
+            "description": "Constructor kwargs as a JSON object (e.g. {\"length_in_studs\": 5}). When 'preset' is supplied, merged over preset params.",
             "type": "object"
+          },
+          "preset": {
+            "description": "Preset ID from build.toml / local/presets.toml to compile (mutually exclusive with 'class_path').",
+            "type": "string"
           },
           "return_inline": {
             "description": "Opt-in inline SVG text (<= 256 KiB) or ImageContent attachment for png/sheet (<= 512 KiB). Defaults to false.",
@@ -116,9 +120,6 @@
             "type": "array"
           }
         },
-        "required": [
-          "class_path"
-        ],
         "type": "object"
       },
       "name": "compile_model"
@@ -237,6 +238,44 @@
         "type": "object"
       },
       "name": "list_engine_classes"
+    },
+    {
+      "description": "List named model presets from public build.toml overlaid by local/presets.toml, with optional tag, query, source, and backend filters.",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "backend": {
+            "default": "all",
+            "description": "Filter by backend tag ('all', 'cadquery', or 'build123d').",
+            "enum": [
+              "all",
+              "cadquery",
+              "build123d"
+            ],
+            "type": "string"
+          },
+          "query": {
+            "description": "Case-insensitive substring match against id/model/description/tags/notes.",
+            "type": "string"
+          },
+          "source": {
+            "default": "all",
+            "description": "Filter by registry source ('all', 'public', or 'local').",
+            "enum": [
+              "all",
+              "public",
+              "local"
+            ],
+            "type": "string"
+          },
+          "tag": {
+            "description": "Filter by exact tag (case-insensitive).",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "list_presets"
     },
     {
       "description": "Return the full record (constructors, doc, result accessor) for one engine class by fqn or short name.",

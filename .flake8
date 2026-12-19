@@ -18,6 +18,7 @@ exclude =
     .agents,
     .claude,
     .worktrees,
+    local,
     .git,
     __pycache__,
     *.egg-info

@@ -1,4 +1,4 @@
-# Generated STEP output — run build.py to regenerate
+# Legacy/optional generated STEP output (git-ignored)
 output/
 
 # Throwaway scratch files
@@ -33,7 +33,8 @@ examples/build/
 # Local host-specific agent scratch (untracked)
 .claude/
 
-# Local machine tolerances
+# Local machine tolerances and personal presets
+/local/
 print_profiles_user.json
 machine_profiles_user.json
 .env

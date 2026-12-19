@@ -43,10 +43,12 @@ Resolution order at runtime
 
 1. ``print_profiles.json``   — repository defaults (tracked).
 2. ``print_profiles_user.json`` — user-local overrides (gitignored;
-   resolved via ``VIBE_PRINT_PROFILES_USER_PATH``, current working
-   directory, repo root, or ``${XDG_CONFIG_HOME:-~/.config}/vibe-cading/``;
-   recursively field-level deep-merged onto the defaults — see
-   *Field-level deep-merge* below).
+   resolved via ``VIBE_PRINT_PROFILES_USER_PATH``, ``VIBE_USER_CONFIG_DIR``
+   (short-circuits for test/CI isolation), cwd/repo-root/primary-checkout
+   ``local/print_profiles_user.json`` or legacy ``print_profiles_user.json``,
+   and finally ``${XDG_CONFIG_HOME:-~/.config}/vibe-cading/`` for wheel-only
+   installs outside a checkout; recursively field-level deep-merged onto
+   the defaults — see *Field-level deep-merge* below).
 3. ``PRINT_PROFILE`` env var picks which named profile resolves
    when ``get_profile()`` is called without an explicit name.
 4. Hardcoded fallback inside :func:`get_profile` if both JSON files are
@@ -125,6 +127,10 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from vibe_cading._env import load_env_file
+from vibe_cading._user_config import (
+    primary_checkout_root,
+    xdg_user_config_dir,
+)
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     # ``importlib.resources.files()`` returns a ``Traversable`` (not a
@@ -503,40 +509,57 @@ def _resolve_shipped_file() -> Path | Traversable | None:
 
 
 def _xdg_user_profiles_path() -> Path | None:
-    """Return the XDG user-config path for ``print_profiles_user.json``.
-
-    Per the XDG Base Directory Specification, a relative ``XDG_CONFIG_HOME``
-    is ignored and falls back to ``~/.config``. Returns ``None`` if the home
-    directory cannot be resolved.
-    """
-    xdg_config = os.getenv("XDG_CONFIG_HOME")
-    if xdg_config and Path(xdg_config).is_absolute():
-        config_base = Path(xdg_config)
-    else:
-        try:
-            config_base = Path.home() / ".config"
-        except (RuntimeError, OSError):
-            return None
-    return config_base / "vibe-cading" / "print_profiles_user.json"
+    """Return the XDG user-config path for ``print_profiles_user.json``."""
+    xdg_dir = xdg_user_config_dir()
+    return xdg_dir / "print_profiles_user.json" if xdg_dir is not None else None
 
 
 def _resolve_user_file() -> Path | Traversable | None:
-    """Resolve the user-override file path, or ``None`` if absent."""
-    # 1. Env Var override
+    """Resolve the user-override file path, or ``None`` if absent.
+
+    Precedence:
+    1. Explicit ``VIBE_PRINT_PROFILES_USER_PATH`` (if set and exists).
+    2. Explicit ``VIBE_USER_CONFIG_DIR`` — checks **only**
+       ``<dir>/print_profiles_user.json`` and returns ``None`` if absent
+       (short-circuits fallthrough for airtight test/CI isolation).
+    3. CWD overrides: ``local/print_profiles_user.json``, then legacy
+       ``print_profiles_user.json``.
+    4. Active checkout root: ``_REPO_ROOT/local/print_profiles_user.json``,
+       then legacy ``_REPO_ROOT/print_profiles_user.json``.
+    5. Primary checkout root (when running inside a linked git worktree):
+       ``<primary>/local/print_profiles_user.json``, then legacy
+       ``<primary>/print_profiles_user.json``.
+    6. XDG fallback: ``${XDG_CONFIG_HOME:-~/.config}/vibe-cading/print_profiles_user.json``.
+    """
+    # 1. Explicit file override
     env_path = os.getenv("VIBE_PRINT_PROFILES_USER_PATH")
     if env_path:
         p = Path(env_path)
         if p.exists():
             return p
-    # 2. Current working directory
-    cwd_path = Path.cwd() / "print_profiles_user.json"
-    if cwd_path.exists():
-        return cwd_path
-    # 3. Fallback to repo root
-    path = _REPO_ROOT / "print_profiles_user.json"
-    if path.exists():
-        return path
-    # 4. User config directory (shared across git worktrees without symlinks)
+    # 2. Airtight directory override (no fallthrough when set)
+    env_dir = os.getenv("VIBE_USER_CONFIG_DIR")
+    if env_dir:
+        p = Path(env_dir) / "print_profiles_user.json"
+        return p if p.exists() else None
+    # 3. Current working directory
+    for rel in (Path("local") / "print_profiles_user.json", Path("print_profiles_user.json")):
+        cwd_path = Path.cwd() / rel
+        if cwd_path.exists():
+            return cwd_path
+    # 4. Active checkout root
+    for rel in (Path("local") / "print_profiles_user.json", Path("print_profiles_user.json")):
+        repo_path = _REPO_ROOT / rel
+        if repo_path.exists():
+            return repo_path
+    # 5. Primary checkout root (shared across linked git worktrees)
+    primary = primary_checkout_root(_REPO_ROOT)
+    if primary != _REPO_ROOT:
+        for rel in (Path("local") / "print_profiles_user.json", Path("print_profiles_user.json")):
+            primary_path = primary / rel
+            if primary_path.exists():
+                return primary_path
+    # 6. XDG fallback (wheel-only installs outside a checkout)
     xdg_path = _xdg_user_profiles_path()
     return xdg_path if xdg_path is not None and xdg_path.exists() else None
 
@@ -674,7 +697,7 @@ def get_profile(name: str | None = None) -> ToleranceProfile:
     _emit_once(
         f"unknown_profile_{name}",
         f"unknown print profile '{name}'; falling back to 'fdm_standard'. "
-        f"Add a '{name}' entry to print_profiles_user.json or pick a shipped "
+        f"Add a '{name}' entry to local/print_profiles_user.json or pick a shipped "
         f"profile name (fdm_standard, resin_precise, cnc, petg).",
         category=UserWarning,
         prefix="WARNING",

@@ -22,7 +22,6 @@ Detects disconnected geometric bodies (floating artifacts, un-merged unions).
 import sys
 import os
 import argparse
-import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -125,37 +124,27 @@ def parse_ignore_overrides(raw: list[str]) -> dict[str, int]:
 def run_config_batch(
     config_path: Path,
     ignore_overrides: dict[str, int],
-    from_output: Path | None = None,
     export: bool = False,
 ) -> int:
-    """Validate every ``[[build]]`` target in *config_path* in a single process.
+    """Validate every ``[presets.<id>]`` target in *config_path* in one process.
 
-    When *from_output* is set, loads the pre-exported STEP files from
-    ``<from_output>/<entry.output>`` (avoiding a redundant rebuild right after
-    ``python build.py`` while also verifying the exported STEP artifacts).
+    Delegates manifest parsing and schema validation to
+    :func:`vibe_cading.tools.presets.load_presets`.
     """
-    with open(config_path, "rb") as f:
-        entries = tomllib.load(f).get("build", [])
+    from vibe_cading.tools.presets import load_presets
+
+    preset_map = load_presets(public_path=config_path, include_local=False)
+    entries = [preset_map[pid] for pid in sorted(preset_map)]
 
     total = len(entries)
     passed = 0
     failed = 0
     for entry in entries:
         model = entry["model"]
-        params = entry.get("params", {})
+        params = entry["params"]
         ignore = ignore_overrides.get(model, 0)
-        if from_output is not None:
-            step_path = from_output / entry["output"]
-            print(f"::: {model} [{step_path}] (--ignore {ignore})")
-            if not step_path.exists():
-                print(f"ERROR: expected STEP artifact not found: {step_path}")
-                failed += 1
-                print()
-                continue
-            workplane = load_target(str(step_path), {})
-        else:
-            print(f"::: {model} (--ignore {ignore})")
-            workplane = load_target(model, params)
+        print(f"::: {entry['id']} → {model} (--ignore {ignore})")
+        workplane = load_target(model, params)
 
         if check_solid(model, workplane, ignore=ignore, export=export):
             passed += 1
@@ -166,7 +155,7 @@ def run_config_batch(
     known_models = {entry["model"] for entry in entries}
     for model in sorted(set(ignore_overrides) - known_models):
         print(
-            f"WARNING: --ignore-override for {model!r} matched no [[build]] entry.",
+            f"WARNING: --ignore-override for {model!r} matched no [presets.<id>] entry.",
             file=sys.stderr,
         )
 
@@ -185,13 +174,7 @@ def main() -> None:
         "--config",
         type=Path,
         default=None,
-        help="Batch-validate every [[build]] entry in a build.toml manifest in one Python process.",
-    )
-    parser.add_argument(
-        "--from-output",
-        type=Path,
-        default=None,
-        help="With --config, load pre-built STEP files from this directory instead of rebuilding each class.",
+        help="Batch-validate every [presets.<id>] entry in a preset manifest in one Python process.",
     )
     parser.add_argument(
         "--ignore-override",
@@ -209,7 +192,6 @@ def main() -> None:
             run_config_batch(
                 args.config,
                 ignore_overrides=overrides,
-                from_output=args.from_output,
                 export=args.export,
             )
         )

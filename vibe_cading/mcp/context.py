@@ -122,7 +122,7 @@ def get_design_context(profile: str | None = None) -> dict[str, Any]:
     profile:
         Optional profile name forwarded to ``print_settings.get_profile``.
         Absent ⇒ the resolved default (``get_profile(None)``, which honours the
-        ``.env`` ``PRINT_PROFILE`` / ``print_profiles_user.json`` calibration).
+        ``.env`` ``PRINT_PROFILE`` / ``local/print_profiles_user.json`` calibration).
         An unknown name resolves to ``fdm_standard`` (with the existing stderr
         warning), so the returned ``tolerance_profile.name`` reflects the
         *resolved* profile, making a typo visible.

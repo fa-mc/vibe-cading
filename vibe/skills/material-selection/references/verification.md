@@ -136,7 +136,7 @@ selected process and filament:
 
 1. Resolve the confirmed profile key against
    [`vibe_cading/print_profiles.json`](../../../../vibe_cading/print_profiles.json)
-   merged with the resolved `print_profiles_user.json` (shipped keys:
+   merged with the resolved `local/print_profiles_user.json` (shipped keys:
    `fdm_standard`, `petg`, `resin_precise`, `cnc`).
 2. Confirm the profile key **exists** in the merged registry (no typo or unknown
    filament name relying on fallback to `fdm_standard` with a warning).
@@ -150,7 +150,7 @@ selected process and filament:
 4. Confirm zero hardcoded clearance literals appear in geometry or design specs;
    every mating allowance references a `ToleranceProfile` grade (`free`, `slip`,
    `press` — see [`docs/print-tolerances.md`](../../../../docs/print-tolerances.md)).
-5. For any fresh user key in `print_profiles_user.json` used on narrow-slot
+5. For any fresh user key in `local/print_profiles_user.json` used on narrow-slot
    features (e.g. Lego Technic cross-axles), confirm `slip.slot` is restated
    explicitly (surface-not-seed contract,
    [`docs/print-tolerances.md`](../../../../docs/print-tolerances.md) §5).
@@ -169,7 +169,7 @@ selected process and filament:
   - A TPU ~72D part assigned unknown key `"tpu72d"` (which would fall back to
     `fdm_standard`) or unconfirmed `"fdm_standard"` **must fail**.
   - An FDM ABS bracket assigned `"resin_precise"` or `"cnc"` **must fail**.
-  - A fresh `print_profiles_user.json` entry setting only `slip.radial` for a
+  - A fresh `local/print_profiles_user.json` entry setting only `slip.radial` for a
     Technic cross-axle part **must flag** that missing `slip.slot` defaults to
     `0.0` (not inherited from shipped profiles).
   - A design spec proposing a bare literal clearance with no `ToleranceProfile`

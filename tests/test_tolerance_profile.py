@@ -1106,6 +1106,7 @@ def test_resolve_user_file_cascade_including_xdg_config(tmp_path, monkeypatch):
         d.mkdir()
 
     monkeypatch.delenv("VIBE_PRINT_PROFILES_USER_PATH", raising=False)
+    monkeypatch.delenv("VIBE_USER_CONFIG_DIR", raising=False)
     monkeypatch.setenv("XDG_CONFIG_HOME", str(xdg_dir))
     monkeypatch.setenv("HOME", str(home_dir))
     monkeypatch.chdir(cwd_dir)
@@ -1135,18 +1136,109 @@ def test_resolve_user_file_cascade_including_xdg_config(tmp_path, monkeypatch):
     xdg_cfg.write_text("{}")
     assert print_settings_module._resolve_user_file() == xdg_cfg
 
-    # Repo-root override beats XDG config.
+    # Repo-root legacy override beats XDG config.
     repo_cfg = repo_dir / "print_profiles_user.json"
     repo_cfg.write_text("{}")
     assert print_settings_module._resolve_user_file() == repo_cfg
 
-    # CWD override beats repo root.
+    # Repo-root local/ override beats legacy repo root.
+    repo_local_cfg = repo_dir / "local" / "print_profiles_user.json"
+    repo_local_cfg.parent.mkdir(parents=True)
+    repo_local_cfg.write_text("{}")
+    assert print_settings_module._resolve_user_file() == repo_local_cfg
+
+    # CWD legacy override beats repo root.
     cwd_cfg = cwd_dir / "print_profiles_user.json"
     cwd_cfg.write_text("{}")
     assert print_settings_module._resolve_user_file() == cwd_cfg
+
+    # CWD local/ override beats CWD legacy.
+    cwd_local_cfg = cwd_dir / "local" / "print_profiles_user.json"
+    cwd_local_cfg.parent.mkdir(parents=True)
+    cwd_local_cfg.write_text("{}")
+    assert print_settings_module._resolve_user_file() == cwd_local_cfg
+
+    # VIBE_USER_CONFIG_DIR beats CWD/repo/XDG and short-circuits to None if absent.
+    iso_dir = tmp_path / "isolated_dir"
+    iso_dir.mkdir()
+    monkeypatch.setenv("VIBE_USER_CONFIG_DIR", str(iso_dir))
+    assert print_settings_module._resolve_user_file() is None
+    iso_cfg = iso_dir / "print_profiles_user.json"
+    iso_cfg.write_text("{}")
+    assert print_settings_module._resolve_user_file() == iso_cfg
 
     # Explicit VIBE_PRINT_PROFILES_USER_PATH beats everything else.
     env_cfg = env_dir / "custom_profiles.json"
     env_cfg.write_text("{}")
     monkeypatch.setenv("VIBE_PRINT_PROFILES_USER_PATH", str(env_cfg))
     assert print_settings_module._resolve_user_file() == env_cfg
+
+
+def test_user_config_primary_checkout_root_and_env_isolation(tmp_path, monkeypatch):
+    """Linked worktree resolves to <primary>/local and '' blocks .env setdefault."""
+    from vibe_cading._env import load_env_file
+    from vibe_cading._user_config import (
+        primary_checkout_root,
+        resolve_user_config_dir,
+    )
+
+    # Build a realistic primary checkout + linked worktree with relative commondir.
+    primary = tmp_path / "primary"
+    primary_git = primary / ".git"
+    wt_admin = primary_git / "worktrees" / "feat"
+    wt_dir = primary / ".worktrees" / "feat"
+    wt_admin.mkdir(parents=True)
+    wt_dir.mkdir(parents=True)
+    (wt_admin / "commondir").write_text("../..\n", encoding="utf-8")
+    (wt_dir / ".git").write_text(f"gitdir: {wt_admin}\n", encoding="utf-8")
+
+    assert primary_checkout_root(primary) == primary
+    assert primary_checkout_root(wt_dir) == primary
+
+    monkeypatch.delenv("VIBE_USER_CONFIG_DIR", raising=False)
+    monkeypatch.delenv("VIBE_PRINT_PROFILES_USER_PATH", raising=False)
+    assert resolve_user_config_dir(wt_dir) == primary / "local"
+
+    # Non-repo directory falls back to XDG config dir.
+    non_repo = tmp_path / "wheel_only"
+    non_repo.mkdir()
+    xdg = tmp_path / "xdg"
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(xdg))
+    assert resolve_user_config_dir(non_repo) == xdg / "vibe-cading"
+
+    # Worktree sees <primary>/local/print_profiles_user.json automatically.
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(print_settings_module, "_REPO_ROOT", wt_dir)
+    primary_local_file = primary / "local" / "print_profiles_user.json"
+    primary_local_file.parent.mkdir(parents=True)
+    primary_local_file.write_text("{}", encoding="utf-8")
+    assert print_settings_module._resolve_user_file() == primary_local_file
+
+    # Airtight VIBE_USER_CONFIG_DIR override wins even when nonexistent.
+    custom_dir = tmp_path / "nonexistent_cfg"
+    monkeypatch.setenv("VIBE_USER_CONFIG_DIR", str(custom_dir))
+    assert resolve_user_config_dir(wt_dir) == custom_dir
+    assert print_settings_module._resolve_user_file() is None
+
+    # Negative control: .env setting both override vars cannot defeat "" pinning.
+    poison_env = tmp_path / ".env"
+    poison_profile = tmp_path / "poison_profiles.json"
+    poison_presets = tmp_path / "poison_presets.toml"
+    poison_profile.write_text("{}", encoding="utf-8")
+    poison_presets.write_text("[presets]\n", encoding="utf-8")
+    poison_env.write_text(
+        f"VIBE_PRINT_PROFILES_USER_PATH={poison_profile}\n"
+        f"VIBE_PRESETS_PATH={poison_presets}\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("VIBE_PRINT_PROFILES_USER_PATH", "")
+    monkeypatch.setenv("VIBE_PRESETS_PATH", "")
+    load_env_file(poison_env)
+    import os
+
+    assert os.environ["VIBE_PRINT_PROFILES_USER_PATH"] == ""
+    assert os.environ["VIBE_PRESETS_PATH"] == ""
+    assert print_settings_module._resolve_user_file() is None
+    from vibe_cading.tools import presets as presets_module
+
+    assert presets_module.resolve_user_presets_path() is None
