@@ -11,6 +11,10 @@ Keep cold-start context lean: read these task-specific references only when your
 | Trigger | Read |
 |---|---|
 | Designing, editing, or reviewing an FDM-printed part | [vibe/skills/dfam-fdm/SKILL.md](skills/dfam-fdm/SKILL.md) |
+| Sizing load-bearing features, fillets, snap-fits, bosses, ribs, or bolted joints | [vibe/skills/structural-integrity/SKILL.md](skills/structural-integrity/SKILL.md) |
+| Selecting FDM filament/material or checking thermal, creep, UV, or chemical margins | [vibe/skills/material-selection/SKILL.md](skills/material-selection/SKILL.md) |
+| Designing shareable parametric APIs, layman UI knobs, presets, or parameter bounds | [vibe/skills/parametric-design-ux/SKILL.md](skills/parametric-design-ux/SKILL.md) |
+| Handling external STL/3MF/STEP assets, license gates, or hybrid mesh remixes | [vibe/skills/mesh-remix/SKILL.md](skills/mesh-remix/SKILL.md) |
 | Writing/debugging CAD geometry, boolean cutters, recesses, multi-part assemblies, sweeps, or tolerance constants | [vibe/references/cad-pitfalls.md](references/cad-pitfalls.md) |
 | Creating/updating a visual contract SVG, inspecting previews against drawings, or reverse-engineering STEP/STL files | [vibe/references/step-and-validation.md](references/step-and-validation.md) |
 | Rendering shaded PNG sheets, zero-server 3D HTML/GLB previews, writing `demo()`, or building an `assemble()` module | [vibe/references/viewer-and-demos.md](references/viewer-and-demos.md) |

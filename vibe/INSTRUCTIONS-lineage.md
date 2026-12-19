@@ -265,3 +265,20 @@ unnecessary boilerplate on everyday Track 2 parts:
    shared-contract, multi-part assembly, or multi-PR changes), and existing
    entries in `visual_contracts.toml` remain CI-enforced so historical models
    keep regression protection.
+
+## Engineering Skills Expansion (`structural-integrity`, `material-selection`, `parametric-design-ux`, `mesh-remix`)
+
+*Added 2026-12-18.* Added four tool-agnostic design and verification skills alongside
+`dfam-fdm` (`vibe/skills/{structural-integrity,material-selection,parametric-design-ux,mesh-remix}/`)
+and indexed them in `AGENTS.md` and `vibe/INSTRUCTIONS.md`.
+
+*Why these four skills:* General-purpose coding agents write CAD scripts competently
+but still fail reliably at physical engineering judgment (anisotropy, creep,
+stress concentrations, material limits), layman-safe parameter APIs (exposing raw
+internal floats or uncoupled slider bounds), and deciding when to wrap/remix an
+external STL/STEP rather than reverse-engineering thousands of lines of code.
+Packaging those rules with explicit falsifiers and positive-control-first
+verification checks aligns `vibe-cading`'s open-source value with shareable
+parametric design hosts: `vibe-cading` acts as the durable engineering-skills and
+generator SDK while downstream web/customization services expose safe,
+tolerance-calibrated Designs to non-CAD users.
