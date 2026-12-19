@@ -110,7 +110,7 @@ For cam_lift = 2.5 mm and 72 steps (Δθ = 5°): Δz_max ≈ 0.22 mm — within 
 
 ## Multi-Part Assemblies
 
-When a reference (STL, STEP, drawing) contains **N physically distinct parts** (e.g. two plates and a ring, or a case top and bottom), implement each part as its own class with its own `.solid` property. A wrapper or assembly class may compose them, but individual parts must be independently buildable and exportable via `build.toml`.
+When a reference (STL, STEP, drawing) contains **N physically distinct parts** (e.g. two plates and a ring, or a case top and bottom), implement each part as its own class with its own `.solid` property. A wrapper or assembly class may compose them, but individual parts must be independently buildable and exportable via `vibe_cading/tools/export.py` (or presets in `build.toml` / `local/presets.toml`).
 
 Never merge distinct parts into one monolithic `_build()` method. Even if a reference arrives as a single pre-assembled mesh/STL, identify the logical part boundaries in the design brief and implement each part as a separate class.
 
@@ -126,5 +126,5 @@ When generating gauge blocks, parameter sweeps, or test fits to dial in toleranc
 
 ## Constants & Tolerances
 
-- **Kernel-free nominal constants (`vibe_cading/lego/constants.py`, `vibe_cading/mechanical/screws/constants.py`):** Keep domain constants modules strictly free of CAD kernel imports (`cadquery`, `build123d`, `OCP`) and strictly as fixed **nominal** geometry — do **not** bake printer clearances into them or wrap fit constants in `os.getenv(...)`. Printed fits derive from the active `ToleranceProfile` via `vibe_cading.print_settings.resolve_profile` (calibrated in untracked `print_profiles_user.json`). Workspace `.env` loading uses the shared stdlib parser in `vibe_cading/_env.py` (`load_env_file()`); do not introduce third-party dependencies such as `python-dotenv`.
+- **Kernel-free nominal constants (`vibe_cading/lego/constants.py`, `vibe_cading/mechanical/screws/constants.py`):** Keep domain constants modules strictly free of CAD kernel imports (`cadquery`, `build123d`, `OCP`) and strictly as fixed **nominal** geometry — do **not** bake printer clearances into them or wrap fit constants in `os.getenv(...)`. Printed fits derive from the active `ToleranceProfile` via `vibe_cading.print_settings.resolve_profile` (calibrated in untracked `local/print_profiles_user.json`). Workspace `.env` loading uses the shared stdlib parser in `vibe_cading/_env.py` (`load_env_file()`); do not introduce third-party dependencies such as `python-dotenv`.
 - **Material-Specific Screw Tolerances:** Models mounting generic screws should accept `profile: ProfileSpec = None` (or pinned material where appropriate), resolve a `ToleranceProfile` via `vibe_cading.print_settings.resolve_profile`, and pass `profile=...` to screw/hole `.to_cutter()` methods (call-time `profile` overrides constructor `self._profile` overrides `PRINT_PROFILE` / `"fdm_standard"`). Do not hardcode manual clearance floats or thread legacy `radial_allowance` / `head_recess_depth` parameters through call sites.

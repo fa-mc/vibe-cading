@@ -16,7 +16,7 @@
 """90°-bent Lego Technic studless liftarm (L-shaped / bent beam).
 
 Design brief: docs/design_plans/2026-06-24-lego-technic-l-liftarm_design.md
-Human design gate approved 2026-06-24 (default 3×5, no build.toml registration).
+Human design gate approved 2026-06-24 (default 3×5, no public build.toml preset).
 """
 
 from __future__ import annotations

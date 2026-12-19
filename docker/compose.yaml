@@ -5,7 +5,7 @@
 #   docker compose -f docker/compose.yaml down
 #
 # Inside the container the usual commands work directly:
-#   python3 build.py
+#   python3 vibe_cading/tools/export.py --list
 #   python3 vibe_cading/tools/render_png.py <module.path.ClassName> --sheet
 #   python3 vibe_cading/tools/render_3d.py <module.path.ClassName>
 
@@ -52,7 +52,7 @@ services:
       PYTHONPATH: ${VIBE_WORKDIR:-/workspaces/vibe-cading}
 
     # Keep the container alive so `exec` can attach; reap zombies from
-    # long-running dev processes (e.g. build.py).
+    # long-running dev processes (e.g. export.py / pytest).
     command: ["sleep", "infinity"]
     init: true
     stdin_open: true

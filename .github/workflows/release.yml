@@ -97,13 +97,8 @@ jobs:
 
       - name: Build sdist + wheel
         # Invoke the `pyproject-build` console script, NOT `python -m build`:
-        # `python -m build` prepends cwd to sys.path, so the repo's local
-        # build.py (the CadQuery model-tree rebuild) shadows the PyPA `build`
-        # module and the step runs the wrong script (ModuleNotFoundError:
-        # cadquery). pyproject-build runs as a script, so cwd is off sys.path
-        # and no shadowing occurs. Do not "simplify" this back to python -m build.
-        # PYTHONPATH is also cleared so an entry pointing at the repo root (e.g.
-        # a devcontainer's PYTHONPATH=<repo>) can't reintroduce the shadow.
+        # Invoke pyproject-build explicitly with PYTHONPATH cleared (historically
+        # avoided shadowing when the former root build.py existed; retired in 0.7.0).
         #
         # VIBE_BUILD_SHA stamps build provenance: the wheel is built from the
         # unpacked sdist (no .git), so hatch_build.py's `git rev-parse HEAD`

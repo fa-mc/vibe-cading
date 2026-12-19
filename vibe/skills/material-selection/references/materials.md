@@ -158,7 +158,7 @@ comes from [`ToleranceProfile`](../../../../docs/print-tolerances.md), loaded vi
   (machined — **not** for FDM).
 - **No shipped key for ABS, ASA, TPU 85A–95A, TPU ~72D, PA, or PA-GF.** Create
   and calibrate a user key following the `<machine>__<material>[__<brand>]`
-  convention in `print_profiles_user.json` using
+  convention in `local/print_profiles_user.json` using
   [`vibe_cading/tools/calibrate.py`](../../../../vibe_cading/tools/calibrate.py):
   - Compliant filaments such as **TPU 72D** benefit from calibrating all three
     radial grades (`press`, `slip`, `free`) via `calibrate.py profile` and
@@ -167,7 +167,7 @@ comes from [`ToleranceProfile`](../../../../docs/print-tolerances.md), loaded vi
   - For **ABS/ASA/PA** on large mating spans, calibrate after checking
     dimensional shrinkage; for **PA/PA-GF**, verify precision fits *after*
     moisture equilibration if parts operate in humid or wet conditions.
-  - **Surface-not-seed reminder:** A fresh user key in `print_profiles_user.json`
+  - **Surface-not-seed reminder:** A fresh user key in `local/print_profiles_user.json`
     does **not** inherit siblings (such as `slip.slot` or `axial`) from
     `fdm_standard` or `petg` — restate any needed floor explicitly (see
     [`docs/print-tolerances.md`](../../../../docs/print-tolerances.md) §5).

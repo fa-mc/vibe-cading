@@ -86,7 +86,7 @@ def test_stdio_initialize_and_tools_call():
     out = asyncio.run(asyncio.wait_for(_round_trip(), timeout=60))
 
     assert out["server_name"] == "vibe-cading-engine"
-    # all seven tools advertised over the wire.
+    # all eight tools advertised over the wire.
     assert set(out["tool_names"]) == {
         "list_engine_classes",
         "query_engine_class",
@@ -95,13 +95,14 @@ def test_stdio_initialize_and_tools_call():
         "inspect_model",
         "section_model",
         "check_interference",
+        "list_presets",
     }
     # the tools/call returned a well-formed, non-error payload.
     assert out["is_error"] is False
     payload = json.loads(out["text"])
     assert payload["count"] == len(payload["classes"])
     assert payload["count"] > 0
-    assert payload["tool_contract_version"] == "1.1"
+    assert payload["tool_contract_version"] == "1.2"
 
     assert out["inspect_is_error"] is False
     inspect_payload = json.loads(out["inspect_text"])
