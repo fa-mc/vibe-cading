@@ -105,10 +105,14 @@ file does not produce this combination.
 
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import json
+import math
 import os
 import sys
 import warnings
+from collections.abc import Iterator
 from pathlib import Path
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -524,6 +528,10 @@ def _resolve_user_file() -> Path | Traversable | None:
         p = Path(env_path)
         if p.exists():
             return p
+    # Sandbox isolation guard: skip ambient local/cwd/repo/XDG user profiles
+    # while still honoring an explicitly mounted VIBE_PRINT_PROFILES_USER_PATH.
+    if os.getenv("VIBE_IGNORE_USER_PROFILES") == "1":
+        return None
     # 2. Airtight directory override (no fallthrough when set)
     env_dir = os.getenv("VIBE_USER_CONFIG_DIR")
     if env_dir:
@@ -565,7 +573,7 @@ def _normalise_raw_profiles(raw: dict) -> dict:
     }
 
 
-def _load_json_profiles() -> dict:
+def _load_json_profiles(ignore_user_profiles: bool = False) -> dict:
     """Load profiles from the shipped + user JSON files.
 
     Returns a dict keyed by profile name; each value is a nested-schema
@@ -574,6 +582,10 @@ def _load_json_profiles() -> dict:
     merged onto the shipped defaults via :func:`_deep_merge_profiles`
     (field-level recursive leaf-wins) — a user override of a single leaf
     inherits its sibling fields from the shipped grade.
+
+    When *ignore_user_profiles* is ``True``, skips ambient ``local/``, cwd,
+    repo-root, and XDG user-profile files while still honoring an explicitly
+    set ``VIBE_PRINT_PROFILES_USER_PATH``.
     """
     shipped_norm: dict = {}
     user_norm: dict = {}
@@ -588,8 +600,16 @@ def _load_json_profiles() -> dict:
         except Exception as e:
             print(f"Warning: Could not parse {shipped_file.name} - {e}")
 
-    # 2. Load user overrides.
-    user_file = _resolve_user_file()
+    # 2. Load user overrides (keep _resolve_user_file() 0-arg for test monkeypatches).
+    if ignore_user_profiles:
+        env_path = os.getenv("VIBE_PRINT_PROFILES_USER_PATH")
+        user_file: Path | Traversable | None = None
+        if env_path:
+            p = Path(env_path)
+            if p.exists():
+                user_file = p
+    else:
+        user_file = _resolve_user_file()
     if user_file is not None:
         try:
             with user_file.open("r") as f:
@@ -652,27 +672,188 @@ def _fallback_profile(name: str) -> ToleranceProfile:
     return _profile_from_nested(name, data)
 
 
-def get_profile(name: str | None = None) -> ToleranceProfile:
+# --------------------------------------------------------------------------
+# Context-local profile read tracking & default override (class-free)
+# --------------------------------------------------------------------------
+
+_PROFILE_READ_LOG: contextvars.ContextVar[list[ToleranceProfile] | None] = (
+    contextvars.ContextVar("_vibe_profile_read_log", default=None)
+)
+_DEFAULT_PROFILE_OVERRIDE: contextvars.ContextVar[ToleranceProfile | None] = (
+    contextvars.ContextVar("_vibe_default_profile_override", default=None)
+)
+
+
+def _record_profile_read(profile: ToleranceProfile) -> ToleranceProfile:
+    log = _PROFILE_READ_LOG.get()
+    if log is not None:
+        log.append(profile)
+    return profile
+
+
+@contextlib.contextmanager
+def track_profile_reads(
+    default_profile: ToleranceProfile | None = None,
+) -> Iterator[list[ToleranceProfile]]:
+    """Observe all :class:`ToleranceProfile` reads within a build scope.
+
+    Yields a list populated in call order whenever :func:`get_profile` or
+    :func:`resolve_profile` returns a profile (without double-recording when
+    ``resolve_profile`` delegates to ``get_profile``).
+
+    When *default_profile* is provided, ``get_profile(None)`` /
+    ``resolve_profile(None)`` inside the context return *default_profile*,
+    allowing named profiles and ``@/path/profile.json`` snapshots to propagate
+    into legacy models that lack a ``profile`` constructor parameter.
+    """
+    reads: list[ToleranceProfile] = []
+    log_token = _PROFILE_READ_LOG.set(reads)
+    override_token = _DEFAULT_PROFILE_OVERRIDE.set(default_profile)
+    try:
+        yield reads
+    finally:
+        _DEFAULT_PROFILE_OVERRIDE.reset(override_token)
+        _PROFILE_READ_LOG.reset(log_token)
+
+
+def _parse_strict_grade(grade_name: str, raw: object) -> FitGrade:
+    if not isinstance(raw, dict):
+        raise ValueError(f"Profile grade {grade_name!r} must be a JSON object")
+    allowed_keys = {"radial", "axial", "slot"}
+    extra = set(raw.keys()) - allowed_keys
+    if extra:
+        raise ValueError(
+            f"Profile grade {grade_name!r} contains unexpected key(s): {sorted(extra)}"
+        )
+    for req in ("radial", "axial"):
+        if req not in raw:
+            raise ValueError(f"Profile grade {grade_name!r} missing required key {req!r}")
+
+    def _num(field_name: str, val: object) -> float:
+        if isinstance(val, bool) or not isinstance(val, (int, float)):
+            raise ValueError(
+                f"Profile grade {grade_name!r}.{field_name} must be a finite number, "
+                f"got {type(val).__name__}"
+            )
+        fval = float(val)
+        if not math.isfinite(fval):
+            raise ValueError(
+                f"Profile grade {grade_name!r}.{field_name} must be finite, got {val!r}"
+            )
+        return fval
+
+    radial = _num("radial", raw["radial"])
+    axial = _num("axial", raw["axial"])
+    slot = _num("slot", raw["slot"]) if "slot" in raw else 0.0
+    return FitGrade(radial=radial, axial=axial, slot=slot)
+
+
+def load_profile_file(path: Path | str) -> ToleranceProfile:
+    """Strictly parse a single resolved :class:`ToleranceProfile` JSON snapshot.
+
+    Supports two explicit layouts for immutable replay (``--profile @file.json``):
+    1. Unwrapped single-profile object:
+       ``{"name": "...", "free": {...}, "slip": {...}, "press": {...}}``
+    2. Single-key profile mapping:
+       ``{"<name>": {"free": {...}, "slip": {...}, "press": {...}}}``
+
+    Every grade must provide finite non-bool ``radial`` and ``axial`` values
+    (optional ``slot`` defaults to ``0.0``). Raises :class:`ValueError` on
+    missing/unreadable files, extra keys, multi-key mappings, or invalid values.
+    """
+    file_path = Path(path)
+    if not file_path.is_file():
+        raise ValueError(f"Profile snapshot file not found: {file_path}")
+    try:
+        raw = json.loads(file_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(f"Failed to read profile snapshot {file_path}: {exc}") from exc
+
+    if not isinstance(raw, dict) or not raw:
+        raise ValueError("Profile snapshot JSON must be a non-empty object")
+
+    grade_keys = {"free", "slip", "press"}
+    if "name" in raw and grade_keys.issubset(raw.keys()):
+        extra = set(raw.keys()) - ({"name"} | grade_keys)
+        if extra:
+            raise ValueError(
+                f"Profile snapshot contains unexpected top-level key(s): {sorted(extra)}"
+            )
+        name = raw["name"]
+        grades_obj: object = raw
+    elif len(raw) == 1:
+        name, grades_obj = next(iter(raw.items()))
+        if not isinstance(grades_obj, dict):
+            raise ValueError(
+                f"Profile snapshot entry {name!r} must be a JSON object"
+            )
+        extra = set(grades_obj.keys()) - grade_keys
+        if extra:
+            raise ValueError(
+                f"Profile snapshot {name!r} contains unexpected key(s): {sorted(extra)}"
+            )
+        missing = grade_keys - set(grades_obj.keys())
+        if missing:
+            raise ValueError(
+                f"Profile snapshot {name!r} missing required grade(s): {sorted(missing)}"
+            )
+    else:
+        raise ValueError(
+            "Profile snapshot must be either an unwrapped single-profile object "
+            "with {'name', 'free', 'slip', 'press'} or a single-key mapping {'<name>': {...}}"
+        )
+
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError("Profile snapshot name must be a non-empty string")
+
+    assert isinstance(grades_obj, dict)
+    return ToleranceProfile(
+        name=name,
+        free=_parse_strict_grade("free", grades_obj["free"]),
+        slip=_parse_strict_grade("slip", grades_obj["slip"]),
+        press=_parse_strict_grade("press", grades_obj["press"]),
+    )
+
+
+def get_profile(
+    name: str | None = None,
+    *,
+    strict: bool = False,
+    ignore_user_profiles: bool = False,
+) -> ToleranceProfile:
     """Load a specific manufacturing tolerance profile.
 
-    Resolution: the JSON files first, then hardcoded fallback.  If
-    ``name`` is not a known profile (neither in the JSON files nor in
-    the hardcoded fallback set), a stderr warning is emitted naming the
-    unknown name and the active fallback (``fdm_standard``), and the
-    returned profile carries ``name == "fdm_standard"`` — i.e. the
-    requested name is NOT silently propagated as the resolved profile's
-    label, so downstream calibration mistakes are visible.
+    Resolution: the JSON files first, then hardcoded fallback.  When
+    ``strict=True``, an empty string ``""`` or unknown profile name raises
+    :class:`ValueError` instead of falling back to ``fdm_standard``.  When
+    ``ignore_user_profiles=True``, ambient user profile files (``local/``,
+    cwd, repo root, XDG) are skipped while an explicit
+    ``VIBE_PRINT_PROFILES_USER_PATH`` is still honored.
     """
+    if strict and name == "":
+        raise ValueError("Empty print profile name is not allowed in strict mode")
+
+    if name is None:
+        override = _DEFAULT_PROFILE_OVERRIDE.get()
+        if override is not None:
+            return _record_profile_read(override)
+
     name = name or get_default_profile_name()
-    profiles = _load_json_profiles()
+    profiles = _load_json_profiles(ignore_user_profiles=ignore_user_profiles)
 
     if name in profiles:
-        return _profile_from_nested(name, profiles[name])
+        return _record_profile_read(_profile_from_nested(name, profiles[name]))
 
     if name in _FALLBACK_PROFILES:
         # Hardcoded safety fallback if JSON is entirely broken but the
         # name is one of the known coarse defaults.
-        return _fallback_profile(name)
+        return _record_profile_read(_fallback_profile(name))
+
+    if strict:
+        known = sorted(set(profiles.keys()) | set(_FALLBACK_PROFILES.keys()))
+        raise ValueError(
+            f"Unknown print profile {name!r}; known profiles: {', '.join(known)}"
+        )
 
     # Unknown name — emit a warning and resolve to fdm_standard.  The
     # returned profile is labelled "fdm_standard", NOT the unknown name,
@@ -690,21 +871,30 @@ def get_profile(name: str | None = None) -> ToleranceProfile:
         prefix="WARNING",
         stacklevel=2,  # attribute to ``get_profile`` — the public surface
     )
-    return _fallback_profile("fdm_standard")
+    return _record_profile_read(_fallback_profile("fdm_standard"))
 
 
 ProfileSpec = ToleranceProfile | str | None
 
 
-def resolve_profile(profile: ProfileSpec = None) -> ToleranceProfile:
+def resolve_profile(
+    profile: ProfileSpec = None,
+    *,
+    strict: bool = False,
+    ignore_user_profiles: bool = False,
+) -> ToleranceProfile:
     """Resolve ``None``, a profile name ``str``, or a :class:`ToleranceProfile`.
 
     Raises ``TypeError`` for any other value so mis-typed callers fail loudly.
     """
     if isinstance(profile, ToleranceProfile):
-        return profile
+        return _record_profile_read(profile)
     if profile is None or isinstance(profile, str):
-        return get_profile(profile)
+        return get_profile(
+            profile,
+            strict=strict,
+            ignore_user_profiles=ignore_user_profiles,
+        )
     raise TypeError(
         f"Expected ToleranceProfile, str, or None; got {type(profile).__name__}"
     )

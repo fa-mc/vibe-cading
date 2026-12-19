@@ -51,14 +51,16 @@ def _build_payload(repo_root: Path) -> dict:
         for d in (repo_root / "vibe_cading", repo_root / "parts")
         if d.exists()
     ]
-    # ``vibe_cading/mcp/`` and ``vibe_cading/geometry/`` live inside the
-    # walked ``vibe_cading`` root; exclude both subtrees explicitly so runtime
-    # MCP helpers and backend-neutral geometry handles never leak into the JSON.
+    # ``vibe_cading/mcp/``, ``vibe_cading/geometry/``, and ``vibe_cading/design/``
+    # live inside the walked ``vibe_cading`` root; exclude all three subtrees
+    # explicitly so runtime MCP helpers, geometry handles, and declarative
+    # DesignSpec contract classes never leak into the CAD model catalog.
     records = extract_classes(
         roots,
         exclude=[
             repo_root / "vibe_cading" / "mcp",
             repo_root / "vibe_cading" / "geometry",
+            repo_root / "vibe_cading" / "design",
         ],
     )
     return {

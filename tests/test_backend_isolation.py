@@ -52,6 +52,65 @@ def test_pr2_expanded_layer_a_and_layer_b_coverage():
     assert rc == 0, out
 
 
+def test_platform_contract_zero_ocp_layer_a_and_layer_b_coverage():
+    """Strict zero-OCP coverage for design/, glb.py, print_settings.py, lego/ & screws/ constants."""
+    strict_files = {
+        p.resolve().relative_to(_REPO_ROOT.resolve()).as_posix()
+        for p in CBI.collect_strict_zero_ocp_files(_REPO_ROOT)
+    }
+    expected_strict = (
+        "vibe_cading/design/__init__.py",
+        "vibe_cading/design/schema.py",
+        "vibe_cading/design/assets.py",
+        "vibe_cading/design/protocol.py",
+        "vibe_cading/geometry/glb.py",
+        "vibe_cading/print_settings.py",
+        "vibe_cading/lego/constants.py",
+        "vibe_cading/mechanical/screws/constants.py",
+    )
+    for rel_path in expected_strict:
+        assert rel_path in strict_files, f"{rel_path} missing from strict zero-OCP set"
+
+    assert CBI.find_strict_zero_ocp_violations(_REPO_ROOT) == []
+
+    expected_layer_b = (
+        "vibe_cading.design",
+        "vibe_cading.design.schema",
+        "vibe_cading.design.assets",
+        "vibe_cading.design.protocol",
+        "vibe_cading.geometry.glb",
+        "vibe_cading.lego.constants",
+        "vibe_cading.mechanical.screws.constants",
+        "vibe_cading.tools.design_build",
+    )
+    for mod in expected_layer_b:
+        assert mod in CBI.LAYER_B_MODULES, f"{mod} missing from LAYER_B_MODULES"
+
+    rc, out = CBI.run_layer_b(_REPO_ROOT, modules=expected_layer_b)
+    assert rc == 0, out
+
+
+def test_strict_zero_ocp_guard_rejects_planted_ocp_trimesh_and_manifold3d(tmp_path):
+    """Negative control: strict zero-OCP guard catches top-level and local OCP/trimesh/manifold3d."""
+    planted_top = tmp_path / "planted_top.py"
+    planted_top.write_text("import OCP.gp\nimport trimesh\n", encoding="utf-8")
+    top_violations = CBI.find_strict_zero_ocp_violations(_REPO_ROOT, extra_files=[planted_top])
+    assert any(f"{planted_top}:1: forbidden import OCP.gp" in v for v in top_violations)
+    assert any(f"{planted_top}:2: forbidden import trimesh" in v for v in top_violations)
+
+    planted_local = tmp_path / "planted_local.py"
+    planted_local.write_text(
+        "def sneak():\n"
+        "    from OCP.TopoDS import TopoDS_Shape\n"
+        "    import manifold3d\n"
+        "    return TopoDS_Shape, manifold3d\n",
+        encoding="utf-8",
+    )
+    local_violations = CBI.find_strict_zero_ocp_violations(_REPO_ROOT, extra_files=[planted_local])
+    assert any(f"{planted_local}:2: forbidden import OCP.TopoDS" in v for v in local_violations)
+    assert any(f"{planted_local}:3: forbidden import manifold3d" in v for v in local_violations)
+
+
 def test_layer_a_rejects_planted_backend_import(tmp_path):
     bad_file = tmp_path / "planted_cq.py"
     bad_file.write_text(

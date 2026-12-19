@@ -35,6 +35,13 @@ _VALID_KINDS = {"init", "classmethod", "factory"}
 # Constrained defensively to catch typos in the extractor's inference
 # table (e.g. a stray ``"mmm"`` would otherwise pass schema validation).
 _VALID_UNIT_STRINGS = {"mm", "deg"}
+_VALID_DESIGN_UNIT_STRINGS = {"mm", "deg", "count", "%", "ratio"}
+_VALID_DESIGN_PARAM_TYPES = {"float", "int", "bool", "enum", "str"}
+_VALID_DESIGN_BACKENDS = {"cadquery", "build123d", "mesh"}
+_VALID_DESIGN_VISIBILITIES = {"open", "hidden"}
+_VALID_DESIGN_PRINT_RIGHTS = {"personal", "commercial", "custom"}
+_VALID_ASSET_MODES = {"platform_blob", "byo_file"}
+_VALID_ASSET_UNITS = {"mm", "cm", "m", "in"}
 _CAPABILITY_ORDER = ("solid", "cutter", "male")
 _VALID_CAPABILITIES = set(_CAPABILITY_ORDER)
 
@@ -202,6 +209,204 @@ def _validate_constructor(
         _validate_param(param, ctor_label=f"{class_fqn}.{name}", errors=errors)
 
 
+def _is_valid_sha256_hex(val: object) -> bool:
+    return (
+        isinstance(val, str)
+        and len(val) == 64
+        and all(ch in "0123456789abcdef" for ch in val)
+    )
+
+
+def _validate_design(
+    design: object, *, class_fqn: str, errors: list[str]
+) -> None:
+    """Validate a non-null Schema 1.3 ``design`` payload matching ``DesignSpec.to_dict()``."""
+    if not isinstance(design, dict):
+        _fail(errors, f"class {class_fqn}: 'design' must be a dict or null")
+        return
+
+    expected_top = {"meta", "params", "presets"}
+    if set(design.keys()) != expected_top:
+        _fail(
+            errors,
+            f"class {class_fqn}: 'design' keys must be {sorted(expected_top)} "
+            f"(got {sorted(design.keys())})",
+        )
+        return
+
+    meta = design["meta"]
+    if not isinstance(meta, dict):
+        _fail(errors, f"class {class_fqn}: 'design.meta' must be a dict")
+    else:
+        for req_str in (
+            "slug",
+            "name",
+            "version",
+            "summary",
+            "source_license",
+            "instance_license",
+            "default_view",
+        ):
+            val = meta.get(req_str)
+            if not isinstance(val, str) or not val.strip():
+                _fail(
+                    errors,
+                    f"class {class_fqn}: 'design.meta.{req_str}' must be a non-empty string",
+                )
+        if meta.get("backend") not in _VALID_DESIGN_BACKENDS:
+            _fail(
+                errors,
+                f"class {class_fqn}: 'design.meta.backend' must be one of "
+                f"{sorted(_VALID_DESIGN_BACKENDS)} (got {meta.get('backend')!r})",
+            )
+        if meta.get("visibility") not in _VALID_DESIGN_VISIBILITIES:
+            _fail(
+                errors,
+                f"class {class_fqn}: 'design.meta.visibility' must be one of "
+                f"{sorted(_VALID_DESIGN_VISIBILITIES)} (got {meta.get('visibility')!r})",
+            )
+        if meta.get("print_rights") not in _VALID_DESIGN_PRINT_RIGHTS:
+            _fail(
+                errors,
+                f"class {class_fqn}: 'design.meta.print_rights' must be one of "
+                f"{sorted(_VALID_DESIGN_PRINT_RIGHTS)} (got {meta.get('print_rights')!r})",
+            )
+        uses_profile = meta.get("uses_profile")
+        if uses_profile is not None and not isinstance(uses_profile, bool):
+            _fail(
+                errors,
+                f"class {class_fqn}: 'design.meta.uses_profile' must be bool or null",
+            )
+        if meta.get("coordinate_frame") != "cad_z_up_mm":
+            _fail(
+                errors,
+                f"class {class_fqn}: 'design.meta.coordinate_frame' must be 'cad_z_up_mm'",
+            )
+        assets = meta.get("assets")
+        if not isinstance(assets, list):
+            _fail(errors, f"class {class_fqn}: 'design.meta.assets' must be a list")
+        else:
+            for idx, asset in enumerate(assets):
+                if not isinstance(asset, dict):
+                    _fail(errors, f"class {class_fqn}: design.meta.assets[{idx}] must be a dict")
+                    continue
+                for req_a in ("id", "filename", "spdx_license"):
+                    aval = asset.get(req_a)
+                    if not isinstance(aval, str) or not aval.strip():
+                        _fail(
+                            errors,
+                            f"class {class_fqn}: design.meta.assets[{idx}].{req_a} "
+                            "must be a non-empty string",
+                        )
+                if not _is_valid_sha256_hex(asset.get("sha256")):
+                    _fail(
+                        errors,
+                        f"class {class_fqn}: design.meta.assets[{idx}].sha256 "
+                        "must be 64 lowercase hex chars",
+                    )
+                if asset.get("redistribution_mode") not in _VALID_ASSET_MODES:
+                    _fail(
+                        errors,
+                        f"class {class_fqn}: design.meta.assets[{idx}].redistribution_mode "
+                        f"must be one of {sorted(_VALID_ASSET_MODES)}",
+                    )
+                if asset.get("units") not in _VALID_ASSET_UNITS:
+                    _fail(
+                        errors,
+                        f"class {class_fqn}: design.meta.assets[{idx}].units "
+                        f"must be one of {sorted(_VALID_ASSET_UNITS)}",
+                    )
+                sb = asset.get("size_bytes")
+                if sb is not None and (isinstance(sb, bool) or not isinstance(sb, int) or sb < 0):
+                    _fail(
+                        errors,
+                        f"class {class_fqn}: design.meta.assets[{idx}].size_bytes "
+                        "must be non-negative int or null",
+                    )
+
+        anchors = meta.get("callout_anchors")
+        if not isinstance(anchors, list):
+            _fail(errors, f"class {class_fqn}: 'design.meta.callout_anchors' must be a list")
+        else:
+            for idx, anchor in enumerate(anchors):
+                if not isinstance(anchor, dict):
+                    _fail(
+                        errors,
+                        f"class {class_fqn}: design.meta.callout_anchors[{idx}] must be a dict",
+                    )
+                    continue
+                if not isinstance(anchor.get("param_name"), str) or not anchor["param_name"].strip():
+                    _fail(
+                        errors,
+                        f"class {class_fqn}: design.meta.callout_anchors[{idx}].param_name "
+                        "must be a non-empty string",
+                    )
+                for vec_key in ("point", "normal"):
+                    vec = anchor.get(vec_key)
+                    if (
+                        not isinstance(vec, list)
+                        or len(vec) != 3
+                        or any(isinstance(x, bool) or not isinstance(x, (int, float)) for x in vec)
+                    ):
+                        _fail(
+                            errors,
+                            f"class {class_fqn}: design.meta.callout_anchors[{idx}].{vec_key} "
+                            "must be a 3-number list",
+                        )
+
+    params = design["params"]
+    if not isinstance(params, list):
+        _fail(errors, f"class {class_fqn}: 'design.params' must be a list")
+    else:
+        for idx, p in enumerate(params):
+            if not isinstance(p, dict):
+                _fail(errors, f"class {class_fqn}: design.params[{idx}] must be a dict")
+                continue
+            for req_p in ("name", "label"):
+                pval = p.get(req_p)
+                if not isinstance(pval, str) or not pval.strip():
+                    _fail(
+                        errors,
+                        f"class {class_fqn}: design.params[{idx}].{req_p} "
+                        "must be a non-empty string",
+                    )
+            if p.get("type") not in _VALID_DESIGN_PARAM_TYPES:
+                _fail(
+                    errors,
+                    f"class {class_fqn}: design.params[{idx}].type must be one of "
+                    f"{sorted(_VALID_DESIGN_PARAM_TYPES)} (got {p.get('type')!r})",
+                )
+            unit = p.get("unit")
+            if unit is not None and unit not in _VALID_DESIGN_UNIT_STRINGS:
+                _fail(
+                    errors,
+                    f"class {class_fqn}: design.params[{idx}].unit must be one of "
+                    f"{sorted(_VALID_DESIGN_UNIT_STRINGS)} or null (got {unit!r})",
+                )
+
+    presets = design["presets"]
+    if not isinstance(presets, list):
+        _fail(errors, f"class {class_fqn}: 'design.presets' must be a list")
+    else:
+        for idx, pr in enumerate(presets):
+            if not isinstance(pr, dict):
+                _fail(errors, f"class {class_fqn}: design.presets[{idx}] must be a dict")
+                continue
+            for req_pr in ("id", "label"):
+                pr_val = pr.get(req_pr)
+                if not isinstance(pr_val, str) or not pr_val.strip():
+                    _fail(
+                        errors,
+                        f"class {class_fqn}: design.presets[{idx}].{req_pr} "
+                        "must be a non-empty string",
+                    )
+            if not isinstance(pr.get("values"), dict):
+                _fail(
+                    errors,
+                    f"class {class_fqn}: design.presets[{idx}].values must be a dict",
+                )
+
+
 def _validate_class(record: object, *, errors: list[str]) -> str | None:
     """Validate a single class record. Returns its FQN when present."""
     if not isinstance(record, dict):
@@ -222,6 +427,7 @@ def _validate_class(record: object, *, errors: list[str]) -> str | None:
     if isinstance(fqn, str) and (
         fqn.startswith("vibe_cading.geometry.")
         or fqn.startswith("vibe_cading.mcp.")
+        or fqn.startswith("vibe_cading.design.")
     ):
         _fail(
             errors,
@@ -291,6 +497,16 @@ def _validate_class(record: object, *, errors: list[str]) -> str | None:
                     f"class {fqn}: 'result_accessor' {accessor!r} does not match "
                     f"capabilities {capabilities!r} (expected {expected_accessor!r})",
                 )
+
+    design = record.get("design", "<missing>")
+    if design == "<missing>":
+        _fail(errors, f"class {fqn}: missing 'design' key (schema 1.3)")
+    elif design is not None:
+        _validate_design(
+            design,
+            class_fqn=fqn if isinstance(fqn, str) else "<unknown>",
+            errors=errors,
+        )
 
     return fqn if isinstance(fqn, str) else None
 
