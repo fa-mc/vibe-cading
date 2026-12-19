@@ -15,6 +15,15 @@ section to the new version and date.
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-19
+
+### Highlights
+- **Apache-2.0 permissive license & CLA retirement (`0.7.0`):** relicensed `vibe-cading` from `AGPL-3.0-or-later` to `Apache-2.0` with root `NOTICE`, compact `# SPDX-License-Identifier: Apache-2.0` headers, and zero CLA friction under Apache-2.0 §5.
+- **Zero-kernel Platform Design Contract & offline B-Rep runner (`0.7.1`):** pure-stdlib `vibe_cading/design/` (JSON Schema 2020-12, `AssetRef`/`AssetResolver`), zero-`OCP` `vibe_cading/geometry/glb.py`, strict/snapshot/read-tracking `ToleranceProfile` extensions, offline `vibe_cading/tools/design_build.py` (`manifest.json` v1.0), `engine_api.json` v1.3, and strict zero-`OCP` AST/subprocess CI enforcement.
+- **Backend-agnostic `Solid` API & `build123d` roadmap (`0.5.0`–`0.5.1`):** decoupled all public model surfaces, protocols, CLI tools, and MCP from raw `cadquery.Workplane` onto immutable `vibe_cading.geometry.Solid`, added the native `build123d` `CableClip` pilot + zero-CadQuery CI, and announced planned CadQuery deprecation in favor of `build123d` for new models.
+- **AI-agent Code-CAD toolkit:** shipped five tool-agnostic engineering skills (`vibe/skills/`), MCP tool-contract `1.2` (`compile_model`, `inspect_model`, `section_model`, `check_interference`, `list_presets`), headless `render_png.py --sheet`, zero-server `render_3d.py` HTML/GLB previews, `dfam_check.py`, `ProfileCalibrationGauge`, `local/` user config, and on-demand `export.py` / `presets.py`.
+- **New models:** parametric 2-piece RC wheel generator (`RcWheel`, `WheelRim`, `WheelHub`, `MonsterBeetleFace`, `Basher6BoltInterface`, `SlwInterface`), `ArrmaGraniteWingSpacer`, `CableClip`, and `ProfileCalibrationGauge`.
+
 ### Added
 - **Zero-kernel Platform Design Contract (`vibe_cading/design/`, `0.7.1`):** added pure-stdlib `ParamSpec` (with `choice_labels` → `x-choice-labels`, `max_length` → `maxLength`, flexible units `mm|deg|count|%|ratio`, `int`→`float` coercion, and `bool == int` guards), `PresetSpec`, `CalloutAnchor` (`cad_z_up_mm`), `AssetRef` (with `LicenseRef-*`, `units`, `size_bytes`, mandatory `sha256`), `DesignMeta`, `DesignSpec` (emitting JSON Schema 2020-12 with `additionalProperties: False` and `x-param-order`), `DesignProtocol` / `get_design_spec()`, and offline symlink-safe `AssetResolver` (`os.path.realpath()` containment + SHA-256 verification).
 - **Shared zero-`OCP` GLB packer (`vibe_cading/geometry/glb.py`):** extracted pure-stdlib `pack_glb_bytes()` (CAD Z-up → glTF Y-up flat-shaded binary glTF 2.0) shared by `render_3d.py`, `design_build.py`, and external zero-`OCP` workers.
@@ -50,6 +59,7 @@ section to the new version and date.
 ### Removed
 - **Breaking (`0.7.0`):** retired legacy batch `build.py` (replaced by `vibe_cading/tools/export.py` and `tests/test_topology.py`), `vibe/commands/build.md`, and `check_topology.py --from-output`. (`check_topology.py --config` now delegates to `presets.load_presets`.)
 - **Breaking (`0.6.0`):** removed `vibe_cading/tools/view.py`, `vibe/commands/view.md`, `vibe/commands/view-web.md`, and `ocp_vscode` from `docker/Dockerfile` and `docker/compose.yaml` (replaced by `vibe_cading/tools/render_png.py --sheet`, `vibe_cading/tools/render_3d.py`, and `vibe/commands/view-3d.md`); tightened `.github/workflows/ci.yml` to forbid any `ocp_vscode` import under `vibe_cading/` or `parts/`.
+- **Tooling (`0.4.2`, PR #102):** removed host/IDE/devcontainer glue (`.devcontainer/devcontainer.json`, `.vscode/settings.json`, `.claude/settings.json`, `CLAUDE.md`, `vibe_cading/tools/setup-workspace.sh`, `check-workspace-setup.sh`, `lib/workspace_root.sh`, and `init-*-runtime.*` runtime scaffolders) in favor of standalone `docker/compose.yaml` and universal `AGENTS.md`.
 
 ### Fixed
 - `TeardropHole` (`vibe_cading/mechanical/holes.py`): build a single closed tangent 2D teardrop profile instead of invalid wire `.union()`.

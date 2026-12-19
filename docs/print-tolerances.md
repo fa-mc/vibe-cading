@@ -256,7 +256,7 @@ This is the **surface-not-seed** contract the calibration helper warns about. If
 }
 ```
 
-If you instead override **inside** the shipped `fdm_standard` key — `{"fdm_standard": {"slip": {"radial": 0.11}}}` — the deep-merge **does** inherit siblings from the shipped grade, because there's a matched parent dict to recurse into. See `test_deep_merge_leaf_wins` in [`tests/test_tolerance_profile.py:396`](../tests/test_tolerance_profile.py#L396) for the pinned tuple.
+If you instead override **inside** the shipped `fdm_standard` key — `{"fdm_standard": {"slip": {"radial": 0.11}}}` — the deep-merge **does** inherit siblings from the shipped grade, because there's a matched parent dict to recurse into. See `test_deep_merge_leaf_wins` in [`tests/test_tolerance_profile.py:396`](../tests/test_tolerance_profile.py#L396) for the pinned dict assertion.
 
 ### User key convention
 
