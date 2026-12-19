@@ -74,7 +74,10 @@ For every sampled legal configuration, assert:
   (`xlen > 0`, `ylen > 0`, `zlen > 0`), and `solid.volume` is finite and `> 0`,
 - default print-frame orientation seats `bbox.zmin` at `Z = 0` (within
   floating-point tolerance) unless another datum is documented,
-- watertight and DfAM checks pass via
+- B-rep shell validity / watertightness passes (closed `TopoDS_Solid` with valid
+  OCCT shell check via `OCP.BRepCheck.BRepCheck_Analyzer` / closed-shell
+  verification, or watertight manifold check for mesh models),
+- solid-count topology and DfAM checks pass via
   [`vibe_cading/tools/dfam_check.py`](../../../../vibe_cading/tools/dfam_check.py)
   (`topology`, `c1`, `c2`, `c3`, `c3b`, `c4`, `c5`) with zero unrecorded
   violations at the sampled corners (worst-case station ranked per
@@ -84,11 +87,13 @@ For every sampled legal configuration, assert:
   exception, returns an empty shape, yields `solid_count != 1` (without a
   declared multi-part count), yields a non-finite or zero-span `BBox`, yields
   non-positive or non-finite `volume`, places the default bed face off `Z = 0`
-  without documented datum, or triggers an unrecorded `dfam_check.py` /
-  watertight failure.
+  without documented datum, fails shell validity / watertightness, or triggers
+  an unrecorded `dfam_check.py` failure.
 - **Positive controls:**
-  - Two separated boxes wrapped via `Solid.compound()` fail `solid_count == 1`,
-    `check_topology.py`, and `dfam_check.py` (`topology` and `c5`).
+  - Two separated boxes on `Z = 0` wrapped via `Solid.compound()` fail
+    `solid_count == 1`, `check_topology.py`, and `dfam_check.py` (`topology`);
+    elevating the second box above the bed (`Z > 0`) additionally fails
+    `dfam_check.py` (`c5`, floating islands).
   - A degenerate corner where an inner cutout equals outer width fails with
     empty/multi-solid output or triggers `dfam_check.py` minimum-wall (`c3`).
   - A solid shifted off `Z = 0` triggers the default print-frame bed check.

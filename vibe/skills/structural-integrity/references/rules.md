@@ -95,9 +95,12 @@ of thickness `t`, with center-to-free-edge distance `e_d` (so edge ligament is
   `1.5 * d_h ≤ e_d < 2.0 * d_h` require explicit calculation and an `ST12` record;
   never allow `L_s < 1.0 * d_h` on a loaded fastener.
 - **Hole-to-hole pitch:** `p ≥ 3.0 * d_h` so bearing/tear-out zones do not coalesce.
-- **Teardrop and hex-pocket offset:** on a horizontal teardrop hole (`dfam-fdm`
-  `OH3`), measure the `+Z` ligament from the **apex** (`r * sqrt(2)` above axis),
-  not the circular crown (`r`). - On a hex-nut pocket, measure from the outermost vertex (`af_tol / sqrt(3)` where `af_tol` is the toleranced across-flats width), not across flats.
+- **Teardrop and hex-pocket offset:**
+  - On a horizontal teardrop hole (`dfam-fdm` `OH3`), measure the `+Z` ligament
+    from the **apex** (`r * sqrt(2)` above axis), not the circular crown (`r`).
+  - On a hex-nut pocket, measure from the outermost vertex
+    (`af_tol / sqrt(3)` where `af_tol` is the toleranced across-flats width),
+    not across flats.
 - **Explicit stress checks:**
   - *Bearing:* `sigma_b = V / (d_h * t) ≤ sigma_dir / safety_factor` (use `sigma_xy`
     where perimeter loops wrap a Z-axis hole; check `sigma_z` where bearing pushes

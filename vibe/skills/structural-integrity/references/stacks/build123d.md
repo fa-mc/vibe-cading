@@ -33,6 +33,10 @@ class LoadedBracket:
         self.height = height
         self._profile: ProfileSpec = profile
 
+    @property
+    def solid(self) -> Solid:
+        return self._build()
+
     def _build(self) -> Solid:
         try:
             import build123d as bd

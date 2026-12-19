@@ -47,9 +47,11 @@ Check:
   85A–95A is compared as an upper thermal limit; OR dry-only PA/PA-GF data is
   cited for hot wet service.
 - **Positive controls:**
-  - Unannealed PLA (typical HDT lower bound 50 °C, `ΔT_margin` = 15 °C → ceiling
-    35 °C) evaluated for a sunlit car interior (`service_temp_c` = 60 °C) or warm
-    motor mount (`service_temp_c` = 45 °C) **must fail**.
+  - Unannealed PLA evaluated for a sunlit car-interior housing (HDT @ 0.45 MPa
+    lower bound 50 °C, `ΔT_margin` = 15 °C → ceiling 35 °C vs. `service_temp_c`
+    = 60 °C) or a warm load-bearing motor mount (HDT @ 1.8 MPa lower bound
+    48 °C, `ΔT_margin` = 15 °C → ceiling 33 °C vs. `service_temp_c` = 45 °C)
+    **must fail**.
   - TPU 85A (`T_g` ~−40 °C) routed through a rigid `service_temp_c <= T_g` test
     **must be flagged as an invalid thermal metric** rather than silently
     passing or rejecting on a meaningless glass-transition value.
@@ -137,7 +139,7 @@ selected process and filament:
    merged with the resolved `print_profiles_user.json` (shipped keys:
    `fdm_standard`, `petg`, `resin_precise`, `cnc`).
 2. Confirm the profile key **exists** in the merged registry (no typo or unknown
-   filament name relying on silent fallback to `fdm_standard`).
+   filament name relying on fallback to `fdm_standard` with a warning).
 3. Confirm **process and filament match**:
    - `resin_precise` and `cnc` are **not** valid for FDM prints;
    - `fdm_standard` is generic FDM / PLA baseline and `petg` is PETG;

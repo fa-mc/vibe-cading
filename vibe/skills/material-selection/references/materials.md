@@ -171,9 +171,10 @@ comes from [`ToleranceProfile`](../../../../docs/print-tolerances.md), loaded vi
     does **not** inherit siblings (such as `slip.slot` or `axial`) from
     `fdm_standard` or `petg` — restate any needed floor explicitly (see
     [`docs/print-tolerances.md`](../../../../docs/print-tolerances.md) §5).
-- **Never fall back silently:** If the requested filament has no matching
+- **Never rely on fallback:** If the requested filament has no matching
   profile key, stop and ask whether to select a listed profile or calibrate one
-  rather than letting an unknown name silently fall back to `fdm_standard`.
+  rather than letting an unknown name fall back to `fdm_standard` with a
+  warning.
 
 **MAT8 — Pass material-specific DfAM deltas to `dfam-fdm`.**
 The defaults in [`dfam-fdm`](../../dfam-fdm/SKILL.md) (`θ_max` = 45°,

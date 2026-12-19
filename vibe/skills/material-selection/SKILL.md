@@ -78,8 +78,8 @@ next. Rule IDs refer to [`references/materials.md`](references/materials.md).
    `ToleranceProfile` key from [`vibe_cading/print_profiles.json`](../../../vibe_cading/print_profiles.json)
    or a calibrated user key (`<machine>__<material>[__<brand>]` in
    `print_profiles_user.json`). If no matching key exists, do **not** let an
-   unknown name fall back silently to `fdm_standard` — confirm with the user
-   whether to pick an existing profile or calibrate one with
+   unknown name fall back to `fdm_standard` with a warning — confirm with the
+   user whether to pick an existing profile or calibrate one with
    [`vibe_cading/tools/calibrate.py`](../../../vibe_cading/tools/calibrate.py).
 6. **Verify (before locking material or exporting).** Run checks `MC1`–`MC4` in
    [`references/verification.md`](references/verification.md). Each check states

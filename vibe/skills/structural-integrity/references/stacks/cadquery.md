@@ -25,6 +25,10 @@ class LoadedBracket:
         self.height = height
         self._profile: ProfileSpec = profile
 
+    @property
+    def solid(self) -> Solid:
+        return self._build()
+
     def _build(self) -> Solid:
         import cadquery as cq
 
@@ -137,10 +141,11 @@ thickness checks.
 
 ### `SC2` — Concave edge / stress-riser audit
 
-Convert via `shape = part.solid.to_cadquery().val()` and walk adjacent face pairs
-sharing an edge (`OCP.TopExp.TopExp.MapShapesAndAncestors_s`), classifying edges
-where the two face outward normals fold inward (concave dihedral `< 180°`).
-Inspect curved transition radii via
+Walk `part.solid.to_ocp()` directly (or `shape.wrapped` if starting from a
+CadQuery wrapper via `shape = part.solid.to_cadquery().val()`) and inspect
+adjacent face pairs sharing an edge (`OCP.TopExp.TopExp.MapShapesAndAncestors_s`),
+classifying edges where the two face outward normals fold inward (concave
+dihedral `< 180°`). Inspect curved transition radii via
 [`face_catalog.py`](../../../../../vibe_cading/tools/face_catalog.py)
 (`catalog_faces_from_solid(part.solid)` reports `Cylinder`, `Torus`, `Plane`,
 areas, and bounding boxes). Remember to exclude unstressed cosmetic edges and
