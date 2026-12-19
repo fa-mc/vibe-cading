@@ -4,7 +4,7 @@
 ## Meta
 - **Date**: 2026-12-18
 - **Track**: Policy-Level Change (Licensing) — **Explicit Human Policy Sign-off Required**
-- **Current status**: Human Policy Gate signed off (`Apache-2.0`, root `NOTICE`, compact `# SPDX-License-Identifier: Apache-2.0` headers, CLA retired, sole-owner identity `Marcus Chen <marcus.chen02@gmail.com>` confirmed, orphan `origin/cla-signatures` approved for deletion). Mechanical transition executed in `.worktrees/permissive-license-plan` (`0.7.0`); awaiting fresh-context review and explicit human commit/PR/merge sign-off.
+- **Current status**: Human Policy Gate signed off (`Apache-2.0`, root `NOTICE`, compact `# SPDX-License-Identifier: Apache-2.0` headers, CLA retired, sole-owner identity confirmed, orphan `origin/cla-signatures` approved for deletion). Mechanical transition executed on PR #117 (`0.7.0`); awaiting fresh-context review and explicit human merge sign-off.
 - **Prerequisite check**: Sole-owner authorship audit verified on `HEAD` (`aea6456` / `f4b7fd5`).
 
 ---
@@ -24,9 +24,9 @@ Audited on `main` (`aea6456`) via `git log --format="%an <%ae>" | sort -u`, `git
 | `github-actions[bot]` | Bot commits | Automated | N/A |
 | `Your Name <user@example.com>` | March–May 2026 local git config commits (`3ac1ef4`–`f586c62`, `fa-mc` repo owner) | Historical | Owner (confirmed `fa-mc`) |
 | `RSon130` | `e96419e` (2026-03-14) — *Update devcontainer.json* | `.devcontainer/devcontainer.json` (2 lines) | **0** (file deleted in PR #102) |
-| `xing-cqkd` | `93d5670` (2026-06-07) — *ADD lib to container for passthrough link opening* | `.devcontainer/Dockerfile`, `tools/init-agy-runtime.sh`, `tools/init_agy_runtime.py`, `tools/view.py` (all deleted in PRs #102/#114), plus 6 doc files | **0** on all 6 remaining docs (`AGENTS.md`, `CONTRIBUTING.md`, `README.md`, `docs/agentic-workflow.md`, `vibe/INSTRUCTIONS.md`, `vibe/commands/init-workspace.md`) |
+| `xing-cqkd` | `93d5670` (2026-06-07) — *ADD lib to container for passthrough link opening* | `tools/init-agy-runtime.sh`, `tools/init_agy_runtime.py`, `tools/view.py` (deleted in PRs #102/#114), `.devcontainer/Dockerfile` (renamed to `docker/Dockerfile` in PR #82; sole remaining unused `xdg-utils \` line removed in PR #117), plus 6 doc files | **0** across all tracked files on PR #117 `HEAD` (0 on all 6 remaining docs and 0 in `docker/Dockerfile` after removing unused `xdg-utils \`) |
 
-**CLA status:** `signatures/version1/cla.json` records `fa-mc`; `signatures/version2/cla.json` on `main` is empty (`[]`); orphan branch `origin/cla-signatures` exists at `922d68eec3b8dcf191a1ffd8b87eba82760c57ef`. Note: **no** external contributor copyright survives in `HEAD` files (still confirm `Your Name <user@example.com>` commits are exclusively the repository owner's early unconfigured git identity, and optionally verify `origin/cla-signatures` before deleting it).
+**CLA status:** `signatures/version1/cla.json` records `fa-mc`; `signatures/version2/cla.json` on `main` is empty (`[]`); orphan branch `origin/cla-signatures` exists at `922d68eec3b8dcf191a1ffd8b87eba82760c57ef` (records `fa-mc` only). Exhaustive `git blame` across all tracked files on PR #117 `HEAD` confirms **0 surviving external-contributor lines** (and `Your Name <user@example.com>` commits `3ac1ef4`–`f586c62` were confirmed exclusively the repository owner `fa-mc`).
 
 **Conclusion:** Relicensing `vibe-cading` does **not** require re-contacting external contributors. *(Historical git commits remain published under their original terms, and prior PyPI releases `<= 0.6.1` remain `AGPL-3.0-or-later`; the transition applies going forward from the signed-off release commit.)*
 

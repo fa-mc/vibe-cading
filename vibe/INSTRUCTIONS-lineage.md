@@ -291,9 +291,12 @@ from `AGPL-3.0-or-later` to `Apache-2.0` (adding root `NOTICE`, updating
 `vibe_cading/tools/check_license_headers.py` to `# SPDX-License-Identifier: Apache-2.0`,
 and retiring `CLA.md`, `signatures/`, and `.github/workflows/cla.yml`).
 
-*Why:* A verified `git log` + `git blame` audit on `HEAD` confirmed zero surviving
-external-contributor lines (`RSon130` and `xing-cqkd` contributions had already
-been removed in PRs #102 and #114). Moving Core to `Apache-2.0` lets creators and
+*Why:* An exhaustive `git log` + `git blame` audit across all tracked files
+confirmed zero surviving external-contributor lines on the transition commit
+(`RSon130` and `xing-cqkd` devcontainer/viewer files were removed in PRs #102
+and #114, and the sole remaining unused `xdg-utils` line carried over when
+`.devcontainer/Dockerfile` moved to `docker/Dockerfile` in PR #82 was removed
+in this transition). Moving Core to `Apache-2.0` lets creators and
 downstream services safely import Core SDK primitives, cutters, and skills into
 both open-source and proprietary/commercial designs without copyleft friction,
 while retaining patent grant/retaliation (§3), trademark protection (§6),

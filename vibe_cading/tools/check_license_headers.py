@@ -24,6 +24,7 @@ from pathlib import Path
 import sys
 
 HEADER_SNIPPET = "SPDX-License-Identifier: Apache-2.0"
+HEADER_LINE = f"# {HEADER_SNIPPET}"
 HEADER_SCAN_LINES = 5
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCAN_PATTERNS = ("vibe_cading/**/*.py", "examples/*.py")
@@ -41,8 +42,8 @@ def find_missing_headers(root: Path = REPO_ROOT) -> tuple[int, list[str]]:
             if file_path.name == "__init__.py" and not content.strip():
                 continue
             checked += 1
-            head = "\n".join(content.splitlines()[:HEADER_SCAN_LINES])
-            if HEADER_SNIPPET not in head:
+            head_lines = content.splitlines()[:HEADER_SCAN_LINES]
+            if not any(line.strip() == HEADER_LINE for line in head_lines):
                 missing.append(file_path.relative_to(root).as_posix())
     return checked, missing
 
