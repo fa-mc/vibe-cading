@@ -146,6 +146,10 @@ class ParamSpec:
                 )
             dedup: list[Any] = []
             for ch in self.choices:
+                if _is_real_number(ch) and not math.isfinite(float(ch)):
+                    raise ValueError(
+                        f"ParamSpec {self.name!r}: choice value must be finite, got {ch!r}"
+                    )
                 if any(_same_choice_value(ch, prev) for prev in dedup):
                     raise ValueError(
                         f"ParamSpec {self.name!r}: duplicate choice value {ch!r}"

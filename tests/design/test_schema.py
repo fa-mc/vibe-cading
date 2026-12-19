@@ -209,9 +209,11 @@ def test_validate_params_rejects_unknown_key_and_type_violations():
             choices=("x", "y"),
             choice_labels=(("z", "Z"),),
         ),
-        # enum bool == int trap in default / duplicate choices
+        # enum bool == int trap in default / duplicate choices / non-finite choice
         dict(name="a", type="enum", default=True, label="A", choices=(1, 2)),
         dict(name="a", type="enum", default=1, label="A", choices=(1, 1)),
+        dict(name="a", type="enum", default="x", label="A", choices=("x", math.nan)),
+        dict(name="a", type="enum", default="x", label="A", choices=("x", math.inf)),
         # max_length on non-str, <= 0, or bool
         dict(name="a", type="int", default=1, label="A", max_length=5),
         dict(name="a", type="str", default="", label="A", max_length=0),

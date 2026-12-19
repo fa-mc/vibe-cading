@@ -65,18 +65,29 @@ class AssetResolver:
         mapping: Mapping[str, Any],
         allowed_roots: Sequence[Path | str],
     ) -> None:
+        if isinstance(allowed_roots, (str, bytes, Path)) or not isinstance(
+            allowed_roots, Sequence
+        ):
+            raise AssetPathError(
+                "AssetResolver allowed_roots must be a sequence of directories, "
+                "not a single path/str"
+            )
         if not allowed_roots:
             raise AssetPathError("AssetResolver requires at least one allowed_roots directory")
         resolved_roots: list[Path] = []
         for root in allowed_roots:
             if isinstance(root, str):
-                if not root.strip():
-                    raise AssetPathError("AssetResolver allowed_roots entries must not be blank")
+                if not root.strip() or "\x00" in root:
+                    raise AssetPathError(
+                        "AssetResolver allowed_roots entries must not be blank or contain NUL bytes"
+                    )
                 root_str = root
             elif isinstance(root, Path):
                 root_str = str(root)
-                if not root_str.strip():
-                    raise AssetPathError("AssetResolver allowed_roots entries must not be blank")
+                if not root_str.strip() or "\x00" in root_str:
+                    raise AssetPathError(
+                        "AssetResolver allowed_roots entries must not be blank or contain NUL bytes"
+                    )
             else:
                 raise AssetPathError(
                     f"AssetResolver allowed_roots entries must be str or Path, "
@@ -108,9 +119,9 @@ class AssetResolver:
                 f"Asset {asset_ref.id!r} path must be a str or Path, got {type(raw_val).__name__}",
                 asset_id=asset_ref.id,
             )
-        if not raw.strip():
+        if not raw.strip() or "\x00" in raw:
             raise AssetPathError(
-                f"Asset {asset_ref.id!r} path must be a non-empty local path",
+                f"Asset {asset_ref.id!r} path must be a non-empty local path without NUL bytes",
                 asset_id=asset_ref.id,
             )
         lowered = raw.strip().lower()
@@ -169,8 +180,7 @@ class AssetResolver:
             joined = root / candidate
             real_path = Path(os.path.realpath(str(joined)))
             if not real_path.is_relative_to(root):
-                if os.path.lexists(str(joined)):
-                    saw_escape = True
+                saw_escape = True
                 continue
             if real_path.exists():
                 return real_path
@@ -179,7 +189,7 @@ class AssetResolver:
 
         if saw_escape:
             raise AssetPathError(
-                f"Asset {asset_id!r} relative path {candidate} escapes allowed_roots via symlink",
+                f"Asset {asset_id!r} relative path {candidate} escapes allowed_roots",
                 asset_id=asset_id,
             )
 

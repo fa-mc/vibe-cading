@@ -132,13 +132,22 @@ def _extract_bbox_extents(
             (fallback_max[0], fallback_max[1], fallback_max[2]),
         )
     if isinstance(cad_bbox, BBox):
-        return (
-            (cad_bbox.xmin, cad_bbox.ymin, cad_bbox.zmin),
-            (cad_bbox.xmax, cad_bbox.ymax, cad_bbox.zmax),
+        vals = (
+            float(cad_bbox.xmin),
+            float(cad_bbox.ymin),
+            float(cad_bbox.zmin),
+            float(cad_bbox.xmax),
+            float(cad_bbox.ymax),
+            float(cad_bbox.zmax),
         )
+        if not all(math.isfinite(v) for v in vals):
+            raise ValueError("cad_bbox contains non-finite coordinate(s)")
+        return (vals[0], vals[1], vals[2]), (vals[3], vals[4], vals[5])
     if len(cad_bbox) == 6:
-        xmin, ymin, zmin, xmax, ymax, zmax = (float(v) for v in cad_bbox)
-        return (xmin, ymin, zmin), (xmax, ymax, zmax)
+        vals = tuple(float(v) for v in cad_bbox)
+        if not all(math.isfinite(v) for v in vals):
+            raise ValueError("cad_bbox contains non-finite coordinate(s)")
+        return (vals[0], vals[1], vals[2]), (vals[3], vals[4], vals[5])
     raise TypeError(
         "cad_bbox must be a BBox, 6-tuple (xmin, ymin, zmin, xmax, ymax, zmax), or None"
     )
@@ -251,6 +260,8 @@ def pack_glb_bytes(
         )
 
         r, g, b = (float(rgb[0]), float(rgb[1]), float(rgb[2]))
+        if not (math.isfinite(r) and math.isfinite(g) and math.isfinite(b)):
+            raise ValueError("Part RGB color contains non-finite component(s)")
         mat_idx = len(materials)
         materials.append(
             {
