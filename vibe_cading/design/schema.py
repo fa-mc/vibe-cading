@@ -17,8 +17,8 @@ from typing import Any, Literal
 
 from vibe_cading.geometry.svg import NAMED_VIEWS
 
-_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
-_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
+_SHA256_RE = re.compile(r"^[0-9a-f]{64}\Z")
+_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*\Z")
 
 _PARAM_TYPES = frozenset({"float", "int", "bool", "enum", "str"})
 _PARAM_UNITS = frozenset({"mm", "deg", "count", "%", "ratio"})

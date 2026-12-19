@@ -11,6 +11,7 @@ import hashlib
 import os
 from collections.abc import Mapping, Sequence
 from pathlib import Path
+from typing import Any
 
 from vibe_cading.design.schema import AssetRef
 
@@ -61,15 +62,29 @@ class AssetResolver:
 
     def __init__(
         self,
-        mapping: Mapping[str, Path | str],
+        mapping: Mapping[str, Any],
         allowed_roots: Sequence[Path | str],
     ) -> None:
         if not allowed_roots:
             raise AssetPathError("AssetResolver requires at least one allowed_roots directory")
-        self._mapping: dict[str, str] = {str(k): str(v) for k, v in mapping.items()}
-        self._allowed_roots: tuple[Path, ...] = tuple(
-            Path(os.path.realpath(str(root))) for root in allowed_roots
-        )
+        resolved_roots: list[Path] = []
+        for root in allowed_roots:
+            if isinstance(root, str):
+                if not root.strip():
+                    raise AssetPathError("AssetResolver allowed_roots entries must not be blank")
+                root_str = root
+            elif isinstance(root, Path):
+                root_str = str(root)
+                if not root_str.strip():
+                    raise AssetPathError("AssetResolver allowed_roots entries must not be blank")
+            else:
+                raise AssetPathError(
+                    f"AssetResolver allowed_roots entries must be str or Path, "
+                    f"got {type(root).__name__}"
+                )
+            resolved_roots.append(Path(os.path.realpath(root_str)))
+        self._mapping: dict[str, Any] = dict(mapping)
+        self._allowed_roots: tuple[Path, ...] = tuple(resolved_roots)
 
     @property
     def allowed_roots(self) -> tuple[Path, ...]:
@@ -83,8 +98,17 @@ class AssetResolver:
                 asset_id=asset_ref.id,
             )
 
-        raw = self._mapping[asset_ref.id]
-        if not isinstance(raw, str) or not raw.strip():
+        raw_val = self._mapping[asset_ref.id]
+        if isinstance(raw_val, Path):
+            raw = str(raw_val)
+        elif isinstance(raw_val, str):
+            raw = raw_val
+        else:
+            raise AssetPathError(
+                f"Asset {asset_ref.id!r} path must be a str or Path, got {type(raw_val).__name__}",
+                asset_id=asset_ref.id,
+            )
+        if not raw.strip():
             raise AssetPathError(
                 f"Asset {asset_ref.id!r} path must be a non-empty local path",
                 asset_id=asset_ref.id,
@@ -140,14 +164,24 @@ class AssetResolver:
             return real_path
 
         contained_missing: Path | None = None
+        saw_escape = False
         for root in self._allowed_roots:
-            real_path = Path(os.path.realpath(str(root / candidate)))
+            joined = root / candidate
+            real_path = Path(os.path.realpath(str(joined)))
             if not real_path.is_relative_to(root):
+                if os.path.lexists(str(joined)):
+                    saw_escape = True
                 continue
             if real_path.exists():
                 return real_path
             if contained_missing is None:
                 contained_missing = real_path
+
+        if saw_escape:
+            raise AssetPathError(
+                f"Asset {asset_id!r} relative path {candidate} escapes allowed_roots via symlink",
+                asset_id=asset_id,
+            )
 
         if contained_missing is not None:
             raise MissingAssetError(

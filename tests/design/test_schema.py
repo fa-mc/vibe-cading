@@ -234,20 +234,30 @@ def test_param_spec_invalid_invariants_fail_fast(kwargs):
 
 
 def test_meta_asset_anchor_and_design_spec_invariants():
-    # Bad slug
+    # Bad slug (including trailing newline which `$` would erroneously allow)
     with pytest.raises(ValueError, match="slug"):
         _sample_meta(slug="Bad_Slug!")
+    with pytest.raises(ValueError, match="slug"):
+        _sample_meta(slug="valid-slug\n")
 
     # Bad default_view
     with pytest.raises(ValueError, match="NAMED_VIEWS"):
         _sample_meta(default_view="upside_down_mars")
 
-    # Bad sha256 & negative / bool size_bytes
+    # Bad sha256 (including trailing newline) & negative / bool size_bytes
     with pytest.raises(ValueError, match="sha256"):
         AssetRef(
             id="a",
             filename="a.stl",
             sha256="NOTHEX",
+            spdx_license="CC-BY-4.0",
+            redistribution_mode="byo_file",
+        )
+    with pytest.raises(ValueError, match="sha256"):
+        AssetRef(
+            id="a",
+            filename="a.stl",
+            sha256=_VALID_SHA256 + "\n",
             spdx_license="CC-BY-4.0",
             redistribution_mode="byo_file",
         )

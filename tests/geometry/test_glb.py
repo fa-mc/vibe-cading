@@ -90,11 +90,19 @@ def test_pack_glb_bytes_bbox_variants_yup_transform_and_degenerate_skip():
     assert pos_accessor["max"] == [2.0, 6.0, 0.0]
 
 
-def test_pack_glb_bytes_rejects_empty_or_all_degenerate():
+def test_pack_glb_bytes_rejects_empty_degenerate_or_non_finite():
     with pytest.raises(ValueError):
         pack_glb_bytes([])
     with pytest.raises(ValueError):
         pack_glb_bytes([([(0.0, 0.0, 0.0), (1.0, 0.0, 0.0)], [(0, 0, 1)], "Deg", (1.0, 0.0, 0.0), None)])
+    with pytest.raises(ValueError, match="non-finite"):
+        pack_glb_bytes(
+            [([(float("nan"), 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)], [(0, 1, 2)], "NaN", (1.0, 0.0, 0.0), None)]
+        )
+    with pytest.raises(ValueError, match="non-finite"):
+        pack_glb_bytes(
+            [([(float("inf"), 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)], [(0, 1, 2)], "Inf", (1.0, 0.0, 0.0), None)]
+        )
 
 
 def test_glb_module_imports_and_packs_with_zero_ocp_or_backends():

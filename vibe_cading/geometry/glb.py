@@ -56,11 +56,19 @@ def _pack_flat_yup_mesh(
         x0, y0, z0 = vertices[i0]
         x1, y1, z1 = vertices[i1]
         x2, y2, z2 = vertices[i2]
+        fx0, fy0, fz0 = float(x0), float(y0), float(z0)
+        fx1, fy1, fz1 = float(x1), float(y1), float(z1)
+        fx2, fy2, fz2 = float(x2), float(y2), float(z2)
+        if not all(
+            math.isfinite(c)
+            for c in (fx0, fy0, fz0, fx1, fy1, fz1, fx2, fy2, fz2)
+        ):
+            raise ValueError("Mesh contains non-finite vertex coordinate(s)")
 
         # Transform CAD Z-up (x, y, z) -> glTF Y-up (x, z, -y).
-        p0 = (float(x0), float(z0), -float(y0))
-        p1 = (float(x1), float(z1), -float(y1))
-        p2 = (float(x2), float(z2), -float(y2))
+        p0 = (fx0, fz0, -fy0)
+        p1 = (fx1, fz1, -fy1)
+        p2 = (fx2, fz2, -fy2)
 
         ux, uy, uz = p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]
         vx, vy, vz = p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]
@@ -68,13 +76,13 @@ def _pack_flat_yup_mesh(
         ny = uz * vx - ux * vz
         nz = ux * vy - uy * vx
         nlen = math.sqrt(nx * nx + ny * ny + nz * nz)
-        if nlen <= 1e-12:
+        if not math.isfinite(nlen) or nlen <= 1e-12:
             continue
         nx /= nlen
         ny /= nlen
         nz /= nlen
 
-        for cx, cy, cz in ((float(x0), float(y0), float(z0)), (float(x1), float(y1), float(z1)), (float(x2), float(y2), float(z2))):
+        for cx, cy, cz in ((fx0, fy0, fz0), (fx1, fy1, fz1), (fx2, fy2, fz2)):
             if cx < min_cad[0]:
                 min_cad[0] = cx
             if cy < min_cad[1]:
@@ -302,7 +310,7 @@ def pack_glb_bytes(
     }
 
     json_blob = _pad4(
-        json.dumps(gltf_doc, separators=(",", ":")).encode("utf-8"),
+        json.dumps(gltf_doc, separators=(",", ":"), allow_nan=False).encode("utf-8"),
         b" ",
     )
     total_len = 12 + 8 + len(json_blob) + 8 + len(bin_blob)

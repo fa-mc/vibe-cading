@@ -129,9 +129,16 @@ def test_asset_resolver_missing_vs_path_errors_and_symlink_escape(tmp_path: Path
         AssetResolver({"upstream_mesh": "does_not_exist.stl"}, allowed_roots=(root,)).resolve(ref)
     assert exc_missing.value.code == "MISSING_ASSET"
 
-    # Empty allowed_roots -> AssetPathError.
-    with pytest.raises(AssetPathError):
-        AssetResolver({"upstream_mesh": "ok.stl"}, allowed_roots=())
+    # Empty, blank/whitespace, or non-path allowed_roots -> AssetPathError (never widens to cwd).
+    for bad_roots in ((), ("",), ("   ",), (root, ""), (123,)):
+        with pytest.raises(AssetPathError):
+            AssetResolver({"upstream_mesh": "ok.stl"}, allowed_roots=bad_roots)  # type: ignore[arg-type]
+
+    # Non-string mapping values (null / int / list) -> AssetPathError (never coerced via str()).
+    for bad_val in (None, 123, ["ok.stl"], {"path": "ok.stl"}):
+        with pytest.raises(AssetPathError) as exc_type:
+            AssetResolver({"upstream_mesh": bad_val}, allowed_roots=(root,)).resolve(ref)
+        assert exc_type.value.code == "ASSET_PATH_ERROR", bad_val
 
     # Blank / whitespace path, URL schemes, file: URI, directory, .. traversal -> AssetPathError.
     subdir = root / "dir_not_file"
@@ -151,9 +158,15 @@ def test_asset_resolver_missing_vs_path_errors_and_symlink_escape(tmp_path: Path
             AssetResolver({"upstream_mesh": bad}, allowed_roots=(root,)).resolve(ref)
         assert exc_bad.value.code == "ASSET_PATH_ERROR", bad
 
-    # Symlink inside allowed root pointing outside -> AssetPathError (realpath containment).
+    # Symlink inside allowed root pointing outside -> AssetPathError (single-root AND multi-root).
     escape_link = root / "escape.stl"
     escape_link.symlink_to(outside_file)
     with pytest.raises(AssetPathError) as exc_sym:
         AssetResolver({"upstream_mesh": "escape.stl"}, allowed_roots=(root,)).resolve(ref)
     assert exc_sym.value.code == "ASSET_PATH_ERROR"
+
+    root_b = tmp_path / "allowed_b"
+    root_b.mkdir()
+    with pytest.raises(AssetPathError) as exc_sym_multi:
+        AssetResolver({"upstream_mesh": "escape.stl"}, allowed_roots=(root, root_b)).resolve(ref)
+    assert exc_sym_multi.value.code == "ASSET_PATH_ERROR"

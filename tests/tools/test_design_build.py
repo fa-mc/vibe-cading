@@ -425,6 +425,133 @@ def test_design_build_asset_injection_and_error_codes(monkeypatch, tmp_path):
         == "ASSET_HASH_MISMATCH"
     )
 
+    # 6. Blank --assets-root "" is rejected with ASSET_PATH_ERROR (never widens to cwd).
+    out_blank_root = tmp_path / "blank_root"
+    assert (
+        DB.main(
+            [
+                "--design",
+                f"{mod_name}.AssetAwareDesign",
+                "--assets",
+                f"@{assets_map_file}",
+                "--assets-root",
+                "",
+                "--out",
+                str(out_blank_root),
+            ]
+        )
+        == 1
+    )
+    assert (
+        json.loads((out_blank_root / "manifest.json").read_text(encoding="utf-8"))["errors"][0]["code"]
+        == "ASSET_PATH_ERROR"
+    )
+
+
+def test_extract_solid_single_evaluation_and_attribute_error_propagation(monkeypatch, tmp_path):
+    """Uncached @property def solid evaluates once and never swallows AttributeError into to_cutter()."""
+    pytest.importorskip("OCP")
+
+    solid_calls = 0
+    cutter_calls = 0
+
+    class UncachedSolidModel:
+        def __init__(self):
+            pass
+
+        @property
+        def solid(self):
+            nonlocal solid_calls
+            solid_calls += 1
+            return _make_ocp_box_solid(10.0, 10.0, 10.0)
+
+    class BuggyDualCapabilityModel:
+        def __init__(self):
+            pass
+
+        @property
+        def solid(self):
+            raise AttributeError("simulated internal NoneType bug inside .solid")
+
+        def to_cutter(self):
+            nonlocal cutter_calls
+            cutter_calls += 1
+            return _make_ocp_box_solid(99.0, 99.0, 99.0)
+
+    class ZeroInitLegacyModel:
+        @property
+        def solid(self):
+            return _make_ocp_box_solid(5.0, 5.0, 5.0)
+
+    mod_name = _register_temp_module(
+        monkeypatch,
+        "_test_extract_solid_mod",
+        {
+            "UncachedSolidModel": UncachedSolidModel,
+            "BuggyDualCapabilityModel": BuggyDualCapabilityModel,
+            "ZeroInitLegacyModel": ZeroInitLegacyModel,
+        },
+    )
+
+    # 1. Uncached @property def solid is evaluated exactly once.
+    out_once = tmp_path / "once"
+    assert (
+        DB.main(
+            [
+                "--design",
+                f"{mod_name}.UncachedSolidModel",
+                "--allow-legacy",
+                "--formats",
+                "stl",
+                "--out",
+                str(out_once),
+            ]
+        )
+        == 0
+    )
+    assert solid_calls == 1
+
+    # 2. AttributeError inside .solid fails as GEOMETRY_ERROR and never invokes to_cutter().
+    out_buggy = tmp_path / "buggy"
+    assert (
+        DB.main(
+            [
+                "--design",
+                f"{mod_name}.BuggyDualCapabilityModel",
+                "--allow-legacy",
+                "--formats",
+                "stl",
+                "--out",
+                str(out_buggy),
+            ]
+        )
+        == 1
+    )
+    assert cutter_calls == 0
+    m_buggy = json.loads((out_buggy / "manifest.json").read_text(encoding="utf-8"))
+    assert m_buggy["status"] == "error"
+    assert m_buggy["errors"][0]["code"] == "GEOMETRY_ERROR"
+
+    # 3. Zero-__init__ class rejects unknown kwargs with INVALID_PARAM (inspect.signature(cls) == ()).
+    out_zero = tmp_path / "zero_init"
+    assert (
+        DB.main(
+            [
+                "--design",
+                f"{mod_name}.ZeroInitLegacyModel",
+                "--allow-legacy",
+                "--params",
+                '{"bogus": 1}',
+                "--out",
+                str(out_zero),
+            ]
+        )
+        == 1
+    )
+    m_zero = json.loads((out_zero / "manifest.json").read_text(encoding="utf-8"))
+    assert m_zero["errors"][0]["code"] == "INVALID_PARAM"
+    assert m_zero["errors"][0]["field"] == "bogus"
+
 
 # ---------------------------------------------------------------------------
 # Per-shell OCP watertightness controls & NON_WATERTIGHT_OUTPUT gate

@@ -326,15 +326,26 @@ def check_solid_watertight(solid: Any) -> bool | None:
 
 
 def _extract_solid(instance: Any) -> tuple[bool, Any]:
-    """Extract ``(found_accessor, Solid)`` via ``.solid``, ``.to_cutter()``, or ``.male()``."""
+    """Extract ``(found_accessor, Solid)`` via ``.solid``, ``.to_cutter()``, or ``.male()``.
+
+    Uses :func:`inspect.getattr_static` to detect accessor presence without
+    invoking descriptors twice or swallowing ``AttributeError`` raised inside
+    a ``@property def solid`` getter.
+    """
     from vibe_cading.geometry import Solid
 
-    if hasattr(instance, "solid"):
+    if inspect.getattr_static(instance, "solid", _UNSET) is not _UNSET:
         val = instance.solid
-    elif callable(getattr(instance, "to_cutter", None)):
-        val = instance.to_cutter()
-    elif callable(getattr(instance, "male", None)):
-        val = instance.male()
+    elif inspect.getattr_static(instance, "to_cutter", _UNSET) is not _UNSET:
+        fn = instance.to_cutter
+        if not callable(fn):
+            return (False, None)
+        val = fn()
+    elif inspect.getattr_static(instance, "male", _UNSET) is not _UNSET:
+        fn = instance.male
+        if not callable(fn):
+            return (False, None)
+        val = fn()
     else:
         return (False, None)
     if not isinstance(val, Solid):
@@ -827,7 +838,7 @@ def _run_with_args(args: argparse.Namespace) -> int:
         )
 
     # 10. Validate parameters and compute post-default, post-coercion params_canonical_sha256.
-    sig = inspect.signature(cls.__init__)
+    sig = inspect.signature(cls)
     accepts_profile = _signature_accepts(
         sig,
         "profile",
@@ -896,7 +907,7 @@ def _run_with_args(args: argparse.Namespace) -> int:
         if accepts_profile:
             bind_kwargs["profile"] = resolved_profile
         try:
-            bound = sig.bind(object(), **bind_kwargs)
+            bound = sig.bind(**bind_kwargs)
             bound.apply_defaults()
         except TypeError as exc:
             missing_field: str | None = None
@@ -1024,7 +1035,7 @@ def _run_with_args(args: argparse.Namespace) -> int:
                 arg_name="--assets",
                 allow_inline_json=True,
             )
-            allowed_roots = tuple(Path(r) for r in args.assets_root)
+            allowed_roots = tuple(args.assets_root)
             resolver = AssetResolver(asset_mapping, allowed_roots=allowed_roots)
             for asset_ref in spec.meta.assets:
                 resolved_assets[asset_ref.id] = resolver.resolve(asset_ref)
