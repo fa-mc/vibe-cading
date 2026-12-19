@@ -70,6 +70,7 @@ def records() -> list:
     exclude = [
         _REPO_ROOT / "vibe_cading" / "mcp",
         _REPO_ROOT / "vibe_cading" / "geometry",
+        _REPO_ROOT / "vibe_cading" / "design",
     ]
     return extract_classes(roots, exclude=exclude)
 
@@ -694,35 +695,38 @@ def test_validator_value_doc_null_guard():
 # ---------------------------------------------------------------------------
 
 
-def test_schema_version_is_1_2():
-    """Row 12 (Schema 1.2): the extractor's SCHEMA_VERSION moved to 1.2."""
-    assert SCHEMA_VERSION == "1.2"
+def test_schema_version_is_1_3():
+    """Row 12 (Schema 1.3): the extractor's SCHEMA_VERSION moved to 1.3."""
+    assert SCHEMA_VERSION == "1.3"
 
 
 def test_validator_rejects_wrong_schema_version():
     """Row 12 (R6): validator imports SCHEMA_VERSION and rejects a mismatch."""
     # The validator imports the constant (not re-declares it).
     assert V.SCHEMA_VERSION == SCHEMA_VERSION
-    payload = {"schema_version": "1.1", "classes": [
+    payload = {"schema_version": "1.2", "classes": [
         {"module": "m", "name": "C", "fqn": "m.C",
          "constructors": [{"kind": "init", "name": "__init__", "params": []}],
          "result_accessor": ".solid",
-         "capabilities": ["solid"]},
+         "capabilities": ["solid"],
+         "design": None},
     ]}
     errors, _ = V.validate(payload)
     assert any("schema_version" in e for e in errors)
 
 
-def test_schema_1_2_wire_keys_and_capabilities(artifact):
-    """Schema 1.2: exact wire keys, closed capabilities, and cross-module resolution."""
+def test_schema_1_3_wire_keys_and_capabilities(artifact):
+    """Schema 1.3: exact wire keys (incl. always-present design), capabilities, resolution."""
     assert set(artifact.keys()) == {"schema_version", "classes"}
-    assert artifact["schema_version"] == "1.2"
+    assert artifact["schema_version"] == "1.3"
     expected_record_keys = {
-        "module", "name", "fqn", "doc", "constructors", "result_accessor", "capabilities",
+        "module", "name", "fqn", "doc", "constructors", "result_accessor",
+        "capabilities", "design",
     }
     by_name: dict[str, dict] = {}
     for rec in artifact["classes"]:
         assert set(rec.keys()) == expected_record_keys, rec["fqn"]
+        assert rec["design"] is None or isinstance(rec["design"], dict)
         by_name[rec["name"]] = rec
 
     assert by_name["LegoTechnicBeam"]["capabilities"] == ["solid"]
@@ -750,18 +754,18 @@ def test_schema_1_2_wire_keys_and_capabilities(artifact):
         assert by_name[data_carrier]["result_accessor"] is None, data_carrier
 
 
-def test_no_geometry_class_in_committed_artifact(artifact):
-    """Committed-artifact gate: no class fqn starts with ``vibe_cading.geometry.``."""
+def test_no_geometry_or_design_class_in_committed_artifact(artifact):
+    """Committed-artifact gate: no class fqn starts with geometry/ or design/."""
     leaked = [
         c["fqn"]
         for c in artifact["classes"]
-        if c["fqn"].startswith("vibe_cading.geometry.")
+        if c["fqn"].startswith(("vibe_cading.geometry.", "vibe_cading.design."))
     ]
-    assert leaked == [], f"geometry class(es) leaked into engine_api.json: {leaked}"
+    assert leaked == [], f"excluded class(es) leaked into engine_api.json: {leaked}"
 
 
 def test_validator_rejects_excluded_fqns_and_bad_capabilities():
-    """Schema 1.2 validator rejects geometry/mcp FQNs and capabilities/accessor mismatches."""
+    """Schema 1.3 validator rejects excluded FQNs, bad capabilities, and malformed design."""
     def _wrap(rec: dict) -> dict:
         return {"schema_version": SCHEMA_VERSION, "classes": [rec]}
 
@@ -773,11 +777,16 @@ def test_validator_rejects_excluded_fqns_and_bad_capabilities():
         "constructors": [{"kind": "init", "name": "__init__", "doc": None, "params": []}],
         "result_accessor": ".solid",
         "capabilities": ["solid"],
+        "design": None,
     }
     assert V.validate(_wrap(base_rec))[0] == []
 
     # Excluded subtrees rejected even if injected directly into JSON.
-    for mod, cls in (("vibe_cading.geometry.solid", "Solid"), ("vibe_cading.mcp.tools", "Fake")):
+    for mod, cls in (
+        ("vibe_cading.geometry.solid", "Solid"),
+        ("vibe_cading.mcp.tools", "Fake"),
+        ("vibe_cading.design.schema", "DesignSpec"),
+    ):
         bad = {**base_rec, "module": mod, "name": cls, "fqn": f"{mod}.{cls}"}
         errs, _ = V.validate(_wrap(bad))
         assert any("excluded" in e for e in errs), errs
@@ -786,6 +795,44 @@ def test_validator_rejects_excluded_fqns_and_bad_capabilities():
     no_caps = {k: v for k, v in base_rec.items() if k != "capabilities"}
     errs, _ = V.validate(_wrap(no_caps))
     assert any("missing 'capabilities'" in e for e in errs), errs
+
+    # Missing design key rejected.
+    no_design = {k: v for k, v in base_rec.items() if k != "design"}
+    errs, _ = V.validate(_wrap(no_design))
+    assert any("missing 'design'" in e for e in errs), errs
+
+    # Non-dict design rejected.
+    errs, _ = V.validate(_wrap({**base_rec, "design": "bad"}))
+    assert any("'design' must be a dict or null" in e for e in errs), errs
+
+    # Malformed design meta / param unit / coordinate frame rejected.
+    bad_design = {
+        "meta": {
+            "slug": "bad-widget",
+            "name": "Bad Widget",
+            "version": "1.0.0",
+            "summary": "Summary",
+            "backend": "invalid_kernel",
+            "visibility": "open",
+            "source_license": "Apache-2.0",
+            "instance_license": "Apache-2.0",
+            "print_rights": "commercial",
+            "uses_profile": None,
+            "coordinate_frame": "yup_m",
+            "default_view": "iso_ne",
+            "assets": [],
+            "callout_anchors": [],
+        },
+        "params": [
+            {"name": "w", "type": "float", "label": "Width", "unit": "parsecs"},
+        ],
+        "presets": [{"id": "p1", "label": "P1", "values": "not_a_dict"}],
+    }
+    errs, _ = V.validate(_wrap({**base_rec, "design": bad_design}))
+    assert any("design.meta.backend" in e for e in errs), errs
+    assert any("coordinate_frame" in e for e in errs), errs
+    assert any("design.params[0].unit" in e for e in errs), errs
+    assert any("design.presets[0].values" in e for e in errs), errs
 
     # Non-canonical ordering rejected.
     bad_order = {**base_rec, "capabilities": ["cutter", "solid"]}
@@ -805,6 +852,204 @@ def test_validator_rejects_excluded_fqns_and_bad_capabilities():
     mismatch_empty = {**base_rec, "capabilities": [], "result_accessor": ".solid"}
     errs, _ = V.validate(_wrap(mismatch_empty))
     assert any("does not match capabilities" in e for e in errs), errs
+
+
+def test_extractor_static_design_spec_assign_and_annassign_parity(tmp_path):
+    """Schema 1.3: AST extraction matches DesignSpec.to_dict() byte-for-byte on Assign & AnnAssign."""
+    from vibe_cading.design import (
+        AssetRef,
+        CalloutAnchor,
+        DesignMeta,
+        DesignSpec,
+        ParamSpec,
+        PresetSpec,
+    )
+
+    pkg = tmp_path / "synth_design_pkg"
+    pkg.mkdir()
+    (pkg / "__init__.py").write_text("", encoding="utf-8")
+    src = '''
+from typing import ClassVar
+from vibe_cading.design import (
+    AssetRef, CalloutAnchor, DesignMeta, DesignSpec, ParamSpec, PresetSpec,
+)
+
+class AssignWidget:
+    DESIGN = DesignSpec(
+        meta=DesignMeta(
+            slug="assign-widget",
+            name="Assign Widget",
+            version="1.0.0",
+            summary="Synthetic Assign fixture",
+            backend="cadquery",
+            source_license="Apache-2.0",
+            instance_license="Apache-2.0",
+            print_rights="commercial",
+            uses_profile=True,
+            assets=(
+                AssetRef(
+                    id="base_mesh",
+                    filename="base.stl",
+                    sha256="a" * 0 + "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                    spdx_license="LicenseRef-MakerWorld-SDFL",
+                    redistribution_mode="byo_file",
+                    size_bytes=1024,
+                ),
+            ),
+            callout_anchors=(
+                CalloutAnchor(param_name="width", point=(10, 0, 5), normal=(1, 0, 0), label="W"),
+            ),
+        ),
+        params=(
+            ParamSpec(name="width", type="float", default=20, label="Width", unit="mm", min=5.0, max=100.0, step=0.5),
+            ParamSpec(
+                name="style",
+                type="enum",
+                default="hex",
+                label="Style",
+                choices=("hex", "round"),
+                choice_labels=(("hex", "Hexagonal"), ("round", "Circular")),
+            ),
+            ParamSpec(name="infill", type="float", default=25.0, label="Infill", unit="%", min=0.0, max=100.0),
+            ParamSpec(name="tag", type="str", default="V1", label="Tag", max_length=16),
+        ),
+        presets=(
+            PresetSpec(
+                id="compact",
+                label="Compact",
+                values=(("width", 12.0), ("style", "round")),
+                recommended_profile="fdm_standard",
+            ),
+        ),
+    )
+
+    def __init__(self, width: float = 20.0):
+        self.width = width
+
+    @property
+    def solid(self):
+        return None
+
+
+class AnnAssignWidget:
+    DESIGN: ClassVar[DesignSpec] = DesignSpec(
+        meta=DesignMeta(
+            slug="ann-widget",
+            name="AnnAssign Widget",
+            version="2.0.0",
+            summary="Synthetic AnnAssign fixture",
+            backend="build123d",
+            source_license="Apache-2.0",
+            instance_license="CC-BY-4.0",
+            print_rights="personal",
+        ),
+        params=(
+            ParamSpec(name="count", type="int", default=3, label="Count", unit="count", min=1, max=10),
+        ),
+    )
+
+    def __init__(self, count: int = 3):
+        self.count = count
+
+    @property
+    def solid(self):
+        return None
+
+
+class DynamicWidget:
+    DESIGN = build_dynamic_spec()
+
+    def __init__(self, x: float = 1.0):
+        self.x = x
+
+    @property
+    def solid(self):
+        return None
+'''
+    # Avoid string multiplication in the AssignWidget literal so it is a pure constant.
+    src = src.replace('"a" * 0 + ', "")
+    (pkg / "widgets.py").write_text(src, encoding="utf-8")
+
+    recs = {r.name: r for r in extract_classes([pkg])}
+
+    expected_assign = DesignSpec(
+        meta=DesignMeta(
+            slug="assign-widget",
+            name="Assign Widget",
+            version="1.0.0",
+            summary="Synthetic Assign fixture",
+            backend="cadquery",
+            source_license="Apache-2.0",
+            instance_license="Apache-2.0",
+            print_rights="commercial",
+            uses_profile=True,
+            assets=(
+                AssetRef(
+                    id="base_mesh",
+                    filename="base.stl",
+                    sha256="0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                    spdx_license="LicenseRef-MakerWorld-SDFL",
+                    redistribution_mode="byo_file",
+                    size_bytes=1024,
+                ),
+            ),
+            callout_anchors=(
+                CalloutAnchor(param_name="width", point=(10, 0, 5), normal=(1, 0, 0), label="W"),
+            ),
+        ),
+        params=(
+            ParamSpec(
+                name="width", type="float", default=20, label="Width",
+                unit="mm", min=5.0, max=100.0, step=0.5,
+            ),
+            ParamSpec(
+                name="style",
+                type="enum",
+                default="hex",
+                label="Style",
+                choices=("hex", "round"),
+                choice_labels=(("hex", "Hexagonal"), ("round", "Circular")),
+            ),
+            ParamSpec(name="infill", type="float", default=25.0, label="Infill", unit="%", min=0.0, max=100.0),
+            ParamSpec(name="tag", type="str", default="V1", label="Tag", max_length=16),
+        ),
+        presets=(
+            PresetSpec(
+                id="compact",
+                label="Compact",
+                values=(("width", 12.0), ("style", "round")),
+                recommended_profile="fdm_standard",
+            ),
+        ),
+    ).to_dict()
+
+    expected_ann = DesignSpec(
+        meta=DesignMeta(
+            slug="ann-widget",
+            name="AnnAssign Widget",
+            version="2.0.0",
+            summary="Synthetic AnnAssign fixture",
+            backend="build123d",
+            source_license="Apache-2.0",
+            instance_license="CC-BY-4.0",
+            print_rights="personal",
+        ),
+        params=(
+            ParamSpec(name="count", type="int", default=3, label="Count", unit="count", min=1, max=10),
+        ),
+    ).to_dict()
+
+    assert recs["AssignWidget"].design == expected_assign
+    assert recs["AnnAssignWidget"].design == expected_ann
+    assert recs["DynamicWidget"].design is None
+
+    # All three synthetic records pass the v1.3 validator cleanly.
+    payload = {
+        "schema_version": SCHEMA_VERSION,
+        "classes": [r.to_dict() for r in recs.values()],
+    }
+    errs, _ = V.validate(payload)
+    assert errs == [], errs
 
 
 def test_extractor_cross_module_inheritance_and_self_solid_assignment(tmp_path):

@@ -1,0 +1,959 @@
+# SPDX-License-Identifier: Apache-2.0
+
+"""End-to-end and unit tests for :mod:`vibe_cading.tools.design_build`."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import types
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from vibe_cading.design import (
+    AssetRef,
+    CalloutAnchor,
+    DesignMeta,
+    DesignSpec,
+    ParamSpec,
+    PresetSpec,
+)
+from vibe_cading.print_settings import FitGrade, ToleranceProfile, get_profile, resolve_profile
+from vibe_cading.tools import design_build as DB
+
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def _sha256_file(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _make_ocp_box_solid(dx: float = 10.0, dy: float = 10.0, dz: float = 10.0):
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+
+    from vibe_cading.geometry import Solid
+
+    return Solid(BRepPrimAPI_MakeBox(float(dx), float(dy), float(dz)).Shape())
+
+
+def _register_temp_module(monkeypatch: pytest.MonkeyPatch, name: str, attrs: dict[str, Any]) -> str:
+    mod = types.ModuleType(name)
+    for k, v in attrs.items():
+        setattr(mod, k, v)
+    monkeypatch.setitem(sys.modules, name, mod)
+    return name
+
+
+# ---------------------------------------------------------------------------
+# Backend-free DESIGN fixtures (--describe, canonical hash, assets, errors)
+# ---------------------------------------------------------------------------
+
+
+def test_describe_mode_valid_and_missing(monkeypatch, tmp_path, capsys):
+    spec = DesignSpec(
+        meta=DesignMeta(
+            slug="box-widget",
+            name="Box Widget",
+            version="1.0.0",
+            summary="Simple parametric box widget.",
+            backend="cadquery",
+            source_license="Apache-2.0",
+            instance_license="Apache-2.0",
+            print_rights="commercial",
+            callout_anchors=(
+                CalloutAnchor(param_name="width", point=(5, 0, 5), normal=(1, 0, 0)),
+            ),
+        ),
+        params=(
+            ParamSpec(name="width", type="float", default=20.0, label="Width", unit="mm", min=5.0, max=100.0),
+            ParamSpec(name="depth", type="float", default=10.0, label="Depth", unit="mm", min=2.0, max=100.0),
+        ),
+        presets=(PresetSpec(id="small", label="Small", values=(("width", 10.0),)),),
+    )
+
+    class DescribedWidget:
+        DESIGN = spec
+
+        def __init__(self, width: float = 20.0, depth: float = 10.0):
+            self.width = width
+            self.depth = depth
+
+    class UndescribedWidget:
+        def __init__(self):
+            pass
+
+    mod_name = _register_temp_module(
+        monkeypatch,
+        "_test_design_describe_mod",
+        {"DescribedWidget": DescribedWidget, "UndescribedWidget": UndescribedWidget},
+    )
+
+    rc = DB.main(["--design", f"{mod_name}.DescribedWidget", "--describe"])
+    assert rc == 0
+    out_schema = json.loads(capsys.readouterr().out)
+    assert out_schema["$schema"] == "https://json-schema.org/draft/2020-12/schema"
+    assert out_schema["additionalProperties"] is False
+    assert out_schema["x-param-order"] == ["width", "depth"]
+    assert out_schema["x-vibe-design"]["slug"] == "box-widget"
+    assert out_schema["x-vibe-design"]["coordinate_frame"] == "cad_z_up_mm"
+
+    # Undescribed class fails with INVALID_DESIGN on stderr + error manifest when --out is given.
+    err_out = tmp_path / "desc_err"
+    rc_bad = DB.main(
+        ["--design", f"{mod_name}.UndescribedWidget", "--describe", "--out", str(err_out)]
+    )
+    assert rc_bad == 1
+    err_payload = json.loads(capsys.readouterr().err)
+    assert err_payload["code"] == "INVALID_DESIGN"
+    manifest = json.loads((err_out / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["status"] == "error"
+    assert manifest["errors"][0]["code"] == "INVALID_DESIGN"
+
+
+def test_design_spec_build_canonical_param_hash_parity_and_errors(monkeypatch, tmp_path):
+    pytest.importorskip("OCP")
+
+    spec = DesignSpec(
+        meta=DesignMeta(
+            slug="parity-box",
+            name="Parity Box",
+            version="1.2.3",
+            summary="Tests post-default/post-coercion canonical param hash parity.",
+            backend="build123d",
+            source_license="Apache-2.0",
+            instance_license="Apache-2.0",
+            print_rights="commercial",
+        ),
+        params=(
+            ParamSpec(name="width", type="float", default=20.0, label="Width", unit="mm", min=5.0, max=100.0),
+            ParamSpec(name="height", type="float", default=10.0, label="Height", unit="mm", min=2.0, max=100.0),
+        ),
+    )
+
+    class ParityBox:
+        DESIGN = spec
+
+        def __init__(self, width: float = 20.0, height: float = 10.0):
+            self._solid = _make_ocp_box_solid(width, 10.0, height)
+
+        @property
+        def solid(self):
+            return self._solid
+
+    class MeshOnlyDesign:
+        DESIGN = DesignSpec(
+            meta=DesignMeta(
+                slug="mesh-only",
+                name="Mesh Only",
+                version="1.0.0",
+                summary="Targets Platform mesh worker.",
+                backend="mesh",
+                source_license="Apache-2.0",
+                instance_license="Apache-2.0",
+                print_rights="personal",
+            ),
+            params=(ParamSpec(name="scale", type="float", default=1.0, label="Scale"),),
+        )
+
+        def __init__(self, scale: float = 1.0):
+            self.scale = scale
+
+    class PlainLegacyNoSpec:
+        def __init__(self):
+            self._solid = _make_ocp_box_solid()
+
+        @property
+        def solid(self):
+            return self._solid
+
+    mod_name = _register_temp_module(
+        monkeypatch,
+        "_test_design_parity_mod",
+        {
+            "ParityBox": ParityBox,
+            "MeshOnlyDesign": MeshOnlyDesign,
+            "PlainLegacyNoSpec": PlainLegacyNoSpec,
+        },
+    )
+
+    # 1. Default omitted params vs explicit int-coerced defaults produce identical params_canonical_sha256.
+    out_a = tmp_path / "run_a"
+    out_b = tmp_path / "run_b"
+    assert DB.main(["--design", f"{mod_name}.ParityBox", "--params", "{}", "--out", str(out_a)]) == 0
+    assert (
+        DB.main(
+            [
+                "--design",
+                f"{mod_name}.ParityBox",
+                "--params",
+                '{"width": 20, "height": 10}',
+                "--out",
+                str(out_b),
+            ]
+        )
+        == 0
+    )
+    m_a = json.loads((out_a / "manifest.json").read_text(encoding="utf-8"))
+    m_b = json.loads((out_b / "manifest.json").read_text(encoding="utf-8"))
+    assert m_a["status"] == "ok" and m_b["status"] == "ok"
+    assert (
+        m_a["cache_key_inputs"]["params_canonical_sha256"]
+        == m_b["cache_key_inputs"]["params_canonical_sha256"]
+    )
+    assert m_a["profile"]["applied"] is False
+    assert m_a["cache_key_inputs"]["profile_sha256"] is None
+
+    # 2. Invalid param surfaces INVALID_PARAM with exact .field.
+    out_bad_param = tmp_path / "bad_param"
+    assert (
+        DB.main(
+            [
+                "--design",
+                f"{mod_name}.ParityBox",
+                "--params",
+                '{"width": 1.0}',
+                "--out",
+                str(out_bad_param),
+            ]
+        )
+        == 1
+    )
+    m_bad = json.loads((out_bad_param / "manifest.json").read_text(encoding="utf-8"))
+    assert m_bad["status"] == "error"
+    assert m_bad["errors"][0]["code"] == "INVALID_PARAM"
+    assert m_bad["errors"][0]["field"] == "width"
+
+    # 3. backend="mesh" rejected with INVALID_BACKEND.
+    out_mesh = tmp_path / "mesh_err"
+    assert DB.main(["--design", f"{mod_name}.MeshOnlyDesign", "--out", str(out_mesh)]) == 1
+    m_mesh = json.loads((out_mesh / "manifest.json").read_text(encoding="utf-8"))
+    assert m_mesh["errors"][0]["code"] == "INVALID_BACKEND"
+
+    # 4. Legacy class without --allow-legacy rejected with INVALID_DESIGN.
+    out_leg = tmp_path / "leg_err"
+    assert DB.main(["--design", f"{mod_name}.PlainLegacyNoSpec", "--out", str(out_leg)]) == 1
+    m_leg = json.loads((out_leg / "manifest.json").read_text(encoding="utf-8"))
+    assert m_leg["errors"][0]["code"] == "INVALID_DESIGN"
+
+
+def test_design_build_asset_injection_and_error_codes(monkeypatch, tmp_path):
+    pytest.importorskip("OCP")
+
+    assets_root = tmp_path / "readonly_assets"
+    assets_root.mkdir()
+    payload = b"upstream-asset-data-v1"
+    asset_file = assets_root / "ref.stl"
+    asset_file.write_bytes(payload)
+    digest = hashlib.sha256(payload).hexdigest()
+
+    asset_ref = AssetRef(
+        id="base_ref",
+        filename="ref.stl",
+        sha256=digest,
+        spdx_license="LicenseRef-MakerWorld-SDFL",
+        redistribution_mode="byo_file",
+        units="mm",
+        size_bytes=len(payload),
+    )
+
+    seen_assets: dict[str, Path] = {}
+
+    class AssetAwareDesign:
+        DESIGN = DesignSpec(
+            meta=DesignMeta(
+                slug="asset-aware",
+                name="Asset Aware",
+                version="1.0.0",
+                summary="Accepts verified offline assets.",
+                backend="build123d",
+                source_license="Apache-2.0",
+                instance_license="Apache-2.0",
+                print_rights="commercial",
+                assets=(asset_ref,),
+            ),
+            params=(ParamSpec(name="pad", type="float", default=10.0, label="Pad", min=2.0),),
+        )
+
+        def __init__(self, pad: float = 10.0, assets: dict[str, Path] | None = None):
+            assert assets is not None
+            seen_assets.update(assets)
+            self._solid = _make_ocp_box_solid(pad, pad, pad)
+
+        @property
+        def solid(self):
+            return self._solid
+
+    class AssetRejectingCtorDesign:
+        DESIGN = AssetAwareDesign.DESIGN
+
+        def __init__(self, pad: float = 10.0):
+            self._solid = _make_ocp_box_solid(pad, pad, pad)
+
+        @property
+        def solid(self):
+            return self._solid
+
+    mod_name = _register_temp_module(
+        monkeypatch,
+        "_test_design_assets_mod",
+        {
+            "AssetAwareDesign": AssetAwareDesign,
+            "AssetRejectingCtorDesign": AssetRejectingCtorDesign,
+        },
+    )
+
+    assets_map_file = tmp_path / "assets.json"
+    assets_map_file.write_text(json.dumps({"base_ref": "ref.stl"}), encoding="utf-8")
+
+    # 1. Missing --assets -> MISSING_ASSET.
+    out_no_assets = tmp_path / "no_assets"
+    assert (
+        DB.main(
+            [
+                "--design",
+                f"{mod_name}.AssetAwareDesign",
+                "--assets-root",
+                str(assets_root),
+                "--out",
+                str(out_no_assets),
+            ]
+        )
+        == 1
+    )
+    assert (
+        json.loads((out_no_assets / "manifest.json").read_text(encoding="utf-8"))["errors"][0]["code"]
+        == "MISSING_ASSET"
+    )
+
+    # 2. Missing --assets-root -> ASSET_PATH_ERROR.
+    out_no_root = tmp_path / "no_root"
+    assert (
+        DB.main(
+            [
+                "--design",
+                f"{mod_name}.AssetAwareDesign",
+                "--assets",
+                f"@{assets_map_file}",
+                "--out",
+                str(out_no_root),
+            ]
+        )
+        == 1
+    )
+    assert (
+        json.loads((out_no_root / "manifest.json").read_text(encoding="utf-8"))["errors"][0]["code"]
+        == "ASSET_PATH_ERROR"
+    )
+
+    # 3. Constructor without assets or **kwargs -> INVALID_DESIGN.
+    out_bad_ctor = tmp_path / "bad_ctor"
+    assert (
+        DB.main(
+            [
+                "--design",
+                f"{mod_name}.AssetRejectingCtorDesign",
+                "--assets",
+                f"@{assets_map_file}",
+                "--assets-root",
+                str(assets_root),
+                "--out",
+                str(out_bad_ctor),
+            ]
+        )
+        == 1
+    )
+    assert (
+        json.loads((out_bad_ctor / "manifest.json").read_text(encoding="utf-8"))["errors"][0]["code"]
+        == "INVALID_DESIGN"
+    )
+
+    # 4. Valid asset resolution & injection + deterministic assets_sha256.
+    out_ok = tmp_path / "ok_assets"
+    assert (
+        DB.main(
+            [
+                "--design",
+                f"{mod_name}.AssetAwareDesign",
+                "--assets",
+                f"@{assets_map_file}",
+                "--assets-root",
+                str(assets_root),
+                "--formats",
+                "stl",
+                "--out",
+                str(out_ok),
+            ]
+        )
+        == 0
+    )
+    assert seen_assets["base_ref"] == asset_file.resolve()
+    manifest_ok = json.loads((out_ok / "manifest.json").read_text(encoding="utf-8"))
+    expected_assets_hash = hashlib.sha256(
+        json.dumps(
+            [{"id": "base_ref", "sha256": digest, "units": "mm"}],
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
+    ).hexdigest()
+    assert manifest_ok["cache_key_inputs"]["assets_sha256"] == expected_assets_hash
+
+    # 5. Tampered asset fails with ASSET_HASH_MISMATCH.
+    asset_file.write_bytes(b"tampered-asset-data-v2")
+    out_tampered = tmp_path / "tampered_assets"
+    assert (
+        DB.main(
+            [
+                "--design",
+                f"{mod_name}.AssetAwareDesign",
+                "--assets",
+                f"@{assets_map_file}",
+                "--assets-root",
+                str(assets_root),
+                "--out",
+                str(out_tampered),
+            ]
+        )
+        == 1
+    )
+    assert (
+        json.loads((out_tampered / "manifest.json").read_text(encoding="utf-8"))["errors"][0]["code"]
+        == "ASSET_HASH_MISMATCH"
+    )
+
+
+# ---------------------------------------------------------------------------
+# Per-shell OCP watertightness controls & NON_WATERTIGHT_OUTPUT gate
+# ---------------------------------------------------------------------------
+
+
+def test_watertight_controls_and_non_watertight_output_gate(monkeypatch, tmp_path):
+    pytest.importorskip("OCP")
+    from OCP.BRep import BRep_Builder
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace, BRepBuilderAPI_Sewing
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+    from OCP.gp import gp_Pln, gp_Pnt, gp_Dir
+    from OCP.TopAbs import TopAbs_FACE
+    from OCP.TopExp import TopExp_Explorer
+    from OCP.TopoDS import TopoDS, TopoDS_Compound, TopoDS_Shell
+
+    from vibe_cading.geometry import Solid
+
+    # 1. Positive control: closed box -> True.
+    box_shape = BRepPrimAPI_MakeBox(10.0, 10.0, 10.0).Shape()
+    box_solid = Solid(box_shape)
+    assert DB.check_solid_watertight(box_solid) is True
+
+    # Collect the 6 faces of the box.
+    faces = []
+    exp = TopExp_Explorer(box_shape, TopAbs_FACE)
+    while exp.More():
+        faces.append(TopoDS.Face_s(exp.Current()))
+        exp.Next()
+    assert len(faces) == 6
+
+    # 2. Open 5-face sewn shell -> False.
+    sew5 = BRepBuilderAPI_Sewing()
+    for f in faces[:5]:
+        sew5.Add(f)
+    sew5.Perform()
+    open_shell_solid = Solid(sew5.SewedShape())
+    assert DB.check_solid_watertight(open_shell_solid) is False
+
+    # 3. Closed box + loose face compound -> False.
+    loose_face = BRepBuilderAPI_MakeFace(
+        gp_Pln(gp_Pnt(0.0, 0.0, 20.0), gp_Dir(0.0, 0.0, 1.0)), -2.0, 2.0, -2.0, 2.0
+    ).Face()
+    comp = TopoDS_Compound()
+    builder = BRep_Builder()
+    builder.MakeCompound(comp)
+    builder.Add(comp, box_shape)
+    builder.Add(comp, loose_face)
+    assert DB.check_solid_watertight(Solid(comp)) is False
+
+    # 4. Raw unsewn BRep_Builder.Add() 1-reversed-face shell -> False (no auto-reorienting sewer).
+    rev_shell = TopoDS_Shell()
+    builder.MakeShell(rev_shell)
+    for idx, f in enumerate(faces):
+        builder.Add(rev_shell, f.Reversed() if idx == 0 else f)
+    rev_shell.Closed(True)
+    reversed_shell_solid = Solid(rev_shell)
+    assert DB.check_solid_watertight(reversed_shell_solid) is False
+
+    # 5. Single loose 2D face & Solid.empty() -> None.
+    single_face_solid = Solid(loose_face)
+    assert DB.check_solid_watertight(single_face_solid) is None
+    assert DB.check_solid_watertight(Solid.empty()) is None
+
+    # 6. CLI NON_WATERTIGHT_OUTPUT gate rejects BOTH reversed shell (False) and 0-shell 2D face (None).
+    class ReversedShellModel:
+        def __init__(self):
+            self._solid = reversed_shell_solid
+
+        @property
+        def solid(self):
+            return self._solid
+
+    class SingleFaceModel:
+        def __init__(self):
+            self._solid = single_face_solid
+
+        @property
+        def solid(self):
+            return self._solid
+
+    class EmptySolidModel:
+        def __init__(self):
+            self._solid = Solid.empty()
+
+        @property
+        def solid(self):
+            return self._solid
+
+    mod_name = _register_temp_module(
+        monkeypatch,
+        "_test_watertight_gate_mod",
+        {
+            "ReversedShellModel": ReversedShellModel,
+            "SingleFaceModel": SingleFaceModel,
+            "EmptySolidModel": EmptySolidModel,
+        },
+    )
+
+    out_rev = tmp_path / "rev_shell"
+    assert (
+        DB.main(
+            [
+                "--design",
+                f"{mod_name}.ReversedShellModel",
+                "--allow-legacy",
+                "--formats",
+                "stl",
+                "--out",
+                str(out_rev),
+            ]
+        )
+        == 1
+    )
+    m_rev = json.loads((out_rev / "manifest.json").read_text(encoding="utf-8"))
+    assert m_rev["status"] == "error"
+    assert m_rev["geometry"]["is_watertight"] is False
+    assert any(e["code"] == "NON_WATERTIGHT_OUTPUT" for e in m_rev["errors"])
+    assert "stl" in m_rev["artifacts"] and (out_rev / m_rev["artifacts"]["stl"]["path"]).is_file()
+
+    out_face = tmp_path / "single_face"
+    assert (
+        DB.main(
+            [
+                "--design",
+                f"{mod_name}.SingleFaceModel",
+                "--allow-legacy",
+                "--formats",
+                "stl",
+                "--out",
+                str(out_face),
+            ]
+        )
+        == 1
+    )
+    m_face = json.loads((out_face / "manifest.json").read_text(encoding="utf-8"))
+    assert m_face["status"] == "error"
+    assert m_face["geometry"]["is_watertight"] is None
+    assert any(e["code"] == "NON_WATERTIGHT_OUTPUT" for e in m_face["errors"])
+
+    out_empty = tmp_path / "empty_solid"
+    assert (
+        DB.main(
+            [
+                "--design",
+                f"{mod_name}.EmptySolidModel",
+                "--allow-legacy",
+                "--out",
+                str(out_empty),
+            ]
+        )
+        == 1
+    )
+    m_empty = json.loads((out_empty / "manifest.json").read_text(encoding="utf-8"))
+    assert m_empty["status"] == "error"
+    assert m_empty["errors"][0]["code"] == "GEOMETRY_ERROR"
+
+
+# ---------------------------------------------------------------------------
+# Runtime profile read-tracking (single- & multi-profile internal readers)
+# ---------------------------------------------------------------------------
+
+
+def test_legacy_internal_profile_readers_single_and_multi_profile(monkeypatch, tmp_path):
+    pytest.importorskip("OCP")
+
+    class InternalSingleProfileReader:
+        """Legacy class with NO profile constructor kwarg that calls get_profile() internally."""
+
+        def __init__(self, size: float = 10.0):
+            prof = get_profile()
+            self._solid = _make_ocp_box_solid(size + prof.free.radial, size, size)
+
+        @property
+        def solid(self):
+            return self._solid
+
+    class InternalMultiProfileReader:
+        """Legacy class reading two distinct ToleranceProfiles (like MotorMountPlate)."""
+
+        def __init__(self, size: float = 10.0):
+            p1 = resolve_profile(None)
+            p2 = resolve_profile(
+                ToleranceProfile(
+                    name="legacy_zero",
+                    free=FitGrade(0.0, 0.0, 0.0),
+                    slip=FitGrade(0.0, 0.0, 0.0),
+                    press=FitGrade(0.0, 0.0, 0.0),
+                )
+            )
+            self._solid = _make_ocp_box_solid(size + p1.free.radial + p2.free.radial, size, size)
+
+        @property
+        def solid(self):
+            return self._solid
+
+    mod_name = _register_temp_module(
+        monkeypatch,
+        "_test_internal_profile_mod",
+        {
+            "InternalSingleProfileReader": InternalSingleProfileReader,
+            "InternalMultiProfileReader": InternalMultiProfileReader,
+        },
+    )
+
+    snap_file = tmp_path / "snap.json"
+    snap_file.write_text(
+        json.dumps(
+            {
+                "name": "snapshot_replay_v1",
+                "free": {"radial": 0.50, "axial": 0.20, "slot": 0.0},
+                "slip": {"radial": 0.08, "axial": 0.20, "slot": 0.12},
+                "press": {"radial": 0.04, "axial": 0.20, "slot": 0.0},
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    # Single-profile internal reader honors --profile @snap.json and records applied=True.
+    out_single = tmp_path / "single"
+    assert (
+        DB.main(
+            [
+                "--design",
+                f"{mod_name}.InternalSingleProfileReader",
+                "--allow-legacy",
+                "--profile",
+                f"@{snap_file}",
+                "--formats",
+                "stl",
+                "--out",
+                str(out_single),
+            ]
+        )
+        == 0
+    )
+    m_single = json.loads((out_single / "manifest.json").read_text(encoding="utf-8"))
+    assert m_single["profile"]["applied"] is True
+    assert m_single["profile"]["name"] == "snapshot_replay_v1"
+    assert m_single["profile"]["grades"]["free"]["radial"] == pytest.approx(0.50)
+    assert m_single["cache_key_inputs"]["profile_sha256"] is not None
+    # Geometry actually shifted by +0.50 mm from the snapshot!
+    assert m_single["geometry"]["bbox"]["xlen"] == pytest.approx(10.50, abs=1e-3)
+
+    # Multi-profile internal reader emits profiles_observed and hashes both grade dicts.
+    out_multi = tmp_path / "multi"
+    assert (
+        DB.main(
+            [
+                "--design",
+                f"{mod_name}.InternalMultiProfileReader",
+                "--allow-legacy",
+                "--profile",
+                f"@{snap_file}",
+                "--formats",
+                "stl",
+                "--out",
+                str(out_multi),
+            ]
+        )
+        == 0
+    )
+    m_multi = json.loads((out_multi / "manifest.json").read_text(encoding="utf-8"))
+    assert m_multi["profile"]["applied"] is True
+    assert len(m_multi["profile"]["profiles_observed"]) == 2
+    assert [p["name"] for p in m_multi["profile"]["profiles_observed"]] == [
+        "snapshot_replay_v1",
+        "legacy_zero",
+    ]
+    assert m_multi["cache_key_inputs"]["profile_sha256"] != m_single["cache_key_inputs"]["profile_sha256"]
+
+
+# ---------------------------------------------------------------------------
+# Subprocess --no-user-profiles isolation (cold-start .env + local/ suppression)
+# ---------------------------------------------------------------------------
+
+
+def test_subprocess_no_user_profiles_ignores_planted_dotenv_and_local_json(tmp_path):
+    pytest.importorskip("OCP")
+
+    # Plant an isolated working directory containing poisoned .env and local/print_profiles_user.json.
+    work_cwd = tmp_path / "sandbox_cwd"
+    (work_cwd / "local").mkdir(parents=True)
+    (work_cwd / ".env").write_text("PRINT_PROFILE=ambient_evil\n", encoding="utf-8")
+    (work_cwd / "local" / "print_profiles_user.json").write_text(
+        json.dumps(
+            {
+                "ambient_evil": {
+                    "free": {"radial": 0.99, "axial": 0.99},
+                    "slip": {"radial": 0.99, "axial": 0.99},
+                    "press": {"radial": 0.99, "axial": 0.99},
+                },
+                "fdm_standard": {
+                    "free": {"radial": 0.88, "axial": 0.88},
+                    "slip": {"radial": 0.88, "axial": 0.88},
+                    "press": {"radial": 0.88, "axial": 0.88},
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    # Write a tiny backend-neutral test model module on PYTHONPATH.
+    helper_mod_dir = tmp_path / "extra_mods"
+    helper_mod_dir.mkdir()
+    (helper_mod_dir / "probe_box.py").write_text(
+        "from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox\n"
+        "from vibe_cading.geometry import Solid\n"
+        "from vibe_cading.print_settings import get_profile\n\n"
+        "class ProbeBox:\n"
+        "    def __init__(self):\n"
+        "        p = get_profile()\n"
+        "        self._solid = Solid(BRepPrimAPI_MakeBox(10.0 + p.free.radial, 10.0, 10.0).Shape())\n"
+        "    @property\n"
+        "    def solid(self):\n"
+        "        return self._solid\n",
+        encoding="utf-8",
+    )
+
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k
+        not in (
+            "PRINT_PROFILE",
+            "VIBE_ENV_PATH",
+            "VIBE_IGNORE_USER_PROFILES",
+            "VIBE_PRINT_PROFILES_USER_PATH",
+            "VIBE_USER_CONFIG_DIR",
+        )
+    }
+    env["PYTHONPATH"] = f"{_REPO_ROOT}{os.pathsep}{helper_mod_dir}"
+
+    out_isolated = tmp_path / "out_isolated"
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(_REPO_ROOT / "vibe_cading" / "tools" / "design_build.py"),
+            "--design",
+            "probe_box.ProbeBox",
+            "--allow-legacy",
+            "--strict-profile",
+            "--no-user-profiles",
+            "--formats",
+            "stl",
+            "--out",
+            str(out_isolated),
+        ],
+        cwd=str(work_cwd),
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 0, proc.stderr
+    manifest = json.loads((out_isolated / "manifest.json").read_text(encoding="utf-8"))
+    # Must resolve shipped fdm_standard (radial 0.15), NOT ambient_evil (.env) or 0.88 override!
+    assert manifest["profile"]["name"] == "fdm_standard"
+    assert manifest["profile"]["grades"]["free"]["radial"] == pytest.approx(0.15)
+    assert manifest["geometry"]["bbox"]["xlen"] == pytest.approx(10.15, abs=1e-3)
+
+    # Asking explicitly for ambient_evil under --no-user-profiles --strict-profile fails UNKNOWN_PROFILE.
+    out_evil = tmp_path / "out_evil"
+    proc_evil = subprocess.run(
+        [
+            sys.executable,
+            str(_REPO_ROOT / "vibe_cading" / "tools" / "design_build.py"),
+            "--design",
+            "probe_box.ProbeBox",
+            "--allow-legacy",
+            "--strict-profile",
+            "--no-user-profiles",
+            "--profile",
+            "ambient_evil",
+            "--out",
+            str(out_evil),
+        ],
+        cwd=str(work_cwd),
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert proc_evil.returncode == 1
+    m_evil = json.loads((out_evil / "manifest.json").read_text(encoding="utf-8"))
+    assert m_evil["errors"][0]["code"] == "UNKNOWN_PROFILE"
+
+
+# ---------------------------------------------------------------------------
+# Backend-gated real model E2E tests (CadQuery SpurGear & build123d CableClip)
+# ---------------------------------------------------------------------------
+
+
+def test_cadquery_spur_gear_end_to_end_and_error_modes(tmp_path):
+    pytest.importorskip("cadquery")
+
+    params_file = tmp_path / "gear_params.json"
+    params_file.write_text(
+        json.dumps({"module": 2, "teeth": 20, "face_width": 6, "bore": 4}),
+        encoding="utf-8",
+    )
+    out_dir = tmp_path / "spur_out"
+
+    rc = DB.main(
+        [
+            "--design",
+            "vibe_cading.mechanical.gears.spur.SpurGear",
+            "--allow-legacy",
+            "--params",
+            f"@{params_file}",
+            "--profile",
+            "fdm_standard",
+            "--strict-profile",
+            "--no-user-profiles",
+            "--formats",
+            "stl,glb,step",
+            "--out",
+            str(out_dir),
+        ]
+    )
+    assert rc == 0
+    manifest = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["manifest_version"] == "1.0"
+    assert manifest["status"] == "ok"
+    assert manifest["coordinate_frame"] == "cad_z_up_mm"
+    assert manifest["parts"] is None
+    assert manifest["design"]["backend"] == "cadquery"
+    assert manifest["profile"]["applied"] is False
+    assert manifest["profile"]["grades"] is None
+    assert manifest["cache_key_inputs"]["profile_sha256"] is None
+    assert manifest["cache_key_inputs"]["assets_sha256"] is None
+    assert "cadquery" in manifest["cache_key_inputs"]["kernel_versions"]
+    assert any(
+        k in manifest["cache_key_inputs"]["kernel_versions"]
+        for k in ("cadquery-ocp", "cadquery-ocp-novtk")
+    )
+    assert manifest["geometry"]["is_watertight"] is True
+    assert manifest["geometry"]["solid_count"] >= 1
+    assert manifest["geometry"]["volume_mm3"] > 0.0
+    assert manifest["geometry"]["triangle_count"] > 0
+
+    for fmt in ("stl", "glb", "step"):
+        art = manifest["artifacts"][fmt]
+        assert art["path"] == f"spur-gear.{fmt}"
+        assert not Path(art["path"]).is_absolute()
+        art_path = out_dir / art["path"]
+        assert art_path.is_file()
+        assert art["bytes"] == art_path.stat().st_size
+        assert art["sha256"] == _sha256_file(art_path)
+
+    # --formats 3mf returns FORMAT_UNSUPPORTED and exits non-zero.
+    out_3mf = tmp_path / "spur_3mf"
+    rc_3mf = DB.main(
+        [
+            "--design",
+            "vibe_cading.mechanical.gears.spur.SpurGear",
+            "--allow-legacy",
+            "--params",
+            f"@{params_file}",
+            "--formats",
+            "3mf",
+            "--out",
+            str(out_3mf),
+        ]
+    )
+    assert rc_3mf == 1
+    m_3mf = json.loads((out_3mf / "manifest.json").read_text(encoding="utf-8"))
+    assert m_3mf["status"] == "error"
+    assert m_3mf["errors"][0]["code"] == "FORMAT_UNSUPPORTED"
+
+    # --strict-profile rejects unknown name, empty string, and malformed @profile.json.
+    bad_prof = tmp_path / "bad_profile.json"
+    bad_prof.write_text('{"name": "broken", "free": {"radial": 0.1}}', encoding="utf-8")
+    for prof_arg in ("does_not_exist", "", f"@{bad_prof}"):
+        out_prof = tmp_path / f"prof_err_{abs(hash(prof_arg))}"
+        rc_p = DB.main(
+            [
+                "--design",
+                "vibe_cading.mechanical.gears.spur.SpurGear",
+                "--allow-legacy",
+                "--params",
+                f"@{params_file}",
+                "--profile",
+                prof_arg,
+                "--strict-profile",
+                "--out",
+                str(out_prof),
+            ]
+        )
+        assert rc_p == 1
+        m_p = json.loads((out_prof / "manifest.json").read_text(encoding="utf-8"))
+        assert m_p["errors"][0]["code"] == "UNKNOWN_PROFILE"
+
+
+def test_build123d_cable_clip_end_to_end(tmp_path):
+    pytest.importorskip("build123d")
+
+    out_dir = tmp_path / "clip_out"
+    rc = DB.main(
+        [
+            "--design",
+            "vibe_cading.mechanical.enclosures.cable_clip.CableClip",
+            "--allow-legacy",
+            "--params",
+            '{"cable_diameter": 6.0, "width": 10.0}',
+            "--profile",
+            "fdm_standard",
+            "--strict-profile",
+            "--no-user-profiles",
+            "--formats",
+            "stl,glb,step",
+            "--out",
+            str(out_dir),
+        ]
+    )
+    assert rc == 0
+    manifest = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["manifest_version"] == "1.0"
+    assert manifest["status"] == "ok"
+    assert manifest["design"]["backend"] == "build123d"
+    assert manifest["profile"]["applied"] is True
+    assert manifest["profile"]["name"] == "fdm_standard"
+    assert manifest["cache_key_inputs"]["profile_sha256"] is not None
+    assert "build123d" in manifest["cache_key_inputs"]["kernel_versions"]
+    assert any(
+        k in manifest["cache_key_inputs"]["kernel_versions"]
+        for k in ("cadquery-ocp", "cadquery-ocp-novtk")
+    )
+    assert manifest["geometry"]["is_watertight"] is True
+    for fmt in ("stl", "glb", "step"):
+        art = manifest["artifacts"][fmt]
+        art_path = out_dir / art["path"]
+        assert art_path.is_file()
+        assert art["sha256"] == _sha256_file(art_path)

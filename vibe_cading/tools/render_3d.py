@@ -27,9 +27,7 @@ import argparse
 import base64
 import html as html_lib
 import json
-import math
 import re
-import struct
 import sys
 from pathlib import Path
 from typing import Any
@@ -38,6 +36,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from vibe_cading.geometry.glb import pack_glb_bytes  # noqa: E402
 from vibe_cading.geometry.svg import NAMED_VIEWS  # noqa: E402
 from vibe_cading.tools.model_loader import (  # noqa: E402
     explode_pieces,
@@ -58,13 +57,6 @@ HTML_PRESET_VIEWS: tuple[str, ...] = (
     "right",
 )
 
-_GLTF_MAGIC = 0x46546C67       # b"glTF"
-_GLTF_VERSION = 2
-_CHUNK_JSON = 0x4E4F534A       # b"JSON"
-_CHUNK_BIN = 0x004E4942        # b"BIN\0"
-_ARRAY_BUFFER = 34962
-_FLOAT = 5126
-
 _DEFAULT_PALETTE: tuple[str, ...] = (
     "royalblue",
     "coral",
@@ -75,89 +67,6 @@ _DEFAULT_PALETTE: tuple[str, ...] = (
     "khaki",
     "cyan",
 )
-
-
-def _tessellate_flat_yup(
-    solid: Any,
-    tolerance: float,
-    angular_tolerance: float,
-) -> tuple[bytes, bytes, list[float], list[float], int]:
-    """Tessellate *solid* into glTF Y-up flat-shaded float32 position & normal bytes.
-
-    CAD coordinates are right-handed Z-up ``(x, y, z)``; glTF 2.0 specifies
-    right-handed Y-up ``(x, z, -y)``. Because ``det([[1,0,0],[0,0,1],[0,-1,0]]) = +1``,
-    outward triangle winding is preserved.
-    """
-    from vibe_cading.geometry import Solid
-
-    if not isinstance(solid, Solid):
-        raise TypeError(f"Expected Solid, got {type(solid).__name__}")
-
-    verts, tris = solid.tessellate(
-        tolerance=tolerance,
-        angular_tolerance=angular_tolerance,
-    )
-    if not verts or not tris:
-        raise ValueError("Solid tessellated to an empty mesh")
-
-    pos_floats: list[float] = []
-    nrm_floats: list[float] = []
-    min_xyz = [math.inf, math.inf, math.inf]
-    max_xyz = [-math.inf, -math.inf, -math.inf]
-    kept_tris = 0
-
-    for i0, i1, i2 in tris:
-        x0, y0, z0 = verts[i0]
-        x1, y1, z1 = verts[i1]
-        x2, y2, z2 = verts[i2]
-
-        # Transform CAD Z-up (x, y, z) -> glTF Y-up (x, z, -y).
-        p0 = (x0, z0, -y0)
-        p1 = (x1, z1, -y1)
-        p2 = (x2, z2, -y2)
-
-        ux, uy, uz = p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]
-        vx, vy, vz = p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]
-        nx = uy * vz - uz * vy
-        ny = uz * vx - ux * vz
-        nz = ux * vy - uy * vx
-        nlen = math.sqrt(nx * nx + ny * ny + nz * nz)
-        if nlen <= 1e-12:
-            continue
-        nx /= nlen
-        ny /= nlen
-        nz /= nlen
-
-        for px, py, pz in (p0, p1, p2):
-            pos_floats.extend((px, py, pz))
-            nrm_floats.extend((nx, ny, nz))
-            if px < min_xyz[0]:
-                min_xyz[0] = px
-            if py < min_xyz[1]:
-                min_xyz[1] = py
-            if pz < min_xyz[2]:
-                min_xyz[2] = pz
-            if px > max_xyz[0]:
-                max_xyz[0] = px
-            if py > max_xyz[1]:
-                max_xyz[1] = py
-            if pz > max_xyz[2]:
-                max_xyz[2] = pz
-        kept_tris += 1
-
-    if kept_tris == 0:
-        raise ValueError("Solid tessellation contained only degenerate triangles")
-
-    pos_bytes = struct.pack(f"<{len(pos_floats)}f", *pos_floats)
-    nrm_bytes = struct.pack(f"<{len(nrm_floats)}f", *nrm_floats)
-    return pos_bytes, nrm_bytes, min_xyz, max_xyz, kept_tris
-
-
-def _pad4(data: bytes, pad_byte: bytes) -> bytes:
-    rem = len(data) % 4
-    if rem == 0:
-        return data
-    return data + pad_byte * (4 - rem)
 
 
 def pieces_to_glb_bytes(
@@ -171,158 +80,26 @@ def pieces_to_glb_bytes(
     Returns ``(glb_bytes, metadata)`` where *metadata* carries CAD Z-up bounding
     box extents, total triangle count, and per-part names/colors.
     """
+    from vibe_cading.geometry import Solid
+
     if not pieces:
         raise ValueError("pieces_to_glb_bytes requires at least one piece")
 
-    bin_chunks: list[bytes] = []
-    bin_offset = 0
-    buffer_views: list[dict[str, Any]] = []
-    accessors: list[dict[str, Any]] = []
-    materials: list[dict[str, Any]] = []
-    meshes: list[dict[str, Any]] = []
-    nodes: list[dict[str, Any]] = []
-    parts_meta: list[dict[str, Any]] = []
-
-    cad_min = [math.inf, math.inf, math.inf]
-    cad_max = [-math.inf, -math.inf, -math.inf]
-    total_tris = 0
-
-    for idx, (solid, name, color) in enumerate(pieces):
-        pos_bytes, nrm_bytes, min_yup, max_yup, tri_count = _tessellate_flat_yup(
-            solid, tolerance=tolerance, angular_tolerance=angular_tolerance
+    packed_parts: list[tuple[Any, Any, str, tuple[float, float, float], Any]] = []
+    for solid, name, color in pieces:
+        if not isinstance(solid, Solid):
+            raise TypeError(f"Expected Solid, got {type(solid).__name__}")
+        verts, tris = solid.tessellate(
+            tolerance=tolerance,
+            angular_tolerance=angular_tolerance,
         )
-        vertex_count = tri_count * 3
-        total_tris += tri_count
-
-        # Exact CAD Z-up bounds from B-Rep bounding_box().
+        if not verts or not tris:
+            raise ValueError("Solid tessellated to an empty mesh")
+        rgb = resolve_color(color)
         bb = solid.bounding_box()
-        cad_min[0] = min(cad_min[0], bb.xmin)
-        cad_min[1] = min(cad_min[1], bb.ymin)
-        cad_min[2] = min(cad_min[2], bb.zmin)
-        cad_max[0] = max(cad_max[0], bb.xmax)
-        cad_max[1] = max(cad_max[1], bb.ymax)
-        cad_max[2] = max(cad_max[2], bb.zmax)
+        packed_parts.append((verts, tris, str(name), rgb, bb))
 
-        # POSITION bufferView + accessor
-        pos_bv = len(buffer_views)
-        buffer_views.append(
-            {
-                "buffer": 0,
-                "byteOffset": bin_offset,
-                "byteLength": len(pos_bytes),
-                "target": _ARRAY_BUFFER,
-            }
-        )
-        bin_chunks.append(pos_bytes)
-        bin_offset += len(pos_bytes)
-
-        pos_acc = len(accessors)
-        accessors.append(
-            {
-                "bufferView": pos_bv,
-                "componentType": _FLOAT,
-                "count": vertex_count,
-                "type": "VEC3",
-                "min": [round(v, 6) for v in min_yup],
-                "max": [round(v, 6) for v in max_yup],
-            }
-        )
-
-        # NORMAL bufferView + accessor
-        nrm_bv = len(buffer_views)
-        buffer_views.append(
-            {
-                "buffer": 0,
-                "byteOffset": bin_offset,
-                "byteLength": len(nrm_bytes),
-                "target": _ARRAY_BUFFER,
-            }
-        )
-        bin_chunks.append(nrm_bytes)
-        bin_offset += len(nrm_bytes)
-
-        nrm_acc = len(accessors)
-        accessors.append(
-            {
-                "bufferView": nrm_bv,
-                "componentType": _FLOAT,
-                "count": vertex_count,
-                "type": "VEC3",
-            }
-        )
-
-        r, g, b = resolve_color(color)
-        mat_idx = len(materials)
-        materials.append(
-            {
-                "name": str(name),
-                "pbrMetallicRoughness": {
-                    "baseColorFactor": [round(r, 4), round(g, 4), round(b, 4), 1.0],
-                    "metallicFactor": 0.08,
-                    "roughnessFactor": 0.55,
-                },
-                "doubleSided": True,
-            }
-        )
-
-        mesh_idx = len(meshes)
-        meshes.append(
-            {
-                "name": str(name),
-                "primitives": [
-                    {
-                        "attributes": {
-                            "POSITION": pos_acc,
-                            "NORMAL": nrm_acc,
-                        },
-                        "material": mat_idx,
-                    }
-                ],
-            }
-        )
-        nodes.append({"name": str(name), "mesh": mesh_idx})
-        parts_meta.append(
-            {
-                "index": idx,
-                "name": str(name),
-                "hex": f"#{int(round(r * 255)):02x}{int(round(g * 255)):02x}{int(round(b * 255)):02x}",
-                "triangles": tri_count,
-            }
-        )
-
-    bin_blob = _pad4(b"".join(bin_chunks), b"\x00")
-    gltf_doc: dict[str, Any] = {
-        "asset": {
-            "version": "2.0",
-            "generator": "vibe-cading render_3d",
-        },
-        "scene": 0,
-        "scenes": [{"nodes": list(range(len(nodes)))}],
-        "nodes": nodes,
-        "meshes": meshes,
-        "materials": materials,
-        "bufferViews": buffer_views,
-        "accessors": accessors,
-        "buffers": [{"byteLength": len(bin_blob)}],
-    }
-
-    json_blob = _pad4(
-        json.dumps(gltf_doc, separators=(",", ":")).encode("utf-8"),
-        b" ",
-    )
-    total_len = 12 + 8 + len(json_blob) + 8 + len(bin_blob)
-    header = struct.pack("<III", _GLTF_MAGIC, _GLTF_VERSION, total_len)
-    json_chunk = struct.pack("<II", len(json_blob), _CHUNK_JSON) + json_blob
-    bin_chunk = struct.pack("<II", len(bin_blob), _CHUNK_BIN) + bin_blob
-
-    metadata: dict[str, Any] = {
-        "bbox_min": [round(v, 3) for v in cad_min],
-        "bbox_max": [round(v, 3) for v in cad_max],
-        "bbox_size": [round(cad_max[i] - cad_min[i], 3) for i in range(3)],
-        "triangles": total_tris,
-        "parts": parts_meta,
-    }
-    return header + json_chunk + bin_chunk, metadata
+    return pack_glb_bytes(packed_parts, generator="vibe-cading render_3d")
 
 
 def export_glb(

@@ -52,7 +52,7 @@ from pathlib import Path
 
 # Pinned schema version. Bumped in lockstep with the validator (which
 # imports this constant) per design brief §8.
-SCHEMA_VERSION = "1.2"
+SCHEMA_VERSION = "1.3"
 
 # Canonical closed capability taxonomy and emission order (schema 1.2).
 _CAPABILITY_ORDER: tuple[str, ...] = ("solid", "cutter", "male")
@@ -160,6 +160,7 @@ class ClassRecord:
     constructors: list[Constructor]
     result_accessor: str | None  # ".solid" / ".to_cutter()" / ".male()" / null.
     capabilities: list[str] = field(default_factory=list)
+    design: dict | None = None  # Schema 1.3 always-present additive DesignSpec dict.
 
     def to_dict(self) -> dict:
         return {
@@ -170,6 +171,7 @@ class ClassRecord:
             "constructors": [c.to_dict() for c in self.constructors],
             "result_accessor": self.result_accessor,
             "capabilities": list(self.capabilities),
+            "design": self.design,
         }
 
 
@@ -402,6 +404,7 @@ def _build_class_record(
         import_map=resolved_imports,
         class_index=resolved_index,
     )
+    design = _extract_design_spec(node, module_tree=module_tree)
     return ClassRecord(
         module=module,
         name=node.name,
@@ -410,6 +413,7 @@ def _build_class_record(
         constructors=constructors,
         result_accessor=_result_accessor_for_capabilities(capabilities),
         capabilities=capabilities,
+        design=design,
     )
 
 
@@ -1086,3 +1090,394 @@ def _result_accessor_for_capabilities(capabilities: list[str]) -> str | None:
     if "male" in capabilities:
         return ".male()"
     return None
+
+
+# ---------------------------------------------------------------------------
+# Schema 1.3 — pure-AST static extraction of ``DESIGN = DesignSpec(...)``
+# ---------------------------------------------------------------------------
+
+_SENTINEL_BAD = object()
+
+
+def _call_short_name(call: ast.Call) -> str | None:
+    if isinstance(call.func, ast.Name):
+        return call.func.id
+    if isinstance(call.func, ast.Attribute):
+        return call.func.attr
+    return None
+
+
+def _bind_call_args(
+    call: ast.Call,
+    field_order: tuple[str, ...],
+    defaults: dict[str, object],
+) -> dict[str, object] | None:
+    """Bind positional and keyword AST expressions onto a fixed dataclass field order."""
+    if len(call.args) > len(field_order):
+        return None
+    bound: dict[str, object] = {}
+    for idx, expr in enumerate(call.args):
+        bound[field_order[idx]] = expr
+    valid_fields = set(field_order)
+    for kw in call.keywords:
+        if kw.arg is None or kw.arg not in valid_fields or kw.arg in bound:
+            return None
+        bound[kw.arg] = kw.value
+    for name in field_order:
+        if name not in bound:
+            if name not in defaults:
+                return None
+            bound[name] = defaults[name]
+    return bound
+
+
+def _eval_primitive(expr: object) -> object:
+    """Evaluate a pure-literal AST node (or already-materialized default value)."""
+    if not isinstance(expr, ast.AST):
+        return expr
+    if isinstance(expr, ast.Constant):
+        if isinstance(expr.value, (str, int, float, bool)) or expr.value is None:
+            return expr.value
+        return _SENTINEL_BAD
+    if isinstance(expr, ast.UnaryOp) and isinstance(expr.op, (ast.UAdd, ast.USub)):
+        inner = _eval_primitive(expr.operand)
+        if inner is _SENTINEL_BAD or isinstance(inner, bool) or not isinstance(inner, (int, float)):
+            return _SENTINEL_BAD
+        return -inner if isinstance(expr.op, ast.USub) else +inner
+    if isinstance(expr, (ast.Tuple, ast.List)):
+        items: list[object] = []
+        for elt in expr.elts:
+            val = _eval_primitive(elt)
+            if val is _SENTINEL_BAD:
+                return _SENTINEL_BAD
+            items.append(val)
+        return tuple(items) if isinstance(expr, ast.Tuple) else items
+    return _SENTINEL_BAD
+
+
+def _eval_pair_mapping(expr: object) -> dict | None | object:
+    """Convert an AST tuple of ``(str, val)`` pairs (or ``None``) into a plain dict."""
+    if expr is None:
+        return None
+    raw = _eval_primitive(expr)
+    if raw is None:
+        return None
+    if raw is _SENTINEL_BAD or not isinstance(raw, tuple):
+        return _SENTINEL_BAD
+    out: dict = {}
+    for pair in raw:
+        if not isinstance(pair, tuple) or len(pair) != 2 or not isinstance(pair[0], str):
+            return _SENTINEL_BAD
+        out[pair[0]] = pair[1]
+    return out
+
+
+def _eval_asset_ref(node: ast.expr) -> dict | None:
+    if not isinstance(node, ast.Call) or _call_short_name(node) != "AssetRef":
+        return None
+    fields = (
+        "id", "filename", "sha256", "spdx_license", "redistribution_mode",
+        "origin_url", "attribution", "allows_derivatives", "units", "size_bytes",
+    )
+    defaults: dict[str, object] = {
+        "origin_url": None,
+        "attribution": "",
+        "allows_derivatives": None,
+        "units": "mm",
+        "size_bytes": None,
+    }
+    bound = _bind_call_args(node, fields, defaults)
+    if bound is None:
+        return None
+    out: dict = {}
+    for k in fields:
+        val = _eval_primitive(bound[k])
+        if val is _SENTINEL_BAD:
+            return None
+        out[k] = val
+    return out
+
+
+def _eval_callout_anchor(node: ast.expr) -> dict | None:
+    if not isinstance(node, ast.Call) or _call_short_name(node) != "CalloutAnchor":
+        return None
+    fields = ("param_name", "point", "normal", "label")
+    defaults: dict[str, object] = {"label": ""}
+    bound = _bind_call_args(node, fields, defaults)
+    if bound is None:
+        return None
+    param_name = _eval_primitive(bound["param_name"])
+    point = _eval_primitive(bound["point"])
+    normal = _eval_primitive(bound["normal"])
+    label = _eval_primitive(bound["label"])
+    if (
+        not isinstance(param_name, str)
+        or not isinstance(label, str)
+        or not isinstance(point, tuple)
+        or len(point) != 3
+        or not isinstance(normal, tuple)
+        or len(normal) != 3
+    ):
+        return None
+    if any(isinstance(x, bool) or not isinstance(x, (int, float)) for x in (*point, *normal)):
+        return None
+    return {
+        "param_name": param_name,
+        "point": [float(x) for x in point],
+        "normal": [float(x) for x in normal],
+        "label": label,
+    }
+
+
+def _eval_param_spec(node: ast.expr) -> dict | None:
+    if not isinstance(node, ast.Call) or _call_short_name(node) != "ParamSpec":
+        return None
+    fields = (
+        "name", "type", "default", "label",
+        "unit", "min", "max", "step",
+        "choices", "choice_labels", "max_length",
+        "group", "advanced", "description",
+    )
+    defaults: dict[str, object] = {
+        "unit": None,
+        "min": None,
+        "max": None,
+        "step": None,
+        "choices": None,
+        "choice_labels": None,
+        "max_length": None,
+        "group": "General",
+        "advanced": False,
+        "description": "",
+    }
+    bound = _bind_call_args(node, fields, defaults)
+    if bound is None:
+        return None
+    vals: dict[str, object] = {}
+    for k in fields:
+        if k == "choice_labels":
+            cl = _eval_pair_mapping(bound[k])
+            if cl is _SENTINEL_BAD:
+                return None
+            vals[k] = cl
+        else:
+            v = _eval_primitive(bound[k])
+            if v is _SENTINEL_BAD:
+                return None
+            vals[k] = v
+
+    if vals["type"] == "float" and type(vals["default"]) is int:
+        vals["default"] = float(vals["default"])
+    if vals["choices"] is not None:
+        if not isinstance(vals["choices"], tuple):
+            return None
+        vals["choices"] = list(vals["choices"])
+
+    return {
+        "name": vals["name"],
+        "type": vals["type"],
+        "default": vals["default"],
+        "label": vals["label"],
+        "unit": vals["unit"],
+        "min": vals["min"],
+        "max": vals["max"],
+        "step": vals["step"],
+        "choices": vals["choices"],
+        "choice_labels": vals["choice_labels"],
+        "max_length": vals["max_length"],
+        "group": vals["group"],
+        "advanced": vals["advanced"],
+        "description": vals["description"],
+    }
+
+
+def _eval_preset_spec(node: ast.expr) -> dict | None:
+    if not isinstance(node, ast.Call) or _call_short_name(node) != "PresetSpec":
+        return None
+    fields = ("id", "label", "values", "description", "recommended_profile")
+    defaults: dict[str, object] = {
+        "description": "",
+        "recommended_profile": None,
+    }
+    bound = _bind_call_args(node, fields, defaults)
+    if bound is None:
+        return None
+    pid = _eval_primitive(bound["id"])
+    label = _eval_primitive(bound["label"])
+    values = _eval_pair_mapping(bound["values"])
+    description = _eval_primitive(bound["description"])
+    rec_profile = _eval_primitive(bound["recommended_profile"])
+    if (
+        pid is _SENTINEL_BAD
+        or label is _SENTINEL_BAD
+        or values is _SENTINEL_BAD
+        or not isinstance(values, dict)
+        or description is _SENTINEL_BAD
+        or rec_profile is _SENTINEL_BAD
+    ):
+        return None
+    return {
+        "id": pid,
+        "label": label,
+        "values": values,
+        "description": description,
+        "recommended_profile": rec_profile,
+    }
+
+
+def _eval_design_meta(node: ast.expr) -> dict | None:
+    if not isinstance(node, ast.Call) or _call_short_name(node) != "DesignMeta":
+        return None
+    fields = (
+        "slug", "name", "version", "summary", "backend",
+        "source_license", "instance_license", "print_rights",
+        "visibility", "uses_profile", "coordinate_frame",
+        "assets", "default_view", "callout_anchors",
+    )
+    defaults: dict[str, object] = {
+        "visibility": "open",
+        "uses_profile": None,
+        "coordinate_frame": "cad_z_up_mm",
+        "assets": (),
+        "default_view": "iso_ne",
+        "callout_anchors": (),
+    }
+    bound = _bind_call_args(node, fields, defaults)
+    if bound is None:
+        return None
+
+    scalar_keys = (
+        "slug", "name", "version", "summary", "backend",
+        "visibility", "source_license", "instance_license", "print_rights",
+        "uses_profile", "coordinate_frame", "default_view",
+    )
+    vals: dict[str, object] = {}
+    for k in scalar_keys:
+        v = _eval_primitive(bound[k])
+        if v is _SENTINEL_BAD:
+            return None
+        vals[k] = v
+
+    raw_assets = bound["assets"]
+    assets_list: list[dict] = []
+    if raw_assets != ():
+        if not isinstance(raw_assets, ast.Tuple):
+            return None
+        for elt in raw_assets.elts:
+            parsed_asset = _eval_asset_ref(elt)
+            if parsed_asset is None:
+                return None
+            assets_list.append(parsed_asset)
+
+    raw_anchors = bound["callout_anchors"]
+    anchors_list: list[dict] = []
+    if raw_anchors != ():
+        if not isinstance(raw_anchors, ast.Tuple):
+            return None
+        for elt in raw_anchors.elts:
+            parsed_anchor = _eval_callout_anchor(elt)
+            if parsed_anchor is None:
+                return None
+            anchors_list.append(parsed_anchor)
+
+    return {
+        "slug": vals["slug"],
+        "name": vals["name"],
+        "version": vals["version"],
+        "summary": vals["summary"],
+        "backend": vals["backend"],
+        "visibility": vals["visibility"],
+        "source_license": vals["source_license"],
+        "instance_license": vals["instance_license"],
+        "print_rights": vals["print_rights"],
+        "uses_profile": vals["uses_profile"],
+        "coordinate_frame": vals["coordinate_frame"],
+        "default_view": vals["default_view"],
+        "assets": assets_list,
+        "callout_anchors": anchors_list,
+    }
+
+
+def _eval_design_spec(node: ast.expr) -> dict | None:
+    if not isinstance(node, ast.Call) or _call_short_name(node) != "DesignSpec":
+        return None
+    bound = _bind_call_args(node, ("meta", "params", "presets"), {"presets": ()})
+    if bound is None:
+        return None
+    meta_expr = bound["meta"]
+    if not isinstance(meta_expr, ast.expr):
+        return None
+    meta = _eval_design_meta(meta_expr)
+    if meta is None:
+        return None
+
+    params_expr = bound["params"]
+    if not isinstance(params_expr, ast.Tuple):
+        return None
+    params_list: list[dict] = []
+    for elt in params_expr.elts:
+        parsed_param = _eval_param_spec(elt)
+        if parsed_param is None:
+            return None
+        params_list.append(parsed_param)
+
+    presets_expr = bound["presets"]
+    presets_list: list[dict] = []
+    if presets_expr != ():
+        if not isinstance(presets_expr, ast.Tuple):
+            return None
+        for elt in presets_expr.elts:
+            parsed_preset = _eval_preset_spec(elt)
+            if parsed_preset is None:
+                return None
+            presets_list.append(parsed_preset)
+
+    return {
+        "meta": meta,
+        "params": params_list,
+        "presets": presets_list,
+    }
+
+
+def _find_module_binding(module_tree: ast.Module | None, name: str) -> ast.expr | None:
+    if module_tree is None:
+        return None
+    for stmt in module_tree.body:
+        if isinstance(stmt, ast.Assign):
+            if any(isinstance(t, ast.Name) and t.id == name for t in stmt.targets):
+                return stmt.value
+        elif isinstance(stmt, ast.AnnAssign):
+            if isinstance(stmt.target, ast.Name) and stmt.target.id == name and stmt.value is not None:
+                return stmt.value
+    return None
+
+
+def _extract_design_spec(
+    node: ast.ClassDef,
+    *,
+    module_tree: ast.Module | None = None,
+) -> dict | None:
+    """Best-effort pure-AST extraction of static ``DESIGN = DesignSpec(...)``."""
+    target_expr: ast.expr | None = None
+    for stmt in node.body:
+        if isinstance(stmt, ast.Assign):
+            if any(isinstance(t, ast.Name) and t.id == "DESIGN" for t in stmt.targets):
+                target_expr = stmt.value
+                break
+        elif isinstance(stmt, ast.AnnAssign):
+            if (
+                isinstance(stmt.target, ast.Name)
+                and stmt.target.id == "DESIGN"
+                and stmt.value is not None
+            ):
+                target_expr = stmt.value
+                break
+
+    if target_expr is None:
+        return None
+    if isinstance(target_expr, ast.Name):
+        resolved = _find_module_binding(module_tree, target_expr.id)
+        if resolved is None:
+            return None
+        target_expr = resolved
+    return _eval_design_spec(target_expr)

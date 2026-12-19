@@ -28,6 +28,10 @@ import subprocess
 import sys
 
 _FORBIDDEN_BACKENDS: tuple[str, ...] = ("cadquery", "build123d")
+_STRICT_ZERO_OCP_EXTRA_FORBIDDEN: tuple[str, ...] = ("OCP", "trimesh", "manifold3d")
+_STRICT_ZERO_OCP_FORBIDDEN: tuple[str, ...] = (
+    _FORBIDDEN_BACKENDS + _STRICT_ZERO_OCP_EXTRA_FORBIDDEN
+)
 _FORBIDDEN_RUNTIME_ROOTS: tuple[str, ...] = ("cadquery", "build123d", "OCP")
 
 _SINGLE_FILES: tuple[str, ...] = (
@@ -35,6 +39,7 @@ _SINGLE_FILES: tuple[str, ...] = (
     "vibe_cading/_user_config.py",
     "vibe_cading/protocols.py",
     "vibe_cading/print_settings.py",
+    "vibe_cading/lego/constants.py",
     "vibe_cading/mechanical/protocols.py",
     "vibe_cading/mechanical/screws/__init__.py",
     "vibe_cading/mechanical/screws/constants.py",
@@ -52,9 +57,21 @@ _SINGLE_FILES: tuple[str, ...] = (
 )
 
 _SCAN_DIRS: tuple[str, ...] = (
+    "vibe_cading/design",
     "vibe_cading/geometry",
     "vibe_cading/tools",
     "vibe_cading/mcp",
+)
+
+_STRICT_ZERO_OCP_FILES: tuple[str, ...] = (
+    "vibe_cading/geometry/glb.py",
+    "vibe_cading/print_settings.py",
+    "vibe_cading/lego/constants.py",
+    "vibe_cading/mechanical/screws/constants.py",
+)
+
+_STRICT_ZERO_OCP_DIRS: tuple[str, ...] = (
+    "vibe_cading/design",
 )
 
 _ALLOW_LOCAL_BY_RELPATH: dict[str, frozenset[str]] = {
@@ -64,9 +81,15 @@ _ALLOW_LOCAL_BY_RELPATH: dict[str, frozenset[str]] = {
 LAYER_B_MODULES: tuple[str, ...] = (
     "vibe_cading",
     "vibe_cading._user_config",
+    "vibe_cading.design",
+    "vibe_cading.design.schema",
+    "vibe_cading.design.assets",
+    "vibe_cading.design.protocol",
     "vibe_cading.geometry",
+    "vibe_cading.geometry.glb",
     "vibe_cading.protocols",
     "vibe_cading.print_settings",
+    "vibe_cading.lego.constants",
     "vibe_cading.mechanical.protocols",
     "vibe_cading.mechanical.screws.constants",
     "vibe_cading.mechanical.screws.protocol",
@@ -77,6 +100,7 @@ LAYER_B_MODULES: tuple[str, ...] = (
     "vibe_cading.rc.wheels.hub_interfaces",
     "vibe_cading.rc.wheels.faces.protocol",
     "vibe_cading.tools.model_loader",
+    "vibe_cading.tools.design_build",
     "vibe_cading.tools.presets",
     "vibe_cading.tools.export",
     "vibe_cading.tools.preview",
@@ -105,11 +129,12 @@ def _scan_node_for_imports(
     *,
     display_path: str,
     allow_local_funcs: frozenset[str],
+    forbidden: tuple[str, ...],
     violations: list[str],
 ) -> None:
     if isinstance(node, ast.Import):
         for alias in node.names:
-            mod = _matches_prefix(alias.name, _FORBIDDEN_BACKENDS)
+            mod = _matches_prefix(alias.name, forbidden)
             if mod is not None:
                 violations.append(
                     f"{display_path}:{node.lineno}: forbidden import {alias.name}"
@@ -118,7 +143,7 @@ def _scan_node_for_imports(
 
     if isinstance(node, ast.ImportFrom):
         if node.level == 0:
-            mod = _matches_prefix(node.module, _FORBIDDEN_BACKENDS)
+            mod = _matches_prefix(node.module, forbidden)
             if mod is not None:
                 violations.append(
                     f"{display_path}:{node.lineno}: forbidden import {node.module}"
@@ -134,6 +159,7 @@ def _scan_node_for_imports(
             child,
             display_path=display_path,
             allow_local_funcs=frozenset(),
+            forbidden=forbidden,
             violations=violations,
         )
 
@@ -143,6 +169,7 @@ def check_file_ast(
     *,
     allow_local_funcs: frozenset[str] = frozenset(),
     repo_root: pathlib.Path | None = None,
+    forbidden: tuple[str, ...] = _FORBIDDEN_BACKENDS,
 ) -> list[str]:
     """Return formatted AST violation lines for *path*."""
     display = str(path.relative_to(repo_root)) if repo_root is not None else str(path)
@@ -158,23 +185,27 @@ def check_file_ast(
                 stmt,
                 display_path=display,
                 allow_local_funcs=allow_local_funcs,
+                forbidden=forbidden,
                 violations=violations,
             )
     return violations
 
 
-def collect_scanned_files(repo_root: pathlib.Path) -> list[pathlib.Path]:
-    """Return the ordered list of files covered by Layer A in *repo_root*."""
+def _collect_paths(
+    repo_root: pathlib.Path,
+    single_files: tuple[str, ...],
+    scan_dirs: tuple[str, ...],
+) -> list[pathlib.Path]:
     files: list[pathlib.Path] = []
     seen: set[pathlib.Path] = set()
 
-    for rel in _SINGLE_FILES:
+    for rel in single_files:
         candidate = repo_root / rel
         if candidate.exists() and candidate not in seen:
             seen.add(candidate)
             files.append(candidate)
 
-    for rel_dir in _SCAN_DIRS:
+    for rel_dir in scan_dirs:
         base = repo_root / rel_dir
         if not base.exists():
             continue
@@ -188,11 +219,42 @@ def collect_scanned_files(repo_root: pathlib.Path) -> list[pathlib.Path]:
     return files
 
 
+def collect_scanned_files(repo_root: pathlib.Path) -> list[pathlib.Path]:
+    """Return the ordered list of files covered by Layer A in *repo_root*."""
+    return _collect_paths(repo_root, _SINGLE_FILES, _SCAN_DIRS)
+
+
+def collect_strict_zero_ocp_files(repo_root: pathlib.Path) -> list[pathlib.Path]:
+    """Return files subject to strict zero-OCP / zero-mesh static AST enforcement."""
+    return _collect_paths(repo_root, _STRICT_ZERO_OCP_FILES, _STRICT_ZERO_OCP_DIRS)
+
+
+def find_strict_zero_ocp_violations(
+    repo_root: pathlib.Path,
+    extra_files: list[pathlib.Path] | None = None,
+) -> list[str]:
+    """Reject any cadquery/build123d/OCP/trimesh/manifold3d import in strict zero-OCP files."""
+    violations: list[str] = []
+    all_files = collect_strict_zero_ocp_files(repo_root)
+    if extra_files:
+        all_files.extend(extra_files)
+    for path in all_files:
+        base_root = repo_root if path.is_relative_to(repo_root) else None
+        violations.extend(
+            check_file_ast(
+                path,
+                repo_root=base_root,
+                forbidden=_STRICT_ZERO_OCP_FORBIDDEN,
+            )
+        )
+    return violations
+
+
 def find_ast_violations(
     repo_root: pathlib.Path,
     extra_files: list[pathlib.Path] | None = None,
 ) -> list[str]:
-    """Run Layer A across all scanned files (plus any *extra_files*)."""
+    """Run Layer A across all scanned files (plus strict zero-OCP/zero-mesh guard)."""
     violations: list[str] = []
     all_files = collect_scanned_files(repo_root)
     if extra_files:
@@ -207,6 +269,16 @@ def find_ast_violations(
         base_root = repo_root if path.is_relative_to(repo_root) else None
         violations.extend(
             check_file_ast(path, allow_local_funcs=allow_funcs, repo_root=base_root)
+        )
+
+    for path in collect_strict_zero_ocp_files(repo_root):
+        base_root = repo_root if path.is_relative_to(repo_root) else None
+        violations.extend(
+            check_file_ast(
+                path,
+                repo_root=base_root,
+                forbidden=_STRICT_ZERO_OCP_EXTRA_FORBIDDEN,
+            )
         )
     return violations
 

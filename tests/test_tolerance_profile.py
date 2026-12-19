@@ -1229,3 +1229,202 @@ def test_user_config_primary_checkout_root_and_env_isolation(tmp_path, monkeypat
     from vibe_cading.tools import presets as presets_module
 
     assert presets_module.resolve_user_presets_path() is None
+
+
+def test_strict_profile_mode_rejects_empty_and_unknown():
+    """strict=True raises ValueError on '' or unknown profile names (no silent fallback)."""
+    assert get_profile("fdm_standard", strict=True).name == "fdm_standard"
+    assert resolve_profile("petg", strict=True).name == "petg"
+
+    with pytest.raises(ValueError, match="Empty print profile"):
+        get_profile("", strict=True)
+    with pytest.raises(ValueError, match="Empty print profile"):
+        resolve_profile("", strict=True)
+    with pytest.raises(ValueError, match="Unknown print profile"):
+        get_profile("nonexistent_printer_xyz", strict=True)
+    with pytest.raises(ValueError, match="Unknown print profile"):
+        resolve_profile("nonexistent_printer_xyz", strict=True)
+
+
+def test_load_profile_file_strict_layouts_and_rejections(tmp_path):
+    """load_profile_file accepts unwrapped & single-key snapshots and rejects malformed inputs."""
+    from vibe_cading.print_settings import load_profile_file
+
+    # 1. Unwrapped single-profile object (with omitted slot -> 0.0).
+    unwrapped = tmp_path / "unwrapped.json"
+    unwrapped.write_text(
+        json.dumps(
+            {
+                "name": "snapshot_unwrapped",
+                "free": {"radial": 0.18, "axial": 0.22},
+                "slip": {"radial": 0.06, "axial": 0.20, "slot": 0.11},
+                "press": {"radial": 0.03, "axial": 0.18},
+            }
+        ),
+        encoding="utf-8",
+    )
+    prof_u = load_profile_file(unwrapped)
+    assert prof_u.name == "snapshot_unwrapped"
+    assert prof_u.free.radial == pytest.approx(0.18)
+    assert prof_u.free.slot == pytest.approx(0.0)
+    assert prof_u.slip.slot == pytest.approx(0.11)
+
+    # 2. Single-key mapping layout.
+    mapped = tmp_path / "mapped.json"
+    mapped.write_text(
+        json.dumps(
+            {
+                "snapshot_mapped": {
+                    "free": {"radial": 0.12, "axial": 0.14},
+                    "slip": {"radial": 0.04, "axial": 0.14},
+                    "press": {"radial": 0.02, "axial": 0.14},
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    prof_m = load_profile_file(mapped)
+    assert prof_m.name == "snapshot_mapped"
+    assert prof_m.press.radial == pytest.approx(0.02)
+    assert prof_m.press.slot == pytest.approx(0.0)
+
+    # 3. Malformed snapshots rejected loudly.
+    bad_payloads = [
+        # Missing grade
+        {"name": "bad", "free": {"radial": 0.1, "axial": 0.1}, "slip": {"radial": 0.1, "axial": 0.1}},
+        # Bool instead of float
+        {
+            "name": "bad_bool",
+            "free": {"radial": True, "axial": 0.1},
+            "slip": {"radial": 0.1, "axial": 0.1},
+            "press": {"radial": 0.1, "axial": 0.1},
+        },
+        # Multi-key mapping
+        {
+            "p1": {
+                "free": {"radial": 0.1, "axial": 0.1},
+                "slip": {"radial": 0.1, "axial": 0.1},
+                "press": {"radial": 0.1, "axial": 0.1},
+            },
+            "p2": {
+                "free": {"radial": 0.2, "axial": 0.2},
+                "slip": {"radial": 0.2, "axial": 0.2},
+                "press": {"radial": 0.2, "axial": 0.2},
+            },
+        },
+        # Extra top-level key on unwrapped object
+        {
+            "name": "bad_extra",
+            "free": {"radial": 0.1, "axial": 0.1},
+            "slip": {"radial": 0.1, "axial": 0.1},
+            "press": {"radial": 0.1, "axial": 0.1},
+            "unexpected": 1,
+        },
+    ]
+    for idx, payload in enumerate(bad_payloads):
+        p = tmp_path / f"bad_{idx}.json"
+        p.write_text(json.dumps(payload), encoding="utf-8")
+        with pytest.raises(ValueError):
+            load_profile_file(p)
+
+    # NaN / Inf rejected (raw text because stdlib json.loads parses NaN/Infinity).
+    nan_file = tmp_path / "bad_nan.json"
+    nan_file.write_text(
+        '{"name": "nan_prof", '
+        '"free": {"radial": NaN, "axial": 0.1}, '
+        '"slip": {"radial": 0.1, "axial": 0.1}, '
+        '"press": {"radial": 0.1, "axial": 0.1}}',
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="finite"):
+        load_profile_file(nan_file)
+
+    with pytest.raises(ValueError, match="not found"):
+        load_profile_file(tmp_path / "does_not_exist.json")
+
+
+def test_ignore_user_profiles_skips_ambient_but_honors_explicit_env(tmp_path, monkeypatch):
+    """ignore_user_profiles=True / VIBE_IGNORE_USER_PROFILES=1 skips local/ while honoring explicit path."""
+    import vibe_cading.print_settings as ps
+
+    local_dir = tmp_path / "local"
+    local_dir.mkdir()
+    ambient_user = local_dir / "print_profiles_user.json"
+    ambient_user.write_text(
+        json.dumps(
+            {
+                "ambient_only": {
+                    "free": {"radial": 0.99, "axial": 0.99},
+                    "slip": {"radial": 0.99, "axial": 0.99},
+                    "press": {"radial": 0.99, "axial": 0.99},
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    explicit_user = tmp_path / "explicit_profiles.json"
+    explicit_user.write_text(
+        json.dumps(
+            {
+                "explicit_only": {
+                    "free": {"radial": 0.42, "axial": 0.42},
+                    "slip": {"radial": 0.42, "axial": 0.42},
+                    "press": {"radial": 0.42, "axial": 0.42},
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(ps, "_REPO_ROOT", tmp_path)
+    monkeypatch.delenv("VIBE_USER_CONFIG_DIR", raising=False)
+    monkeypatch.delenv("VIBE_PRINT_PROFILES_USER_PATH", raising=False)
+    monkeypatch.delenv("VIBE_IGNORE_USER_PROFILES", raising=False)
+
+    # Positive control: ambient local/ profile loads normally.
+    assert get_profile("ambient_only", strict=True).free.radial == pytest.approx(0.99)
+
+    # ignore_user_profiles=True hides ambient profile.
+    with pytest.raises(ValueError, match="Unknown print profile"):
+        get_profile("ambient_only", strict=True, ignore_user_profiles=True)
+
+    # VIBE_IGNORE_USER_PROFILES=1 hides ambient profile even through 0-arg _resolve_user_file().
+    monkeypatch.setenv("VIBE_IGNORE_USER_PROFILES", "1")
+    assert ps._resolve_user_file() is None
+    with pytest.raises(ValueError, match="Unknown print profile"):
+        get_profile("ambient_only", strict=True)
+
+    # Explicit VIBE_PRINT_PROFILES_USER_PATH is still honored under both mechanisms.
+    monkeypatch.setenv("VIBE_PRINT_PROFILES_USER_PATH", str(explicit_user))
+    assert ps._resolve_user_file() == explicit_user
+    assert get_profile("explicit_only", strict=True, ignore_user_profiles=True).free.radial == pytest.approx(0.42)
+
+
+def test_track_profile_reads_propagates_default_and_avoids_double_recording():
+    """track_profile_reads propagates default_profile to get_profile(None) without double-counting."""
+    from vibe_cading.print_settings import track_profile_reads
+
+    snap = ToleranceProfile(
+        name="custom_snap",
+        free=FitGrade(0.21, 0.22, 0.0),
+        slip=FitGrade(0.08, 0.20, 0.12),
+        press=FitGrade(0.03, 0.20, 0.0),
+    )
+
+    with track_profile_reads(default_profile=snap) as reads:
+        p1 = get_profile()
+        p2 = resolve_profile(None)
+        p3 = resolve_profile("petg")
+        p4 = resolve_profile(snap)
+
+    assert p1 == snap
+    assert p2 == snap
+    assert p3.name == "petg"
+    assert p4 == snap
+    # Exactly 4 calls -> 4 records (resolve_profile(None / "petg") did NOT double-record).
+    assert len(reads) == 4
+    assert [p.name for p in reads] == ["custom_snap", "custom_snap", "petg", "custom_snap"]
+
+    # Outside context, override is cleanly reset.
+    assert get_profile().name != "custom_snap"

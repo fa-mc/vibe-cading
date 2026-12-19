@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.2",
+  "schema_version": "1.3",
   "classes": [
     {
       "module": "parts.arrma_vorteks_223s.motor_mount_plate",
@@ -63,7 +63,8 @@
       "result_accessor": ".solid",
       "capabilities": [
         "solid"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.lego.axle_cross_hole_gauge",
@@ -145,7 +146,8 @@
       "result_accessor": ".solid",
       "capabilities": [
         "solid"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.lego.axle_hole_gauge",
@@ -209,7 +211,8 @@
       "result_accessor": ".solid",
       "capabilities": [
         "solid"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.lego.block",
@@ -367,7 +370,8 @@
       "result_accessor": ".solid",
       "capabilities": [
         "solid"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.lego.cutters.technic_axle_hole",
@@ -439,7 +443,8 @@
       "capabilities": [
         "solid",
         "cutter"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.lego.cutters.technic_pin_hole",
@@ -535,7 +540,8 @@
       "capabilities": [
         "solid",
         "cutter"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.lego.gears.gear_28t",
@@ -553,7 +559,8 @@
       "result_accessor": ".solid",
       "capabilities": [
         "solid"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.lego.technic_axle",
@@ -608,7 +615,8 @@
       "result_accessor": ".solid",
       "capabilities": [
         "solid"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.lego.technic_beam",
@@ -635,7 +643,8 @@
       "result_accessor": ".solid",
       "capabilities": [
         "solid"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.lego.technic_beam_perp",
@@ -693,7 +702,8 @@
       "result_accessor": ".solid",
       "capabilities": [
         "solid"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.lego.technic_l_liftarm",
@@ -752,7 +762,8 @@
       "result_accessor": ".solid",
       "capabilities": [
         "solid"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.lego_adapters.axle_hex_hub.axle_hex_hub_adapter",
@@ -969,7 +980,8 @@
       "result_accessor": ".solid",
       "capabilities": [
         "solid"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.lego_adapters.axle_hex_hub.compression_collet",
@@ -1132,7 +1144,8 @@
       "result_accessor": ".solid",
       "capabilities": [
         "solid"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.lego_adapters.axle_hex_hub.hex_insert_hub",
@@ -1205,7 +1218,8 @@
       "result_accessor": ".solid",
       "capabilities": [
         "solid"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.lego_adapters.axle_to_pin_bore_adapter",
@@ -1242,7 +1256,8 @@
       "result_accessor": ".solid",
       "capabilities": [
         "solid"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.lego_adapters.poweredup_hub.battery_tray",
@@ -1285,7 +1300,8 @@
       "result_accessor": ".solid",
       "capabilities": [
         "solid"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.lego_adapters.poweredup_hub.battery_tray_cap",
@@ -1313,7 +1329,8 @@
       "result_accessor": ".solid",
       "capabilities": [
         "solid"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.lego_adapters.poweredup_hub.cover",
@@ -1365,7 +1382,8 @@
       "result_accessor": ".solid",
       "capabilities": [
         "solid"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.lego_adapters.poweredup_hub.housing",
@@ -1408,7 +1426,8 @@
       "result_accessor": ".solid",
       "capabilities": [
         "solid"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.lego_adapters.poweredup_hub.latch_geometry",
@@ -1529,7 +1548,8 @@
         }
       ],
       "result_accessor": null,
-      "capabilities": []
+      "capabilities": [],
+      "design": null
     },
     {
       "module": "vibe_cading.lego_adapters.servos.sg90.servo_mount",
@@ -1547,7 +1567,8 @@
       "result_accessor": ".solid",
       "capabilities": [
         "solid"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.lego_adapters.servos.sg90.servo_mount",
@@ -1746,7 +1767,8 @@
       "result_accessor": ".solid",
       "capabilities": [
         "solid"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.lego_adapters.servos.sg90.servo_mount",
@@ -1783,7 +1805,8 @@
       "result_accessor": ".solid",
       "capabilities": [
         "solid"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.lego_adapters.servos.sg90.servo_mount_half",
@@ -1973,7 +1996,8 @@
       "result_accessor": ".solid",
       "capabilities": [
         "solid"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.lego_adapters.servos.shaft",
@@ -2047,7 +2071,8 @@
       "capabilities": [
         "solid",
         "cutter"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.lego_adapters.servos.shaft_body",
@@ -2129,7 +2154,8 @@
       "result_accessor": ".solid",
       "capabilities": [
         "solid"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.lego_adapters.servos.shaft_crown",
@@ -2247,7 +2273,8 @@
       "result_accessor": ".solid",
       "capabilities": [
         "solid"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.lego_adapters.technic_axle_to_bearing_sleeve",
@@ -2302,7 +2329,8 @@
       "result_accessor": ".solid",
       "capabilities": [
         "solid"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.lego_adapters.technic_pin_hole_bushing",
@@ -2409,7 +2437,8 @@
       "result_accessor": ".solid",
       "capabilities": [
         "solid"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.mechanical.bearings",
@@ -2506,7 +2535,8 @@
       "result_accessor": ".solid",
       "capabilities": [
         "solid"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.mechanical.calibration.m3_clearance_gauge",
@@ -2570,7 +2600,8 @@
       "result_accessor": ".solid",
       "capabilities": [
         "solid"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.mechanical.calibration.m3_nut_pocket_gauge",
@@ -2634,7 +2665,8 @@
       "result_accessor": ".solid",
       "capabilities": [
         "solid"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.mechanical.calibration.profile_calibration_gauge",
@@ -2858,7 +2890,8 @@
       "result_accessor": ".solid",
       "capabilities": [
         "solid"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.mechanical.enclosures.cable_clip",
@@ -2950,7 +2983,8 @@
       "capabilities": [
         "solid",
         "cutter"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.mechanical.enclosures.knob",
@@ -3032,7 +3066,8 @@
       "result_accessor": ".solid",
       "capabilities": [
         "solid"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.mechanical.enclosures.pcb_standoff",
@@ -3104,7 +3139,8 @@
       "result_accessor": ".solid",
       "capabilities": [
         "solid"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.mechanical.enclosures.ventilation",
@@ -3169,7 +3205,8 @@
       "capabilities": [
         "solid",
         "cutter"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.mechanical.enclosures.ventilation",
@@ -3243,7 +3280,8 @@
       "capabilities": [
         "solid",
         "cutter"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.mechanical.enclosures.zip_tie",
@@ -3316,7 +3354,8 @@
       "result_accessor": ".solid",
       "capabilities": [
         "solid"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.mechanical.gears.bevel",
@@ -3403,7 +3442,8 @@
       "result_accessor": ".solid",
       "capabilities": [
         "solid"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.mechanical.gears.bore",
@@ -3436,7 +3476,8 @@
         }
       ],
       "result_accessor": null,
-      "capabilities": []
+      "capabilities": [],
+      "design": null
     },
     {
       "module": "vibe_cading.mechanical.gears.bore",
@@ -3461,7 +3502,8 @@
         }
       ],
       "result_accessor": null,
-      "capabilities": []
+      "capabilities": [],
+      "design": null
     },
     {
       "module": "vibe_cading.mechanical.gears.bore",
@@ -3502,7 +3544,8 @@
         }
       ],
       "result_accessor": null,
-      "capabilities": []
+      "capabilities": [],
+      "design": null
     },
     {
       "module": "vibe_cading.mechanical.gears.bore",
@@ -3527,7 +3570,8 @@
         }
       ],
       "result_accessor": null,
-      "capabilities": []
+      "capabilities": [],
+      "design": null
     },
     {
       "module": "vibe_cading.mechanical.gears.helical",
@@ -3614,7 +3658,8 @@
       "result_accessor": ".solid",
       "capabilities": [
         "solid"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.mechanical.gears.rack",
@@ -3674,7 +3719,8 @@
       "result_accessor": ".solid",
       "capabilities": [
         "solid"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.mechanical.gears.spur",
@@ -3744,7 +3790,8 @@
       "result_accessor": ".solid",
       "capabilities": [
         "solid"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.mechanical.hinge",
@@ -3862,7 +3909,8 @@
       "result_accessor": ".solid",
       "capabilities": [
         "solid"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.mechanical.holes",
@@ -3907,7 +3955,8 @@
       "capabilities": [
         "solid",
         "cutter"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.mechanical.holes",
@@ -3952,7 +4001,8 @@
       "capabilities": [
         "solid",
         "cutter"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.mechanical.holes",
@@ -4031,7 +4081,8 @@
       "capabilities": [
         "solid",
         "cutter"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.mechanical.holes",
@@ -4092,7 +4143,8 @@
       "capabilities": [
         "solid",
         "cutter"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.mechanical.holes",
@@ -4145,7 +4197,8 @@
       "capabilities": [
         "solid",
         "cutter"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.mechanical.holes",
@@ -4198,7 +4251,8 @@
       "capabilities": [
         "solid",
         "cutter"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.mechanical.holes",
@@ -4252,7 +4306,8 @@
       "capabilities": [
         "solid",
         "cutter"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.mechanical.inserts",
@@ -4391,7 +4446,8 @@
       "result_accessor": ".to_cutter()",
       "capabilities": [
         "cutter"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.mechanical.joints.dovetail",
@@ -4453,7 +4509,8 @@
         "solid",
         "cutter",
         "male"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.mechanical.joints.snap_fit",
@@ -4537,7 +4594,8 @@
         "solid",
         "cutter",
         "male"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.mechanical.magnets",
@@ -4587,7 +4645,8 @@
       "capabilities": [
         "solid",
         "cutter"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.mechanical.magnets",
@@ -4641,7 +4700,8 @@
       "capabilities": [
         "solid",
         "cutter"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.mechanical.nuts.metric",
@@ -4709,7 +4769,8 @@
       "capabilities": [
         "solid",
         "cutter"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.mechanical.nuts.metric",
@@ -4776,7 +4837,8 @@
       "capabilities": [
         "solid",
         "cutter"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.mechanical.nuts.metric",
@@ -4843,7 +4905,8 @@
       "capabilities": [
         "solid",
         "cutter"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.mechanical.nuts.tnut",
@@ -4931,7 +4994,8 @@
       "capabilities": [
         "solid",
         "cutter"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.mechanical.screws.drives",
@@ -4966,7 +5030,8 @@
       "result_accessor": ".to_cutter()",
       "capabilities": [
         "cutter"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.mechanical.screws.drives",
@@ -5030,7 +5095,8 @@
       "result_accessor": ".to_cutter()",
       "capabilities": [
         "cutter"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.mechanical.screws.drives",
@@ -5073,7 +5139,8 @@
       "result_accessor": ".to_cutter()",
       "capabilities": [
         "cutter"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.mechanical.screws.drives",
@@ -5141,7 +5208,8 @@
       "result_accessor": ".to_cutter()",
       "capabilities": [
         "cutter"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.mechanical.screws.imperial",
@@ -5285,7 +5353,8 @@
       "capabilities": [
         "solid",
         "cutter"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.mechanical.screws.metric",
@@ -5454,7 +5523,8 @@
       "capabilities": [
         "solid",
         "cutter"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.mechanical.screws.plastics",
@@ -5612,7 +5682,8 @@
       "capabilities": [
         "solid",
         "cutter"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.mechanical.screws.setscrew",
@@ -5719,7 +5790,8 @@
       "capabilities": [
         "solid",
         "cutter"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.mechanical.screws.wood",
@@ -5788,7 +5860,8 @@
       "capabilities": [
         "solid",
         "cutter"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.mechanical.standoffs",
@@ -5907,7 +5980,8 @@
       "capabilities": [
         "solid",
         "cutter"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.mechanical.tolerance_gauge",
@@ -5935,7 +6009,8 @@
       "result_accessor": ".solid",
       "capabilities": [
         "solid"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.print_settings",
@@ -5978,7 +6053,8 @@
         }
       ],
       "result_accessor": null,
-      "capabilities": []
+      "capabilities": [],
+      "design": null
     },
     {
       "module": "vibe_cading.print_settings",
@@ -6027,7 +6103,8 @@
         }
       ],
       "result_accessor": null,
-      "capabilities": []
+      "capabilities": [],
+      "design": null
     },
     {
       "module": "vibe_cading.rc.arrma_223s_esc_mount",
@@ -6073,7 +6150,8 @@
       "result_accessor": ".solid",
       "capabilities": [
         "solid"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.rc.arrma_granite_wing_spacer",
@@ -6355,7 +6433,8 @@
       "result_accessor": ".solid",
       "capabilities": [
         "solid"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.rc.freespin_hex_hub",
@@ -6437,7 +6516,8 @@
       "result_accessor": ".solid",
       "capabilities": [
         "solid"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.rc.hex_hub_bearing.bearing_hex_housing",
@@ -6501,7 +6581,8 @@
       "result_accessor": ".solid",
       "capabilities": [
         "solid"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.rc.hex_hub_bearing.hex_hub_nut",
@@ -6583,7 +6664,8 @@
       "result_accessor": ".solid",
       "capabilities": [
         "solid"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.rc.hex_hub_bearing.hex_hub_with_bearing",
@@ -6692,7 +6774,8 @@
       "result_accessor": ".solid",
       "capabilities": [
         "solid"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.rc.servo.sg90",
@@ -6865,7 +6948,8 @@
       "capabilities": [
         "solid",
         "cutter"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.rc.wheels.assembly",
@@ -6981,7 +7065,8 @@
       "result_accessor": ".solid",
       "capabilities": [
         "solid"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.rc.wheels.faces.monster_beetle",
@@ -7088,7 +7173,8 @@
       "result_accessor": ".solid",
       "capabilities": [
         "solid"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.rc.wheels.hub",
@@ -7195,7 +7281,8 @@
       "result_accessor": ".solid",
       "capabilities": [
         "solid"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.rc.wheels.rim",
@@ -7275,7 +7362,8 @@
       "result_accessor": ".solid",
       "capabilities": [
         "solid"
-      ]
+      ],
+      "design": null
     },
     {
       "module": "vibe_cading.rc.wheels.specs",
@@ -7427,7 +7515,8 @@
         }
       ],
       "result_accessor": null,
-      "capabilities": []
+      "capabilities": [],
+      "design": null
     },
     {
       "module": "vibe_cading.tools.check_visual_contract_freshness",
@@ -7493,7 +7582,8 @@
         }
       ],
       "result_accessor": null,
-      "capabilities": []
+      "capabilities": [],
+      "design": null
     },
     {
       "module": "vibe_cading.tools.engine_api.extractor",
@@ -7562,12 +7652,22 @@
               "units": null,
               "allowed_values": null,
               "value_doc": null
+            },
+            {
+              "name": "design",
+              "type": "dict | None",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
             }
           ]
         }
       ],
       "result_accessor": null,
-      "capabilities": []
+      "capabilities": [],
+      "design": null
     },
     {
       "module": "vibe_cading.tools.engine_api.extractor",
@@ -7617,7 +7717,8 @@
         }
       ],
       "result_accessor": null,
-      "capabilities": []
+      "capabilities": [],
+      "design": null
     },
     {
       "module": "vibe_cading.tools.engine_api.extractor",
@@ -7694,7 +7795,8 @@
         }
       ],
       "result_accessor": null,
-      "capabilities": []
+      "capabilities": [],
+      "design": null
     },
     {
       "module": "vibe_cading.tools.surface_diff",
@@ -7751,7 +7853,8 @@
         }
       ],
       "result_accessor": null,
-      "capabilities": []
+      "capabilities": [],
+      "design": null
     },
     {
       "module": "vibe_cading.tools.surface_diff",
@@ -7810,7 +7913,8 @@
         }
       ],
       "result_accessor": null,
-      "capabilities": []
+      "capabilities": [],
+      "design": null
     }
   ]
 }

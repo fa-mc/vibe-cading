@@ -170,11 +170,15 @@ jobs:
       - name: Pytest (zero-CadQuery backend-neutral + build123d pilot suite)
         run: |
           python -m pytest \
+            tests/design/test_schema.py \
+            tests/design/test_asset_resolver.py \
+            tests/geometry/test_glb.py \
             tests/test_geometry.py \
             tests/test_backend_isolation.py \
             tests/test_build123d_pilot.py \
             tests/test_topology.py \
             tests/test_tolerance_profile.py \
+            tests/tools/test_design_build.py \
             tests/tools/test_surface_diff.py \
             tests/tools/test_dfam_check.py \
             tests/tools/test_render_3d.py \
