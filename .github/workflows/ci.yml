@@ -52,7 +52,7 @@ jobs:
             python -m py_compile "${to_check[@]}"
           fi
           echo "py_compile: ${#to_check[@]} file(s) checked, $empty empty __init__.py skipped"
-      - name: Check AGPLv3 license headers
+      - name: Check Apache-2.0 license headers
         run: python vibe_cading/tools/check_license_headers.py
       - name: Check no __main__ blocks under vibe_cading/ or parts/ (AST)
         run: python vibe_cading/tools/check_no_main_blocks.py

@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <a href="LICENSE"><img alt="License: AGPL v3" src="https://img.shields.io/badge/License-AGPLv3-blue.svg"></a>
+  <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/License-Apache_2.0-blue.svg"></a>
   <img alt="Python 3.11" src="https://img.shields.io/badge/python-3.11-blue.svg">
   <img alt="Built with CadQuery" src="https://img.shields.io/badge/CAD-CadQuery-orange.svg">
 </p>
@@ -216,8 +216,4 @@ The `free` and `press` defaults work for most FDM printers out of the box.
 
 ## License
 
-[AGPLv3](LICENSE). See [LICENSE-FAQ.md](LICENSE-FAQ.md) for a plain-language guide
-to what this means for your projects.
-
-For commercial or closed-source use cases that are incompatible with AGPLv3,
-dual-licensing is available. Contact licensing@vibe-cading.com for details.
+[Apache-2.0](LICENSE) (see [NOTICE](NOTICE) and [LICENSE-FAQ.md](LICENSE-FAQ.md) for a plain-language guide to using and contributing to `vibe-cading`).

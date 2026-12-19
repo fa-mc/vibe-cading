@@ -1,17 +1,4 @@
-# This file is part of vibe-cading.
-#
-# vibe-cading is free software: you can redistribute it and/or modify
-# it under the terms of the GNU Affero General Public License as
-# published by the Free Software Foundation, either version 3 of the
-# License, or (at your option) any later version.
-#
-# vibe-cading is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU Affero General Public License for more details.
-#
-# You should have received a copy of the GNU Affero General Public License
-# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+# SPDX-License-Identifier: Apache-2.0
 
 """Tests for ``vibe_cading.lego.technic_beam_perp.PerpendicularHolesLiftarm``.
 
@@ -433,15 +420,15 @@ def test_no_main_perp_intersection() -> None:
     )
 
 
-# ── Test 13: AGPLv3 header present (FR 21, AC-12) ─────────────────────────────
+# ── Test 13: Apache-2.0 SPDX header present (FR 21, AC-12) ────────────────────
 
-def test_agplv3_header_present() -> None:
-    """Tests row 13 — first 15 lines of technic_beam_perp.py contain the AGPLv3 string."""
+def test_license_header_present() -> None:
+    """Tests row 13 — first 5 lines of technic_beam_perp.py contain the Apache-2.0 SPDX header."""
     src = Path("vibe_cading/lego/technic_beam_perp.py").read_text(encoding="utf-8")
-    lines = src.splitlines()[:15]
+    lines = src.splitlines()[:5]
     header_text = "\n".join(lines)
-    assert "GNU Affero General Public License" in header_text, (
-        "AGPLv3 header not found in first 15 lines of technic_beam_perp.py"
+    assert "SPDX-License-Identifier: Apache-2.0" in header_text, (
+        "Apache-2.0 SPDX header not found in first 5 lines of technic_beam_perp.py"
     )
 
 

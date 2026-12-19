@@ -8,17 +8,13 @@ This project is built using an **AI-first, Agentic Workflow**. Please skim the d
 
 ---
 
-## 📜 1. License & CLA
+## 📜 1. License
 
-`vibe-cading` is licensed under **[AGPLv3](LICENSE)**. For a plain-language guide to what that means in practice (printing parts, forking, network deployment, CLA interaction), see [LICENSE-FAQ.md](LICENSE-FAQ.md).
+`vibe-cading` is licensed under **[Apache-2.0](LICENSE)** (with attribution in [NOTICE](NOTICE)). For a plain-language guide to what that means in practice (printing parts, commercial use, closed-source designs, forking, and contributing), see [LICENSE-FAQ.md](LICENSE-FAQ.md).
 
-**Contributor License Agreement.** Every PR is checked by the CLA Assistant bot ([`.github/workflows/cla.yml`](.github/workflows/cla.yml)). On your first PR the bot will comment with a link to the [CLA document](CLA.md); reply on the PR thread with exactly:
+**Contributions (No CLA Required).** Under Apache-2.0 Section 5 (*Submission of Contributions*), any contribution intentionally submitted via pull request is licensed under Apache-2.0 with no separate Contributor License Agreement required. You retain copyright on your work.
 
-> `I have read the CLA Document and I hereby sign the CLA`
-
-Your signature is recorded in [`signatures/version2/cla.json`](https://github.com/fa-mc/vibe-cading/blob/cla-signatures/signatures/version2/cla.json) on the machine-maintained **`cla-signatures`** branch (an orphan branch kept *off* `main` so the CLA bot never needs to push to the protected default branch — do not merge or delete it) and covers all of your future contributions. By signing, you agree to the [Contributor License Agreement](CLA.md): you **keep copyright** on your contributions, and you grant the project the right to license them under AGPLv3 **and** under separate commercial terms (so the project can offer both its open-source and commercial editions). The project commits to keep your contributions available under AGPLv3.
-
-**AGPLv3 header.** Every new `.py` file under [`vibe_cading/`](vibe_cading/) (including [`vibe_cading/tools/`](vibe_cading/tools/)) or [`examples/`](examples/) must carry the AGPLv3 header at the top (copy from any existing file — look for the *"vibe-cading is free software"* block). Empty `__init__.py` files are exempt; [`parts/`](parts/) is optional and not enforced by CI. This is enforced by [`vibe_cading/tools/check_license_headers.py`](vibe_cading/tools/check_license_headers.py) in `ci/lint`.
+**SPDX license header.** Every new `.py` file under [`vibe_cading/`](vibe_cading/) (including [`vibe_cading/tools/`](vibe_cading/tools/)) or [`examples/`](examples/) must carry `# SPDX-License-Identifier: Apache-2.0` near the top of the file (line 1, or line 2 after a `#!/usr/bin/env python3` shebang). Empty `__init__.py` files are exempt; [`parts/`](parts/) is optional and not enforced by CI. This is enforced by [`vibe_cading/tools/check_license_headers.py`](vibe_cading/tools/check_license_headers.py) in `ci/lint`.
 
 ---
 
@@ -111,7 +107,7 @@ The human contributor drives backlog prioritisation (PM) and retains final autho
 
 These rules are CI-enforced or workflow-required. Skim them before submitting.
 
-- **AGPLv3 header on new `.py` files** in `vibe_cading/` (including `vibe_cading/tools/`) and `examples/`. Copy from any existing file. Empty `__init__.py` exempt; `parts/` is optional and not CI-enforced. Enforced via `vibe_cading/tools/check_license_headers.py` in `ci/lint`.
+- **Apache-2.0 SPDX header on new `.py` files** in `vibe_cading/` (including `vibe_cading/tools/`) and `examples/` (`# SPDX-License-Identifier: Apache-2.0`). Empty `__init__.py` exempt; `parts/` is optional and not CI-enforced. Enforced via `vibe_cading/tools/check_license_headers.py` in `ci/lint`.
 - **No `if __name__ == "__main__":` blocks under `vibe_cading/` (excluding `vibe_cading/tools/`) or `parts/`.** Model class files are pure class definitions; use [`vibe_cading/tools/render_png.py`](vibe_cading/tools/render_png.py) or [`vibe_cading/tools/render_3d.py`](vibe_cading/tools/render_3d.py) to preview models instead. CI-enforced via AST walker [`vibe_cading/tools/check_no_main_blocks.py`](vibe_cading/tools/check_no_main_blocks.py) + grep belt-and-braces.
 - **No `ocp_vscode` imports under `vibe_cading/` or `parts/`.** CI-enforced.
 - **Public `build.toml` preset registration is explicit.** Root [`build.toml`](build.toml) is a curated public example preset registry (personal presets live in gitignored `local/presets.toml`). Never auto-add a `[presets.<id>]` entry to `build.toml` — propose it in your PR description and let the maintainer confirm before committing.
@@ -146,14 +142,14 @@ PRs are gated by two workflows. Both run on `pull_request` (read-only token, for
 
 1. `flake8 .` — style + import lint (config in [`.flake8`](.flake8)).
 2. `py_compile` over `vibe_cading/` (including `vibe_cading/tools/`) and `parts/` — syntax sanity for `.py` files.
-3. AST check (`vibe_cading/tools/check_no_main_blocks.py`): no `__main__` blocks under `vibe_cading/` (excluding `vibe_cading/tools/`) or `parts/`.
-4. Dead-code AST check (`vibe_cading/tools/check_dead_code.py`): no unreachable statements or unresolved `self` attributes.
-5. Grep belt-and-braces for `__main__` blocks under `vibe_cading/` (excluding `vibe_cading/tools/`) or `parts/`.
-6. Zero `ocp_vscode` imports under `vibe_cading/` or `parts/`.
-7. MCP import isolation (`vibe_cading/tools/check_mcp_import_isolation.py` + grep twin): keeps `mcp` / `vibe_cading.mcp` isolated from library-only consumers.
-8. Backend isolation (`vibe_cading/tools/check_backend_isolation.py`): enforces zero `cadquery` / `build123d` imports in core geometry, protocols, `_user_config`, `print_settings`, CLI tools, and MCP, plus zero backend/OCCT loading on clean subprocess import.
-9. `python -m pytest tests/ -v` — unit, smoke, and multi-backend topology tests (including [`tests/test_topology.py`](tests/test_topology.py), which checks all legacy parameterizations plus every public `[presets.<id>]` entry in [`build.toml`](build.toml), with the three multi-body assembly overrides `ServoMountAssembly`, `SlipperGearSteep`, and `PrintInPlaceHinge`). Also runs in zero-CadQuery `ci/test-build123d` for `build123d` presets.
-10. License headers (`vibe_cading/tools/check_license_headers.py`) — enforced in `ci/lint`.
+3. Apache-2.0 SPDX license header check (`vibe_cading/tools/check_license_headers.py`) over `vibe_cading/` and `examples/` — enforced in `ci/lint`.
+4. AST check (`vibe_cading/tools/check_no_main_blocks.py`): no `__main__` blocks under `vibe_cading/` (excluding `vibe_cading/tools/`) or `parts/`.
+5. Dead-code AST check (`vibe_cading/tools/check_dead_code.py`): no unreachable statements or unresolved `self` attributes.
+6. Grep belt-and-braces for `__main__` blocks under `vibe_cading/` (excluding `vibe_cading/tools/`) or `parts/`.
+7. Zero `ocp_vscode` imports under `vibe_cading/` or `parts/`.
+8. MCP import isolation (`vibe_cading/tools/check_mcp_import_isolation.py` + grep twin): keeps `mcp` / `vibe_cading.mcp` isolated from library-only consumers.
+9. Backend isolation (`vibe_cading/tools/check_backend_isolation.py`): enforces zero `cadquery` / `build123d` imports in core geometry, protocols, `_user_config`, `print_settings`, CLI tools, and MCP, plus zero backend/OCCT loading on clean subprocess import.
+10. `python -m pytest tests/ -v` — unit, smoke, and multi-backend topology tests (including [`tests/test_topology.py`](tests/test_topology.py), which checks all legacy parameterizations plus every public `[presets.<id>]` entry in [`build.toml`](build.toml), with the three multi-body assembly overrides `ServoMountAssembly`, `SlipperGearSteep`, and `PrintInPlaceHinge`). Also runs in zero-CadQuery `ci/test-build123d` for `build123d` presets.
 11. **Doc link check** (`vibe_cading/tools/check_doc_links.py`) — validates that relative file links in tracked Markdown docs resolve on disk (skips `docs/design_plans/`).
 12. **Visual contract freshness** (`vibe_cading/tools/check_visual_contract_freshness.py`) — regenerates every `_design_*.svg` registered in [`visual_contracts.toml`](visual_contracts.toml) and byte-compares it against the committed file.
 13. **Reference conformance** (`vibe_cading/tools/check_reference_conformance.py`) — scores components in [`reference_contracts.toml`](reference_contracts.toml) against reference geometry via `vibe_cading/tools/surface_diff.py` (third-party uncommittable references skip in CI with notice).
@@ -174,7 +170,7 @@ If the engine-api gate fails, run `python3 vibe_cading/tools/gen_engine_api.py` 
    - **Reusable, project-agnostic library classes** (screws, gears, joints, Lego primitives, Lego adapters, RC building blocks) live under [`vibe_cading/`](vibe_cading/) in an appropriate subpackage.
    - **Project- or vehicle-specific parts** (an ESC mount tied to one chassis) live under [`parts/<vehicle_or_project>/`](parts/).
 2. **Define a class** with a `.solid` property returning a [`vibe_cading.geometry.Solid`](vibe_cading/geometry/solid.py) (wrapping native backend geometry via `Solid.from_native(...)` at the return boundary), and `.to_cutter(profile: ProfileSpec = None) -> Solid` if it is a cutter producer. Use strict type hints on public parameters. Add a top-level docstring stating what `(0, 0, 0)` represents.
-3. **Add the AGPLv3 header** to your new file.
+3. **Add the `# SPDX-License-Identifier: Apache-2.0` header** to your new file.
 4. **Validate:** preview, view, slice (if internal features), calibrate-aware tolerances.
 5. **Regenerate vibe_cading/engine_api.json:** `python3 vibe_cading/tools/gen_engine_api.py` — commit the diff alongside your class.
 6. **Optionally propose a public `build.toml` preset** in your PR description (do not auto-add — see §6). Personal presets belong in gitignored `local/presets.toml`.

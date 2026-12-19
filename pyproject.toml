@@ -5,10 +5,10 @@ build-backend = "hatchling.build"
 [project]
 name = "vibe_cading"
 version = "0.7.0"
-description = "Parametric CadQuery models for mechanical parts, RC hardware, and Lego Technic adapters"
+description = "Parametric Python CAD models for mechanical parts, RC hardware, and Lego Technic adapters"
 readme = "README.md"
-license = "AGPL-3.0-or-later"
-license-files = ["LICENSE", "LICENSE-FAQ.md"]
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE", "LICENSE-FAQ.md"]
 authors = [{ name = "madMarcus" }]
 requires-python = ">=3.11"
 keywords = [

@@ -1,17 +1,4 @@
-# This file is part of vibe-cading.
-#
-# vibe-cading is free software: you can redistribute it and/or modify
-# it under the terms of the GNU Affero General Public License as
-# published by the Free Software Foundation, either version 3 of the
-# License, or (at your option) any later version.
-#
-# vibe-cading is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU Affero General Public License for more details.
-#
-# You should have received a copy of the GNU Affero General Public License
-# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+# SPDX-License-Identifier: Apache-2.0
 
 """Handler unit tests for ``vibe_cading.mcp.tools`` (R2/R4/R10).
 
@@ -273,12 +260,12 @@ def test_compile_model_svg_over_cap_omits_inline(monkeypatch):
 
 
 # --------------------------------------------------------------------------
-# Test #14 — AGPL header presence on every non-empty new .py
+# Test #14 — Apache-2.0 SPDX header presence on every non-empty MCP .py
 # --------------------------------------------------------------------------
 
-def test_new_mcp_files_carry_agpl_header():
+def test_new_mcp_files_carry_license_header():
     repo_root = Path(__file__).resolve().parent.parent.parent
-    snippet = "vibe-cading is free software: you can redistribute it and/or modify"
+    snippet = "SPDX-License-Identifier: Apache-2.0"
     new_files = [
         repo_root / "vibe_cading" / "mcp" / "__init__.py",
         repo_root / "vibe_cading" / "mcp" / "__main__.py",
@@ -290,7 +277,8 @@ def test_new_mcp_files_carry_agpl_header():
     ]
     for f in new_files:
         assert f.exists(), f"{f} missing"
-        assert snippet in f.read_text(encoding="utf-8"), f"{f} missing AGPL header"
+        head = "\n".join(f.read_text(encoding="utf-8").splitlines()[:5])
+        assert snippet in head, f"{f} missing Apache-2.0 SPDX header"
 
 
 # --------------------------------------------------------------------------

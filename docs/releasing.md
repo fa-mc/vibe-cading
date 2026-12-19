@@ -9,7 +9,7 @@
 > environment — see Decision 1. Referenced from
 > [`CONTRIBUTING.md`](../CONTRIBUTING.md) §12 and [`vibe/INSTRUCTIONS.md`](../vibe/INSTRUCTIONS.md).
 
-vibe-cading is an AGPLv3, OSS-bound CadQuery library. Once it ships a `pip`-installable
+vibe-cading is an Apache-2.0 open-source Python CAD library. Once it ships a `pip`-installable
 wheel, the version number is a **consumer-facing contract**: external users pin against
 it and SemVer signals tell them whether an upgrade can break their code. This document
 defines how that number is chosen, when it is bumped, and how a release is cut.
