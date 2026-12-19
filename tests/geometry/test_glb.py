@@ -106,8 +106,12 @@ def test_pack_glb_bytes_rejects_empty_degenerate_or_non_finite():
     tri_verts = [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)]
     with pytest.raises(ValueError, match="non-finite"):
         pack_glb_bytes([(tri_verts, [(0, 1, 2)], "BadBBox", (1.0, 0.0, 0.0), (float("nan"), 0.0, 0.0, 1.0, 1.0, 1.0))])
+    with pytest.raises(TypeError, match="cad_bbox"):
+        pack_glb_bytes([(tri_verts, [(0, 1, 2)], "StrBBox", (1.0, 0.0, 0.0), "123456")])  # type: ignore[arg-type]
     with pytest.raises(ValueError, match="non-finite"):
         pack_glb_bytes([(tri_verts, [(0, 1, 2)], "BadRGB", (float("nan"), 0.5, 0.5), None)])
+    with pytest.raises(ValueError, match=r"\[0\.0, 1\.0\]"):
+        pack_glb_bytes([(tri_verts, [(0, 1, 2)], "OutOfRangeRGB", (2.0, -0.5, 0.5), None)])
 
 
 def test_glb_module_imports_and_packs_with_zero_ocp_or_backends():

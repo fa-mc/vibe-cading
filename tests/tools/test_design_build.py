@@ -552,6 +552,111 @@ def test_extract_solid_single_evaluation_and_attribute_error_propagation(monkeyp
     assert m_zero["errors"][0]["code"] == "INVALID_PARAM"
     assert m_zero["errors"][0]["field"] == "bogus"
 
+    # 4. Stray 'assets' key in --params on legacy class fails with INVALID_PARAM (not silently dropped).
+    out_stray_assets = tmp_path / "stray_assets"
+    assert (
+        DB.main(
+            [
+                "--design",
+                f"{mod_name}.ZeroInitLegacyModel",
+                "--allow-legacy",
+                "--params",
+                '{"assets": "bogus"}',
+                "--out",
+                str(out_stray_assets),
+            ]
+        )
+        == 1
+    )
+    m_stray = json.loads((out_stray_assets / "manifest.json").read_text(encoding="utf-8"))
+    assert m_stray["errors"][0]["code"] == "INVALID_PARAM"
+    assert m_stray["errors"][0]["field"] == "assets"
+
+
+def test_untrusted_params_cannot_trigger_at_profile_file_read_and_sourceless_module(
+    monkeypatch, tmp_path
+):
+    """Security & robustness: --params cannot use '@file' profile indirection; sourceless modules do not crash."""
+    pytest.importorskip("OCP")
+
+    # Build a valid profile snapshot file outside any assets root.
+    outside_snap = tmp_path / "outside_secret_profile.json"
+    outside_snap.write_text(
+        json.dumps(
+            {
+                "name": "exfiltrated_snap",
+                "free": {"radial": 0.42, "axial": 0.20, "slot": 0.0},
+                "slip": {"radial": 0.08, "axial": 0.20, "slot": 0.10},
+                "press": {"radial": 0.04, "axial": 0.20, "slot": 0.0},
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    # Create a class whose __module__ points to a synthetic sourceless types.ModuleType
+    # (so inspect.getsource(mod) raises TypeError, exercising _infer_legacy_backend).
+    mod_name = "_test_sourceless_dyn_mod"
+    SourcelessLegacy = type(
+        "SourcelessLegacy",
+        (),
+        {
+            "__module__": mod_name,
+            "__init__": lambda self, x=10.0, profile=None: setattr(
+                self,
+                "_solid",
+                _make_ocp_box_solid(x + resolve_profile(profile).free.radial, 10.0, 10.0),
+            ),
+            "solid": property(lambda self: self._solid),
+        },
+    )
+    _register_temp_module(monkeypatch, mod_name, {"SourcelessLegacy": SourcelessLegacy})
+
+    # 1. Positive control: sourceless module builds cleanly with normal --profile.
+    out_ok = tmp_path / "sourceless_ok"
+    assert (
+        DB.main(
+            [
+                "--design",
+                f"{mod_name}.SourcelessLegacy",
+                "--allow-legacy",
+                "--params",
+                '{"x": 10.0}',
+                "--profile",
+                "fdm_standard",
+                "--formats",
+                "stl",
+                "--out",
+                str(out_ok),
+            ]
+        )
+        == 0
+    )
+    assert json.loads((out_ok / "manifest.json").read_text(encoding="utf-8"))["status"] == "ok"
+
+    # 2. Security negative control: --params '{"profile": "@<file>"}' is rejected with UNKNOWN_PROFILE
+    # without reading the file (even when the file is a valid snapshot JSON).
+    out_sec = tmp_path / "params_at_profile"
+    assert (
+        DB.main(
+            [
+                "--design",
+                f"{mod_name}.SourcelessLegacy",
+                "--allow-legacy",
+                "--params",
+                json.dumps({"x": 10.0, "profile": f"@{outside_snap}"}),
+                "--formats",
+                "stl",
+                "--out",
+                str(out_sec),
+            ]
+        )
+        == 1
+    )
+    m_sec = json.loads((out_sec / "manifest.json").read_text(encoding="utf-8"))
+    assert m_sec["status"] == "error"
+    assert m_sec["errors"][0]["code"] == "UNKNOWN_PROFILE"
+    assert m_sec["errors"][0]["field"] == "profile"
+
 
 # ---------------------------------------------------------------------------
 # Per-shell OCP watertightness controls & NON_WATERTIGHT_OUTPUT gate

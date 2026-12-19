@@ -202,7 +202,7 @@ def _infer_legacy_backend(
                 return "cadquery"
         try:
             src = inspect.getsource(mod)
-        except OSError:
+        except (OSError, TypeError):
             src = ""
         has_b123d = "import build123d" in src or "from build123d" in src
         has_cq = "import cadquery" in src or "from cadquery" in src
@@ -789,9 +789,28 @@ def _run_with_args(args: argparse.Namespace) -> int:
             )
 
     # 9. Resolve tolerance profile upfront (outside track_profile_reads).
+    # File indirection ``@/path/profile.json`` is ONLY allowed via the trusted
+    # CLI ``--profile`` flag, never via untrusted ``--params`` JSON.
+    profile_from_cli = args.profile is not None
     profile_arg = args.profile
-    if profile_arg is None and spec is None and "profile" in raw_params:
+    if not profile_from_cli and spec is None and "profile" in raw_params:
         legacy_prof_val = raw_params["profile"]
+        if isinstance(legacy_prof_val, str) and legacy_prof_val.startswith("@"):
+            return _emit_error_and_exit(
+                [
+                    _make_error(
+                        "UNKNOWN_PROFILE",
+                        "Profile snapshot file indirection ('@...') is only allowed via --profile, not --params",
+                        field="profile",
+                    )
+                ],
+                out_dir=out_dir,
+                engine_version=engine_version,
+                engine_commit_sha=engine_commit_sha,
+                design_block=design_block,
+                assets_sha256=assets_sha256,
+                kernel_versions=_collect_kernel_versions(),
+            )
         if isinstance(legacy_prof_val, str) or legacy_prof_val is None:
             profile_arg = legacy_prof_val
         else:
@@ -812,7 +831,7 @@ def _run_with_args(args: argparse.Namespace) -> int:
             )
 
     try:
-        if isinstance(profile_arg, str) and profile_arg.startswith("@"):
+        if profile_from_cli and isinstance(profile_arg, str) and profile_arg.startswith("@"):
             resolved_profile = load_profile_file(profile_arg[1:])
         else:
             resolved_profile = resolve_profile(
@@ -869,7 +888,7 @@ def _run_with_args(args: argparse.Namespace) -> int:
         ctor_kwargs: dict[str, Any] = dict(canonical_params)
     else:
         filtered_raw = {
-            k: v for k, v in raw_params.items() if k not in ("profile", "assets")
+            k: v for k, v in raw_params.items() if k != "profile"
         }
         has_var_kw = any(
             p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()

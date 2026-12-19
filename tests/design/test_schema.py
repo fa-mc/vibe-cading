@@ -102,6 +102,10 @@ def test_design_spec_valid_roundtrip_and_json_schema_2020_12():
     assert spec.params[0].default == 20.0
     assert type(spec.params[0].default) is float
 
+    # Enum default matching numeric choice normalizes to choice member type.
+    enum_norm = ParamSpec(name="tier", type="enum", default=1.0, label="Tier", choices=(1, 2))
+    assert enum_norm.default == 1 and type(enum_norm.default) is int
+
     # validate_params fills defaults, preserves order, coerces int -> float.
     canonical_default = spec.validate_params({})
     assert list(canonical_default.keys()) == [p.name for p in spec.params]

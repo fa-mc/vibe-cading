@@ -143,7 +143,11 @@ def _extract_bbox_extents(
         if not all(math.isfinite(v) for v in vals):
             raise ValueError("cad_bbox contains non-finite coordinate(s)")
         return (vals[0], vals[1], vals[2]), (vals[3], vals[4], vals[5])
-    if len(cad_bbox) == 6:
+    if (
+        isinstance(cad_bbox, Sequence)
+        and not isinstance(cad_bbox, (str, bytes, bytearray))
+        and len(cad_bbox) == 6
+    ):
         vals = tuple(float(v) for v in cad_bbox)
         if not all(math.isfinite(v) for v in vals):
             raise ValueError("cad_bbox contains non-finite coordinate(s)")
@@ -259,9 +263,19 @@ def pack_glb_bytes(
             }
         )
 
+        if (
+            not isinstance(rgb, Sequence)
+            or isinstance(rgb, (str, bytes, bytearray))
+            or len(rgb) != 3
+        ):
+            raise ValueError("Part RGB color must be a 3-element sequence of floats in [0.0, 1.0]")
         r, g, b = (float(rgb[0]), float(rgb[1]), float(rgb[2]))
         if not (math.isfinite(r) and math.isfinite(g) and math.isfinite(b)):
             raise ValueError("Part RGB color contains non-finite component(s)")
+        if not (0.0 <= r <= 1.0 and 0.0 <= g <= 1.0 and 0.0 <= b <= 1.0):
+            raise ValueError(
+                f"Part RGB color components must lie in [0.0, 1.0], got {(r, g, b)!r}"
+            )
         mat_idx = len(materials)
         materials.append(
             {

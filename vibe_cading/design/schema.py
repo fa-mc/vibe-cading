@@ -206,9 +206,11 @@ class ParamSpec:
                     f"ParamSpec {self.name!r}: max_length is only valid for type='str'"
                 )
 
-        # Validate default against own rules; normalize int -> float for float params.
+        # Validate default against own rules; normalize int -> float and enum choice identity.
         coerced_default = self.validate_value(self.default)
-        if self.type == "float" and type(self.default) is int:
+        if (self.type == "float" and type(self.default) is int) or (
+            self.type == "enum" and type(coerced_default) is not type(self.default)
+        ):
             object.__setattr__(self, "default", coerced_default)
 
     def choice_labels_dict(self) -> dict[str, str]:
@@ -435,7 +437,7 @@ class CalloutAnchor:
                     f"CalloutAnchor {self.param_name!r}: {attr} must be a 3-tuple of finite numbers"
                 )
         nx, ny, nz = (float(self.normal[0]), float(self.normal[1]), float(self.normal[2]))
-        if math.sqrt(nx * nx + ny * ny + nz * nz) <= 0.0:
+        if math.hypot(nx, ny, nz) <= 0.0:
             raise ValueError(f"CalloutAnchor {self.param_name!r}: normal must be non-zero")
         if not isinstance(self.label, str):
             raise ValueError(f"CalloutAnchor {self.param_name!r}: label must be a str")
