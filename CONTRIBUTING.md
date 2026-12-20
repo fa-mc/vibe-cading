@@ -48,7 +48,7 @@ Inside a container session, `git` may report `detected dubious ownership` on a U
 
 **First-clone checklist:**
 
-1. **Initialize the workspace.** From inside your AI agent host: *"please initialize the project"* (or manually per [vibe/INSTRUCTIONS.md](vibe/INSTRUCTIONS.md) §*Workspace Initialization*). This creates `tmp/`, copies `print_profiles.json.example` → `local/print_profiles_user.json` (if missing), and copies `.env.example` → `.env` (if missing).
+1. **Initialize the workspace.** From inside your AI agent host: *"please initialize the project"* (or manually per [vibe/INSTRUCTIONS.md](vibe/INSTRUCTIONS.md) §5 *Workspace Init*). This creates `tmp/`, copies `print_profiles.json.example` → `local/print_profiles_user.json` (if missing), and copies `.env.example` → `.env` (if missing).
 2. **Calibrate your printer's `slip.radial`.** The shipped `fdm_standard` profile is a reasonable starting point, but the slip fit for Lego pins/axles is printer-specific. Print the axle gauge and run `python3 vibe_cading/tools/calibrate.py slip` — the calibrated value lands in your gitignored `local/print_profiles_user.json`. Full procedure in [docs/print-tolerances.md](docs/print-tolerances.md).
 3. **Try an example.** `python3 examples/lego_technic_beam.py` writes a STEP file under `examples/build/` — confirms your environment works end-to-end.
 
@@ -83,23 +83,18 @@ We hold the codebase to a high standard of structural quality and mathematical r
 
 ## 🤖 5. The Agentic AI Workflow
 
-We strongly recommend using an AI coding agent for non-trivial geometry work. The repository uses a **functional 2-seat + ad-hoc workers** workflow rather than rigid multi-role personas:
+We separate **end-user part design** from **repository development**:
 
-- **Main Agent ([`vibe/INSTRUCTIONS.md`](vibe/INSTRUCTIONS.md))** — runs the primary loop with you: requirements clarification, CAD/domain design, code architecture, implementation, shaded PNG / 3D HTML visual checks, validation, and session wrap-ups, governed by phase gates (a design brief for Track 3 architectural / multi-part assembly initiatives; lightweight chat alignment + shaded PNG & DfAM verification for everyday Track 2 parts).
-- **Independent Reviewer ([`vibe/agents/reviewer.md`](vibe/agents/reviewer.md))** — the sole shipped subagent persona (`strong` tier). Spawned in a **fresh context** as an adversarial verifier for PR diffs, large architectural briefs, and instruction-graph edits.
-- **Ad-Hoc Scouts & Workers (`cheap` / `mid`, escalatable to `strong`)** — optional context-isolation or parallel fan-out subagents (STEP/STL analysis dumps, repo scans, mechanical multi-file edits) with plain task briefs.
+- **Designing a 3D part for a user ([`vibe/workflows/design-part.md`](vibe/workflows/design-part.md))** — lightweight plain-language intent alignment (at most 1–3 questions + a quick annotated 2D SVG draft when layout is non-obvious), followed by autonomous design and build using the domain skills under [`vibe/skills/`](vibe/skills/), delivering under the active tolerance profile with a brief assumptions summary.
+- **Developing `vibe-cading` ([`vibe/INSTRUCTIONS.md`](vibe/INSTRUCTIONS.md))** — the Main Agent handles design, code, and validation directly in an isolated `.worktrees/<slug>` worktree without mandatory design briefs or persona walls.
+- **Pre-PR Independent Reviewer ([`vibe/agents/reviewer.md`](vibe/agents/reviewer.md))** — the sole shipped subagent persona (`strong` tier). Run in a fresh context against local `git diff main` *before* opening a PR on non-trivial code, shared API/contract changes, complex CAD mechanisms, or instruction-graph edits (skipped on trivial fixes; no separate post-PR review pass).
+- **Ad-Hoc Scouts & Workers (`cheap` / `mid` / `strong`)** — optional helpers for noisy scans, STEP digests, or parallel mechanical edits.
 
-The human contributor drives backlog prioritisation (PM) and retains final authority over project policy, licensing, releases, public `build.toml` example preset registrations, destructive git actions, and human design gates (routine PR merges after independent fresh-context review and green CI follow [vibe/references/git-and-pr-policy.md](vibe/references/git-and-pr-policy.md)).
+Human sign-off is reserved for project policy, licensing, releases, public `build.toml` preset registrations, and destructive git actions; routine PRs merge autonomously once CI is green ([vibe/references/git-and-pr-policy.md](vibe/references/git-and-pr-policy.md)).
 
-**Canonical instructions.** The tool-neutral core instruction set lives at [`vibe/INSTRUCTIONS.md`](vibe/INSTRUCTIONS.md), with task-specific detailed references under [`vibe/references/`](vibe/references/) loaded on demand to keep cold-start context lean. Every AI host enters through the universal [`AGENTS.md`](AGENTS.md) at the repo root — no host-specific wrappers or runtime scaffolders are required. See [docs/agentic-workflow.md](docs/agentic-workflow.md) for the full workflow specification.
+Every AI host enters through the universal [`AGENTS.md`](AGENTS.md) at the repo root — no host-specific wrappers or runtime scaffolders are required. See [docs/agentic-workflow.md](docs/agentic-workflow.md) for the workflow overview.
 
-**How to use the workflow for a new model or architecture change:**
-
-1. For everyday parts (Track 2): provide requirements and any reference material (STEP file, spec, drawing). Align on key dimensions in chat, implement, verify with `dfam_check.py`, `render_png.py --sheet`, and tests. For large architectural / shared-contract / multi-part assemblies (Track 3), the agent writes a *Design Brief* to `docs/design_plans/` for pre-code review and your approval before coding.
-2. Inspect the shaded contact sheet (`render_png.py --sheet`) or zero-server 3D HTML preview (`render_3d.py`) and run validation tools (§7).
-3. Before merge, an independent fresh-context [`reviewer`](vibe/agents/reviewer.md) audits the PR diff and empirical checks.
-
-*Note: Canonical reviewer, reference, command, skill, and template sources are tracked under [`vibe/agents/`](vibe/agents/), [`vibe/references/`](vibe/references/), [`vibe/commands/`](vibe/commands/), [`vibe/skills/`](vibe/skills/), and [`vibe/templates/`](vibe/templates/).*
+*Canonical workflow, reviewer, reference, command, and skill sources are tracked under [`vibe/workflows/`](vibe/workflows/), [`vibe/agents/`](vibe/agents/), [`vibe/references/`](vibe/references/), [`vibe/commands/`](vibe/commands/), and [`vibe/skills/`](vibe/skills/).*
 
 ---
 
@@ -111,7 +106,6 @@ These rules are CI-enforced or workflow-required. Skim them before submitting.
 - **No `if __name__ == "__main__":` blocks under `vibe_cading/` (excluding `vibe_cading/tools/`) or `parts/`.** Model class files are pure class definitions; use [`vibe_cading/tools/render_png.py`](vibe_cading/tools/render_png.py) or [`vibe_cading/tools/render_3d.py`](vibe_cading/tools/render_3d.py) to preview models instead. CI-enforced via AST walker [`vibe_cading/tools/check_no_main_blocks.py`](vibe_cading/tools/check_no_main_blocks.py) + grep belt-and-braces.
 - **No `ocp_vscode` imports under `vibe_cading/` or `parts/`.** CI-enforced.
 - **Public `build.toml` preset registration is explicit.** Root [`build.toml`](build.toml) is a curated public example preset registry (personal presets live in gitignored `local/presets.toml`). Never auto-add a `[presets.<id>]` entry to `build.toml` — propose it in your PR description and let the maintainer confirm before committing.
-- **Visual Contracts (CI-enforced for existing entries; optional for new Track 2 parts).** Existing entries in `visual_contracts.toml` must stay fresh (`python3 vibe_cading/tools/check_visual_contract_freshness.py --update` when intentionally changing an existing registered model's visible geometry). Adding new visual-contract SVGs is optional for everyday Track 2 parts — use `render_png.py --sheet` for visual verification. See [vibe/references/step-and-validation.md](vibe/references/step-and-validation.md).
 - **`tmp/` for scratch.** All ad-hoc debug scripts, parameter sweeps, gauge probes, and one-off STEP exports live in `tmp/` (gitignored). Never commit them.
 - **No inline-code-in-shell.** `python3 -c '<embedded body>'` and `bash -c '<embedded body>'` are disallowed — write a file in `tmp/` first. Quoting bugs and silently-truncated logic are a reliable failure mode.
 
@@ -153,9 +147,8 @@ PRs are gated by two workflows. Both run on `pull_request` (read-only token, for
 9. Backend isolation (`vibe_cading/tools/check_backend_isolation.py`): enforces zero `cadquery` / `build123d` imports in core geometry, `vibe_cading/design/`, protocols, `_user_config`, `print_settings`, CLI tools, and MCP; enforces a strict zero-`OCP` / zero-mesh (`OCP`, `trimesh`, `manifold3d`) static AST guard on `vibe_cading/design/`, `vibe_cading/geometry/glb.py`, `vibe_cading/print_settings.py`, `vibe_cading/lego/constants.py`, and `vibe_cading/mechanical/screws/constants.py`; and verifies zero backend/OCCT loading on clean subprocess import.
 10. `python -m pytest tests/ -v` — unit, smoke, and multi-backend topology tests (including [`tests/test_topology.py`](tests/test_topology.py), which checks all legacy parameterizations plus every public `[presets.<id>]` entry in [`build.toml`](build.toml), with the three multi-body assembly overrides `ServoMountAssembly`, `SlipperGearSteep`, and `PrintInPlaceHinge`). Also runs in zero-CadQuery `ci/test-build123d` for `build123d` presets.
 11. **Doc link check** (`vibe_cading/tools/check_doc_links.py`) — validates that relative file links in tracked Markdown docs resolve on disk (skips `docs/design_plans/`).
-12. **Visual contract freshness** (`vibe_cading/tools/check_visual_contract_freshness.py`) — regenerates every `_design_*.svg` registered in [`visual_contracts.toml`](visual_contracts.toml) and byte-compares it against the committed file.
-13. **Reference conformance** (`vibe_cading/tools/check_reference_conformance.py`) — scores components in [`reference_contracts.toml`](reference_contracts.toml) against reference geometry via `vibe_cading/tools/surface_diff.py` (third-party uncommittable references skip in CI with notice).
-14. **MCP SDK tests** — installs `.[mcp]` and runs `tests/mcp/test_stdio_smoke.py` and `tests/mcp/test_tool_contract_snapshot.py`.
+12. **Reference conformance** (`vibe_cading/tools/check_reference_conformance.py`) — scores components in [`reference_contracts.toml`](reference_contracts.toml) against reference geometry via `vibe_cading/tools/surface_diff.py` (third-party uncommittable references skip in CI with notice).
+13. **MCP SDK tests** — installs `.[mcp]` and runs `tests/mcp/test_stdio_smoke.py` and `tests/mcp/test_tool_contract_snapshot.py`.
 
 **[`.github/workflows/engine-api.yml`](.github/workflows/engine-api.yml)** runs when `vibe_cading/`, `parts/`, `vibe_cading/tools/engine_api/`, or `vibe_cading/engine_api.json` change:
 

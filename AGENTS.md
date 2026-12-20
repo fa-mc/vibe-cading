@@ -9,48 +9,29 @@ in this repository. Whatever harness you run, start here.
 
 ## Read this first
 
-**All project, workflow, and convention instructions live in one canonical,
-tool-neutral file:**
-
-> ### → [`vibe/INSTRUCTIONS.md`](vibe/INSTRUCTIONS.md)
-
-Read it in full before doing any work. It is the source of truth for agent
-behaviour, workspace hygiene, validation invariants, the functional 2-seat
-workflow, CAD conventions, and pointers to on-demand references. Nothing in
-this file overrides it.
+- **Working on this repository:** load [`vibe/INSTRUCTIONS.md`](vibe/INSTRUCTIONS.md) in full — canonical repo invariants, git/worktree rules, verification standards, and CAD conventions.
+- **Designing a 3D part for an end user:** load [`vibe/workflows/design-part.md`](vibe/workflows/design-part.md) + [`vibe/skills/`](vibe/skills/) — lightweight non-professional intake, quick 2D draft, and autonomous build *(also load [`vibe/INSTRUCTIONS.md`](vibe/INSTRUCTIONS.md) when working inside this repo checkout)*.
 
 ## Repository layout for agents
 
 | Path | What it is |
 |---|---|
-| [`vibe/INSTRUCTIONS.md`](vibe/INSTRUCTIONS.md) | **Canonical** tool-neutral core instruction set — read this at cold start. |
-| [`vibe/references/`](vibe/references/) | On-demand detailed references (CAD pitfalls, STEP/visual contracts, viewer/demos, git/PR policy) — read when triggered by the task. |
-| [`vibe/agents/reviewer.md`](vibe/agents/reviewer.md) | Sole shipped subagent persona (`strong` tier) — fresh-context adversarial verifier for PRs, large architectural briefs, and instruction-graph edits. |
-| [`vibe/commands/`](vibe/commands/) | Reusable command recipes (preview, view-3d, section, step-analyze, diff, build, init-workspace). |
-| [`vibe/skills/`](vibe/skills/) | Modeling-tool-agnostic design skills (`dfam-fdm`, `structural-integrity`, `material-selection`, `parametric-design-ux`, `mesh-remix`). Each has a `SKILL.md` entry and optional tool-specific adapters under `references/stacks/`. |
-| [`vibe/templates/`](vibe/templates/) | Design-brief and optional requirements templates. |
-| [`docs/agentic-workflow.md`](docs/agentic-workflow.md) | Full workflow specification (Main Agent + Independent Reviewer + ad-hoc Scouts/Workers). |
-
-## How to onboard your agent
-
-1. Load [`vibe/INSTRUCTIONS.md`](vibe/INSTRUCTIONS.md) into the agent's context.
-   All files under `vibe/` are read directly — no per-clone runtime scaffolder
-   or host-specific wrapper is required.
-2. Load only the [`vibe/references/`](vibe/references/) modules and
-   [`vibe/skills/`](vibe/skills/) triggered by the current task (indexed at the
-   top of `vibe/INSTRUCTIONS.md`).
-3. When spawning an independent review subagent, spawn it in a fresh context
-   with [`vibe/agents/reviewer.md`](vibe/agents/reviewer.md) and only the
-   artifact/diff paths under review.
+| [`vibe/INSTRUCTIONS.md`](vibe/INSTRUCTIONS.md) | **Canonical** tool-neutral repo instruction set — read this at cold start when developing `vibe-cading`. |
+| [`vibe/workflows/design-part.md`](vibe/workflows/design-part.md) | Standalone end-user part-design workflow (light intent check + quick 2D SVG draft → autonomous build). |
+| [`vibe/skills/`](vibe/skills/) | Modeling-tool-agnostic design skills (`dfam-fdm`, `structural-integrity`, `material-selection`, `parametric-design-ux`, `mesh-remix`) with optional stack adapters under `references/stacks/`. |
+| [`vibe/references/`](vibe/references/) | On-demand detailed references (CAD pitfalls, STEP/drawing analysis, on-demand previews/demos, git/PR policy). |
+| [`vibe/agents/reviewer.md`](vibe/agents/reviewer.md) | Sole shipped subagent persona (`strong` tier) — fresh-context pre-PR verifier for non-trivial diffs and instruction-graph edits. |
+| [`vibe/commands/`](vibe/commands/) | Reusable command recipes (`export`, `preview`, `view-3d`, `section`, `step-analyze`, `diff`, `init-workspace`). |
+| [`docs/agentic-workflow.md`](docs/agentic-workflow.md) | Concise overview of the end-user and repo workflows. |
 
 ## Capability tiers
 
 This repo uses three abstract capability tiers (`strong`, `mid`, `cheap`) per
-[`vibe/INSTRUCTIONS.md`](vibe/INSTRUCTIONS.md) §5. Map them to your host's
+[`vibe/INSTRUCTIONS.md`](vibe/INSTRUCTIONS.md) §4. Map them to your host's
 concrete models:
 
 | Tier | Typical seat |
 |---|---|
-| `strong` | Main session (design, architecture, implementation, governance), [`reviewer`](vibe/agents/reviewer.md) (fresh-context adversarial review), integrity-critical work |
-| `mid` | Ad-hoc worker seats: STEP/reference digests, mechanical multi-file fan-out, scoped parallel implementation |
+| `strong` | Main session (design, architecture, implementation), [`reviewer`](vibe/agents/reviewer.md) (pre-PR fresh-context review), integrity-critical work |
+| `mid` | Ad-hoc worker seats: STEP/reference digests, mechanical multi-file edits, parallel implementation slices |
 | `cheap` | Ad-hoc scout seats: read-only codebase search, log/artifact scans |

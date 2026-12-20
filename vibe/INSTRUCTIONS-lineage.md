@@ -352,3 +352,42 @@ sandbox images. With `Solid`, zero-server `render_3d.py` / `glb.py`, `design/`,
 and `ci/test-build123d` all running CadQuery-free, steering new authoring to
 `build123d` avoids expanding the 65-file CadQuery footprint without incurring
 a risky 22k-line rewrite of calibrated legacy parts.
+
+## Streamlined Part-Design Workflow, Pre-PR Review & Visual-Contract Retirement
+
+*Changed 2026-12-19 (explicit human policy sign-off).* Overhauled the agent
+instruction graph to match modern model capabilities and separate non-professional
+end-user part design from repo maintenance:
+
+1. **Standalone end-user workflow (`vibe/workflows/design-part.md`):** Most
+   part-design users are non-professionals who should not be overwhelmed with
+   CAD/DfAM details or mid-build HITL gates. Intake now uses at most 1–3
+   plain-language questions plus an optional fast annotated 2D SVG draft when
+   layout could be misread; once intent is confirmed, the agent owns all
+   unrequested engineering choices silently via `vibe/skills/*`.
+2. **Trimmed `vibe/INSTRUCTIONS.md` & retired formal Track 1–4 / templates:**
+   Removed the 4-track gate matrix, Track 3 Human Design Gate, pre-code brief
+   reviews, and `vibe/templates/` + `docs/templates/` boilerplate, compressing
+   core repo instructions from 160 lines to ~75 lines of load-bearing safety,
+   verification, and OSS invariants.
+3. **Risk-tiered pre-PR review (replacing post-PR review):** Narrowed
+   `vibe/agents/reviewer.md` to what CI cannot enforce (logic/edge cases,
+   contracts, kinematic/CAD reasoning, instruction coherence) and moved it to a
+   single local pre-PR diff pass on non-trivial changes (skipping trivial fixes
+   and the redundant post-PR review/comment cycle).
+4. **Retired visual contracts & demoted standing PNG proof:** Removed
+   `visual_contracts/`, `visual_contracts.toml`,
+   `vibe_cading/tools/check_visual_contract_freshness.py`, and the separate CI
+   `build-and-contracts` job (folding `check_reference_conformance.py` into
+   `ci/test`), and demoted `render_png.py` / `render_3d.py` to on-demand tools
+   in favor of programmatic topology/dimensional/DfAM/kinematic checks.
+5. **Active-profile export default:** Supersedes the 2026-12-18 mandatory
+   pre-export profile confirmation pause; exports now default directly to the
+   active profile (`PRINT_PROFILE` → `.env` → `fdm_standard`) and state which
+   profile was used in the delivery summary, pausing only if the user explicitly
+   names an unrecognized profile.
+6. **Autonomous commit/PR shipping on authorized tasks:** User directive
+   (2026-12-19) grants autonomous judgment on splitting, committing, opening,
+   and merging routine PRs once verified, reserving manual sign-off for
+   publishing new releases, policy/licensing changes, public `build.toml`
+   presets, and destructive git actions.

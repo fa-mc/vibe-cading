@@ -15,4 +15,4 @@ After running, read the `--report` table (if requested) and the generated cross-
 
 1. Edge types, radii, and centres on each slice.
 2. Any unexpected zero-thickness wafers, missing cuts, or asymmetric features.
-3. Whether the internal Z-steps and widths match the design brief's acceptance criteria.
+3. Whether the internal Z-steps and widths match the intended geometry.

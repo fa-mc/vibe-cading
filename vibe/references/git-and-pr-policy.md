@@ -29,7 +29,7 @@ Never assume only one session is running against the checkout.
 
 ## Commits, Staging & `TODO.md`
 
-- **Git Commits:** Do not commit unless explicitly asked in the **current user prompt** (a commit request in a previous turn does not carry over). Always ask before committing unless the current turn authorizes it.
+- **Git Commits & PR Shipping:** For authorized tasks, use engineering judgment to split, commit, push, open PRs, and merge once verified — do not pause to ask for routine commit/PR steps (pause only for publishing a new release, policy/licensing changes, public `build.toml` presets, or destructive git actions).
 - **Scoped Staging:** NEVER use `git add .`, `git add -A`, or `git commit -a` unless explicitly instructed. Stage only specific paths modified for the current task (`git add <file>`) so `.env`, `print_profiles_user.json`, binaries, or parallel-stream files are never swept in.
 - **`TODO.md` Direct-Push Carve-Out:** Commits touching *only* [TODO.md](../../TODO.md) (backlog/follow-up tracking entries) push directly to `origin/main` and skip the PR cycle. To keep the primary checkout clean under the Worktree Policy, make the commit in a short-lived worktree (`git worktree add .worktrees/todo-update -b chore/todo-update`), fast-forward `main` (`git -C <primary> merge --ff-only chore/todo-update`), push `origin main`, and remove the worktree and branch. Substantive code/doc changes use the standard branch + PR flow.
 
@@ -75,12 +75,11 @@ Gated by verified merge state (not by git verb); first matching clause decides.
   2. *Out-of-scope code* (touches files unrelated to the PR's subject).
   3. *Test-surface or doc-rewrite balloon* (disproportionately dominates the PR diff).
   4. *Explicit human deferral* in the same turn ("park it" / "TODO it").
-- **PR Merge After Independent Review & Green CI (Autonomous Squash-Merge):** When an open, non-draft PR satisfies all five conditions below, complete the squash-merge autonomously without pausing for a manual GitHub click:
-  1. **Authorized scope:** implements work the human directed or approved (or an in-scope bug/CI fix). **Policy-level changes (autonomy, review gates, licensing) and releases still require explicit human sign-off before merge.**
-  2. **Fresh-context review passed:** an independent fresh-context [reviewer](../agents/reviewer.md) has reviewed the final PR diff (including any post-review or CI-fix commits) and issued `APPROVE` or `APPROVE WITH COMMENTS` with zero unresolved Blocking findings.
-  3. **Review posted to the PR:** post the independent review summary (verdict, verified checks/tests, non-blocking notes) via `gh pr review <num> --comment --body "..."`.
-  4. **All required CI checks green:** confirm every required check for `headRefOid` reports `SUCCESS` (`gh pr checks <num> --watch`), `isDraft == false`, `MERGEABLE`, and zero open human `CHANGES_REQUESTED` reviews or unresolved threads.
-  5. **Squash-merge & verify as-shipped:** run `gh pr merge <num> --squash --admin` (using admin bypass *only* to clear single-maintainer `REVIEW_REQUIRED` once conditions 1–4 hold — **never** to bypass failing CI, merge conflicts, or human change requests), verify `state == "MERGED"` via `gh pr view <num> --json state,mergedAt,mergeCommit`, sync local `main` from `origin/main` via fast-forward, remove the merged `.worktrees/<slug>` worktree (`git worktree remove .worktrees/<slug>`), and clean up verified-merged branches under Branch-Deletion Policy clause 3.
+- **Pre-PR Review & Autonomous Squash-Merge:** When an open, non-draft PR satisfies all four conditions below, complete the squash-merge autonomously without pausing for a manual GitHub click:
+  1. **Authorized scope:** implements work the human directed or approved (or an in-scope bug/CI fix). **Policy-level changes (autonomy, review gates, licensing), releases, and public `build.toml` preset registrations still require explicit human sign-off before merge.**
+  2. **Pre-PR fresh-context review (risk-tiered):** for non-trivial code, public API/contract changes, complex CAD mechanisms, or instruction-graph edits, an independent fresh-context [reviewer](../agents/reviewer.md) reviewed the local diff against `main` *before* opening the PR and issued `APPROVE` or `APPROVE WITH COMMENTS` with zero unresolved Blocking findings (skip on trivial/small fixes; no separate post-PR review pass or bot PR comment required).
+  3. **All required CI checks green:** confirm every required check for `headRefOid` reports `SUCCESS` (`gh pr checks <num> --watch`), `isDraft == false`, `MERGEABLE`, and zero open human `CHANGES_REQUESTED` reviews or unresolved threads.
+  4. **Squash-merge & verify as-shipped:** run `gh pr merge <num> --squash --admin` (using admin bypass *only* to clear single-maintainer `REVIEW_REQUIRED` once conditions 1–3 hold — **never** to bypass failing CI, merge conflicts, or human change requests), verify `state == "MERGED"` via `gh pr view <num> --json state,mergedAt,mergeCommit`, sync local `main` from `origin/main` via fast-forward, remove the merged `.worktrees/<slug>` worktree (`git worktree remove .worktrees/<slug>`), and clean up verified-merged branches under Branch-Deletion Policy clause 3.
 
 ---
 

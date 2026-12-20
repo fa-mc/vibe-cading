@@ -38,9 +38,6 @@ return result
   `TopoDS_Shape`): `solid.cut(other_solid)` works directly even when one solid
   came from `build123d` and the other from CadQuery, and `solid.to_build123d()`
   returns a native `build123d.Shape` when needed inside a `BuildPart`.
-- For visual contracts in `visual_contracts.toml`, tag `build123d` entries with
-  `backend = "build123d"` and verify with
-  `python3 vibe_cading/tools/check_visual_contract_freshness.py --backend build123d`.
 
 ## Print frame
 

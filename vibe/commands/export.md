@@ -3,14 +3,12 @@ description: List presets or export a single STEP/STL file on demand via vibe_ca
 argument-hint: [--list] | --preset <id> | <module.path.ClassName> [--format step|stl] [--out path] [--params k=v ...] [--profile name] [--check-topology]
 ---
 
-Before exporting any printable model (unless the request explicitly names a tolerance profile or filament, or targets an exempt profile-independent calibration gauge), follow the **Confirm Profile / Filament First** rule in [vibe/INSTRUCTIONS.md](../INSTRUCTIONS.md):
-
-1. List available profiles (shipped `vibe_cading/print_profiles.json` merged with resolved `print_profiles_user.json`) and check the active default (`PRINT_PROFILE` → `.env` → `fdm_standard`).
-2. Inspect the target preset (via `python3 vibe_cading/tools/export.py --list --json` or `local/presets.toml`) for any pinned `profile`/`material` parameter: `PRINT_PROFILE` governs only unpinned targets. Confirm which profile/filament to use (and whether to keep or override any pinned value via `--params profile=<name>` / `--params material=<name>`).
-3. Export the single requested artifact:
+Export the requested artifact using the active tolerance profile (`PRINT_PROFILE` → `.env` → `fdm_standard`), or the profile explicitly requested by the user:
 
 ```bash
-python3 vibe_cading/tools/export.py --profile <confirmed> $ARGUMENTS
+python3 vibe_cading/tools/export.py $ARGUMENTS
 ```
 
-Outputs default to `tmp/exports/<id_or_ClassName>.<ext>` (git-ignored) unless `--out` is passed. Never commit generated STEP/STL files.
+- Pass `--profile <name>` when the user names a specific profile/filament. Stop and ask only if the named profile does not exist in shipped `vibe_cading/print_profiles.json` or `local/print_profiles_user.json`.
+- If a target preset pins its own `profile`/`material`, note that in the summary (or override via `--params profile=<name>` if requested).
+- Report the exported path and the tolerance profile used in the delivery summary. Outputs default to `tmp/exports/<id_or_ClassName>.<ext>` (git-ignored) unless `--out` is passed; never commit generated STEP/STL files.

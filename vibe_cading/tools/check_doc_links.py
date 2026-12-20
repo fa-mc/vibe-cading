@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Validate relative file links in the project's tracked Markdown docs.
 
-The instruction graph (``vibe/INSTRUCTIONS.md``, the reviewer / reference /
-command / template files, ``README.md``, ``CONTRIBUTING.md``, the ``docs/`` tree,
-…) is dense with relative cross-references —
+The instruction graph (``vibe/INSTRUCTIONS.md``, the workflow / reviewer /
+reference / command files, ``README.md``, ``CONTRIBUTING.md``, the ``docs/``
+tree, …) is dense with relative cross-references —
 ``[docs/lego-technic.md](../docs/lego-technic.md)``,
 ``[the reviewer persona](vibe/agents/reviewer.md)``.  When a file is renamed or
 moved these silently rot; a reader following the link hits a 404.  This check
@@ -34,10 +34,7 @@ v1 strips the fragment and checks only the file's existence.  An existing
 **Why links inside code are skipped.**  Fenced code blocks (``` ``` ``` /
 ``~~~``) and inline code spans (`` `…` ``) are stripped before link extraction,
 because a Markdown renderer treats their contents as literal text, not links.
-This is not a convenience hack: ``vibe/references/step-and-validation.md``
-documents the visual-contract embed syntax inside a ```` ```markdown ```` fence
-(``![…](../../visual_contracts/2026-MM-DD-task-slug…svg)`` — a placeholder, not
-a real file), and inline-code examples such as ``` `![…](<filename>)` ``` are
+Inline-code and fenced-block examples such as ``` `![…](<filename>)` ``` are
 syntax *documentation*, not navigation, so a correct Markdown link parser must
 not treat them as links.
 
@@ -79,21 +76,18 @@ _INLINE_LINK_RE = re.compile(r"!?\[(?:[^\]]*)\]\(([^)]*)\)")
 _TITLE_SUFFIX_RE = re.compile(r"""\s+["'].*$""")
 
 # An angle-bracketed *fill-in token* — ``<task-slug>``, ``<YYYY-MM-DD>``,
-# ``<slug>``, ``<filename>``.  This is the project-wide template-placeholder
-# convention (used throughout vibe/templates/ and docs/templates/): a target
-# such as ``../../visual_contracts/<YYYY-MM-DD>-<task-slug>_design_iso_ne.svg``
-# is a scaffold to be filled in, NOT a real on-disk path.  The token's inner
-# text is a bare identifier — letters / digits / ``-`` / ``_`` only — which is
-# what distinguishes a placeholder from a genuine CommonMark angle-bracket link
+# ``<slug>``, ``<filename>``.  This is the project-wide placeholder convention:
+# a target such as ``docs/<YYYY-MM-DD>-<task-slug>.md`` is a scaffold to be
+# filled in, NOT a real on-disk path.  The token's inner text is a bare
+# identifier — letters / digits / ``-`` / ``_`` only — which is what
+# distinguishes a placeholder from a genuine CommonMark angle-bracket link
 # whose inner text is a real path (``<my file.md>`` contains ``.`` and a space,
-# ``<dir/sub>`` contains ``/``).  A grep confirmed every ``<…>``-bearing link
-# target in the live docs is such a placeholder.
+# ``<dir/sub>`` contains ``/``).
 _PLACEHOLDER_TOKEN_RE = re.compile(r"<[A-Za-z0-9][A-Za-z0-9_-]*>")
 
 # HTML comments are not rendered, so any ``[x](y)`` inside ``<!-- … -->`` is not
 # a live link.  Matched non-greedily across lines (``re.DOTALL``) and blanked
-# before link extraction — e.g. the optional-extra-views example in
-# vibe/templates/_template_design.md lives inside such a comment.
+# before link extraction.
 _HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 
 
@@ -169,11 +163,8 @@ def _strip_code(text: str) -> str:
     ``~~~``), inline code spans (`` `…` ``) and HTML comments (``<!-- … -->``)
     as non-link text, so any ``[x](y)`` inside them is NOT a link.  We replace
     those regions with blank lines / spaces (preserving line numbering for
-    accurate reporting) before extracting links.  This is what prevents the
-    documented embed-syntax examples in ``vibe/references/step-and-validation.md``
-    and the commented optional-view example in
-    ``vibe/templates/_template_design.md`` from being mis-read as broken links
-    (see the module docstring).
+    accurate reporting) before extracting links, preventing syntax examples
+    and commented links from being mis-read as broken links.
     """
     text = _blank_html_comments(text)
     lines = text.splitlines()

@@ -78,7 +78,7 @@ For cam_lift = 2.5 mm and 72 steps (Δθ = 5°): Δz_max ≈ 0.22 mm — within 
 **Fix:**
 1. **Anchor the sketch/workplane at the far end, or extrude a negative amount.** `cq.Workplane("XY", origin=(0, 0, z_entry - depth)).circle(r).extrude(depth)` puts the solid in `[z_entry - depth, z_entry]`. Confirm *which side of the entry face the solid lands on*.
 2. **Cross-check the sibling branch.** Where one method builds the same recess two ways, the recess body must occupy the **same side of the entry face in both**, whatever primitive builds it (`extrude`, `loft`, revolve).
-3. **Assert WHERE the recess is, not merely THAT it exists.** A recess on the wrong side still has the right radius and volume — only its position is wrong (*A Check That Cannot Fail Is Not A Check*, [vibe/INSTRUCTIONS.md](../INSTRUCTIONS.md) §4). Probe a location only correct geometry can occupy (e.g. bbox `zmax <= eps` on `.solid`; recess-annulus probe on `.to_cutter()` to avoid coupling to `_THROUGH_OVERCUT`).
+3. **Assert WHERE the recess is, not merely THAT it exists.** A recess on the wrong side still has the right radius and volume — only its position is wrong (*Falsifiable, Empirical Evidence*, [vibe/INSTRUCTIONS.md](../INSTRUCTIONS.md) §3). Probe a location only correct geometry can occupy (e.g. bbox `zmax <= eps` on `.solid`; recess-annulus probe on `.to_cutter()` to avoid coupling to `_THROUGH_OVERCUT`).
 
 *(Triggering incident: `CounterboreHole` in `vibe_cading/mechanical/holes.py` carried this twice independently — in `.solid` and `.to_cutter()` — shifting `ToleranceGauge` by 246.58 mm³; guarded now in `tests/test_cutter_overcut.py`.)*
 
@@ -112,7 +112,7 @@ For cam_lift = 2.5 mm and 72 steps (Δθ = 5°): Δz_max ≈ 0.22 mm — within 
 
 When a reference (STL, STEP, drawing) contains **N physically distinct parts** (e.g. two plates and a ring, or a case top and bottom), implement each part as its own class with its own `.solid` property. A wrapper or assembly class may compose them, but individual parts must be independently buildable and exportable via `vibe_cading/tools/export.py` (or presets in `build.toml` / `local/presets.toml`).
 
-Never merge distinct parts into one monolithic `_build()` method. Even if a reference arrives as a single pre-assembled mesh/STL, identify the logical part boundaries in the design brief and implement each part as a separate class.
+Never merge distinct parts into one monolithic `_build()` method. Even if a reference arrives as a single pre-assembled mesh/STL, identify the logical part boundaries up front and implement each part as a separate class.
 
 ---
 
@@ -120,7 +120,7 @@ Never merge distinct parts into one monolithic `_build()` method. Even if a refe
 
 When generating gauge blocks, parameter sweeps, or test fits to dial in tolerances:
 - **Minimize Material Waste:** Make parts as compact as physically possible. Pack holes tightly, use thin walls, and apply the minimum necessary extrusion depth.
-- **Explicit Labeling:** Etch or extrude variant labels (e.g. `"4.60"`) directly onto the part (in CadQuery, via `cq_utils.engraved_labels(...)` / `cq.Workplane.text()`). Group all text into a single unioned string before `.cut()` / `.union()` to avoid stalling OCCT. Expose `labels: bool = True` and register visual contracts with `labels = false` (see [vibe/references/step-and-validation.md](step-and-validation.md)).
+- **Explicit Labeling:** Etch or extrude variant labels (e.g. `"4.60"`) directly onto the part (in CadQuery, via `cq_utils.engraved_labels(...)` / `cq.Workplane.text()`). Group all text into a single unioned string before `.cut()` / `.union()` to avoid stalling OCCT, and expose `labels: bool = True` so tests can suppress host-dependent font geometry when needed.
 
 ---
 

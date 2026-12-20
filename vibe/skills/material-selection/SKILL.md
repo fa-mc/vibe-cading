@@ -18,8 +18,9 @@ Feed the selected material's DfAM deltas forward into
   creep viability, enclosure/nozzle requirements, DfAM limits, and fit profile).
 - When reviewing or changing the filament on an existing part — especially if
   operating temperature, load type, outdoor exposure, or chemical contact changed.
-- Before exporting a printable model when confirming the filament and active
-  `ToleranceProfile` key (see [`vibe/INSTRUCTIONS.md`](../../INSTRUCTIONS.md) §6).
+- When mapping an explicit filament request to an active or calibrated
+  `ToleranceProfile` key before export (see [`vibe/INSTRUCTIONS.md`](../../INSTRUCTIONS.md) §5;
+  routine exports default to the active profile without pausing).
 
 Not for: resin (SLA/MSLA), SLS, or CNC-machined stock — their material grades,
 anisotropy, and tolerance models differ (though `ToleranceProfile` still carries
@@ -40,7 +41,7 @@ an unstated input.
 | `flex_required` | Elastic compliance or shock/gasket function needed (optionally note target Shore hardness or deflection) | `false` (`true` / `false`) |
 | `nozzle_hardness` | Installed extruder nozzle material | `brass` (`brass` / `hardened` — e.g. hardened steel, carbide, ruby/diamond-tipped) |
 | `enclosure_available` | Enclosed print chamber (passive or actively heated), plus fume ventilation/filtration note | `false` (`true` / `false`) |
-| `profile` / filament | Active `ToleranceProfile` key or requested filament name | Confirm before export; shipped keys in [`vibe_cading/print_profiles.json`](../../../vibe_cading/print_profiles.json): `fdm_standard`, `petg`, `resin_precise`, `cnc` |
+| `profile` / filament | Active `ToleranceProfile` key or requested filament name | Default to active profile (`PRINT_PROFILE` → `.env` → `fdm_standard`) and state it in the summary; ask only if an explicit filament has no matching key. Shipped keys in [`vibe_cading/print_profiles.json`](../../../vibe_cading/print_profiles.json): `fdm_standard`, `petg`, `resin_precise`, `cnc` |
 
 Fit clearances do **not** come from material property tables — they come from
 the project's tolerance model ([`docs/print-tolerances.md`](../../../docs/print-tolerances.md),

@@ -2,7 +2,7 @@
 description: Initialize the local workspace (tmp/, local/print_profiles_user.json, .env)
 ---
 
-Perform the workspace initialization steps documented in `vibe/INSTRUCTIONS.md` under "Workspace Initialization":
+Perform the workspace initialization steps documented in `vibe/INSTRUCTIONS.md` §5 (*Workspace Init*):
 
 1. Ensure the git-ignored directory `tmp/` exists in the active worktree (create it if missing).
 2. Non-secret user files (`print_profiles_user.json`, `presets.toml`) live in git-ignored `<primary_checkout_root>/local/` (shared across all linked `.worktrees/<slug>` worktrees without symlinks and visible inside Docker bind-mounts). If `<primary_root>/local/print_profiles_user.json` does not exist (and no legacy/XDG file is already in use), copy `print_profiles.json.example` to `<primary_root>/local/print_profiles_user.json` without overwriting any existing calibrated profile.

@@ -7,7 +7,7 @@ printable part. Property ranges and rule IDs refer to
 
 Every check follows the same two rules as
 [`dfam-fdm` verification](../../dfam-fdm/references/verification.md) (and
-[`vibe/INSTRUCTIONS.md`](../../../INSTRUCTIONS.md) §4):
+[`vibe/INSTRUCTIONS.md`](../../../INSTRUCTIONS.md) §3):
 
 - **State the falsifier.** Each check names the achievable result that means the
   material selection fails. A check with no achievable failing result is not
@@ -134,7 +134,7 @@ agent, blend, or continuous immersion is involved):
 Verify fit clearances trace cleanly to the right `ToleranceProfile` key for the
 selected process and filament:
 
-1. Resolve the confirmed profile key against
+1. Resolve the active or requested profile key against
    [`vibe_cading/print_profiles.json`](../../../../vibe_cading/print_profiles.json)
    merged with the resolved `local/print_profiles_user.json` (shipped keys:
    `fdm_standard`, `petg`, `resin_precise`, `cnc`).

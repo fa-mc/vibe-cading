@@ -16,8 +16,17 @@ section to the new version and date.
 ## [Unreleased]
 
 ### Added
+- **Standalone part-design workflow (`vibe/workflows/design-part.md`):** lightweight end-user workflow tailored for non-professional makers — fast plain-language intent alignment (at most 1–3 questions + optional quick annotated 2D SVG draft), autonomous design/build applying `vibe/skills/*` with zero mid-build HITL, and active-profile delivery with a brief assumptions note.
 - **3-piece modular scale RC wheel architecture (`vibe_cading/rc/wheels/`, `0.7.2`):** added `ModularRcWheel`, `WheelCore`, `WheelFaceplate`, `MeshFaceplate`, `MonsterBeetleFaceplate`, and `assemble_modular` (flat-backed swappable decorative faceplates with toggleable `center_hole`: open wrench bore or support-free 45°-vaulted closed hubcap clearing the M4 locknut and stub axle), alongside the unchanged 2-piece basher `RcWheel` / `WheelRim` / `MonsterBeetleFace` option (shared internally via `_barrel_shell.py`).
 - **5-lug metric hub standard (`Basher5BoltInterface`, `"basher_5bolt"`):** 5× M3 pattern on a `22.0 mm` BCD with a 5-lobe torque clutch and coplanar 12/14 mm hex support, supported polymorphically across both basher and modular wheel builds (plus generalized `_build_n_lobe_prism`, exact 2D `_min_distance_point_to_hex`, and open-bore recessed-bolt guardrails).
+
+### Changed
+- **Streamlined agent instructions & pre-PR review (`vibe/INSTRUCTIONS.md`, `docs/agentic-workflow.md`, `vibe/agents/reviewer.md`, `vibe/references/`):** trimmed cold-start instructions roughly in half, separated end-user part design from repo development, moved independent fresh-context review to risk-tiered pre-PR local diffs (narrowed to what CI cannot catch, skipping redundant post-PR reviews), demoted `render_png.py` / `render_3d.py` previews from mandatory standing checks to on-demand tools, and switched model exports to default cleanly to the active tolerance profile with a delivery-summary mention.
+- **CI consolidation (`.github/workflows/ci.yml`):** moved `check_reference_conformance.py` into `ci/test` and retired the separate `build-and-contracts` runner job.
+
+### Removed
+- **Breaking (`0.8.0`):** retired byte-pinned visual contracts (`visual_contracts/`, `visual_contracts.toml`, `vibe_cading/tools/check_visual_contract_freshness.py`, `tests/tools/test_visual_contract_freshness.py`, and the `Contract` entry from `vibe_cading/engine_api.json`).
+- Retired formal design-brief and requirements templates (`vibe/templates/_template_design.md`, `vibe/templates/_template_requirements.md`, `docs/templates/design-brief-template.md`).
 
 ## [0.7.1] - 2026-12-19
 

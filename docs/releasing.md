@@ -85,7 +85,7 @@ A **GitHub Actions release workflow** (`.github/workflows/release.yml`, added wi
 wiring step) automates build + publish; a human only bumps the version and pushes the tag.
 
 **Before merging the release PR, run the reference-doc freshness sweep** (see
-*Reference-Doc Freshness* in [`vibe/INSTRUCTIONS.md`](../vibe/INSTRUCTIONS.md)): run
+*Docs, API Artifact & Licensing* in [`vibe/INSTRUCTIONS.md`](../vibe/INSTRUCTIONS.md) §5): run
 `python3 vibe_cading/tools/check_doc_links.py` (the link/path gate, also enforced in CI)
 **and** review the reference docs (`docs/lego-technic.md`, `docs/print-tolerances.md`,
 `docs/screws.md`, and the `README.md` dimension/path tables) against current code for
