@@ -11,8 +11,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-import cadquery as cq
-
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.print_settings import ProfileSpec, resolve_profile
 from vibe_cading.protocols import AssemblyPiece
@@ -72,26 +71,31 @@ class HeatSetInsert:
             constructor-driven (top_diameter / bot_diameter / depth).
         """
         resolve_profile(profile)
-        # Tapered loft for the insert
-        pocket = (
-            cq.Workplane("XY")
-            .circle(self.r_top)
-            .workplane(offset=-self.depth)
-            .circle(self.r_bot)
-            .loft()
-        )
+        bd = require_build123d("HeatSetInsert")
+        align = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
+        # Tapered cone (or straight cylinder if top == bot) spanning [-depth, 0].
+        with bd.BuildPart() as bp:
+            if abs(self.r_top - self.r_bot) < 1e-9:
+                with bd.Locations((0.0, 0.0, -self.depth)):
+                    bd.Cylinder(radius=self.r_top, height=self.depth, align=align)
+            else:
+                with bd.Locations((0.0, 0.0, -self.depth)):
+                    bd.Cone(
+                        bottom_radius=self.r_bot,
+                        top_radius=self.r_top,
+                        height=self.depth,
+                        align=align,
+                    )
+            if self.through_hole:
+                # Add an arbitrarily deep cylinder below it for the screw shaft clearance.
+                with bd.Locations((0.0, 0.0, -(self.depth + self._THROUGH_SHAFT_LENGTH))):
+                    bd.Cylinder(
+                        radius=self.clearance_diameter / 2.0,
+                        height=self._THROUGH_SHAFT_LENGTH,
+                        align=align,
+                    )
 
-        if self.through_hole:
-            # Add an arbitrarily deep cylinder below it for the screw shaft clearance
-            shaft = (
-                cq.Workplane("XY")
-                .transformed(offset=cq.Vector(0, 0, -self.depth))
-                .circle(self.clearance_diameter / 2.0)
-                .extrude(-self._THROUGH_SHAFT_LENGTH)
-            )
-            pocket = pocket.union(shaft)
-
-        return Solid.from_native(pocket)
+        return Solid.from_native(bp)
 
     # --- Standard Presets ---
 

@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-import cadquery as cq
-
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.print_settings import ProfileSpec, resolve_profile
 from vibe_cading.protocols import AssemblyPiece
@@ -51,18 +50,20 @@ class DovetailJoint:
         """Generates the male dovetail pin."""
         nh = self.neck_width / 2.0
         th = self.tail_width / 2.0
-
-        profile = (
-            cq.Workplane("XY")
-            .moveTo(-nh, -overlap)
-            .lineTo(nh, -overlap)
-            .lineTo(nh, 0.0)
-            .lineTo(th, self.depth)
-            .lineTo(-th, self.depth)
-            .lineTo(-nh, 0.0)
-            .close()
-        )
-        return Solid.from_native(profile.extrude(self.length))
+        pts = [
+            (-nh, -overlap),
+            (nh, -overlap),
+            (nh, 0.0),
+            (th, self.depth),
+            (-th, self.depth),
+            (-nh, 0.0),
+        ]
+        bd = require_build123d("DovetailJoint")
+        with bd.BuildPart() as bp:
+            with bd.BuildSketch(bd.Plane.XY):
+                bd.Polygon(*pts, align=None)
+            bd.extrude(amount=self.length)
+        return Solid.from_native(bp)
 
     def to_cutter(self, profile: ProfileSpec = None) -> Solid:
         """Generates the female dovetail socket as a cutting tool.
@@ -81,18 +82,20 @@ class DovetailJoint:
         nh = (self.neck_width / 2.0) + self.clearance
         th = (self.tail_width / 2.0) + self.clearance
         d = self.depth + self.clearance
-
-        socket = (
-            cq.Workplane("XY")
-            .moveTo(-nh, -overlap)
-            .lineTo(nh, -overlap)
-            .lineTo(nh, 0.0)
-            .lineTo(th, d)
-            .lineTo(-th, d)
-            .lineTo(-nh, 0.0)
-            .close()
-        )
-        return Solid.from_native(socket.extrude(self.length))
+        pts = [
+            (-nh, -overlap),
+            (nh, -overlap),
+            (nh, 0.0),
+            (th, d),
+            (-th, d),
+            (-nh, 0.0),
+        ]
+        bd = require_build123d("DovetailJoint.to_cutter")
+        with bd.BuildPart() as bp:
+            with bd.BuildSketch(bd.Plane.XY):
+                bd.Polygon(*pts, align=None)
+            bd.extrude(amount=self.length)
+        return Solid.from_native(bp)
 
     @property
     def solid(self) -> Solid:
@@ -114,15 +117,13 @@ class DovetailJoint:
             length=10.0, clearance=0.1,
         )
 
-        base = Solid.from_native(
-            cq.Workplane("XY").rect(20, 10).extrude(10).translate((0, -5, 0))
-        )
+        bd = require_build123d("DovetailJoint.demo")
+        align = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
+        base = Solid.from_native(bd.Pos(0.0, -5.0, 0.0) * bd.Box(20.0, 10.0, 10.0, align=align))
         pin = joint.male(overlap=2.0)
         male_part = base.union(pin)
 
-        receiver = Solid.from_native(
-            cq.Workplane("XY").rect(20, 10).extrude(10).translate((0, 5, 0))
-        )
+        receiver = Solid.from_native(bd.Pos(0.0, 5.0, 0.0) * bd.Box(20.0, 10.0, 10.0, align=align))
         socket = joint.to_cutter()
         female_part = receiver.cut(socket)
 

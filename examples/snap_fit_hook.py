@@ -17,7 +17,7 @@ Outputs (under ``examples/build/snap_fit_hook/``):
 """
 from pathlib import Path
 
-import cadquery as cq
+import build123d as bd
 
 from vibe_cading.geometry import Solid
 from vibe_cading.mechanical.joints.snap_fit import CantileverSnapFit
@@ -35,7 +35,12 @@ if __name__ == "__main__":
     # (_CUTTER_ENTRY_OVERLAP = 1.0) automatically punches through
     # the host's bottom face (Z=0) so the cavity opens cleanly.
     host = Solid.from_native(
-        cq.Workplane("XY").box(10, 10, 16, centered=(True, True, False))
+        bd.Box(
+            10.0,
+            10.0,
+            16.0,
+            align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN),
+        )
     ).cut(joint.to_cutter())
 
     # Output goes under examples/build/<name>/ (gitignored — see .gitignore).

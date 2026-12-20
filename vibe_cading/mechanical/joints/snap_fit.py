@@ -4,8 +4,7 @@ from __future__ import annotations
 
 import math
 
-import cadquery as cq
-
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.print_settings import ProfileSpec, resolve_profile
 from vibe_cading.protocols import AssemblyPiece
@@ -79,13 +78,12 @@ class CantileverSnapFit:
             (0, self.length + h_insertion),                  # Back top (straight column)
         ]
 
-        hook = (
-            cq.Workplane("XZ")
-            .polyline(pts)
-            .close()
-            .extrude(self.width / 2.0, both=True)
-        )
-        return Solid.from_native(hook)
+        bd = require_build123d("CantileverSnapFit")
+        with bd.BuildPart() as bp:
+            with bd.BuildSketch(bd.Plane.XZ):
+                bd.Polygon(*pts, align=None)
+            bd.extrude(amount=self.width / 2.0, both=True)
+        return Solid.from_native(bp)
 
     def to_cutter(self, profile: ProfileSpec = None) -> Solid:
         """Returns the cutting cavity to receive the cantilever hook.
@@ -130,13 +128,12 @@ class CantileverSnapFit:
             (back_x, top_z),
         ]
 
-        cavity = (
-            cq.Workplane("XZ")
-            .polyline(pts)
-            .close()
-            .extrude((self.width / 2.0) + self.clearance, both=True)
-        )
-        return Solid.from_native(cavity)
+        bd = require_build123d("CantileverSnapFit.to_cutter")
+        with bd.BuildPart() as bp:
+            with bd.BuildSketch(bd.Plane.XZ):
+                bd.Polygon(*pts, align=None)
+            bd.extrude(amount=(self.width / 2.0) + self.clearance, both=True)
+        return Solid.from_native(bp)
 
     @property
     def solid(self) -> Solid:
@@ -154,10 +151,15 @@ class CantileverSnapFit:
         male_hook = joint.male()
 
         # Create a base block and cut the female cavity into it
+        bd = require_build123d("CantileverSnapFit.demo")
         female_base = Solid.from_native(
-            cq.Workplane("XY").box(
-                10, 10, 20, centered=(False, True, False)
-            ).translate((-4, 0, 0))
+            bd.Pos(-4.0, 0.0, 0.0)
+            * bd.Box(
+                10.0,
+                10.0,
+                20.0,
+                align=(bd.Align.MIN, bd.Align.CENTER, bd.Align.MIN),
+            )
         )
         female_cut = female_base.cut(joint.to_cutter())
 

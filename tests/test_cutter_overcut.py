@@ -28,7 +28,6 @@ they too declare a documented ``_THROUGH_OVERCUT`` policy.
 
 from __future__ import annotations
 
-import cadquery as cq
 import pytest
 
 from vibe_cading.geometry import Solid
@@ -37,6 +36,7 @@ from vibe_cading.mechanical.holes import (
     CaptiveNutPocket,
     ClearanceHole,
     CounterboreHole,
+    Keyhole,
     SlottedHole,
     TaperedHole,
     TeardropHole,
@@ -153,8 +153,13 @@ def test_counterbore_hole_to_cutter_cylinder_head_sinks_into_part():
     z_recess = -tol.free.axial
     probe_z = z_recess - hole.head_depth / 2.0
 
-    probe = Solid.from_native(
-        cq.Workplane("XY", origin=(mid_r, 0, probe_z)).box(0.2, 0.2, 0.2)
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+    from OCP.gp import gp_Pnt
+
+    probe = Solid(
+        BRepPrimAPI_MakeBox(
+            gp_Pnt(mid_r - 0.1, -0.1, probe_z - 0.1), 0.2, 0.2, 0.2
+        ).Shape()
     )
     hit = probe.intersect(cutter)
     assert hit.solid_count > 0, (
@@ -187,6 +192,15 @@ def test_tapered_hole_through_overcut():
 def test_teardrop_hole_through_overcut():
     """``TeardropHole`` builds a valid teardrop cutter extending past both faces."""
     hole = TeardropHole(diameter=3.2, depth=5.0)
+    assert hole._THROUGH is True
+    zmin, zmax = _bbox_z(hole.to_cutter())
+    assert zmax >= _THROUGH_OVERCUT - _BBOX_EPS
+    assert zmin <= -hole.depth - _THROUGH_OVERCUT + _BBOX_EPS
+
+
+def test_keyhole_through_overcut():
+    """``Keyhole`` builds a valid keyhole cutter extending past both faces."""
+    hole = Keyhole(head_diameter=5.5, shaft_diameter=3.2, length=4.0, depth=5.0)
     assert hole._THROUGH is True
     zmin, zmax = _bbox_z(hole.to_cutter())
     assert zmax >= _THROUGH_OVERCUT - _BBOX_EPS
@@ -237,6 +251,7 @@ def test_captive_nut_pocket_blind_no_overcut():
         SlottedHole,
         TaperedHole,
         TeardropHole,
+        Keyhole,
         CaptiveNutPocket,
     ],
     ids=lambda c: c.__name__,

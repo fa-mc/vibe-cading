@@ -4,8 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-import cadquery as cq
-
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 
 
@@ -55,18 +54,21 @@ class ZipTieAnchor:
             (sw, 0),       # Inner bottom right
         ]
         
-        anchor = (
-            cq.Workplane("XZ")
-            .polyline(pts)
-            .close()
-            .extrude(self.width / 2, both=True)
-        )
-        
-        # Bevel the outer top edges 
-        try:
-            # We want to fillet only the top edges
-            anchor = anchor.edges(">Z").fillet(self.bridge_thickness * 0.45)
-        except Exception:
-            pass # Failsafe
-            
-        return Solid.from_native(anchor)
+        bd = require_build123d("ZipTieAnchor")
+        with bd.BuildPart() as bp:
+            with bd.BuildSketch(bd.Plane.XZ):
+                bd.Polygon(*pts, align=None)
+            bd.extrude(amount=self.width / 2.0, both=True)
+            try:
+                top_edges = [
+                    e
+                    for e in bp.part.edges()
+                    if abs(e.bounding_box().min.Z - h) < 1e-4
+                    and abs(e.bounding_box().max.Z - h) < 1e-4
+                ]
+                if top_edges:
+                    bd.fillet(top_edges, radius=self.bridge_thickness * 0.45)
+            except Exception:
+                pass  # Failsafe
+
+        return Solid.from_native(bp)

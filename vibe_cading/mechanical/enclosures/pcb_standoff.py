@@ -5,8 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import List, Tuple
 
-import cadquery as cq
-
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.print_settings import ProfileSpec, resolve_profile
 
@@ -33,21 +32,21 @@ class PcbStandoffs:
         if not self.positions:
             return Solid.empty()
 
-        # Create the base pillars
-        result = cq.Workplane("XY").pushPoints(self.positions).circle(self.outer_diameter / 2).extrude(self.height)
+        # Create the base pillars natively in build123d.
+        bd = require_build123d("PcbStandoffs")
+        align = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
+        with bd.BuildPart() as bp:
+            with bd.Locations([(x, y, 0.0) for x, y in self.positions]):
+                bd.Cylinder(radius=self.outer_diameter / 2.0, height=self.height, align=align)
+        result = Solid.from_native(bp)
 
         from vibe_cading.mechanical.holes import ClearanceHole
         prof = resolve_profile(self.profile)
 
-        # hole_diameter is already the intended size including clearances for pilot.
-        # But we create a ClearanceHole going down into the standoff.
-        # It's at Z=self.height.
+        # ClearanceHole points into -Z and bakes its own through-hole overcut.
         hole_def = ClearanceHole(self.hole_diameter, self.hole_depth, prof)
-        # Note: the ClearanceHole points into -Z.
-        # Translate to height and apply at all positions
-        # ClearanceHole bakes its own through-hole overcut (100 mm) per class.
-        hole_cutter = hole_def.to_cutter().translate((0, 0, self.height)).to_cadquery()
+        hole_cutter = hole_def.to_cutter().translate((0.0, 0.0, self.height))
 
         for pos in self.positions:
-            result = result.cut(hole_cutter.translate((pos[0], pos[1], 0)))
-        return Solid.from_native(result)
+            result = result.cut(hole_cutter.translate((pos[0], pos[1], 0.0)))
+        return result
