@@ -159,8 +159,8 @@ circular holes **and** non-circular pockets / teardrop apexes). Measure:
 ## SC5 — Kinematic / load-axis check (rules ST1, ST3, ST8, ST10)
 
 Validate load transfer *functionally*, never from silhouette or static shape
-(see vibe-cading [`vibe/INSTRUCTIONS.md`](../../../INSTRUCTIONS.md) §4,
-*Functional Claims Need Kinematic Evidence*):
+(see vibe-cading [`vibe/INSTRUCTIONS.md`](../../../INSTRUCTIONS.md) §3,
+*Kinematic Checks for Mechanisms*):
 
 1. **Print-frame load-axis angle:** transform the part into the print frame (`+Z`
    build direction, bed at `Z = 0`). For every primary load case, compute the

@@ -1,7 +1,6 @@
 # Reference conformance contracts.
 #
-# Sibling of `visual_contracts.toml`. That file pins "committed == regenerable";
-# this one pins "our model == the reference, EXCEPT where we say otherwise".
+# Pins "our model == the reference, EXCEPT where we say otherwise".
 #
 # Why this file exists
 # --------------------

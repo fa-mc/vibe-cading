@@ -9,9 +9,7 @@ README wraps each ``sample-<name>.png`` thumbnail in a link to ``sample-<name>.s
 
 **These assets are decorative and regenerate-on-demand.** VTK/OCCT tessellation is
 host-dependent, so they are NOT byte-reproducible across machines (same class of
-drift as ``cq.Workplane.text()`` glyphs). Do **not** register them in
-``visual_contracts.toml`` / the CI visual-contract freshness gate — that gate is for
-the byte-reproducible orthographic SVGs only; pointing it at these would false-fail.
+drift as ``cq.Workplane.text()`` glyphs).
 
 The renderer uses VTK, which ships with CadQuery, so this tool adds no extra runtime
 dependency. The optional content-crop uses Pillow if importable and is skipped

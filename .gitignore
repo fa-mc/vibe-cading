@@ -18,7 +18,6 @@ examples/build/
 *.stp
 *.step
 *.svg
-!visual_contracts/*.svg
 !docs/design_plans/*_preview_*.svg
 !tests/fixtures/*.svg
 # curated README gallery meshes — linked from the thumbnails so GitHub's native

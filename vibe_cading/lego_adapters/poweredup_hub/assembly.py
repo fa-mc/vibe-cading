@@ -3,21 +3,11 @@
 """Combined Housing + Cover seated view -- a cross-class composition.
 
 Per this project's *Assembly modules* convention (see
-``vibe/INSTRUCTIONS.md``), a demonstration spanning more than one class belongs in a
-module-level ``assemble()`` function, viewable via::
+``vibe/references/viewer-and-demos.md``), a demonstration spanning more than
+one class belongs in a module-level ``assemble()`` function, viewable via::
 
     python3 vibe_cading/tools/render_3d.py --assembly \\
         vibe_cading.lego_adapters.poweredup_hub.assembly
-
-This is **not** a registrable ``visual_contracts.toml`` row -- the freshness
-checker's ``VisualContract`` regenerates a single class's ``.solid`` via
-:func:`vibe_cading.tools.preview.export_previews`, which has no concept of a
-cross-class composition. The combined seated view is still generated (per
-the design brief's *Visual contracts* section) via a one-off developer probe
-that reuses this module's own placement, then committed as an
-**unregistered, illustrative** contract -- exactly as the design-stage probe
-it replaces was. Flagged in the design brief's Implementation Status as a
-pre-existing tooling gap, not a regression introduced here.
 
 **Both parts shown** -- an earlier version omitted
 :class:`~vibe_cading.lego_adapters.poweredup_hub.housing.PoweredUpHubHousing`

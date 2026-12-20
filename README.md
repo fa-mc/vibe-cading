@@ -149,7 +149,7 @@ in its own virtual environment or Docker stage:
 
 ```bash
 # Clean zero-CadQuery build123d environment (runs Solid, tools, MCP, CableClip):
-# Pin build123d==0.12.0 for OCCT 7.9 ABI visual-contract parity (or use the
+# Pin build123d==0.12.0 for OCCT 7.9 ABI parity (or use the
 # pyproject.toml [build123d] extra range `build123d>=0.12,<1.0`).
 pip install --no-deps vibe_cading
 pip install "build123d==0.12.0"
@@ -209,6 +209,7 @@ The `free` and `press` defaults work for most FDM printers out of the box.
 | Drive the engine from an MCP client | [docs/mcp.md](docs/mcp.md) |
 | Render shaded PNG sheets & offline 3D HTML/GLB previews | [docs/viewer.md](docs/viewer.md) |
 | Browse tool-agnostic CAD/DfAM engineering skills | [vibe/skills/](vibe/skills/) |
+| Design a 3D part with an AI agent (lightweight intake & 2D draft) | [vibe/workflows/design-part.md](vibe/workflows/design-part.md) |
 | Understand the agentic workflow | [docs/agentic-workflow.md](docs/agentic-workflow.md) |
 | **Onboard an AI coding agent** | **[AGENTS.md](AGENTS.md)** → [vibe/INSTRUCTIONS.md](vibe/INSTRUCTIONS.md) |
 

@@ -332,4 +332,4 @@ reported — that is C1's job.
 **C6 — fits.** In vibe-cading, `a.intersect(b).volume` on `Solid` (or
 `a.intersect(b).val().Volume()` for raw `Workplane`s / `a.intersect(b).Volume()`
 for `Shape`s) seated (expect ≈ 0) and along the removal path (expect > 0), per
-the kinematic-evidence rule in `vibe/INSTRUCTIONS.md` §4.
+the kinematic-evidence rule in `vibe/INSTRUCTIONS.md` §3.

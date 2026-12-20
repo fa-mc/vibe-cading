@@ -2,9 +2,8 @@
 
 """Check registered components against their reference geometry.
 
-Sibling of ``check_visual_contract_freshness.py``: that one enforces
-``committed == regenerable``; this one enforces ``model == reference, except
-where declared``.
+Enforces ``model == reference, except where declared`` against
+``reference_contracts.toml``.
 
 The point is *per-component* conformance with **intent attached**. A whole-part
 similarity figure conflates unintended drift, deliberate deviation and

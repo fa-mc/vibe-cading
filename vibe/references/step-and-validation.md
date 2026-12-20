@@ -1,45 +1,12 @@
-# Reference: Visual Contracts, Previews & STEP Reverse-Engineering
+# Reference: Orthographic Previews & STEP Reverse-Engineering
 
-Read this reference before creating or updating a CAD visual contract, comparing a model against a reference drawing or image, or reverse-engineering a STEP/STL file. Core validation invariants live in [vibe/INSTRUCTIONS.md](../INSTRUCTIONS.md) §4.
-
----
-
-## Visual Contract SVGs (Optional for New Parts; CI-Enforced for Existing Contracts)
-
-Existing git-tracked SVGs registered in [visual_contracts.toml](../../visual_contracts.toml) remain **CI-enforced** via `check_visual_contract_freshness.py` so historical models stay protected against silent geometry drift. Adding **new** visual-contract SVGs is **optional** for both Track 2 and Track 3 parts (use headless shaded PNG contact sheets via `render_png.py --sheet` as the default visual check, and commit a visual contract only when byte-pinned HLR regression coverage is specifically desired).
-
-**Naming and location (when adding or updating a contract).** Place the SVG in `visual_contracts/`:
-- `visual_contracts/<YYYY-MM-DD>-<task-slug>_design_iso_ne.svg` — primary view.
-- `visual_contracts/<YYYY-MM-DD>-<task-slug>_design_top.svg` — optional (encouraged for hole-pattern or asymmetric geometry).
-- `visual_contracts/<YYYY-MM-DD>-<task-slug>_design_front.svg` — optional (encouraged for asymmetric profiles).
-
-These SVGs are **git-tracked** (~20–165 KB each after 3 dp coordinate rounding in `vibe_cading/tools/preview.py`).
-
-**Axis-orientation grounding.** Whenever you assert a coordinate convention ("holes parallel to X", "mating face is +Z"), cite a specific **visual** source (drawing, photograph, reference figure, STEP coordinate metadata) and verify by re-reading it that it actually constrains orientation. Dimensional tables generally do **not** constrain axis orientation. For square, cylindrical, or symmetric parts where orientation is genuinely arbitrary, state that explicitly and choose the conventional viewing orientation a contributor would expect (e.g. beam laid flat → holes vertical along Z) rather than dressing an arbitrary choice as domain-faithful.
-
-**Generation mechanism:**
-- **(a) Class already exists:** run `python3 vibe_cading/tools/preview.py <module.path.Class> --params <key=value>... --views iso_ne` and copy the SVG from `tmp/preview/` to `visual_contracts/`.
-- **(b) Class does not exist yet:** write a `tmp/visualise_<task-slug>.py` probe constructing the proposed geometry (in CadQuery or `build123d`), export the canonical pure-OCP HLR iso-projection SVG via `Solid.from_native(obj).export_svg(svg_path, projection_dir="iso_ne")`, copy to `visual_contracts/`, and delete the probe afterward.
-
-**Embedding in a Track 3 design brief (when used):**
-
-```markdown
-![Design preview — iso_ne](../../visual_contracts/2026-MM-DD-task-slug_design_iso_ne.svg)
-```
-
-**Freshness enforcement & canonical profile.** Every tracked `_design_*.svg` MUST be registered in [visual_contracts.toml](../../visual_contracts.toml) with its `(model, view, params)` and optional `backend` tag (`"cadquery"` by default, or `"build123d"` for native `build123d` models). CI runs `vibe_cading/tools/check_visual_contract_freshness.py --backend <cadquery|build123d>` to regenerate each registered contract for that backend and byte-compare it against the committed file (while the coverage gate always checks the full manifest and fails on any unregistered tracked design SVG). Contracts MUST be reproducible from tracked repo state alone under the canonical `fdm_standard` profile (env-neutralized so local `.env` / `print_profiles_user.json` cannot cause false drift). When legitimately changing visible geometry of an already-registered model, refresh in the same PR via:
-
-```bash
-python3 vibe_cading/tools/check_visual_contract_freshness.py --update [--backend cadquery|build123d]
-```
-
-**Host-dependent rendering — never byte-pin font-rendered text in a contract.** Font glyph tessellation (`cq.Workplane.text()` / `build123d.Text()`) depends on the host's fontconfig font and freetype build, so it is not byte-reproducible across machines/CI. Any model engraving labels registered in `visual_contracts.toml` MUST expose `labels: bool = True` (preserving engravings for prints/`export.py`/`render_3d.py`), route CadQuery engraving through `cq_utils.engraved_labels(...)`, and register its visual-contract row with `labels = false` so the contract pins host-independent geometry. *(Why: PR #19 passed 9/9 locally but failed 6/9 in CI solely from font-glyph drift.)*
+Read this reference before comparing a model against a reference drawing or image, or reverse-engineering a STEP/STL file. Core verification invariants live in [vibe/INSTRUCTIONS.md](../INSTRUCTIONS.md) §3.
 
 ---
 
 ## Asset Validation (`preview.py` & Reference Drawings)
 
-Validate model geometry visually with:
+Validate model geometry against reference drawings or images with:
 
 ```bash
 python3 vibe_cading/tools/preview.py <module.path.ClassName>
@@ -58,9 +25,11 @@ Outputs orthographic SVGs to `tmp/preview/` (git-ignored):
 | `iso_ne/nw/se/sw` | 45° diagonals from above |
 | `iso_bot_ne/nw/se/sw` | 45° diagonals from below |
 
-Accepts `--params key=value ...` and `--out DIR`. For shaded visual inspection (when line-art SVGs are ambiguous), headless PNG rendering (`vibe_cading/tools/render_png.py`) and automated DfAM checks (`vibe_cading/tools/dfam_check.py`) are also available.
+Accepts `--params key=value ...` and `--out DIR`. For shaded visual inspection (when line-art SVGs are ambiguous), headless PNG rendering (`vibe_cading/tools/render_png.py`), offline 3D previews (`vibe_cading/tools/render_3d.py`), and automated DfAM checks (`vibe_cading/tools/dfam_check.py`) are also available.
 
-**Purpose of SVG previews.** Orthographic SVGs are a visual comparison tool — not a standalone code correctness check. Do not read SVGs back to "validate" a model when no reference or visual contract is being compared.
+**Purpose of SVG previews.** Orthographic SVGs are a visual comparison tool — not a standalone code correctness check. Do not read SVGs back to "validate" a model when no reference drawing is being compared.
+
+**Axis-orientation grounding.** Whenever asserting a coordinate convention ("holes parallel to X", "mating face is +Z") from a reference, cite a specific visual source (drawing, photo, STEP coordinate metadata) and verify it constrains orientation — dimensional tables alone do not. For symmetric parts where orientation is arbitrary, choose the conventional viewing/print orientation (e.g. flat on `Z = 0`).
 
 ### When reference images or drawings are attached
 

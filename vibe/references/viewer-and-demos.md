@@ -1,6 +1,6 @@
 # Reference: Chat-Native 3D Previews, `demo()`, and Assemblies
 
-Read this reference before generating visual proofs, writing a `demo()` classmethod, or creating an assembly module. For CLI flags and examples, see [docs/viewer.md](../../docs/viewer.md).
+Read this reference before generating on-demand previews, writing a `demo()` classmethod, or creating an assembly module. For CLI flags and examples, see [docs/viewer.md](../../docs/viewer.md).
 
 ---
 
@@ -11,7 +11,7 @@ Model class files MUST NOT contain `if __name__ == "__main__":` blocks or `ocp_v
 Use the dedicated chat-native CLI tools under `vibe_cading/tools/`:
 
 ```bash
-# Shaded 4-view PNG contact sheet (default visual verification)
+# Shaded 4-view PNG contact sheet (on-demand visual check; requires VTK)
 python3 vibe_cading/tools/render_png.py <module.path.ClassName> [--params key=value ...] --sheet
 
 # Zero-server interactive 3D HTML viewer and/or binary glTF 2.0 (.glb)
@@ -23,12 +23,12 @@ python3 vibe_cading/tools/preview.py <module.path.ClassName> --format sheet
 
 ---
 
-## Visual Proof After Every Model Change (Standing Instruction)
+## On-Demand Visual Previews
 
-After any change to model or geometry code, render a headless shaded contact sheet (`vibe_cading/tools/render_png.py <target> --sheet`, or `preview.py --format sheet`) and **visually inspect the rendered PNG** before reporting completion. (In VTK-less environments such as zero-CadQuery `build123d` installs where `render_png.py` is unavailable, inspect pure-OCP orthographic/isometric SVGs from `preview.py` plus a `render_3d.py` offline HTML/GLB preview instead.) This is a **standing instruction** — it needs no per-turn confirmation and must not be dropped because a round felt small.
+Visual renders are **on-demand**, not mandatory after every geometry edit. Use them when they add concrete value:
 
-- **Delegation does not discharge it — the round ends at the report, not at a subagent's return.** If geometry moved anywhere in the round (edited by you, by a spawned subagent, or reverted/restored so the net shape differs from what was last checked), the agent reporting to the user must inspect the freshly rendered PNG (and `section_slicer.py` output for blind holes/internal cavities) directly.
-- **When interactive 3D orbiting is helpful or requested:** also generate a self-contained zero-server HTML viewer via `vibe_cading/tools/render_3d.py <target>` (works offline from `file://` in any browser, works identically in zero-CadQuery `build123d` environments where VTK is absent, and supports `--format glb` / `--export PATH.step`).
+- **Sharing an interactive 3D preview with the user:** generate a self-contained zero-server HTML viewer via `vibe_cading/tools/render_3d.py <target>` (opens offline via `file://` in any browser, works identically in zero-CadQuery `build123d` installs with no VTK, supports `--format glb` and `--export PATH.step`).
+- **Debugging tricky geometry or verifying against a reference:** render a headless 4-view shaded PNG contact sheet via `vibe_cading/tools/render_png.py <target> --sheet` (requires VTK / CadQuery) or pure-OCP SVGs via `preview.py`; use `vibe_cading/tools/section_slicer.py` for blind holes and internal cavities.
 - **Clean up scratch:** put ad-hoc renders under `tmp/` (git-ignored) and delete session scratch when done unless the user asked to keep an interactive `.html` / `.glb` preview.
 
 ---

@@ -81,7 +81,7 @@ For every sampled legal configuration, assert:
   [`vibe_cading/tools/dfam_check.py`](../../../../vibe_cading/tools/dfam_check.py)
   (`topology`, `c1`, `c2`, `c3`, `c3b`, `c4`, `c5`) with zero unrecorded
   violations at the sampled corners (worst-case station ranked per
-  [`vibe/INSTRUCTIONS.md`](../../../INSTRUCTIONS.md) §4).
+  [`vibe/INSTRUCTIONS.md`](../../../INSTRUCTIONS.md) §3).
 
 - **Falsifier:** any legal corner or preset raises an unhandled kernel/OCCT
   exception, returns an empty shape, yields `solid_count != 1` (without a

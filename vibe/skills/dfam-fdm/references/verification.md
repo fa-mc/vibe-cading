@@ -135,7 +135,7 @@ reported here — C1 and C2 cover those. Resolution is one layer.
 ## C6 — Fits (rules F1–F3)
 
 For mating parts, check *function*, not shape (see vibe-cading
-`vibe/INSTRUCTIONS.md` §4, *Functional Claims Need Kinematic Evidence*): seated
+`vibe/INSTRUCTIONS.md` §3, *Kinematic Checks for Mechanisms*): seated
 interference ≈ 0, and nonzero interference only along the intended
 retention/removal path. Confirm the clearance used traces back to the tolerance
 model, not a literal.

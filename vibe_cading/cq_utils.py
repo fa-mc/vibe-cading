@@ -75,21 +75,15 @@ def engraved_labels(
         if engraving is not None:
             base = base.cut(engraving)
 
-    Visual-contract note
-    --------------------
+    Label suppression note
+    ----------------------
     ``labels=False`` returns ``None`` so the caller emits **no** engraving and
-    the resulting part is geometry-only.  Visual contracts
-    (``visual_contracts.toml``) render the gauges with ``labels = false`` for a
-    reason: ``cq.Workplane.text()`` resolves a host font via fontconfig
-    (``font='Arial'`` substitutes a host-specific binary) and freetype
-    tessellates its glyphs into wire geometry that differs byte-for-byte across
-    hosts.  A contract that byte-pins glyph soup would drift between the CI
-    runner and a contributor's clone while protecting geometry the contract was
-    never meant to cover.  Suppressing labels keeps the contract a pure
-    function of tracked repo state — the block, the holes/pockets, and the axis
-    convention — which is exactly what the visual contract exists to protect.
-    The default ``labels=True`` preserves engravings for physical prints,
-    ``build.py``, ``render_png.py``, and ``render_3d.py``.
+    the resulting part is geometry-only.  Because ``cq.Workplane.text()``
+    resolves a host font via fontconfig and tessellates glyphs differently
+    across hosts, suppressing labels produces host-independent geometry for
+    reproducible tests or cross-host comparisons.  The default ``labels=True``
+    preserves engravings for physical prints, ``export.py``, ``render_png.py``,
+    and ``render_3d.py``.
 
     Parameters
     ----------
