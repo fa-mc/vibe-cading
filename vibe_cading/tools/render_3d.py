@@ -27,6 +27,7 @@ import argparse
 import base64
 import html as html_lib
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -69,11 +70,17 @@ _DEFAULT_PALETTE: tuple[str, ...] = (
 )
 
 
+DEFAULT_TOLERANCE: float = 0.03
+DEFAULT_ANGULAR_TOLERANCE: float = 0.1
+COMPACT_TOLERANCE: float = 0.12
+COMPACT_ANGULAR_TOLERANCE: float = 0.22
+
+
 def pieces_to_glb_bytes(
     pieces: list[tuple[Any, str, Any]],
     *,
-    tolerance: float = 0.03,
-    angular_tolerance: float = 0.1,
+    tolerance: float = DEFAULT_TOLERANCE,
+    angular_tolerance: float = DEFAULT_ANGULAR_TOLERANCE,
 ) -> tuple[bytes, dict[str, Any]]:
     """Pack labeled :class:`Solid` pieces into a binary glTF 2.0 (``.glb``) payload.
 
@@ -106,8 +113,8 @@ def export_glb(
     pieces: list[tuple[Any, str, Any]],
     out_path: str | Path,
     *,
-    tolerance: float = 0.03,
-    angular_tolerance: float = 0.1,
+    tolerance: float = DEFAULT_TOLERANCE,
+    angular_tolerance: float = DEFAULT_ANGULAR_TOLERANCE,
 ) -> Path:
     """Write a binary glTF 2.0 (``.glb``) file for *pieces*."""
     out = Path(out_path)
@@ -726,8 +733,8 @@ def render_html(
     out_path: str | Path,
     *,
     title: str | None = None,
-    tolerance: float = 0.03,
-    angular_tolerance: float = 0.1,
+    tolerance: float = DEFAULT_TOLERANCE,
+    angular_tolerance: float = DEFAULT_ANGULAR_TOLERANCE,
 ) -> Path:
     """Write a zero-server, zero-CDN interactive 3D HTML viewer for *pieces*."""
     glb_bytes, meta = pieces_to_glb_bytes(
@@ -821,18 +828,48 @@ def main(argv: list[str] | None = None) -> int:
         help="Also export the target(s) as a STEP file (multi-body compound for assemblies/demos)",
     )
     parser.add_argument(
+        "--compact",
+        action="store_true",
+        help=(
+            f"Use coarser tessellation (tolerance={COMPACT_TOLERANCE} mm, "
+            f"angular={COMPACT_ANGULAR_TOLERANCE} rad) to keep dense assemblies "
+            f"under ~2 MB for preview proxies; explicit --tolerance/--angular-tolerance override"
+        ),
+    )
+    parser.add_argument(
         "--tolerance",
         type=float,
-        default=0.03,
-        help="Linear tessellation deflection in mm (default: 0.03)",
+        default=None,
+        help=(
+            f"Linear tessellation deflection in mm "
+            f"(default: {DEFAULT_TOLERANCE}, or {COMPACT_TOLERANCE} with --compact)"
+        ),
     )
     parser.add_argument(
         "--angular-tolerance",
         type=float,
-        default=0.1,
-        help="Angular tessellation deflection in radians (default: 0.1)",
+        default=None,
+        help=(
+            f"Angular tessellation deflection in radians "
+            f"(default: {DEFAULT_ANGULAR_TOLERANCE}, or {COMPACT_ANGULAR_TOLERANCE} with --compact)"
+        ),
     )
     args = parser.parse_args(argv)
+
+    tolerance = (
+        args.tolerance
+        if args.tolerance is not None
+        else (COMPACT_TOLERANCE if args.compact else DEFAULT_TOLERANCE)
+    )
+    angular_tolerance = (
+        args.angular_tolerance
+        if args.angular_tolerance is not None
+        else (COMPACT_ANGULAR_TOLERANCE if args.compact else DEFAULT_ANGULAR_TOLERANCE)
+    )
+    if not math.isfinite(tolerance) or tolerance <= 0.0:
+        parser.error("--tolerance must be a finite positive number")
+    if not math.isfinite(angular_tolerance) or angular_tolerance <= 0.0:
+        parser.error("--angular-tolerance must be a finite positive number")
 
     params = parse_params(args.params) if args.params else {}
     label, pieces = _load_cli_targets(
@@ -848,8 +885,8 @@ def main(argv: list[str] | None = None) -> int:
     # Tessellate once and reuse for both HTML and GLB when --format both is set.
     glb_bytes, meta = pieces_to_glb_bytes(
         pieces,
-        tolerance=args.tolerance,
-        angular_tolerance=args.angular_tolerance,
+        tolerance=tolerance,
+        angular_tolerance=angular_tolerance,
     )
     if args.format in ("html", "both"):
         html_path = (

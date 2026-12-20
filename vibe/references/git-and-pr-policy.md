@@ -29,7 +29,7 @@ Never assume only one session is running against the checkout.
 
 ## Commits, Staging & `TODO.md`
 
-- **Git Commits & PR Shipping:** For authorized tasks, use engineering judgment to split, commit, push, open PRs, and merge once verified — do not pause to ask for routine commit/PR steps (pause only for publishing a new release, policy/licensing changes, public `build.toml` presets, or destructive git actions).
+- **Git Commits & PR Shipping:** For authorized tasks, use engineering judgment to split, commit, push, open PRs, and merge once verified — do not pause to ask for routine commit/PR steps (pause only for publishing a new release, policy/licensing changes, public `build.toml` presets, or destructive git actions). In non-interactive shells, invoke Python tools via `python3 -m flake8` / `python3 -m pytest` and ensure `gh` is on `PATH` (e.g., `~/.local/bin` if installed user-locally).
 - **Scoped Staging:** NEVER use `git add .`, `git add -A`, or `git commit -a` unless explicitly instructed. Stage only specific paths modified for the current task (`git add <file>`) so `.env`, `print_profiles_user.json`, binaries, or parallel-stream files are never swept in.
 - **`TODO.md` Direct-Push Carve-Out:** Commits touching *only* [TODO.md](../../TODO.md) (backlog/follow-up tracking entries) push directly to `origin/main` and skip the PR cycle. To keep the primary checkout clean under the Worktree Policy, make the commit in a short-lived worktree (`git worktree add .worktrees/todo-update -b chore/todo-update`), fast-forward `main` (`git -C <primary> merge --ff-only chore/todo-update`), push `origin main`, and remove the worktree and branch. Substantive code/doc changes use the standard branch + PR flow.
 
