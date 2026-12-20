@@ -5,22 +5,25 @@
 Coordinate system
 -----------------
 * Rotation axis: ``Z`` (centred at ``X = 0, Y = 0``).
-* ``Z = 0``: Rim–Hub mating shoulder plane.
+* ``Z = 0``: Rim/Core–Hub mating shoulder plane.
 * ``-Z``: inboard hub body extending to ``Z = -hub_thickness`` (hex socket
   opens at ``Z = -hub_thickness``).
-* ``+Z``: positive torque interlock / center pilot projecting into the Rim's
-  rear mating recess to ``Z = +hub_interface.interlock_depth``.
+* ``+Z``: positive torque interlock / center pilot projecting into the Rim or
+  Core's rear mating recess to ``Z = +hub_interface.interlock_depth``.
 
 Axle-nut clamping & fasteners
 -----------------------------
-* Six front-entry screws enter through the rim show face and self-tap directly
-  into the Hub (6× M3 on ``basher_6bolt``, 6× 4-40 on ``slw`` / off-the-shelf
-  CNC aluminium SLW hubs).
-* The Rim opens to a ``Ø 12.2 mm`` (``basher_6bolt``) or ``Ø 11.2 mm``
-  (``slw``) center wrench bore so the M4 flanged wheel locknut seats directly on
-  the Hub across an invariant ``3.2 mm`` axial clamping floor above the axle hex
-  roof (raised central nut boss at low/zero offsets, coaxial nut well at high
-  positive offsets) around the ``Ø 5.2 mm`` stub-axle pass-through bore.
+* Front-entry screws pass through the monolithic basher rim (``WheelRim``) or
+  through the modular scale decorative Faceplate + load-bearing Core web
+  (``WheelFaceplate`` + ``WheelCore``) and self-tap directly into the Hub
+  (6× M3 on ``basher_6bolt``, 5× M3 on ``basher_5bolt``, 6× 4-40 on ``slw`` /
+  off-the-shelf CNC aluminium SLW hubs).
+* The Rim/Core always opens to a ``Ø 12.2 mm`` (``basher_6bolt`` / ``basher_5bolt``)
+  or ``Ø 11.2 mm`` (``slw``) center wrench bore so the M4 flanged wheel locknut
+  seats directly on the Hub across an invariant ``3.2 mm`` axial clamping floor
+  above the axle hex roof (raised central nut boss at low/zero offsets, coaxial
+  nut well at high positive offsets) around the ``Ø 5.2 mm`` stub-axle
+  pass-through bore.
 """
 
 from __future__ import annotations
@@ -57,9 +60,9 @@ _CUT_OVERCUT: float = 0.5
 
 
 class WheelHub:
-    """Parametric replaceable hex hub for the 2-piece RC wheel.
+    """Parametric replaceable hex hub for 2-piece basher & 3-piece scale RC wheels.
 
-    Origin ``(0, 0, 0)`` lies on the rotation axis at the Rim–Hub mating
+    Origin ``(0, 0, 0)`` lies on the rotation axis at the Rim/Core–Hub mating
     shoulder plane. The M4 wheel locknut seats directly on the Hub at
     ``nut_seat_z`` (invariant ``3.2 mm`` axial clamping floor above the axle
     hex roof across all wheel offsets).
@@ -70,19 +73,20 @@ class WheelHub:
         Axle hex flat-to-flat size in mm (default ``14.0``; supports ``12.0``,
         ``14.0``, or custom sizes).
     wheel_offset : float
-        Track offset in mm relative to rim mid-plane (default ``0.0``).
+        Track offset in mm relative to barrel mid-plane (default ``0.0``).
         Positive values widen vehicle track; negative values tuck the wheel in.
     hub_height : float | None
         Direct inboard hub body height (length) in mm measured from the
-        ``Z = 0`` Rim–Hub mating shoulder to the hex back face (default
+        ``Z = 0`` Core–Hub mating shoulder to the hex back face (default
         ``None``, deriving ``-z_mid() + wheel_offset``). Matches Vanquish SLW
         style hub sizing; mutually exclusive with a non-zero ``wheel_offset``.
     hex_depth : float | None
         Nominal axle hex socket depth in mm (default ``None``, using
-        ``hub_interface.default_hex_depth``: ``5.5`` on ``"basher_6bolt"``,
-        ``4.5`` on ``"slw"``).
+        ``hub_interface.default_hex_depth``: ``5.5`` on ``"basher_6bolt"`` and
+        ``"basher_5bolt"``, ``4.5`` on ``"slw"``).
     hub_interface : str | HubInterface
-        Wheel-side mounting standard (``"basher_6bolt"`` or ``"slw"``, or custom).
+        Wheel-side mounting standard (``"basher_6bolt"``, ``"basher_5bolt"``,
+        ``"slw"``, or custom :class:`HubInterface`).
     preset : str
         Wheel preset supplying the zero-offset mid-plane reference
         (default ``"2.2_mt"``).
@@ -316,17 +320,18 @@ class WheelHub:
 
     @property
     def solid(self) -> Solid:
-        """The single-solid hub geometry. ``Z = 0`` is the Rim–Hub mating shoulder."""
+        """The single-solid hub geometry. ``Z = 0`` is the Core–Hub mating shoulder."""
         return self._solid
 
     @classmethod
     def demo(cls, **kwargs: Any) -> list[AssemblyPiece]:
-        """Side-by-side comparison of 12 mm & 14 mm Basher6Bolt and 12 mm SLW hubs."""
-        hub_b12 = cls(hex_across_flats=12.0, hub_interface="basher_6bolt")
-        hub_b14 = cls(hex_across_flats=14.0, hub_interface="basher_6bolt")
-        hub_slw = cls(hex_across_flats=12.0, hub_interface="slw")
+        """Side-by-side comparison of 6-lug Basher, 5-lug Basher, and SLW hubs."""
+        profile = kwargs.get("profile")
+        hub_b6 = cls(hex_across_flats=14.0, hub_interface="basher_6bolt", profile=profile)
+        hub_b5 = cls(hex_across_flats=14.0, hub_interface="basher_5bolt", profile=profile)
+        hub_slw = cls(hex_across_flats=12.0, hub_interface="slw", profile=profile)
         return [
-            (hub_b12.solid.translate((-40.0, 0.0, 0.0)), "Basher6Bolt_12mm", "royalblue"),
-            (hub_b14.solid, "Basher6Bolt_14mm", "darkorange"),
+            (hub_b6.solid.translate((-40.0, 0.0, 0.0)), "Basher6Bolt_14mm", "royalblue"),
+            (hub_b5.solid, "Basher5Bolt_14mm", "darkorange"),
             (hub_slw.solid.translate((40.0, 0.0, 0.0)), "SLW_12mm", "seagreen"),
         ]

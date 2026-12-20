@@ -3,7 +3,7 @@
 """Replaceable hub-to-wheel interface protocols and standard implementations.
 
 Defines the :class:`HubInterfaceSpec` (pure-data/pure-math) and
-:class:`HubInterface` (geometry-builder) runtime-checkable protocols and two
+:class:`HubInterface` (geometry-builder) runtime-checkable protocols and three
 concrete mounting standards:
 
 * :class:`Basher6BoltInterface` (``"basher_6bolt"``): Open metric 6× M3 pattern
@@ -12,12 +12,17 @@ concrete mounting standards:
   directly on the replaceable hub. Carries basher drive torque without putting
   bolts in shear and fits both 12 mm and 14 mm hex drives coplanar inside the
   hub body.
+* :class:`Basher5BoltInterface` (``"basher_5bolt"``): Open metric 5-lug (5× M3)
+  pattern on a 22.0 mm bolt circle clocked at 18°, 90°, 162°, 234°, 306° (Y-axis
+  symmetric and optimal 6° clearance from all 6 axle hex corners) with a 2.8 mm
+  deep 5-lobe scalloped positive torque clutch and Ø 12.2 mm center wrench bore;
+  fits both 12 mm and 14 mm hex drives coplanar.
 * :class:`SlwInterface` (``"slw"``): Vanquish SLW compatible 6× 4-40 pattern on
   a 0.666" (16.92 mm) bolt circle with a 0.500" (12.70 mm) hub-centric pilot.
 
 Coordinate convention
 ---------------------
-``Z = 0`` is the Barrel–Hub mating shoulder plane.
+``Z = 0`` is the Core–Hub mating shoulder plane.
 * :meth:`HubInterface.build_hub_body` spans ``Z ∈ [-thickness, 0]``.
 * :meth:`HubInterface.build_hub_interlock` spans ``Z ∈ [-overlap, +interlock_depth]``.
 * :meth:`HubInterface.build_barrel_pocket_cutter` cuts into ``+Z`` from ``Z = 0``
@@ -51,7 +56,8 @@ _POCKET_ENTRY_OVERCUT: float = 0.5
 _MIN_COPLANAR_HEX_WALL: float = 0.95
 
 
-def _build_six_lobe_prism(
+def _build_n_lobe_prism(
+    n_lobes: int,
     z0: float,
     height: float,
     bcd: float,
@@ -60,7 +66,7 @@ def _build_six_lobe_prism(
     angle_offset_deg: float,
     radial_offset: float = 0.0,
 ) -> Solid:
-    """Build a 3D scalloped 6-lobe prism spanning ``[z0, z0 + height]``."""
+    """Build a 3D scalloped ``n_lobes``-lobe prism spanning ``[z0, z0 + height]``."""
     import cadquery as cq
 
     from vibe_cading.geometry.solid import Solid
@@ -68,10 +74,11 @@ def _build_six_lobe_prism(
     r_bolt = bcd / 2.0
     r_val = valley_radius + radial_offset
     r_lob = lobe_radius + radial_offset
+    step_deg = 360.0 / n_lobes
 
     solid = cq.Workplane("XY", origin=(0, 0, z0)).circle(r_val).extrude(height)
-    for i in range(6):
-        ang = math.radians(angle_offset_deg + i * 60.0)
+    for i in range(n_lobes):
+        ang = math.radians(angle_offset_deg + i * step_deg)
         cx = r_bolt * math.cos(ang)
         cy = r_bolt * math.sin(ang)
         lobe = (
@@ -81,6 +88,46 @@ def _build_six_lobe_prism(
         )
         solid = solid.union(lobe)
     return Solid.from_native(solid)
+
+
+def _min_distance_point_to_hex(px: float, py: float, hex_flat_r: float) -> float:
+    """Return signed 2D distance from ``(px, py)`` to a regular hexagon.
+
+    Matches CadQuery's ``polygon(6, ...)`` orientation (vertices at
+    ``0°, 60°, ..., 300°`` and flat outward normals at ``30°, 90°, ..., 330°``).
+    Positive outside the hexagon, negative inside.
+    """
+    # Check signed half-plane distances against the 6 flat outward normals
+    max_halfplane = max(
+        px * math.cos(math.radians(30.0 + i * 60.0))
+        + py * math.sin(math.radians(30.0 + i * 60.0))
+        - hex_flat_r
+        for i in range(6)
+    )
+    if max_halfplane <= 0.0:
+        return max_halfplane
+
+    hex_corner_r = hex_flat_r / math.cos(math.radians(30.0))
+    verts = [
+        (
+            hex_corner_r * math.cos(math.radians(i * 60.0)),
+            hex_corner_r * math.sin(math.radians(i * 60.0)),
+        )
+        for i in range(6)
+    ]
+    min_dist = float("inf")
+    for i in range(6):
+        ax, ay = verts[i]
+        bx, by = verts[(i + 1) % 6]
+        abx, aby = bx - ax, by - ay
+        ab_len_sq = abx * abx + aby * aby
+        t = max(0.0, min(1.0, ((px - ax) * abx + (py - ay) * aby) / ab_len_sq))
+        cx = ax + t * abx
+        cy = ay + t * aby
+        d = math.hypot(px - cx, py - cy)
+        if d < min_dist:
+            min_dist = d
+    return min_dist
 
 
 @runtime_checkable
@@ -144,7 +191,7 @@ class HubInterfaceSpec(Protocol):
 
 @runtime_checkable
 class HubInterface(HubInterfaceSpec, Protocol):
-    """Contract between a wheel barrel/face and a replaceable wheel hub."""
+    """Contract between a wheel core/faceplate and a replaceable wheel hub."""
 
     def build_hub_body(self, thickness: float) -> Solid:
         """Outer hub envelope spanning ``Z ∈ [-thickness, 0]``."""
@@ -157,7 +204,7 @@ class HubInterface(HubInterfaceSpec, Protocol):
     def build_barrel_pocket_cutter(
         self, profile: ProfileSpec = None
     ) -> Solid:
-        """Subtractive cutter for the rear mating recess on the Barrel."""
+        """Subtractive cutter for the rear mating recess on the Core."""
         ...
 
     def build_barrel_boss_ring(
@@ -165,36 +212,27 @@ class HubInterface(HubInterfaceSpec, Protocol):
         web_thickness: float,
         profile: ProfileSpec = None,
     ) -> Solid:
-        """Central structural boss ring of the Barrel web spanning ``Z ∈ [0, web_thickness]``."""
+        """Central structural boss ring of the Core web spanning ``Z ∈ [0, web_thickness]``."""
         ...
 
 
-class Basher6BoltInterface:
-    """Open metric 6-bolt basher hub interface with 6-lobe torque interlock.
+class _BasherLobeBase:
+    """Shared M3 scalloped N-lobe torque-clutch geometry for basher hub interfaces."""
 
-    Uses six ISO M3 cap screws on a 21.0 mm bolt circle clocked at 30°, 90°, ...,
-    330° (opposite the flats of CadQuery's default hexagon) around an open
-    Ø 12.2 mm center wrench bore so the M4 wheel locknut seats directly on the
-    Hub through the rim center hole. Rotational drive torque is transmitted
-    through a 2.8 mm deep 6-lobe scalloped clutch pocket rather than bolt shear.
-    """
-
-    name: str = "basher_6bolt"
-    bolt_count: int = 6
-    bolt_circle_diameter: float = 21.0
-    bolt_angle_offset_deg: float = 30.0
+    name: str
+    bolt_count: int
+    bolt_circle_diameter: float
+    bolt_angle_offset_deg: float
     interlock_depth: float = 2.8
-    # Bolts pass through the 6-lobe bosses up to Z = +interlock_depth (+2.8 mm)
+    # Bolts pass through the N-lobe bosses up to Z = +interlock_depth (+2.8 mm)
     bolt_entry_z: float = 2.8
     center_bore_diameter: float = 12.2
     hub_nut_well_diameter: float = 12.2
     default_hex_depth: float = 5.5
     max_hex_roof_z: float = 1.0
-    # Hub body lobes wrap the front-entry M3 pilot taps (1.34 mm radius -> 2.51 mm
-    # wall), while +Z interlock lobes wrap M3 clearance inside the rim pocket.
     body_lobe_radius: float = 3.85
     lobe_radius: float = 3.05
-    valley_radius: float = 10.2
+    valley_radius: float
     flange_shoulder_step: float = 0.8
     barrel_boss_wall: float = 1.60
     # Nominal M3 fastener values sourced from METRIC_SIZES["M3"]
@@ -204,14 +242,15 @@ class Basher6BoltInterface:
     # 2.60 mm nominal + press.radial (0.04 on fdm_standard -> 2.68 mm printed)
     # gives crisp self-tapping thread bite in PLA/PETG/TPU 72D without splitting.
     nominal_bolt_tap_diameter: float = 2.60
-    min_boss_radius: float = 15.15  # (21.0/2) + 3.05 + 1.60
+    min_boss_radius: float
 
     def bolt_positions(self) -> list[tuple[float, float]]:
         r = self.bolt_circle_diameter / 2.0
+        step_deg = 360.0 / self.bolt_count
         return [
             (
-                r * math.cos(math.radians(self.bolt_angle_offset_deg + i * 60.0)),
-                r * math.sin(math.radians(self.bolt_angle_offset_deg + i * 60.0)),
+                r * math.cos(math.radians(self.bolt_angle_offset_deg + i * step_deg)),
+                r * math.sin(math.radians(self.bolt_angle_offset_deg + i * step_deg)),
             )
             for i in range(self.bolt_count)
         ]
@@ -238,7 +277,8 @@ class Basher6BoltInterface:
         return self.nominal_bolt_tap_diameter + 2.0 * tol.press.radial
 
     def build_hub_body(self, thickness: float) -> Solid:
-        return _build_six_lobe_prism(
+        return _build_n_lobe_prism(
+            n_lobes=self.bolt_count,
             z0=-thickness,
             height=thickness,
             bcd=self.bolt_circle_diameter,
@@ -249,7 +289,8 @@ class Basher6BoltInterface:
         )
 
     def build_hub_interlock(self, overlap: float = 0.5) -> Solid:
-        return _build_six_lobe_prism(
+        return _build_n_lobe_prism(
+            n_lobes=self.bolt_count,
             z0=-overlap,
             height=self.interlock_depth + overlap,
             bcd=self.bolt_circle_diameter,
@@ -264,7 +305,8 @@ class Basher6BoltInterface:
     ) -> Solid:
         tol = resolve_profile(profile)
         depth = self.interlock_depth + tol.slip.axial
-        return _build_six_lobe_prism(
+        return _build_n_lobe_prism(
+            n_lobes=self.bolt_count,
             z0=-_POCKET_ENTRY_OVERCUT,
             height=depth + _POCKET_ENTRY_OVERCUT,
             bcd=self.bolt_circle_diameter,
@@ -280,7 +322,8 @@ class Basher6BoltInterface:
         profile: ProfileSpec = None,
     ) -> Solid:
         tol = resolve_profile(profile)
-        return _build_six_lobe_prism(
+        return _build_n_lobe_prism(
+            n_lobes=self.bolt_count,
             z0=0.0,
             height=web_thickness,
             bcd=self.bolt_circle_diameter,
@@ -300,11 +343,49 @@ class Basher6BoltInterface:
         hex_corner_r = hex_flat_r / math.cos(math.radians(30.0))
         bolt_feature_r = self.bolt_tap_diameter(tol) / 2.0
 
-        # Bolts sit at 30/90/... (opposite hex flats); hex corners sit at 0/60/... (valley)
-        wall_to_bolt = (self.bolt_circle_diameter / 2.0) - bolt_feature_r - hex_flat_r
+        wall_to_bolt = min(
+            _min_distance_point_to_hex(bx, by, hex_flat_r) - bolt_feature_r
+            for bx, by in self.bolt_positions()
+        )
         wall_to_valley = (self.valley_radius + self.flange_shoulder_step) - hex_corner_r
         min_wall = min(wall_to_bolt, wall_to_valley)
         return (min_wall >= _MIN_COPLANAR_HEX_WALL, min_wall)
+
+
+class Basher6BoltInterface(_BasherLobeBase):
+    """Open metric 6-bolt basher hub interface with 6-lobe torque interlock.
+
+    Uses six ISO M3 cap screws on a 21.0 mm bolt circle clocked at 30°, 90°, ...,
+    330° (opposite the flats of CadQuery's default hexagon) around an open
+    Ø 12.2 mm center wrench bore so the M4 wheel locknut seats directly on the
+    Hub through the core center hole. Rotational drive torque is transmitted
+    through a 2.8 mm deep 6-lobe scalloped clutch pocket rather than bolt shear.
+    """
+
+    name: str = "basher_6bolt"
+    bolt_count: int = 6
+    bolt_circle_diameter: float = 21.0
+    bolt_angle_offset_deg: float = 30.0
+    valley_radius: float = 10.2
+    min_boss_radius: float = 15.15  # (21.0/2) + 3.05 + 1.60
+
+
+class Basher5BoltInterface(_BasherLobeBase):
+    """Open metric 5-lug basher hub interface with 5-lobe torque interlock.
+
+    Uses five ISO M3 cap screws on a 22.0 mm bolt circle clocked at 18°, 90°,
+    162°, 234°, 306° (Y-axis symmetric and optimal 6° clearance from all 6
+    axle hex corners) around an open Ø 12.2 mm center wrench bore. Transmits
+    100% of drive torque via a 2.8 mm deep 5-lobe scalloped clutch and fits
+    both 12 mm and 14 mm hexes coplanar inside the hub body.
+    """
+
+    name: str = "basher_5bolt"
+    bolt_count: int = 5
+    bolt_circle_diameter: float = 22.0
+    bolt_angle_offset_deg: float = 18.0
+    valley_radius: float = 10.4
+    min_boss_radius: float = 15.65  # (22.0/2) + 3.05 + 1.60
 
 
 class SlwInterface:
@@ -341,10 +422,11 @@ class SlwInterface:
 
     def bolt_positions(self) -> list[tuple[float, float]]:
         r = self.bolt_circle_diameter / 2.0
+        step_deg = 360.0 / self.bolt_count
         return [
             (
-                r * math.cos(math.radians(self.bolt_angle_offset_deg + i * 60.0)),
-                r * math.sin(math.radians(self.bolt_angle_offset_deg + i * 60.0)),
+                r * math.cos(math.radians(self.bolt_angle_offset_deg + i * step_deg)),
+                r * math.sin(math.radians(self.bolt_angle_offset_deg + i * step_deg)),
             )
             for i in range(self.bolt_count)
         ]
@@ -441,6 +523,7 @@ class SlwInterface:
 
 
 HUB_INTERFACES: dict[str, type[HubInterface]] = {
+    "basher_5bolt": Basher5BoltInterface,
     "basher_6bolt": Basher6BoltInterface,
     "slw": SlwInterface,
 }

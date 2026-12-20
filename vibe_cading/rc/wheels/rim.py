@@ -13,17 +13,23 @@ The rim fuses a 2-step glue-bead outer barrel shell with any pluggable
 :class:`~vibe_cading.rc.wheels.faces.protocol.WheelFace` style into a single
 printable monolithic solid carrying a rear
 :class:`~vibe_cading.rc.wheels.hub_interfaces.HubInterface` torque interlock
-pocket and optional radial barrel vent holes.
+pocket and optional radial barrel vent holes. Ideal for bashers; for a 3-piece
+modular scale wheel (separate load-bearing core + swappable faceplate), see
+:class:`~vibe_cading.rc.wheels.core.WheelCore`.
 """
 
 from __future__ import annotations
 
 from typing import Any, Literal
 
-import cadquery as cq
-
 from vibe_cading.geometry import Solid
 from vibe_cading.print_settings import ProfileSpec, resolve_profile
+from vibe_cading.rc.wheels._barrel_shell import (
+    WEB_SHELL_OVERLAP,
+    build_barrel_shell,
+    build_rear_gusset,
+    cut_radial_vents,
+)
 from vibe_cading.rc.wheels.faces import WheelFace, resolve_wheel_face
 from vibe_cading.rc.wheels.hub_interfaces import (
     HubInterface,
@@ -35,9 +41,6 @@ from vibe_cading.rc.wheels.specs import (
     validate_spec_with_hub,
 )
 
-# Small radial/axial overlaps for robust OCCT booleans (no coincident-face unions)
-_WEB_SHELL_OVERLAP: float = 0.6
-
 
 class WheelRim:
     """Monolithic 1-piece printable RC wheel rim (barrel + pluggable face).
@@ -45,15 +48,15 @@ class WheelRim:
     Origin ``(0, 0, 0)`` lies on the wheel rotation axis at the Rim–Hub
     mating plane. Fuses a tire-holding outer barrel (2-step glue beads) with
     a :class:`WheelFace` structural web and a rear :class:`HubInterface`
-    interlock pocket.
+    interlock pocket. Recommended for basher durability.
 
     Parameters
     ----------
     preset : str
         Named category preset from :data:`WHEEL_PRESETS` (default ``"2.2_mt"``).
     hub_interface : str | HubInterface
-        Hub mounting standard (``"basher_6bolt"`` or ``"slw"``, or a custom
-        :class:`HubInterface` instance).
+        Hub mounting standard (``"basher_6bolt"``, ``"basher_5bolt"``,
+        ``"slw"``, or a custom :class:`HubInterface` instance).
     face : str | WheelFace
         Wheel face registry name (``"monster_beetle"``) or pre-built
         :class:`WheelFace` instance defining the rim styling.
@@ -123,147 +126,15 @@ class WheelRim:
         """Resolved :class:`WheelFace` fused monolithically into the rim."""
         return self._face
 
-    def _build_shell(self) -> cq.Workplane:
-        """Build the revolved tire-holding outer shell (supports stepped SCT)."""
-        s = self._spec
-        r_out_bead = s.outer_bead_radius()
-        r_out_flange = r_out_bead + s.flange_height
-        r_out_groove = r_out_bead - s.bead_groove_depth
-        r_out_drum = s.outer_drum_radius()
-        r_out_in = s.outer_inner_radius()
-
-        r_in_bead = s.inner_bead_radius()
-        r_in_flange = r_in_bead + s.flange_height
-        r_in_groove = r_in_bead - s.bead_groove_depth
-        r_in_drum = s.inner_drum_radius()
-        r_in_in = s.inner_inner_radius()
-
-        z_front = s.front_projection
-        z_back = s.z_back()
-        end_len = s.flange_thickness + s.bead_groove_width + s.bead_seat_width
-        z_back_drum = z_back + end_len
-        z_front_drum = z_front - end_len
-
-        # Taper stepped barrels (e.g. 2.2/3.0 SCT) inboard of Z=0 so the web
-        # always joins a clean vertical cylinder at r_out_in over Z in [0, web_thickness].
-        z_taper_end = min(0.0, z_front_drum)
-
-        pts: list[tuple[float, float]] = [
-            (r_in_in, z_back),
-            (r_in_flange, z_back),
-            (r_in_flange, z_back + s.flange_thickness),
-        ]
-        if s.bead_groove_width > 0 and s.bead_groove_depth > 0:
-            pts.extend([
-                (r_in_groove, z_back + s.flange_thickness),
-                (r_in_groove, z_back + s.flange_thickness + s.bead_groove_width),
-            ])
-        pts.extend([
-            (r_in_bead, z_back + s.flange_thickness + s.bead_groove_width),
-            (r_in_bead, z_back_drum),
-            (r_in_drum, z_back_drum),
-        ])
-        if abs(r_in_drum - r_out_drum) > 1e-6 and z_taper_end > z_back_drum + 1e-6:
-            pts.append((r_out_drum, z_taper_end))
-        pts.extend([
-            (r_out_drum, z_front_drum),
-            (r_out_bead, z_front_drum),
-            (r_out_bead, z_front - s.flange_thickness - s.bead_groove_width),
-        ])
-        if s.bead_groove_width > 0 and s.bead_groove_depth > 0:
-            pts.extend([
-                (r_out_groove, z_front - s.flange_thickness - s.bead_groove_width),
-                (r_out_groove, z_front - s.flange_thickness),
-            ])
-        z_lip_bevel = max(s.web_thickness + 0.5, z_front - s.flange_thickness)
-        # Cap the inner lip bevel to <= 45 deg so face-down FDM prints stay support-free.
-        r_lip_inner = min(
-            r_out_in + (z_front - z_lip_bevel),
-            r_out_drum,
-            r_out_flange - 2.5,
-        )
-        if r_lip_inner > r_out_in + 0.2 and z_lip_bevel < z_front - 0.2:
-            pts.extend([
-                (r_out_flange, z_front - s.flange_thickness),
-                (r_out_flange, z_front),
-                (r_lip_inner, z_front),
-                (r_out_in, z_lip_bevel),
-            ])
-        else:
-            pts.extend([
-                (r_out_flange, z_front - s.flange_thickness),
-                (r_out_flange, z_front),
-                (r_out_in, z_front),
-            ])
-        if abs(r_in_in - r_out_in) > 1e-6 and z_taper_end > z_back_drum + 1e-6:
-            pts.extend([
-                (r_out_in, z_taper_end),
-                (r_in_in, z_back_drum),
-            ])
-
-        return (
-            cq.Workplane("XZ")
-            .polyline(pts)
-            .close()
-            .revolve(360, (0, 0, 0), (0, 1, 0))
-        )
-
-    def _build_rear_gusset(self) -> Solid | None:
-        """Build a 45° rear web-to-barrel gusset ring below ``Z = 0``."""
-        s = self._spec
-        if s.rear_gusset_size <= 0.0:
-            return None
-
-        r_out_in = s.outer_inner_radius()
-        r_in_in = s.inner_inner_radius()
-
-        # Keep gusset radially clear of the rear Hub body (with >= 1.0 mm gap)
-        hub_body_lobe_r = getattr(
-            self._hub,
-            "body_lobe_radius",
-            self._hub.min_boss_radius - self._hub.bolt_circle_diameter / 2.0,
-        )
-        hub_clear_r = self._hub.bolt_circle_diameter / 2.0 + hub_body_lobe_r + 1.0
-        max_r_g = max(0.0, r_out_in - hub_clear_r)
-        max_z_g = max(0.0, abs(s.z_back()) - s.flange_thickness - 1.0)
-        g = min(s.rear_gusset_size, max_r_g, max_z_g)
-        if g < 0.4:
-            return None
-
-        end_len = s.flange_thickness + s.bead_groove_width + s.bead_seat_width
-        z_back_drum = s.z_back() + end_len
-        z_taper_end = min(0.0, s.front_projection - end_len)
-        if abs(r_in_in - r_out_in) > 1e-6 and z_taper_end > z_back_drum + 1e-6:
-            t_frac = min(1.0, g / (z_taper_end - z_back_drum))
-            r_wall_at_g = r_out_in + t_frac * (r_in_in - r_out_in)
-        else:
-            r_wall_at_g = r_out_in
-
-        # 5-point XZ profile: overlaps web & barrel wall while forming an exact
-        # 45-deg internal chamfer from (r_out_in - g, 0) to (r_wall_at_g, -g).
-        pts = [
-            (r_out_in - g, 0.0),
-            (r_out_in - g, _WEB_SHELL_OVERLAP),
-            (r_out_in + _WEB_SHELL_OVERLAP, _WEB_SHELL_OVERLAP),
-            (r_wall_at_g + _WEB_SHELL_OVERLAP, -g),
-            (r_wall_at_g, -g),
-        ]
-        return Solid.from_native(
-            cq.Workplane("XZ")
-            .polyline(pts)
-            .close()
-            .revolve(360, (0, 0, 0), (0, 1, 0))
-        )
-
     def _build(self) -> Solid:
-        s = self._spec
-        gusset = self._build_rear_gusset()
+        gusset_wp = build_rear_gusset(self._spec, self._hub, max_radial_leg=None)
+        gusset = None if gusset_wp is None else Solid.from_native(gusset_wp)
         web = self._face.build_web_solid(
-            outer_overlap=_WEB_SHELL_OVERLAP, rear_gusset=gusset
+            outer_overlap=WEB_SHELL_OVERLAP, rear_gusset=gusset
         )
-        part = self._build_shell().union(web.to_cadquery())
+        part = build_barrel_shell(self._spec).union(web.to_cadquery())
 
-        # Rear HubInterface mating pocket (6-lobe torque clutch or SLW pilot)
+        # Rear HubInterface mating pocket (N-lobe torque clutch or SLW pilot)
         part = part.cut(
             self._hub.build_barrel_pocket_cutter(profile=self._prof).to_cadquery()
         )
@@ -271,26 +142,14 @@ class WheelRim:
         # Optional radial air vent holes through center drum (bounded inboard
         # so extreme custom positive-dish specs never drill the central hub boss)
         if self.vented:
-            z_vent = s.z_mid()
-            r_inboard = max(1.0, min(s.outer_inner_radius(), s.inner_inner_radius()) - 2.0)
-            r_max = max(s.outer_bead_radius(), s.inner_bead_radius()) + s.flange_height + 5.0
-            vent_len = r_max - r_inboard
-            vent_r = s.vent_hole_diameter / 2.0
-            for i in range(s.vent_holes):
-                ang_deg = i * (360.0 / s.vent_holes)
-                vent = (
-                    cq.Workplane("YZ", origin=(r_inboard, 0.0, z_vent))
-                    .circle(vent_r)
-                    .extrude(vent_len)
-                    .rotate((0, 0, 0), (0, 0, 1), ang_deg)
-                )
-                part = part.cut(vent)
+            part = cut_radial_vents(part, self._spec)
 
-        assert len(part.solids().vals()) == 1, (
+        solid = Solid.from_native(part)
+        assert solid.solid_count == 1, (
             f"WheelRim: expected single contiguous solid, got "
-            f"{len(part.solids().vals())} pieces"
+            f"{solid.solid_count} pieces"
         )
-        return Solid.from_native(part)
+        return solid
 
     @property
     def solid(self) -> Solid:
