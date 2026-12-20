@@ -74,12 +74,15 @@ def test_double_helix_bore_cuts_through(double_helix_gear):
     # Pin the *full-through* property — a half-depth bore would still pass the
     # volume-decreased check above. A thin axial probe well inside the bore
     # radius must not intersect the gear anywhere along the full face width.
-    import cadquery as cq
-    probe = Solid.from_native(
-        cq.Workplane("XY")
-        .circle(1.0)                          # bore radius is 2.5; 1.0 is inside
-        .extrude(14.0)
-        .translate((0, 0, -1.0))              # span Z = -1 .. 13 (past both faces)
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeCylinder
+    from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
+
+    probe = Solid(
+        BRepPrimAPI_MakeCylinder(
+            gp_Ax2(gp_Pnt(0.0, 0.0, -1.0), gp_Dir(0.0, 0.0, 1.0)),
+            1.0,  # bore radius is 2.5; 1.0 is inside
+            14.0,  # span Z = -1 .. 13 (past both faces)
+        ).Shape()
     )
     assert bored.solid.intersect(probe).solid_count == 0
 

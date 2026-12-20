@@ -5,8 +5,7 @@ from __future__ import annotations
 import math
 from typing import Literal
 
-import cadquery as cq
-
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.mechanical.screws.constants import METRIC_SIZES
 from vibe_cading.mechanical.screws.drives import (
@@ -97,33 +96,51 @@ class MetricMachineScrew:
     @property
     def solid(self) -> Solid:
         """Generates the positive physical model of the metric screw."""
-        shaft = cq.Workplane("XY").circle(self.major_diameter / 2).extrude(-self.length)
+        bd = require_build123d("MetricMachineScrew")
+        align = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
+        shaft = Solid.from_native(
+            bd.Pos(0.0, 0.0, -self.length)
+            * bd.Cylinder(radius=self.major_diameter / 2.0, height=self.length, align=align)
+        )
 
         if self.head_type == "flat":
             r1 = self.head_diameter / 2.0
             r2 = self.major_diameter / 2.0
             angle_rad = math.radians(self.head_angle / 2.0)
             physical_cone_height = (r1 - r2) / math.tan(angle_rad)
-            head = cq.Workplane("XY", origin=(0,0,-physical_cone_height)).circle(r2).workplane(offset=physical_cone_height).circle(r1).loft()
+            head = Solid.from_native(
+                bd.Pos(0.0, 0.0, -physical_cone_height)
+                * bd.Cone(
+                    bottom_radius=r2,
+                    top_radius=r1,
+                    height=physical_cone_height,
+                    align=align,
+                )
+            )
             res = shaft.union(head)
             if self.drive is not None:
-                res = res.cut(self.drive.to_cutter().to_cadquery())
-            return Solid.from_native(res)
+                res = res.cut(self.drive.to_cutter())
+            return res
 
-        else:
-            if self.head_type == "socket":
-                head = cq.Workplane("XY").circle(self.head_diameter / 2.0).extrude(self.head_height)
-            elif self.head_type in ["pan", "button"]:
-                head = cq.Workplane("XY").circle(self.head_diameter / 2.0).extrude(self.head_height)
-                try:
-                    head = head.edges(">Z").fillet(self.head_height * 0.4)
-                except:
-                    pass
-            if self.drive is not None:
-                head = head.cut(
-                    self.drive.to_cutter().to_cadquery().translate((0, 0, self.head_height))
+        head_shape = bd.Cylinder(
+            radius=self.head_diameter / 2.0,
+            height=self.head_height,
+            align=align,
+        )
+        if self.head_type in ["pan", "button"]:
+            try:
+                top_edges = head_shape.edges().filter_by_position(
+                    bd.Axis.Z, self.head_height - 1e-6, self.head_height + 1e-6
                 )
-            return Solid.from_native(shaft.union(head))
+                head_shape = head_shape.fillet(self.head_height * 0.4, top_edges)
+            except Exception:
+                pass
+        head = Solid.from_native(head_shape)
+        if self.drive is not None:
+            head = head.cut(
+                self.drive.to_cutter().translate((0.0, 0.0, self.head_height))
+            )
+        return shaft.union(head)
 
     def to_cutter(self, profile: ProfileSpec = None, fit: str = "clearance") -> Solid:
         """Generates a boolean subtraction tool (cutter) for this metric screw.

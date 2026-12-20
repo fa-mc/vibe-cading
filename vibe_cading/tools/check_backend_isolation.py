@@ -121,6 +121,19 @@ LAYER_B_MODULES: tuple[str, ...] = (
     "vibe_cading.mechanical.enclosures.zip_tie",
     "vibe_cading.mechanical.joints.dovetail",
     "vibe_cading.mechanical.joints.snap_fit",
+    "vibe_cading.mechanical.screws.drives",
+    "vibe_cading.mechanical.screws.metric",
+    "vibe_cading.mechanical.screws.imperial",
+    "vibe_cading.mechanical.screws.plastics",
+    "vibe_cading.mechanical.screws.setscrew",
+    "vibe_cading.mechanical.screws.wood",
+    "vibe_cading.mechanical.nuts.metric",
+    "vibe_cading.mechanical.nuts.tnut",
+    "vibe_cading.mechanical.hinge",
+    "vibe_cading.mechanical.gears.spur",
+    "vibe_cading.mechanical.gears.helical",
+    "vibe_cading.mechanical.gears.bevel",
+    "vibe_cading.mechanical.gears.rack",
 )
 
 # Backwards-compatible alias kept for callers importing the PR 1 constant name.

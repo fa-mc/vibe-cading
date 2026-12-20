@@ -13,10 +13,9 @@ one of the standard drive recesses (Hex, Slotted, Phillips, Torx).
 from __future__ import annotations
 
 import math
-from typing import Literal
+from typing import Any, Literal
 
-import cadquery as cq
-
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.print_settings import ProfileSpec
 from vibe_cading.protocols import FastenerDrive
@@ -39,6 +38,26 @@ __all__ = [
 _DRIVE_ENTRY_OVERCUT: float = 0.1
 
 
+def _taper_extrude_face(face: Any, depth_z: float, taper_deg: float) -> Any:
+    """Taper-extrude a ``build123d.Face`` along Z via OCCT ``LocOpe_DPrism``.
+
+    ``build123d.extrude(..., taper=...)`` fails on cross/star faces with
+    ``RuntimeError: Unexpected result type`` in ``offset_2d``; calling
+    ``LocOpe_DPrism`` directly matches CadQuery's tapered prism geometry.
+    """
+    from OCP.LocOpe import LocOpe_DPrism
+
+    bd = require_build123d("drives._taper_extrude_face")
+    direction = 1.0 if depth_z >= 0.0 else -1.0
+    taper_rad = math.radians(taper_deg)
+    prism = LocOpe_DPrism(
+        face.wrapped,
+        (direction * abs(depth_z)) / math.cos(taper_rad),
+        direction * taper_rad,
+    )
+    return bd.Shape(prism.Shape())
+
+
 class HexDrive:
     """Standard hexagon socket drive (e.g. for Allen bolts)."""
 
@@ -55,14 +74,13 @@ class HexDrive:
             constructor-driven.  Accepted to satisfy ``FastenerDrive`` /
             ``CutterProtocol``.
         """
-        # CadQuery's polygon takes circumscribed diameter:
-        # diameter = 2 * r = across_flats / cos(30°).
-        diameter = self.across_flats / math.cos(math.radians(30))
+        bd = require_build123d("HexDrive.to_cutter")
+        radius = self.across_flats / (2.0 * math.cos(math.radians(30)))
+        face = bd.Pos(0.0, 0.0, _DRIVE_ENTRY_OVERCUT) * bd.Face(
+            bd.RegularPolygon(radius=radius, side_count=6, rotation=0.0).wire()
+        )
         return Solid.from_native(
-            cq.Workplane("XY")
-            .workplane(offset=_DRIVE_ENTRY_OVERCUT)  # small Z entry overcut
-            .polygon(6, diameter)
-            .extrude(-(self.depth + _DRIVE_ENTRY_OVERCUT))
+            bd.extrude(face, amount=-(self.depth + _DRIVE_ENTRY_OVERCUT))
         )
 
 
@@ -83,11 +101,16 @@ class SlottedDrive:
             constructor-driven.  Accepted to satisfy ``FastenerDrive`` /
             ``CutterProtocol``.
         """
+        bd = require_build123d("SlottedDrive.to_cutter")
+        align = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         return Solid.from_native(
-            cq.Workplane("XY")
-            .workplane(offset=_DRIVE_ENTRY_OVERCUT)
-            .rect(self.length + 0.2, self.width)  # +0.2 length for slight X overcut
-            .extrude(-(self.depth + _DRIVE_ENTRY_OVERCUT))
+            bd.Pos(0.0, 0.0, -self.depth)
+            * bd.Box(
+                self.length + 0.2,  # +0.2 length for slight X overcut
+                self.width,
+                self.depth + _DRIVE_ENTRY_OVERCUT,
+                align=align,
+            )
         )
 
 
@@ -130,20 +153,25 @@ class PhillipsDrive:
             constructor-driven.  Accepted to satisfy ``FastenerDrive`` /
             ``CutterProtocol``.
         """
-        # A robust Phillips cutter: tapered rectangles + central support.
-        # This prevents CadQuery from struggling with intersecting tapered 2D wires.
+        bd = require_build123d("PhillipsDrive.to_cutter")
         depth_val = -(self.depth + _DRIVE_ENTRY_OVERCUT)
-        w = cq.Workplane("XY", origin=(0, 0, _DRIVE_ENTRY_OVERCUT))
+        t_ang = 20.0  # 20-degree taper (close to ISO 53° total included angle)
 
-        # 20-degree taper (close to ISO 53° total included angle).
-        t_ang = 20
-        arm1 = w.rect(self.diameter, self.width).extrude(depth_val, taper=t_ang)
-        arm2 = w.rect(self.width, self.diameter).extrude(depth_val, taper=t_ang)
+        # Tapered rectangles + central support avoid intersecting tapered 2D wires.
+        arm1_face = bd.Pos(0.0, 0.0, _DRIVE_ENTRY_OVERCUT) * bd.Rectangle(
+            self.diameter, self.width
+        ).face()
+        arm2_face = bd.Pos(0.0, 0.0, _DRIVE_ENTRY_OVERCUT) * bd.Rectangle(
+            self.width, self.diameter
+        ).face()
+        center_face = bd.Pos(0.0, 0.0, _DRIVE_ENTRY_OVERCUT) * bd.Circle(
+            self.width * 0.8
+        ).face()
 
-        # Intersecting centre to prevent collapse artifacts at the very bottom.
-        center = w.circle(self.width * 0.8).extrude(depth_val, taper=t_ang)
-
-        return Solid.from_native(arm1.union(arm2).union(center))
+        arm1 = Solid.from_native(_taper_extrude_face(arm1_face, depth_val, t_ang))
+        arm2 = Solid.from_native(_taper_extrude_face(arm2_face, depth_val, t_ang))
+        center = Solid.from_native(_taper_extrude_face(center_face, depth_val, t_ang))
+        return arm1.union(arm2).union(center)
 
 
 class TorxDrive:
@@ -201,8 +229,8 @@ class TorxDrive:
             constructor-driven.  Accepted to satisfy ``FastenerDrive`` /
             ``CutterProtocol``.
         """
-        star_points = self._build_star_profile()
-        wp = cq.Workplane("XY", origin=(0, 0, _DRIVE_ENTRY_OVERCUT))
-        wp = wp.polyline(star_points).close()
+        bd = require_build123d("TorxDrive.to_cutter")
+        pts = [(x, y, _DRIVE_ENTRY_OVERCUT) for x, y in self._build_star_profile()]
+        face = bd.Face(bd.Wire.make_polygon(pts, close=True))
         depth_val = -(self.depth + _DRIVE_ENTRY_OVERCUT)
-        return Solid.from_native(wp.extrude(depth_val, taper=self.taper_angle))
+        return Solid.from_native(_taper_extrude_face(face, depth_val, self.taper_angle))

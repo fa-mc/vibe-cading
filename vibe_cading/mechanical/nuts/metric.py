@@ -8,8 +8,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-import cadquery as cq
-
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.print_settings import ProfileSpec, ToleranceProfile, resolve_profile
 from vibe_cading.protocols import AssemblyPiece
@@ -41,12 +40,23 @@ class MetricHexNut:
 
     @property
     def solid(self) -> Solid:
-        base = cq.Workplane("XY").polygon(6, self.radius * 2).extrude(self.thickness)
+        bd = require_build123d("MetricHexNut")
+        face = bd.Face(
+            bd.RegularPolygon(radius=self.radius, side_count=6, rotation=0.0).wire()
+        )
+        base = Solid.from_native(bd.extrude(face, amount=self.thickness))
         if self.thread_diameter > 0.0:
-            hole_cutter = cq.Workplane("XY").circle(self.thread_diameter / 2.0).extrude(self.thickness + 2.0)
-            hole_cutter = hole_cutter.translate((0, 0, -1.0))
+            align = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
+            hole_cutter = Solid.from_native(
+                bd.Pos(0.0, 0.0, -1.0)
+                * bd.Cylinder(
+                    radius=self.thread_diameter / 2.0,
+                    height=self.thickness + 2.0,
+                    align=align,
+                )
+            )
             base = base.cut(hole_cutter)
-        return Solid.from_native(base)
+        return base
 
     def to_cutter(self, profile: ProfileSpec = None, fit: str = "captive") -> Solid:
         """Generate a pocket cutter for this nut.
@@ -125,13 +135,18 @@ class MetricHexNut:
         )
 
     def to_captive_slot(self, slot_length: float, radial_allowance: float = 0.15, depth_allowance: float = 0.2) -> Solid:
+        bd = require_build123d("MetricHexNut.to_captive_slot")
+        align = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         r = self.radius + radial_allowance
         h = self.thickness + depth_allowance
-        base = cq.Workplane("XY").polygon(6, r * 2).extrude(h)
+        face = bd.Face(bd.RegularPolygon(radius=r, side_count=6, rotation=0.0).wire())
+        base = Solid.from_native(bd.extrude(face, amount=h))
         chan_width = self.width_flats + (radial_allowance * 2)
-        channel = (cq.Workplane("XY").transformed(offset=cq.Vector(0, -slot_length/2, 0))
-                   .rect(chan_width, slot_length).extrude(h))
-        return Solid.from_native(base.union(channel))
+        channel = Solid.from_native(
+            bd.Pos(0.0, -slot_length / 2.0, 0.0)
+            * bd.Box(chan_width, slot_length, h, align=align)
+        )
+        return base.union(channel)
 
     @classmethod
     def demo(cls, **kwargs) -> list[AssemblyPiece]:
@@ -190,25 +205,41 @@ class MetricSquareNut:
 
     @property
     def solid(self) -> Solid:
-        base = cq.Workplane("XY").rect(self.width_flats, self.width_flats).extrude(self.thickness)
+        bd = require_build123d("MetricSquareNut")
+        align = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
+        base = Solid.from_native(
+            bd.Box(self.width_flats, self.width_flats, self.thickness, align=align)
+        )
         if self.thread_diameter > 0.0:
-            hole_cutter = cq.Workplane("XY").circle(self.thread_diameter / 2.0).extrude(self.thickness + 2.0)
-            hole_cutter = hole_cutter.translate((0, 0, -1.0))
+            hole_cutter = Solid.from_native(
+                bd.Pos(0.0, 0.0, -1.0)
+                * bd.Cylinder(
+                    radius=self.thread_diameter / 2.0,
+                    height=self.thickness + 2.0,
+                    align=align,
+                )
+            )
             base = base.cut(hole_cutter)
-        return Solid.from_native(base)
+        return base
 
     def to_cutter(self, profile: ProfileSpec = None) -> Solid:
+        bd = require_build123d("MetricSquareNut.to_cutter")
+        align = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         prof = resolve_profile(profile)
         radial_allowance = prof.free.radial
         depth_allowance = prof.free.axial
         w = self.width_flats + (radial_allowance * 2)
         h = self.thickness + depth_allowance
-        return Solid.from_native(cq.Workplane("XY").rect(w, w).extrude(h))
+        return Solid.from_native(bd.Box(w, w, h, align=align))
 
     def to_captive_slot(self, slot_length: float, radial_allowance: float = 0.15, depth_allowance: float = 0.2) -> Solid:
+        bd = require_build123d("MetricSquareNut.to_captive_slot")
+        align = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         w = self.width_flats + (radial_allowance * 2)
         h = self.thickness + depth_allowance
-        base = cq.Workplane("XY").rect(w, w).extrude(h)
-        channel = (cq.Workplane("XY").transformed(offset=cq.Vector(0, -slot_length/2, 0))
-                   .rect(w, slot_length).extrude(h))
-        return Solid.from_native(base.union(channel))
+        base = Solid.from_native(bd.Box(w, w, h, align=align))
+        channel = Solid.from_native(
+            bd.Pos(0.0, -slot_length / 2.0, 0.0)
+            * bd.Box(w, slot_length, h, align=align)
+        )
+        return base.union(channel)

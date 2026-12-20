@@ -4,8 +4,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-import cadquery as cq
-
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.mechanical.screws.constants import IMPERIAL_SIZES
 from vibe_cading.print_settings import ProfileSpec, resolve_profile
@@ -66,24 +65,49 @@ class ImperialMachineScrew:
 
     @property
     def solid(self) -> Solid:
+        bd = require_build123d("ImperialMachineScrew")
+        align = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
+        r_head = self.head_diameter / 2.0
+        r_major = self.major_diameter / 2.0
+
         if self.head_type == "flat":
-            r1 = self.head_diameter / 2.0
-            r2 = self.major_diameter / 2.0
-            head = cq.Workplane("XY").circle(r1).workplane(offset=-self.head_height).circle(r2).loft()
+            head = Solid.from_native(
+                bd.Pos(0.0, 0.0, -self.head_height)
+                * bd.Cone(
+                    bottom_radius=r_major,
+                    top_radius=r_head,
+                    height=self.head_height,
+                    align=align,
+                )
+            )
+        elif self.head_type == "socket":
+            head = Solid.from_native(
+                bd.Cylinder(radius=r_head, height=self.head_height, align=align)
+            )
         else:
-            if self.head_type == "socket":
-                head = cq.Workplane("XY").circle(self.head_diameter / 2.0).extrude(self.head_height)
-            elif self.head_type in ["pan", "button"]:
-                head_cyl = cq.Workplane("XY").circle(self.head_diameter / 2.0).extrude(self.head_height - 0.5)
-                comp = (cq.Workplane("XY").transformed(offset=cq.Vector(0, 0, self.head_height - 0.5))
-                        .circle(self.head_diameter / 2.0).workplane(offset=0.5).circle(self.head_diameter / 3.0).loft())
-                head = head_cyl.union(comp)
+            # pan / button
+            head_cyl = Solid.from_native(
+                bd.Cylinder(radius=r_head, height=self.head_height - 0.5, align=align)
+            )
+            comp = Solid.from_native(
+                bd.Pos(0.0, 0.0, self.head_height - 0.5)
+                * bd.Cone(
+                    bottom_radius=r_head,
+                    top_radius=self.head_diameter / 3.0,
+                    height=0.5,
+                    align=align,
+                )
+            )
+            head = head_cyl.union(comp)
 
         shaft_z = -self.head_height if self.head_type == "flat" else 0.0
         shaft_len = self.length - self.head_height if self.head_type == "flat" else self.length
-        shaft = cq.Workplane("XY").transformed(offset=cq.Vector(0, 0, shaft_z)).circle(self.major_diameter / 2.0).extrude(-shaft_len)
+        shaft = Solid.from_native(
+            bd.Pos(0.0, 0.0, shaft_z - shaft_len)
+            * bd.Cylinder(radius=r_major, height=shaft_len, align=align)
+        )
 
-        return Solid.from_native(head.union(shaft))
+        return head.union(shaft)
 
     def to_cutter(self, profile: ProfileSpec = None, fit: str = "clearance") -> Solid:
         """Boolean-subtraction tool for the imperial machine screw.

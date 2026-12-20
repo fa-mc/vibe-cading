@@ -693,7 +693,7 @@ def test_profile_calibration_gauge_loads_cleanly():
 
 # --------------------------------------------------------------------------
 # PR 2 Test #7: PRINT_PROFILE honoring, holes.py .tolerance / .solid, &
-# two-tier constructor-vs-call-time precedence (gated on cadquery)
+# two-tier constructor-vs-call-time precedence (gated on build123d)
 # --------------------------------------------------------------------------
 
 def test_print_profile_env_honored_by_holes_and_hinge(monkeypatch):
@@ -706,7 +706,6 @@ def test_print_profile_env_honored_by_holes_and_hinge(monkeypatch):
     Falsifier: hardcoded ``"fdm_standard"`` defaults ignore ``PRINT_PROFILE``,
     yielding identical diameters/clearances across all three settings.
     """
-    pytest.importorskip("cadquery")
     pytest.importorskip("build123d")
     from vibe_cading.geometry import Solid
     from vibe_cading.mechanical.hinge import PrintInPlaceHinge

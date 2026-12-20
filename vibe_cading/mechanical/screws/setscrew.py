@@ -4,8 +4,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-import cadquery as cq
-
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.print_settings import ProfileSpec, resolve_profile
 from vibe_cading.protocols import AssemblyPiece
@@ -52,8 +51,15 @@ class SetScrew:
 
     @property
     def solid(self) -> Solid:
+        bd = require_build123d("SetScrew")
+        align = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         return Solid.from_native(
-            cq.Workplane("XY").circle(self.major_diameter / 2).extrude(-self.length)
+            bd.Pos(0.0, 0.0, -self.length)
+            * bd.Cylinder(
+                radius=self.major_diameter / 2.0,
+                height=self.length,
+                align=align,
+            )
         )
 
     def to_cutter(self, profile: ProfileSpec = None, fit: str = "clearance") -> Solid:

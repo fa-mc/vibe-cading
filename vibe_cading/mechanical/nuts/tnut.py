@@ -7,8 +7,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-import cadquery as cq
-
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.print_settings import ProfileSpec, resolve_profile
 from vibe_cading.protocols import AssemblyPiece
@@ -46,15 +45,27 @@ class TNut:
 
     @property
     def solid(self) -> Solid:
-        base = cq.Workplane("XY").rect(self.width, self.length).extrude(self.base_thickness)
-        step = (cq.Workplane("XY").transformed(offset=cq.Vector(0, 0, self.base_thickness))
-                .rect(self.step_width, self.length).extrude(self.step_height))
+        bd = require_build123d("TNut")
+        align = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
+        base = Solid.from_native(
+            bd.Box(self.width, self.length, self.base_thickness, align=align)
+        )
+        step = Solid.from_native(
+            bd.Pos(0.0, 0.0, self.base_thickness)
+            * bd.Box(self.step_width, self.length, self.step_height, align=align)
+        )
         solid = base.union(step)
         if self.thread_diameter > 0.0:
-            hole_cutter = cq.Workplane("XY").circle(self.thread_diameter / 2.0).extrude(self.thickness + 2.0)
-            hole_cutter = hole_cutter.translate((0, 0, -1.0))
+            hole_cutter = Solid.from_native(
+                bd.Pos(0.0, 0.0, -1.0)
+                * bd.Cylinder(
+                    radius=self.thread_diameter / 2.0,
+                    height=self.thickness + 2.0,
+                    align=align,
+                )
+            )
             solid = solid.cut(hole_cutter)
-        return Solid.from_native(solid)
+        return solid
 
     def to_cutter(self, profile: ProfileSpec = None) -> Solid:
         """Boolean-subtraction tool for trapping the T-nut.
@@ -64,16 +75,21 @@ class TNut:
             Reads ``profile.free.radial`` for the lateral pocket inflation
             and ``profile.free.axial`` for the depth inflation (per side).
         """
+        bd = require_build123d("TNut.to_cutter")
+        align = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         prof = resolve_profile(profile)
         radial_allowance = prof.free.radial
         depth_allowance = prof.free.axial
         w_allow = self.width + (radial_allowance * 2)
         l_allow = self.length + (radial_allowance * 2)
         step_w_allow = self.step_width + (radial_allowance * 2)
-        base = cq.Workplane("XY").rect(w_allow, l_allow).extrude(self.base_thickness + (depth_allowance/2))
-        step = (cq.Workplane("XY").transformed(offset=cq.Vector(0, 0, self.base_thickness + (depth_allowance/2)))
-                .rect(step_w_allow, l_allow).extrude(self.step_height + (depth_allowance/2)))
-        return Solid.from_native(base.union(step))
+        base_h = self.base_thickness + (depth_allowance / 2)
+        step_h = self.step_height + (depth_allowance / 2)
+        base = Solid.from_native(bd.Box(w_allow, l_allow, base_h, align=align))
+        step = Solid.from_native(
+            bd.Pos(0.0, 0.0, base_h) * bd.Box(step_w_allow, l_allow, step_h, align=align)
+        )
+        return base.union(step)
 
     def to_captive_slot(self, slot_length: float, profile: ProfileSpec = None) -> Solid:
         """T-nut-specific extension: returns a captive sliding-slot cutter.
@@ -81,20 +97,26 @@ class TNut:
         Not part of :class:`NutProtocol` — it's a nut-family-specific
         convenience for trapping the T-nut into a sliding channel.
         """
+        bd = require_build123d("TNut.to_captive_slot")
+        align = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         prof = resolve_profile(profile)
         radial_allowance = prof.free.radial
         depth_allowance = prof.free.axial
         w_allow = self.width + (radial_allowance * 2)
         step_w_allow = self.step_width + (radial_allowance * 2)
-        base_h = self.base_thickness + (depth_allowance/2)
-        step_h = self.step_height + (depth_allowance/2)
+        base_h = self.base_thickness + (depth_allowance / 2)
+        step_h = self.step_height + (depth_allowance / 2)
 
-        pocket = self.to_cutter(profile=prof).to_cadquery()
-        chan_base = (cq.Workplane("XY").transformed(offset=cq.Vector(0, -slot_length/2, 0))
-                     .rect(w_allow, slot_length).extrude(base_h))
-        chan_step = (cq.Workplane("XY").transformed(offset=cq.Vector(0, -slot_length/2, base_h))
-                     .rect(step_w_allow, slot_length).extrude(step_h))
-        return Solid.from_native(pocket.union(chan_base).union(chan_step))
+        pocket = self.to_cutter(profile=prof)
+        chan_base = Solid.from_native(
+            bd.Pos(0.0, -slot_length / 2.0, 0.0)
+            * bd.Box(w_allow, slot_length, base_h, align=align)
+        )
+        chan_step = Solid.from_native(
+            bd.Pos(0.0, -slot_length / 2.0, base_h)
+            * bd.Box(step_w_allow, slot_length, step_h, align=align)
+        )
+        return pocket.union(chan_base).union(chan_step)
 
     @classmethod
     def demo(cls, **kwargs) -> list[AssemblyPiece]:

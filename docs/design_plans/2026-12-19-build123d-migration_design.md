@@ -2,7 +2,7 @@
 
 ## Meta
 - **Date**: `2026-12-19`
-- **Status**: `in-flight` (Wave 0 + Wave 1)
+- **Status**: `in-flight` (Waves 0–2)
 - **Prior art**: [`2026-12-15-backend-agnostic-api_design.md`](2026-12-15-backend-agnostic-api_design.md)
 
 ## Objective
@@ -25,8 +25,8 @@ Migrate all library models, examples, and tests from `cadquery` (planned for dep
 
 | Wave | Scope | Status |
 |---|---|---|
-| **Wave 1** | Dual-backend CI + `_b123d_utils.py` + 11 foundational `mechanical/` files (`holes.py`, `bearings.py`, `inserts.py`, `magnets.py`, `standoffs.py`, `enclosures/{knob,pcb_standoff,ventilation,zip_tie}.py`, `joints/{dovetail,snap_fit}.py`) + `examples/snap_fit_hook.py` | in-flight |
-| **Wave 2** | `mechanical/screws/*`, `mechanical/nuts/*`, `mechanical/hinge.py`, `mechanical/gears/*`, `examples/screw_cutter.py` | pending |
+| **Wave 1** | Dual-backend CI + `_b123d_utils.py` + 11 foundational `mechanical/` files (`holes.py`, `bearings.py`, `inserts.py`, `magnets.py`, `standoffs.py`, `enclosures/{knob,pcb_standoff,ventilation,zip_tie}.py`, `joints/{dovetail,snap_fit}.py`) + `examples/snap_fit_hook.py` | done |
+| **Wave 2** | `mechanical/screws/*`, `mechanical/nuts/*`, `mechanical/hinge.py`, `mechanical/gears/*`, `examples/screw_cutter.py` | done |
 | **Wave 3** | `lego/*`, `mechanical/calibration/*` | pending |
 | **Wave 4** | `rc/*`, `parts/arrma_vorteks_223s/motor_mount_plate.py` | pending |
 | **Wave 5** | `lego_adapters/*` (gated by `check_reference_conformance.py`) | pending |

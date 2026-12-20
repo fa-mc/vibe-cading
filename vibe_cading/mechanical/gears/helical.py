@@ -4,8 +4,9 @@
 
 Inherits from :class:`SpurGear`.  The 2D toothed cross-section comes from
 :meth:`Gear.gear_blank_with_teeth_2d` (per Phase 6 §T6.7); the only
-helical-specific bit is replacing ``extrude(face_width)`` with
-``twistExtrude(face_width, twist_degrees)`` so the teeth follow a helix.
+helical-specific bit is replacing straight extrusion with a helical sweep
+along Z via ``BRepOffsetAPI_MakePipeShell`` (falling back to straight
+extrusion when ``twist_deg ≈ 0``).
 
 Setting ``double_helix=True`` produces a *herringbone* gear: two opposite-hand
 helical halves of ``face_width / 2`` meeting at a chevron apex on the
@@ -17,11 +18,7 @@ from __future__ import annotations
 
 import math
 
-import cadquery as cq
-from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeSolid, BRepBuilderAPI_Sewing
-from OCP.ShapeFix import ShapeFix_Solid
-from OCP.TopoDS import TopoDS
-
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.protocols import AssemblyPiece
 
@@ -110,6 +107,36 @@ class HelicalGear(SpurGear):
             / (math.pi * d)
         )
 
+    def _twist_extrude(
+        self, pts: list[tuple[float, float]], height: float, twist_deg: float
+    ) -> Solid:
+        """Extrude a closed 2D polyline along +Z with total rotation *twist_deg*."""
+        bd = require_build123d("HelicalGear")
+        outer = bd.Wire.make_polygon([(x, y, 0.0) for (x, y) in pts], close=True)
+        if abs(twist_deg) < 1e-9:
+            return Solid.from_native(bd.extrude(bd.Face(outer), amount=height))
+
+        from OCP.BRepOffsetAPI import BRepOffsetAPI_MakePipeShell
+
+        spine = bd.Wire([bd.Edge.make_line((0.0, 0.0, 0.0), (0.0, 0.0, height))])
+        pitch = (360.0 / abs(twist_deg)) * height
+        aux = bd.Wire(
+            [
+                bd.Edge.make_helix(
+                    pitch=pitch,
+                    height=height,
+                    radius=1.0,
+                    lefthand=(twist_deg < 0.0),
+                )
+            ]
+        )
+        ps = BRepOffsetAPI_MakePipeShell(spine.wrapped)
+        ps.SetMode(aux.wrapped, False)
+        ps.Add(outer.wrapped)
+        ps.Build()
+        ps.MakeSolid()
+        return Solid(ps.Shape())
+
     def _build(self) -> Solid:
         pts = Gear.gear_blank_with_teeth_2d(
             module=self.module,
@@ -130,45 +157,51 @@ class HelicalGear(SpurGear):
             # coplanar ~1,300-edge B-spline boundary is O(N^2) (~44 s), whereas
             # sewing + ShapeFix_Solid produces the mathematically identical
             # closed solid (<1e-10 mm^3 volume delta) ~6x faster.
-            half_h = self.face_width / 2.0
-            bottom = (
-                cq.Workplane("XY")
-                .polyline(pts)
-                .close()
-                .twistExtrude(half_h, self._twist_over(half_h))
+            from OCP.BRepAdaptor import BRepAdaptor_Surface
+            from OCP.BRepBuilderAPI import (
+                BRepBuilderAPI_MakeSolid,
+                BRepBuilderAPI_Sewing,
             )
-            top = bottom.mirror("XY", (0, 0, half_h))
+            from OCP.GeomAbs import GeomAbs_Plane
+            from OCP.ShapeFix import ShapeFix_Solid
+            from OCP.TopAbs import TopAbs_FACE
+            from OCP.TopExp import TopExp_Explorer
+            from OCP.TopoDS import TopoDS
+
+            half_h = self.face_width / 2.0
+            bottom = self._twist_extrude(pts, half_h, self._twist_over(half_h))
+            top = bottom.mirror("XY", origin=(0.0, 0.0, half_h))
 
             sew = BRepBuilderAPI_Sewing(1e-6)
             mid_tol = min(1e-4, half_h * 0.1)
-            for half in (bottom.val(), top.val()):
-                for face in half.Faces():
-                    bb = face.BoundingBox()
-                    if (
-                        face.geomType() == "PLANE"
-                        and abs(bb.zmin - half_h) < mid_tol
-                        and abs(bb.zmax - half_h) < mid_tol
-                    ):
-                        continue
-                    sew.Add(face.wrapped)
+            for half in (bottom, top):
+                exp = TopExp_Explorer(half.to_ocp(), TopAbs_FACE)
+                while exp.More():
+                    face = TopoDS.Face_s(exp.Current())
+                    exp.Next()
+                    if BRepAdaptor_Surface(face).GetType() == GeomAbs_Plane:
+                        bb = Solid(face).bounding_box()
+                        if (
+                            abs(bb.zmin - half_h) < mid_tol
+                            and abs(bb.zmax - half_h) < mid_tol
+                        ):
+                            continue
+                    sew.Add(face)
             sew.Perform()
             shell = TopoDS.Shell_s(sew.SewedShape())
             solid_shape = BRepBuilderAPI_MakeSolid(shell).Solid()
             fixer = ShapeFix_Solid(solid_shape)
             fixer.Perform()
-            gear = cq.Workplane(obj=cq.Shape.cast(fixer.Solid()))
+            gear = Solid(fixer.Solid())
         else:
-            gear = (
-                cq.Workplane("XY")
-                .polyline(pts)
-                .close()
-                .twistExtrude(self.face_width, self._twist_over(self.face_width))
+            gear = self._twist_extrude(
+                pts, self.face_width, self._twist_over(self.face_width)
             )
 
         if self.bore is not None:
-            gear = gear.cut(Gear.bore_cutter(self.bore, self.face_width).to_cadquery())
+            gear = gear.cut(Gear.bore_cutter(self.bore, self.face_width))
 
-        return Solid.from_native(gear)
+        return gear
 
     # ------------------------------------------------------------------
     # Crossed-axis ("screw" gear) meshing — posing helpers.
