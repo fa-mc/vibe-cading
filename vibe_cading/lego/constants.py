@@ -9,11 +9,6 @@ Update values here and they propagate to all models that import from this module
 All measurements are in millimetres (mm).
 """
 
-from vibe_cading._env import load_env_file
-
-# Seed environment from REPO_ROOT/.env if present (shared parser; see vibe_cading._env).
-load_env_file()
-
 # ── Grid & Stud Spacing ───────────────────────────────────────────────────────
 STUD_PITCH: float = 8.0       # Centre-to-centre stud spacing (mm)
 PLATE_HEIGHT: float = 3.2     # 1 plate height (mm)
@@ -27,7 +22,7 @@ STUD_HEIGHT: float = 1.8      # Stud height above top face (mm)
 # the active ToleranceProfile (slip.radial by default) — see
 # vibe_cading/lego/cutters/technic_pin_hole.py and docs/print-tolerances.md
 # §2.1.  To tune the printed pin fit, calibrate slip.radial in
-# print_profiles_user.json via ``python3 tools/calibrate.py slip``.
+# local/print_profiles_user.json via ``python3 vibe_cading/tools/calibrate.py``.
 PIN_HOLE_DIAMETER: float = 4.8    # Nominal round pin hole diameter (mm)
 HOLE_SPACING: float = 8.0         # Centre-to-centre hole spacing (mm)
 EDGE_TO_CENTRE: float = 4.0       # Distance from part edge to hole centre (mm)
@@ -73,7 +68,7 @@ AXLE_LENGTH_PER_STUD: float = 8.0  # Axle length per stud unit (mm)
 # TechnicAxleHole adds it from the active ToleranceProfile (nominal +
 # 2*grade.radial).  To tune a printed fit, calibrate your ToleranceProfile in
 # print_profiles_user.json (slip.radial), NOT these constants — see
-# docs/lego-technic.md > Tuning Tolerances and AxleHoleGauge.
+# docs/lego-technic.md > Tuning Tolerances and TechnicAxleFitGauge.
 #   * TIP_TO_TIP 4.80 — cross axle-hole bounding-cylinder envelope; equals the
 #     PIN_HOLE_DIAMETER Technic-beam hole envelope (docs/lego-technic.md).
 #   * ARM_WIDTH 1.83 — nominal cross-slot flat width (docs/lego-technic.md;

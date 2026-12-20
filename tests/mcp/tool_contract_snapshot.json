@@ -1,5 +1,5 @@
 {
-  "tool_contract_version": "1.2",
+  "tool_contract_version": "1.3",
   "tools": [
     {
       "description": "Check boolean intersection and volume differences between two parts with optional pose transforms.",

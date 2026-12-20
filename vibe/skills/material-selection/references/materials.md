@@ -161,7 +161,7 @@ comes from [`ToleranceProfile`](../../../../docs/print-tolerances.md), loaded vi
   convention in `local/print_profiles_user.json` using
   [`vibe_cading/tools/calibrate.py`](../../../../vibe_cading/tools/calibrate.py):
   - Compliant filaments such as **TPU 72D** benefit from calibrating all three
-    radial grades (`press`, `slip`, `free`) via `calibrate.py profile` and
+    radial grades (`press`, `slip`, `free`) via `calibrate.py` and
     `ProfileCalibrationGauge` (see
     [`docs/print-tolerances.md`](../../../../docs/print-tolerances.md) §4).
   - For **ABS/ASA/PA** on large mating spans, calibrate after checking

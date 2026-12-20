@@ -147,25 +147,37 @@ _LEGACY_TARGETS: tuple[tuple[str, dict[str, Any], str], ...] = (
 )
 
 
-def _collect_targets() -> list[tuple[str, dict[str, Any], str, str]]:
+def _collect_targets() -> list[tuple[str, dict[str, Any], str, str | None, str]]:
     """Combine legacy 19 targets + public build.toml presets, deduplicated."""
-    seen: set[tuple[str, str]] = set()
-    targets: list[tuple[str, dict[str, Any], str, str]] = []
+    seen: set[tuple[str, str, str | None]] = set()
+    targets: list[tuple[str, dict[str, Any], str, str | None, str]] = []
 
-    def _add(model: str, params: dict[str, Any], backend: str, label: str) -> None:
-        key = (model, json.dumps(params, sort_keys=True))
+    def _add(
+        model: str,
+        params: dict[str, Any],
+        backend: str,
+        profile: str | None,
+        label: str,
+    ) -> None:
+        key = (model, json.dumps(params, sort_keys=True), profile)
         if key in seen:
             return
         seen.add(key)
-        targets.append((model, params, backend, label))
+        targets.append((model, params, backend, profile, label))
 
     for idx, (model, params, backend) in enumerate(_LEGACY_TARGETS, 1):
-        _add(model, params, backend, f"legacy_{idx:02d}_{model.rsplit('.', 1)[-1]}")
+        _add(model, params, backend, None, f"legacy_{idx:02d}_{model.rsplit('.', 1)[-1]}")
 
     public_presets = presets_mod.load_presets(include_public=True, include_local=False)
     for preset_id in sorted(public_presets):
         entry = public_presets[preset_id]
-        _add(entry["model"], entry["params"], entry["backend"], f"preset_{preset_id}")
+        _add(
+            entry["model"],
+            entry["params"],
+            entry["backend"],
+            entry.get("profile"),
+            f"preset_{preset_id}",
+        )
 
     return targets
 
@@ -193,6 +205,9 @@ def test_public_build_toml_schema_valid():
         assert not entry["model"].startswith("experiments."), (
             f"Public build.toml must not reference experiments/: {preset_id}"
         )
+        assert entry["profile"] in (None, "fdm_standard", "resin_precise", "cnc", "petg"), (
+            f"Public build.toml must not pin personal profile: {preset_id}"
+        )
         assert entry["pinned_profile"] != "bambu_p1s__petg", (
             f"Public build.toml must not pin personal profile: {preset_id}"
         )
@@ -206,20 +221,21 @@ def test_at_least_one_topology_backend_available():
 
 
 @pytest.mark.parametrize(
-    ("model", "params", "backend", "label"),
+    ("model", "params", "backend", "profile", "label"),
     _ALL_TARGETS,
-    ids=[t[3] for t in _ALL_TARGETS],
+    ids=[t[4] for t in _ALL_TARGETS],
 )
 def test_model_topology_contiguous(
     model: str,
     params: dict[str, Any],
     backend: str,
+    profile: str | None,
     label: str,
 ):
     """Every registered legacy target and public preset yields contiguous topology."""
     if not _backend_available(backend):
         pytest.skip(f"backend {backend!r} not available in this environment")
-    _, solid = load_solid(model, params)
+    _, solid = load_solid(model, params, profile=profile)
     ignore = _IGNORE_OVERRIDES.get(model, 0)
     assert check_solid(label, solid, ignore=ignore), (
         f"Topology check failed for {model} params={params!r} (ignore={ignore})"

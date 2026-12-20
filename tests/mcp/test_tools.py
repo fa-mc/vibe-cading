@@ -625,6 +625,7 @@ description = "Personal cable clip"
 tags = ["enclosure"]
 format = "stl"
 backend = "build123d"
+profile = "bambu_p1s__tpu72d"
 """.lstrip(),
         encoding="utf-8",
     )
@@ -636,7 +637,9 @@ backend = "build123d"
     by_id = {p["id"]: p for p in all_res["presets"]}
     assert by_id["technic_beam_5stud"]["source"] == "local"
     assert by_id["technic_beam_5stud"]["params"]["length_in_studs"] == 7
+    assert by_id["technic_beam_5stud"]["profile"] is None
     assert by_id["local_clip"]["format"] == "stl"
+    assert by_id["local_clip"]["profile"] == "bambu_p1s__tpu72d"
 
     only_bd = T.list_presets({"backend": "build123d"})
     assert {p["id"] for p in only_bd["presets"]} == {"cable_clip", "local_clip"}
@@ -726,4 +729,82 @@ def test_compile_model_preset_cable_clip_build123d():
     assert r["geometry_summary"]["solids"] == 1
     assert r["geometry_summary"]["topology_ok"] is True
     assert Path(r["artifacts"][0]["path"]).exists()
+
+
+def test_compile_model_preset_top_level_profile(tmp_path, monkeypatch):
+    """compile_model(preset=...) honors top-level preset `profile` without leaking PRINT_PROFILE."""
+    pytest.importorskip("cadquery")
+    import os
+
+    profiles_file = tmp_path / "print_profiles_user.json"
+    profiles_file.write_text(
+        json.dumps({
+            "mcp_tight": {
+                "free": {"radial": 0.01, "axial": 0.05},
+                "slip": {"radial": 0.01, "axial": 0.05, "slot": 0.02},
+                "press": {"radial": 0.01, "axial": 0.05},
+            },
+            "mcp_loose": {
+                "free": {"radial": 0.35, "axial": 0.35},
+                "slip": {"radial": 0.35, "axial": 0.35, "slot": 0.25},
+                "press": {"radial": 0.20, "axial": 0.35},
+            },
+        }),
+        encoding="utf-8",
+    )
+    user_presets = tmp_path / "presets.toml"
+    user_presets.write_text(
+        """
+[presets.beam_tight]
+model = "vibe_cading.lego.technic_beam.LegoTechnicBeam"
+profile = "mcp_tight"
+format = "step"
+[presets.beam_tight.params]
+length_in_studs = 3
+
+[presets.beam_loose]
+model = "vibe_cading.lego.technic_beam.LegoTechnicBeam"
+profile = "mcp_loose"
+format = "step"
+[presets.beam_loose.params]
+length_in_studs = 3
+""".lstrip(),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("VIBE_PRINT_PROFILES_USER_PATH", str(profiles_file))
+    monkeypatch.setenv("VIBE_PRESETS_PATH", str(user_presets))
+    monkeypatch.setenv("PRINT_PROFILE", "fdm_standard")
+
+    r_tight = T.compile_model({"preset": "beam_tight"})
+    r_loose = T.compile_model({"preset": "beam_loose"})
+    assert r_loose["geometry_summary"]["volume_mm3"] < r_tight["geometry_summary"]["volume_mm3"]
+    assert os.environ["PRINT_PROFILE"] == "fdm_standard"
+
+    # Unknown preset profile fails loudly with structured bad_params (never silent fdm_standard fallback).
+    typo_presets = tmp_path / "typo_presets.toml"
+    typo_presets.write_text(
+        """
+[presets.beam_typo]
+model = "vibe_cading.lego.technic_beam.LegoTechnicBeam"
+profile = "definitely_missing_profile_xyz"
+format = "step"
+[presets.beam_typo.params]
+length_in_studs = 3
+""".lstrip(),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("VIBE_PRESETS_PATH", str(typo_presets))
+    with pytest.raises(T._ToolError) as exc_unknown:
+        T.compile_model({"preset": "beam_typo"})
+    assert exc_unknown.value.error_code == "bad_params"
+    assert "definitely_missing_profile_xyz" in exc_unknown.value.message
+
+    # Malformed print_profiles_user.json (null leaf) raises structured _ToolError, not raw ValueError.
+    monkeypatch.setenv("VIBE_PRESETS_PATH", str(user_presets))
+    bad_profiles = tmp_path / "bad_profiles.json"
+    bad_profiles.write_text(json.dumps({"mcp_tight": {"slip": {"radial": None}}}), encoding="utf-8")
+    monkeypatch.setenv("VIBE_PRINT_PROFILES_USER_PATH", str(bad_profiles))
+    with pytest.raises(T._ToolError) as exc:
+        T.compile_model({"preset": "beam_tight"})
+    assert exc.value.error_code == "bad_params"
 

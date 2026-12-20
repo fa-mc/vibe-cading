@@ -16,9 +16,8 @@ Post Round 6.1 single-caller audit (see
 ``.agents/plans/2026-05-13-pre-oss-models-structure_design.md``) this module
 intentionally exposes a small set of generic primitives: :func:`rounded_box`,
 :func:`cylinder`, :func:`cut_at_positions`, and :func:`axle_cross_section`.
-:func:`axle_cross_section` was promoted here once a third caller materialised
-(``TechnicAxle``, ``TechnicAxleHole`` and ``AxleCrossHoleGauge`` all build the
-identical cylinder∩cross construction — a clear DRY trigger).  Helpers that
+:func:`axle_cross_section` centralizes the shared cylinder∩cross construction
+used by ``TechnicAxle`` and ``TechnicAxleHole``.  Helpers that
 served exactly one caller have moved closer to their consumer:
 
 * ``countersunk_hole`` removed — superseded by
@@ -57,9 +56,9 @@ def engraved_labels(
 ) -> cq.Workplane | None:
     """Build one unioned compound of engraving solids, ready for a single cut.
 
-    Consolidates the label-engraving block the parameter-sweep gauges
-    (``AxleHoleGauge``, ``AxleCrossHoleGauge``, ``MThreeClearanceGauge``,
-    ``MThreeNutPocketGauge``) previously duplicated verbatim.  Each label is
+    Consolidates top-face label engraving for calibration gauges
+    (:class:`M3FitGauge`, :class:`TechnicAxleFitGauge`,
+    :class:`ProfileCalibrationGauge`).  Each label is
     extruded with :meth:`cq.Workplane.text` (centred on its plane via
     ``halign``/``valign``) then translated to its target position; all glyph
     solids are merged into **one** compound with a single ``.combine()`` so the

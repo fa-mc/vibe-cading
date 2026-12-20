@@ -46,6 +46,7 @@ profile = "bambu_p1s__petg"
 [presets.clip]
 model = "vibe_cading.mechanical.enclosures.cable_clip.CableClip"
 backend = "build123d"
+profile = "bambu_p1s__tpu72d"
 tags = ["enclosure"]
 """.lstrip(),
         encoding="utf-8",
@@ -56,10 +57,13 @@ tags = ["enclosure"]
     assert merged["beam"]["source"] == "local"
     assert merged["beam"]["format"] == "stl"
     assert merged["beam"]["params"]["length_in_studs"] == 7
+    assert merged["beam"]["profile"] is None
     assert merged["beam"]["pinned_profile"] == "bambu_p1s__petg"
     assert merged["esc"]["source"] == "public"
+    assert merged["esc"]["profile"] is None
     assert merged["esc"]["pinned_profile"] == "petg"
     assert merged["clip"]["backend"] == "build123d"
+    assert merged["clip"]["profile"] == "bambu_p1s__tpu72d"
     assert merged["clip"]["pinned_profile"] is None
 
     # Filtering by source="public" omits entries shadowed by local overrides.
@@ -91,6 +95,8 @@ tags = ["enclosure"]
         '[presets.x]\nmodel = "a.B"\nformat = "obj"\n',
         '[presets.x]\nmodel = "a.B"\nbackend = "blender"\n',
         '[presets.x]\nmodel = "a.B"\ntags = "not_a_list"\n',
+        '[presets.x]\nmodel = "a.B"\nprofile = ""\n',
+        '[presets.x]\nmodel = "a.B"\nprofile = 123\n',
         '[presets.x]\nmodel = "a.B"\nparams = [1, 2]\n',
         'presets = "not_a_table"\n',
     ],

@@ -165,9 +165,7 @@ class TechnicPinHoleBushing:
     ``bore_nominal_diameter``, when given, replaces only the *nominal*
     catalog diameter (e.g. M3's 3.2 -> M4's 4.3); profile widening via
     ``bore_fit``'s grade always applies on top — unlike ``TechnicPinHole``'s
-    ``diameter=`` override, which wins as-is with no profile widening (that
-    carve-out exists solely for ``ToleranceGauge``, which has no analogue
-    here).
+    ``diameter=`` override, which wins as-is with no profile widening.
 
     Flange
     ------

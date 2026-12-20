@@ -115,6 +115,16 @@ def _validate_and_normalize_entry(
             f"Preset {preset_id!r} in {manifest_path}: 'notes' must be a string"
         )
 
+    profile_raw = raw.get("profile")
+    if profile_raw is not None:
+        if not isinstance(profile_raw, str) or not profile_raw.strip():
+            raise ValueError(
+                f"Preset {preset_id!r} in {manifest_path}: 'profile' must be a non-empty string"
+            )
+        preset_profile: str | None = profile_raw.strip()
+    else:
+        preset_profile = None
+
     params = raw.get("params", {})
     if not isinstance(params, dict):
         raise ValueError(
@@ -133,6 +143,7 @@ def _validate_and_normalize_entry(
         "tags": list(tags_raw),
         "format": fmt,
         "backend": backend,
+        "profile": preset_profile,
         "notes": notes,
         "params": dict(params),
         "source": source,

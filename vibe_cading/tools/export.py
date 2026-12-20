@@ -23,7 +23,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -81,6 +80,8 @@ def _print_preset_list(entries: list[dict[str, Any]], *, as_json: bool) -> None:
     for entry in entries:
         tags = ",".join(entry["tags"])
         meta = [entry["source"], entry["backend"], entry["format"]]
+        if entry.get("profile"):
+            meta.append(f"profile={entry['profile']}")
         if entry["pinned_profile"]:
             meta.append(f"pinned={entry['pinned_profile']}")
         if tags:
@@ -160,7 +161,7 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--profile",
         default=None,
-        help="Set PRINT_PROFILE before building; warns if effective params pin a different profile.",
+        help="Tolerance profile override for this export (overrides preset profile and PRINT_PROFILE).",
     )
     parser.add_argument(
         "--stl-tolerance",
@@ -230,16 +231,13 @@ def main(argv: list[str] | None = None) -> int:
         base_params: dict[str, Any] = dict(preset_entry["params"])
         default_stem = preset_entry["id"]
         preset_format: str | None = preset_entry["format"]
+        preset_profile: str | None = preset_entry.get("profile")
     else:
         model_fqn = args.target
         base_params = {}
         default_stem = model_fqn.rsplit(".", 1)[-1]
         preset_format = None
-
-    # Set PRINT_PROFILE before importing model_loader / print_settings so any
-    # module-level resolution sees the confirmed profile.
-    if args.profile:
-        os.environ["PRINT_PROFILE"] = args.profile
+        preset_profile = None
 
     from vibe_cading.tools.model_loader import load_solid, parse_params
 
@@ -253,22 +251,42 @@ def main(argv: list[str] | None = None) -> int:
     fmt = _resolve_format(args.export_format, args.out, preset_format)
     out_path = args.out if args.out is not None else (Path.cwd() / "tmp" / "exports" / f"{default_stem}.{fmt}")
 
-    # Surface the resolved tolerance profile and warn on conflicting pinned params.
+    # Precedence: CLI --profile > preset top-level profile > active PRINT_PROFILE / .env > fdm_standard.
+    if args.profile is not None and not args.profile.strip():
+        print("ERROR: --profile must be a non-empty profile name.", file=sys.stderr)
+        return 1
+    cli_profile = args.profile.strip() if args.profile is not None else None
+    selected_profile = cli_profile or preset_profile
+
     from vibe_cading.print_settings import get_profile
 
-    active_prof = get_profile(args.profile)
+    try:
+        active_prof = get_profile(
+            selected_profile,
+            strict=(selected_profile is not None),
+        )
+    except ValueError as exc:
+        print(f"ERROR: Failed to load tolerance profile {selected_profile!r}: {exc}", file=sys.stderr)
+        return 1
     pinned = _effective_pinned_profile(effective_params)
-    if args.profile and pinned and pinned != args.profile:
+    cli_pinned = _effective_pinned_profile(cli_overrides)
+    if cli_profile and pinned and pinned != cli_profile:
         print(
-            f"WARNING: --profile {args.profile!r} requested, but effective params pin "
-            f"{pinned!r} (which ignores PRINT_PROFILE). Pass --params profile={args.profile} "
-            f"(or material={args.profile}) to override.",
+            f"WARNING: --profile {cli_profile!r} requested, but effective params pin "
+            f"{pinned!r}. Pass --params profile={cli_profile} "
+            f"(or material={cli_profile}) to override.",
+            file=sys.stderr,
+        )
+    elif preset_profile and not cli_profile and pinned and not cli_pinned and pinned != preset_profile:
+        print(
+            f"WARNING: preset profile={preset_profile!r} conflicts with preset params "
+            f"pinning {pinned!r}.",
             file=sys.stderr,
         )
     print(f"Profile: {active_prof.name}" + (f" (pinned param: {pinned})" if pinned else ""))
 
     try:
-        _, solid = load_solid(model_fqn, effective_params)
+        _, solid = load_solid(model_fqn, effective_params, profile=selected_profile)
     except Exception as exc:  # noqa: BLE001
         print(f"ERROR: Failed to build {model_fqn}: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 1

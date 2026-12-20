@@ -6,7 +6,9 @@
 # Personal, printer-calibrated, and experimental presets belong in gitignored
 # `local/presets.toml` (shared across linked `.worktrees/<slug>` worktrees;
 # override with `VIBE_PRESETS_PATH`). Entries in `local/presets.toml` with the
-# same ID cleanly override entries here.
+# same ID cleanly override entries here, and any `[presets.<id>]` table may set
+# a top-level `profile = "<profile_name>"` (e.g. from `local/print_profiles_user.json`)
+# to choose the ToleranceProfile for that specific build.
 #
 # Export a single preset on demand (no batch `output/` dump):
 #   python3 vibe_cading/tools/export.py --list

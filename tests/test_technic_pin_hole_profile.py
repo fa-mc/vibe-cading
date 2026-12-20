@@ -93,12 +93,7 @@ def test_pin_hole_fit_grade_selector(fit: str) -> None:
 
 
 def test_pin_hole_explicit_diameter_bypasses_profile() -> None:
-    """An explicit ``diameter=`` value wins as-is — no profile widening.
-
-    This is the load-bearing contract for ``tolerance_gauge.py``: the
-    gauge pre-computes the exact bore it wants per column, and a silent
-    re-widening would break the gauge's documentary purpose.
-    """
+    """An explicit ``diameter=`` value wins as-is — no profile widening."""
     cutter = TechnicPinHole(depth=8.0, diameter=5.0, profile=get_profile("fdm_standard"))
     assert cutter.diameter == 5.0, (
         f"Explicit diameter=5.0 must win as-is; got {cutter.diameter}"

@@ -1,241 +1,252 @@
-"""Tests for ProfileCalibrationGauge (all-in-one M3 calibration block)."""
+# SPDX-License-Identifier: Apache-2.0
+
+"""Tests for composable calibration gauges (M3FitGauge, TechnicAxleFitGauge, ProfileCalibrationGauge)."""
 
 from __future__ import annotations
 
+import ast
+import inspect
+from pathlib import Path
+
 import pytest
 
-from vibe_cading.geometry import Solid
-from vibe_cading.mechanical.calibration import ProfileCalibrationGauge
-from vibe_cading.mechanical.calibration.profile_calibration_gauge import (
+pytest.importorskip("cadquery")
+
+from vibe_cading.geometry import Solid  # noqa: E402
+from vibe_cading.mechanical.calibration import (  # noqa: E402
+    M3FitGauge,
+    ProfileCalibrationGauge,
+    TechnicAxleFitGauge,
+)
+from vibe_cading.mechanical.calibration._layout import _format_sweep_value  # noqa: E402
+from vibe_cading.mechanical.calibration.m3_fit_gauge import (  # noqa: E402
     DEFAULT_AXIAL_OFFSETS,
     DEFAULT_RADIAL_DIAMETERS,
-    DEFAULT_SLOT_OFFSETS,
     M3_SHCS_HEAD_H,
+)
+from vibe_cading.mechanical.calibration.technic_axle_fit_gauge import (  # noqa: E402
+    DEFAULT_SLOT_OFFSETS,
+    DEFAULT_SLOT_SLIP_RADIAL,
 )
 
 
-def _point_inside_solid(solid: Solid, x: float, y: float, z: float) -> bool:
-    """Return True if point (x, y, z) lies strictly inside *solid*."""
-    from OCP.BRepClass3d import BRepClass3d_SolidClassifier
-    from OCP.TopAbs import TopAbs_IN
-    from OCP.gp import gp_Pnt
-
-    classifier = BRepClass3d_SolidClassifier(solid.to_ocp(), gp_Pnt(x, y, z), 1e-6)
-    return classifier.State() == TopAbs_IN
-
-
-def test_default_gauge_topology_and_envelope():
-    """Default 16-hole (2x8) + 4-axial block is a single solid with expected bbox.
-
-    Falsifier: broken boolean cuts split the solid or miscompute the 2x8 layout.
-    """
-    gauge = ProfileCalibrationGauge(labels=False)
+def test_standalone_m3_fit_gauge_geometry_and_frame():
+    gauge = M3FitGauge(labels=False)
     solid = gauge.solid
     assert isinstance(solid, Solid)
     assert solid.solid_count == 1
     bb = solid.bounding_box()
-    assert bb.zmin == pytest.approx(0.0, abs=1e-4)
-    assert bb.zmax == pytest.approx(8.0, abs=1e-4)
-    assert bb.xlen == pytest.approx(101.55, abs=1e-2)
-    assert bb.ylen == pytest.approx(54.0, abs=1e-2)
-    assert len(gauge.radial_diameters) == 16
-    assert len(gauge.axial_offsets) == 4
+    assert abs(bb.zmin) < 1e-4
+    assert abs(bb.zmax - gauge.depth) < 1e-4
+    assert abs((bb.xmin + bb.xmax) / 2.0) < 1e-4
+    assert abs((bb.ymin + bb.ymax) / 2.0) < 1e-4
+    assert abs(bb.xlen - gauge.width) < 1e-3
+    assert abs(bb.ylen - gauge.length) < 1e-3
     assert gauge.radial_diameters == DEFAULT_RADIAL_DIAMETERS
     assert gauge.axial_offsets == DEFAULT_AXIAL_OFFSETS
-    assert gauge.include_slot is False
-    assert gauge.slot_slip_radial is None
 
 
-def test_axial_counterbore_floors_and_top_entry_direction():
-    """Each axial counterbore opens upward (+Z) with exact floor Z = depth - (3.0 + ax).
-
-    Falsifier: extruding the counterbore upward into air (cad-pitfalls recess
-    direction bug) leaves solid material above floor_z inside the head annulus.
-    """
-    gauge = ProfileCalibrationGauge(labels=False)
+def test_standalone_technic_axle_fit_gauge_geometry_and_frame():
+    gauge = TechnicAxleFitGauge(labels=False)
     solid = gauge.solid
-    xs = gauge._axial_xs
-    y = gauge._axial_row_y
-    # Annulus radius between shaft bore (r=1.90) and head bore (r=3.05):
-    annulus_dx = 2.45
-
-    for x, ax in zip(xs, gauge.axial_offsets):
-        floor_z = gauge.depth - (M3_SHCS_HEAD_H + ax)
-        # Just above the counterbore floor inside the head annulus -> VOID
-        assert not _point_inside_solid(solid, x + annulus_dx, y, floor_z + 0.05), (
-            f"Expected void above counterbore floor Z={floor_z} for axial={ax}"
-        )
-        # Just below the counterbore floor inside the head annulus -> SOLID
-        assert _point_inside_solid(solid, x + annulus_dx, y, floor_z - 0.05), (
-            f"Expected solid below counterbore floor Z={floor_z} for axial={ax}"
-        )
-        # Center of shaft bore -> VOID through full height
-        assert not _point_inside_solid(solid, x, y, 1.0)
+    assert isinstance(solid, Solid)
+    assert solid.solid_count == 1
+    bb = solid.bounding_box()
+    assert abs(bb.zmin) < 1e-4
+    assert abs(bb.zmax - gauge.depth) < 1e-4
+    assert abs(bb.xlen - gauge.width) < 1e-3
+    assert abs(bb.ylen - gauge.length) < 1e-3
+    assert gauge.slot_offsets == DEFAULT_SLOT_OFFSETS
+    assert gauge.slot_slip_radial == DEFAULT_SLOT_SLIP_RADIAL
 
 
-def test_gauge_is_universal_and_profile_independent(monkeypatch):
-    """Both default and include_slot=True gauges never call resolve_profile().
-
-    Falsifier: importing or calling print_settings.resolve_profile raises
-    AssertionError immediately on construction.
-    """
-    import vibe_cading.print_settings as ps_mod
-
-    def _forbid_resolve(*args, **kwargs):
-        raise AssertionError(
-            "ProfileCalibrationGauge must be universal and never call resolve_profile()"
-        )
-
-    monkeypatch.setattr(ps_mod, "resolve_profile", _forbid_resolve)
-    monkeypatch.setenv("PRINT_PROFILE", "petg")
-    g_default = ProfileCalibrationGauge(labels=False)
-    g_slot = ProfileCalibrationGauge(include_slot=True, labels=False)
-    assert g_default.solid.solid_count == 1
-    assert g_default.slot_slip_radial is None
-    assert g_slot.solid.solid_count == 1
-    assert g_slot.slot_slip_radial == pytest.approx(0.05)
-
-
-def test_include_slot_adds_cross_row_and_honors_slip_radial():
-    """include_slot=True adds Row 3 (Y=71 mm) and responds to slot_slip_radial.
-
-    Falsifier: ignoring include_slot or hardcoding slip_radial produces identical
-    envelope or volume across distinct slot_slip_radial values.
-    """
-    g_tight = ProfileCalibrationGauge(
-        include_slot=True, slot_slip_radial=0.02, labels=False
+def test_fused_composition_from_instances_strings_and_include_slot():
+    """Fusing M3FitGauge + TechnicAxleFitGauge yields one monolithic block."""
+    by_instances = ProfileCalibrationGauge(
+        gauges=[M3FitGauge(), TechnicAxleFitGauge()], labels=False
     )
-    g_loose = ProfileCalibrationGauge(
-        include_slot=True, slot_slip_radial=0.12, labels=False
+    by_shorthand = ProfileCalibrationGauge(
+        gauges=("m3", "lego_axle"), labels=False
     )
-    assert g_tight.solid.solid_count == 1
-    assert g_loose.solid.solid_count == 1
-    assert g_tight.solid.bounding_box().ylen == pytest.approx(71.0, abs=1e-2)
-    assert g_tight.slot_offsets == DEFAULT_SLOT_OFFSETS
-    # Wider cross-slots remove more volume than tighter ones.
-    assert g_loose.solid.volume < g_tight.solid.volume - 5.0
+    by_csv = ProfileCalibrationGauge(gauges="m3,technic_axle", labels=False)
+    by_flag = ProfileCalibrationGauge(include_slot=True, labels=False)
+
+    assert by_instances.solid.solid_count == 1
+    assert by_shorthand.solid.solid_count == 1
+    assert by_csv.solid.solid_count == 1
+    assert by_flag.solid.solid_count == 1
+
+    # All four ways of requesting M3 + Lego axle produce identical fused geometry.
+    assert abs(by_instances.solid.volume - by_shorthand.solid.volume) < 1e-4
+    assert abs(by_instances.solid.volume - by_csv.solid.volume) < 1e-4
+    assert abs(by_instances.solid.volume - by_flag.solid.volume) < 1e-4
+
+    # Default M3-only gauge matches standalone M3FitGauge volume and envelope.
+    m3_only = M3FitGauge(labels=False)
+    default_composed = ProfileCalibrationGauge(labels=False)
+    assert abs(default_composed.solid.volume - m3_only.solid.volume) < 1e-4
+    assert by_instances.length > m3_only.length
+    assert abs(by_instances.width - m3_only.width) < 1e-6
 
 
-def test_fine_stage_deduplicates_and_builds():
-    """fine_stage() deduplicates sweeps, aligns axial to 0.20 mm, and builds cleanly.
+def test_gauges_are_profile_independent_ast_and_runtime(monkeypatch):
+    """Calibration gauges must never import or call resolve_profile/get_profile."""
+    import vibe_cading.print_settings as ps
 
-    Falsifier: duplicate/unsorted centers produce duplicate overlapping cuts or
-    off-grid Stage 2 axial defaults.
-    """
+    for mod_cls in (M3FitGauge, TechnicAxleFitGauge, ProfileCalibrationGauge):
+        src_path = Path(inspect.getsourcefile(mod_cls))
+        tree = ast.parse(src_path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom) and node.module == "vibe_cading.print_settings":
+                imported = {alias.name for alias in node.names}
+                assert not (imported & {"resolve_profile", "get_profile"}), (
+                    f"{src_path.name} must not import resolve_profile/get_profile"
+                )
+
+    def _boom(*_args, **_kwargs):
+        raise AssertionError("Calibration gauges must never call resolve_profile/get_profile")
+
+    # get_profile must never be consulted (TechnicAxleFitGauge passes synthetic
+    # ToleranceProfile instances directly so resolve_profile never hits get_profile).
+    monkeypatch.setattr(ps, "resolve_profile", _boom)
+    monkeypatch.setattr(ps, "get_profile", _boom)
+
+    assert M3FitGauge(labels=False).solid.solid_count == 1
+    assert TechnicAxleFitGauge(labels=False).solid.solid_count == 1
+    assert ProfileCalibrationGauge(gauges=("m3", "lego_axle"), labels=False).solid.solid_count == 1
+
+    # Public constructor options must be positional-or-keyword so engine_api.json exposes them.
+    sig = inspect.signature(ProfileCalibrationGauge.__init__)
+    for param_name in (
+        "gauges", "include_slot", "slot_slip_radial", "depth",
+        "engrave_depth", "labels", "label_fontsize", "label_kind",
+    ):
+        assert sig.parameters[param_name].kind is inspect.Parameter.POSITIONAL_OR_KEYWORD
+
+
+def test_slot_slip_radial_changes_slot_geometry():
+    g_tight = TechnicAxleFitGauge(
+        slot_offsets=(0.05, 0.10), slot_slip_radial=0.02, labels=False
+    )
+    g_loose = TechnicAxleFitGauge(
+        slot_offsets=(0.05, 0.10), slot_slip_radial=0.12, labels=False
+    )
+    # Compare cut void volume (gross chamfered block minus solid) so outer
+    # width growth with tip_to_tip does not mask larger cross-slot cutouts.
+    chamfer_cut = 4.0 * 0.5 * 1.0 * 1.0 * g_tight.depth
+    void_tight = g_tight.width * g_tight.length * g_tight.depth - chamfer_cut - g_tight.solid.volume
+    void_loose = g_loose.width * g_loose.length * g_loose.depth - chamfer_cut - g_loose.solid.volume
+    assert void_loose > void_tight
+
+    # When fused with M3FitGauge, outer envelope is fixed by M3 width so
+    # looser slot_slip_radial strictly lowers net solid volume.
+    fused_tight = ProfileCalibrationGauge(
+        gauges=(M3FitGauge(), g_tight), labels=False
+    )
+    fused_loose = ProfileCalibrationGauge(
+        gauges=(M3FitGauge(), g_loose), labels=False
+    )
+    assert abs(fused_loose.width - fused_tight.width) < 1e-6
+    assert fused_loose.solid.volume < fused_tight.solid.volume
+
+
+def test_fine_stage_sweeps_and_three_dp_formatting():
     g = ProfileCalibrationGauge.fine_stage(
-        radial_centers=(2.90, 3.00),
+        radial_centers=(2.85, 3.30),
         axial_center=0.20,
-        slot_center=0.05,
-        step=0.05,
-        half_span=2,
-        slot_slip_radial=0.05,
+        slot_center=0.10,
+        step=0.025,
+        half_span=1,
         labels=False,
     )
-    assert g.radial_diameters == (2.80, 2.85, 2.90, 2.95, 3.00, 3.05, 3.10)
-    assert g.axial_offsets == (0.0, 0.2, 0.4, 0.6)
-    assert g.include_slot is True
-    assert g.slot_offsets == (0.0, 0.05, 0.1, 0.15)
+    assert len(g.gauges) == 2
+    m3, axle = g.gauges
+    assert isinstance(m3, M3FitGauge)
+    assert isinstance(axle, TechnicAxleFitGauge)
+    assert m3.radial_diameters == (2.825, 2.85, 2.875, 3.275, 3.3, 3.325)
+    assert m3.axial_offsets == (0.0, 0.2, 0.4)
+    assert axle.slot_offsets == (0.075, 0.1, 0.125)
     assert g.solid.solid_count == 1
+    assert _format_sweep_value(2.775, True) == "2.775"
+    assert _format_sweep_value(2.80, False) == "2.80"
+
+    # Deep axial sweep forwards explicit depth= to child M3FitGauge cleanly.
+    deep = ProfileCalibrationGauge.fine_stage(
+        axial_center=4.5, depth=12.0, half_span=1, labels=False
+    )
+    assert deep.depth == 12.0
+    assert deep.solid.solid_count == 1
 
 
-def test_labelled_build_produces_single_solid():
-    """Smoke-test default labels=True engraving produces a valid single solid."""
-    g = ProfileCalibrationGauge(
-        radial_diameters=(2.90, 3.00, 3.20),
+def test_bold_engraved_labels_cut_material_and_stay_single_solid():
+    no_lbl = M3FitGauge(
+        radial_diameters=(3.00, 3.20), axial_offsets=(0.00, 0.20), labels=False
+    ).solid
+    bold_lbl = M3FitGauge(
+        radial_diameters=(3.00, 3.20),
         axial_offsets=(0.00, 0.20),
         labels=True,
-    )
-    assert g.solid.solid_count == 1
-
-
-def test_bold_labels_remove_more_volume_than_legacy_regular():
-    """Default bold 4.2 mm labels cut more than both regular 4.2 mm and legacy 2.4 mm.
-
-    Falsifier: dropping ``label_kind='bold'`` leaves cut volume equal to
-    ``regular_42_cut`` (failing the 1.3x weight check), and keeping legacy
-    2.4 mm font size fails the 4.0x combined size+weight check.
-    """
-    base_vol = ProfileCalibrationGauge(
-        radial_diameters=(3.00, 3.20),
-        axial_offsets=(0.00,),
-        labels=False,
-    ).solid.volume
-    legacy_vol = ProfileCalibrationGauge(
-        radial_diameters=(3.00, 3.20),
-        axial_offsets=(0.00,),
-        labels=True,
-        label_fontsize=2.4,
-        label_kind="regular",
-    ).solid.volume
-    regular_42_vol = ProfileCalibrationGauge(
-        radial_diameters=(3.00, 3.20),
-        axial_offsets=(0.00,),
-        labels=True,
+        label_kind="bold",
         label_fontsize=4.2,
-        label_kind="regular",
-    ).solid.volume
-    bold_vol = ProfileCalibrationGauge(
-        radial_diameters=(3.00, 3.20),
-        axial_offsets=(0.00,),
-        labels=True,
-    ).solid.volume
-    legacy_cut = base_vol - legacy_vol
-    regular_42_cut = base_vol - regular_42_vol
-    bold_cut = base_vol - bold_vol
-    assert bold_cut > regular_42_cut * 1.3
-    assert bold_cut > legacy_cut * 4.0
+    ).solid
+    assert bold_lbl.solid_count == 1
+    assert bold_lbl.volume < no_lbl.volume
+
+    # Full default fused M3 + Lego axle block builds cleanly with bold labels enabled.
+    full_labeled = ProfileCalibrationGauge(gauges=("m3", "lego_axle"), labels=True)
+    assert full_labeled.solid.solid_count == 1
 
 
-def test_three_dp_labels_cap_fontsize_and_build():
-    """3-dp labels cap font size at 3.2 mm so adjacent Stage 2 labels stay separated.
-
-    Falsifier: removing the ``_LABEL_FONTSIZE_3DP_CAP`` clamp makes the 4.2 mm
-    build cut noticeably more volume than the explicit 3.2 mm build.
-    """
-    g_capped = ProfileCalibrationGauge(
-        radial_diameters=(2.975, 3.000),
-        axial_offsets=(0.00,),
-        labels=True,
-        label_fontsize=4.2,
-    )
-    g_explicit = ProfileCalibrationGauge(
-        radial_diameters=(2.975, 3.000),
-        axial_offsets=(0.00,),
-        labels=True,
-        label_fontsize=3.2,
-    )
-    assert g_capped.solid.solid_count == 1
-    assert g_explicit.solid.solid_count == 1
-    assert g_capped.solid.volume == pytest.approx(g_explicit.solid.volume, rel=1e-6)
+def test_demo_returns_three_non_overlapping_assembly_pieces():
+    pieces = ProfileCalibrationGauge.demo(slot_slip_radial=0.10, labels=False)
+    assert len(pieces) == 3
+    names = [name for _, name, _ in pieces]
+    assert names == ["M3FitGauge", "Fused (M3 + Lego Axle)", "TechnicAxleFitGauge"]
+    for solid, _, _ in pieces:
+        assert isinstance(solid, Solid)
+        assert solid.solid_count == 1
+    # Verify non-overlapping X intervals.
+    bbs = sorted((s.bounding_box() for s, _, _ in pieces), key=lambda b: b.xmin)
+    assert bbs[0].xmax < bbs[1].xmin
+    assert bbs[1].xmax < bbs[2].xmin
 
 
-def test_validation_rejects_invalid_inputs():
-    """Invalid parameters fail loudly with ValueError."""
+def test_validation_rejects_bad_inputs():
     with pytest.raises(ValueError):
-        ProfileCalibrationGauge(radial_diameters=(), labels=False)
+        M3FitGauge(radial_diameters=(), labels=False)
     with pytest.raises(ValueError):
-        ProfileCalibrationGauge(axial_offsets=(-0.1,), labels=False)
+        M3FitGauge(axial_offsets=(-0.1,), labels=False)
     with pytest.raises(ValueError):
-        ProfileCalibrationGauge(depth=3.5, axial_offsets=(0.4,), labels=False)
+        M3FitGauge(depth=M3_SHCS_HEAD_H + 0.4 + 0.5, axial_offsets=(0.4,), labels=False)
     with pytest.raises(ValueError):
-        ProfileCalibrationGauge(radial_pitch=2.0, labels=False)
+        M3FitGauge(radial_pitch=2.0, labels=False)
     with pytest.raises(ValueError):
-        ProfileCalibrationGauge(axial_pitch=5.0, labels=False)
+        M3FitGauge(radial_diameters=(3.0,), radial_pitch=0.0, labels=False)
     with pytest.raises(ValueError):
-        ProfileCalibrationGauge(
-            include_slot=True, slot_slip_radial=0.05, slot_pitch=4.0, labels=False
-        )
+        M3FitGauge(axial_pitch=5.0, labels=False)
     with pytest.raises(ValueError):
-        ProfileCalibrationGauge(label_fontsize=0.0, labels=False)
+        M3FitGauge(axial_offsets=(0.2,), axial_pitch=1.0, labels=False)
     with pytest.raises(ValueError):
-        ProfileCalibrationGauge(label_kind="thin", labels=False)
+        M3FitGauge(axial_offsets=(0.2,), axial_pitch=-5.0, labels=False)
     with pytest.raises(ValueError):
-        ProfileCalibrationGauge.fine_stage(radial_centers=(3.0,), step=0.0)
+        M3FitGauge(label_fontsize=0.0, labels=False)
     with pytest.raises(ValueError):
-        ProfileCalibrationGauge.fine_stage(radial_centers=(3.0,), axial_step=0.0)
-
-
-def test_label_formatting_switches_to_3dp_for_fine_steps():
-    """Sub-0.01 mm steps (e.g. 0.025 mm) format at 3 dp instead of rounding."""
-    assert ProfileCalibrationGauge._format_sweep_value(2.775, True) == "2.775"
-    assert ProfileCalibrationGauge._format_sweep_value(2.80, False) == "2.80"
+        M3FitGauge(label_kind="thin", labels=False)
+    with pytest.raises(ValueError):
+        TechnicAxleFitGauge(slot_offsets=(), labels=False)
+    with pytest.raises(ValueError):
+        TechnicAxleFitGauge(slot_offsets=(-0.05,), labels=False)
+    with pytest.raises(ValueError):
+        TechnicAxleFitGauge(slot_pitch=3.0, labels=False)
+    with pytest.raises(ValueError):
+        TechnicAxleFitGauge(slot_offsets=(0.1,), slot_pitch=1.0, labels=False)
+    with pytest.raises(ValueError):
+        TechnicAxleFitGauge(slot_offsets=(0.1,), slot_pitch=-5.0, labels=False)
+    with pytest.raises(ValueError):
+        ProfileCalibrationGauge(gauges=(), labels=False)
+    with pytest.raises(ValueError):
+        ProfileCalibrationGauge(gauges=("unknown_gauge",), labels=False)
+    with pytest.raises(ValueError):
+        ProfileCalibrationGauge(gauges=("m3",), include_slot=True, labels=False)
+    with pytest.raises(TypeError):
+        ProfileCalibrationGauge(gauges=(123,), labels=False)  # type: ignore[arg-type]

@@ -76,7 +76,7 @@ class TechnicPinHole:
       counterbore stays printer-independent at this scale.
 
     To tune the printed pin fit, calibrate ``slip.radial`` in
-    ``print_profiles_user.json`` via ``python3 tools/calibrate.py slip``
+    ``local/print_profiles_user.json`` via ``python3 vibe_cading/tools/calibrate.py``
     — not the constants.  See ``docs/print-tolerances.md`` §4.
 
     Parameters
@@ -87,10 +87,8 @@ class TechnicPinHole:
         Explicit bore-diameter override (mm).  When ``None`` (the
         default) the bore is computed as ``PIN_HOLE_DIAMETER + 2 *
         profile.<fit>.radial``.  When non-``None`` the value wins
-        as-is — **no profile widening is applied on top**.  This
-        precedence is load-bearing for
-        :class:`~vibe_cading.mechanical.tolerance_gauge.ToleranceGauge`,
-        which pre-computes the exact bore it wants per column.
+        as-is — **no profile widening is applied on top**, allowing callers
+        such as custom fit gauges to request an exact bore directly.
     counterbore_depth:
         Depth of each counterbore end cap (mm). Pass 0 to omit. Default 1.0.
     counterbore_diameter:
@@ -182,9 +180,7 @@ class TechnicPinHole:
         # Bore-diameter resolution — the single load-bearing formula.
         # An explicit ``diameter=`` kwarg wins as-is; the profile path is
         # only taken when the caller leaves the override at its ``None``
-        # default.  This precedence is documented in the class docstring
-        # and is load-bearing for tolerance_gauge.py (which sweeps the
-        # radial-allowance landscape directly via explicit diameters).
+        # default, letting custom gauges or sweeps request exact bores directly.
         if diameter is not None:
             bore_diameter = diameter
         else:

@@ -372,6 +372,7 @@ def _load_target(
     params_obj: Any = None,
     assembly: bool = False,
     typed_params: bool = False,
+    profile: str | None = None,
 ) -> tuple[str, Any, list[tuple[Any, str, str]]]:
     """Load a model class, assembly module, or STEP file into ``(label, solid, pieces)``."""
     has_class = bool(class_path)
@@ -491,35 +492,56 @@ def _load_target(
             str(exc),
         ) from exc
 
-    try:
-        instance = cls(**params)
-    except TypeError as exc:
-        raise _ToolError(
-            "bad_params",
-            f"Constructor rejected params: {exc}",
-            str(exc),
-        ) from exc
-    except ValueError as exc:
-        raise _ToolError(
-            "model_error",
-            f"Model constructor raised: {exc}",
-            str(exc),
-        ) from exc
-    except Exception as exc:  # noqa: BLE001
-        raise _ToolError(
-            "compile_failed",
-            "Backend failed during instantiation",
-            f"{type(exc).__name__}: {exc}",
-        ) from exc
+    import contextlib
 
-    try:
-        solid = model_loader.resolve_solid(instance)
-    except (ValueError, TypeError) as exc:
-        raise _ToolError(
-            "model_error",
-            f"Model raised while resolving solid: {exc}",
-            str(exc),
-        ) from exc
+    ctx = contextlib.nullcontext()
+    call_params = dict(params)
+    if profile is not None:
+        from vibe_cading.print_settings import get_profile, track_profile_reads
+
+        try:
+            active_prof = get_profile(profile, strict=True)
+        except ValueError as exc:
+            raise _ToolError(
+                "bad_params",
+                f"Failed to load tolerance profile {profile!r}: {exc}",
+                str(exc),
+            ) from exc
+        call_params = model_loader._apply_profile_override_to_params(
+            cls, call_params, active_prof
+        )
+        ctx = track_profile_reads(default_profile=active_prof)
+
+    with ctx:
+        try:
+            instance = cls(**call_params)
+        except TypeError as exc:
+            raise _ToolError(
+                "bad_params",
+                f"Constructor rejected params: {exc}",
+                str(exc),
+            ) from exc
+        except ValueError as exc:
+            raise _ToolError(
+                "model_error",
+                f"Model constructor raised: {exc}",
+                str(exc),
+            ) from exc
+        except Exception as exc:  # noqa: BLE001
+            raise _ToolError(
+                "compile_failed",
+                "Backend failed during instantiation",
+                f"{type(exc).__name__}: {exc}",
+            ) from exc
+
+        try:
+            solid = model_loader.resolve_solid(instance)
+        except (ValueError, TypeError) as exc:
+            raise _ToolError(
+                "model_error",
+                f"Model raised while resolving solid: {exc}",
+                str(exc),
+            ) from exc
 
     label = class_path.rsplit(".", 1)[-1]
     return label, solid, [(solid, label, "royalblue")]
@@ -624,6 +646,7 @@ def compile_model(args: dict[str, Any]) -> dict[str, Any]:
 
     preset_id: str | None = None
     preset_format: str | None = None
+    preset_profile: str | None = None
     typed_params = False
     if has_preset:
         from vibe_cading.tools import presets as presets_mod
@@ -646,6 +669,7 @@ def compile_model(args: dict[str, Any]) -> dict[str, Any]:
         class_path = preset_entry["model"]
         params_obj = {**preset_entry["params"], **params_obj}
         preset_format = preset_entry["format"]
+        preset_profile = preset_entry.get("profile")
         typed_params = True
     else:
         class_path = raw_class_path
@@ -703,6 +727,7 @@ def compile_model(args: dict[str, Any]) -> dict[str, Any]:
         params_obj=params_obj,
         assembly=False,
         typed_params=typed_params,
+        profile=preset_profile,
     )
     out_dir = Path(tempfile.mkdtemp(prefix=_TEMP_PREFIX))
     artifacts: list[dict[str, Any]] = []

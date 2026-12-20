@@ -11,6 +11,7 @@ remaining stdlib-only at module load time (importing zero ``cadquery``,
 from __future__ import annotations
 
 import importlib
+import inspect
 import sys
 from pathlib import Path
 from typing import Any
@@ -205,10 +206,53 @@ def load_class(dotted: str) -> type:
     return getattr(module, class_name)
 
 
-def instantiate(dotted: str, params: dict[str, Any] | None = None) -> Any:
+def _apply_profile_override_to_params(
+    cls: type,
+    params: dict[str, Any],
+    active_prof: Any,
+) -> dict[str, Any]:
+    """Forward *active_prof* into constructors accepting a ``profile`` or ``material`` kwarg.
+
+    Passing *active_prof* directly when absent from *params* keeps lazy-resolving
+    models (which store ``self._profile = profile`` and resolve later on
+    ``.tolerance`` / ``.to_cutter()``) and literal-default models (e.g.
+    ``Arrma223sEscMount(material="petg")``) consistent with ``track_profile_reads``.
+    """
+    if "profile" in params or "material" in params:
+        return params
+    try:
+        sig = inspect.signature(cls.__init__)
+    except (TypeError, ValueError):
+        return params
+    for key in ("profile", "material"):
+        param = sig.parameters.get(key)
+        if param is not None and param.kind in (
+            inspect.Parameter.POSITIONAL_OR_KEYWORD,
+            inspect.Parameter.KEYWORD_ONLY,
+        ):
+            updated = dict(params)
+            updated[key] = active_prof
+            return updated
+    return params
+
+
+def instantiate(
+    dotted: str,
+    params: dict[str, Any] | None = None,
+    *,
+    profile: str | None = None,
+) -> Any:
     """Load the class at *dotted* and call ``cls(**(params or {}))``."""
     cls = load_class(dotted)
-    return cls(**(params or {}))
+    call_params = dict(params or {})
+    if profile is None:
+        return cls(**call_params)
+    from vibe_cading.print_settings import get_profile, track_profile_reads
+
+    active_prof = get_profile(profile, strict=True)
+    call_params = _apply_profile_override_to_params(cls, call_params, active_prof)
+    with track_profile_reads(default_profile=active_prof):
+        return cls(**call_params)
 
 
 def resolve_solid(instance: Any, *, missing: str = "raise") -> Any:
@@ -253,11 +297,25 @@ def load_solid(
     dotted: str,
     params: dict[str, Any] | None = None,
     *,
+    profile: str | None = None,
     missing: str = "raise",
 ) -> tuple[Any, Any]:
     """Convenience: ``instantiate(...)`` + ``resolve_solid(...)``."""
-    instance = instantiate(dotted, params)
-    solid = resolve_solid(instance, missing=missing)
+    if profile is None:
+        instance = instantiate(dotted, params)
+        solid = resolve_solid(instance, missing=missing)
+        return instance, solid
+
+    from vibe_cading.print_settings import get_profile, track_profile_reads
+
+    active_prof = get_profile(profile, strict=True)
+    cls = load_class(dotted)
+    call_params = _apply_profile_override_to_params(
+        cls, dict(params or {}), active_prof
+    )
+    with track_profile_reads(default_profile=active_prof):
+        instance = cls(**call_params)
+        solid = resolve_solid(instance, missing=missing)
     return instance, solid
 
 
