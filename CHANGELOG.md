@@ -15,6 +15,10 @@ section to the new version and date.
 
 ## [Unreleased]
 
+### Added
+- **3-piece modular scale RC wheel architecture (`vibe_cading/rc/wheels/`, `0.7.2`):** added `ModularRcWheel`, `WheelCore`, `WheelFaceplate`, `MeshFaceplate`, `MonsterBeetleFaceplate`, and `assemble_modular` (flat-backed swappable decorative faceplates with toggleable `center_hole`: open wrench bore or support-free 45°-vaulted closed hubcap clearing the M4 locknut and stub axle), alongside the unchanged 2-piece basher `RcWheel` / `WheelRim` / `MonsterBeetleFace` option (shared internally via `_barrel_shell.py`).
+- **5-lug metric hub standard (`Basher5BoltInterface`, `"basher_5bolt"`):** 5× M3 pattern on a `22.0 mm` BCD with a 5-lobe torque clutch and coplanar 12/14 mm hex support, supported polymorphically across both basher and modular wheel builds (plus generalized `_build_n_lobe_prism`, exact 2D `_min_distance_point_to_hex`, and open-bore recessed-bolt guardrails).
+
 ## [0.7.1] - 2026-12-19
 
 ### Highlights
