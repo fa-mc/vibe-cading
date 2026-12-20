@@ -19,8 +19,7 @@ from __future__ import annotations
 
 import math
 
-import cadquery as cq
-
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.print_settings import ProfileSpec, ToleranceProfile, resolve_profile
 
@@ -58,8 +57,11 @@ class ClearanceHole:
     def solid(self) -> Solid:
         """Returns the positive hole geometry."""
         r = (self.diameter / 2.0) + self.tolerance.free.radial
+        bd = require_build123d("ClearanceHole")
+        align = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         return Solid.from_native(
-            cq.Workplane("XY", origin=(0, 0, -self.depth)).circle(r).extrude(self.depth)
+            bd.Pos(0.0, 0.0, -self.depth)
+            * bd.Cylinder(radius=r, height=self.depth, align=align)
         )
 
     def to_cutter(self, profile: ProfileSpec = None) -> Solid:
@@ -67,10 +69,11 @@ class ClearanceHole:
         tol = resolve_profile(self._profile if profile is None else profile)
         r = (self.diameter / 2.0) + tol.free.radial
         overcut = _THROUGH_OVERCUT  # baked per-class (_THROUGH = True)
+        bd = require_build123d("ClearanceHole.to_cutter")
+        align = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         return Solid.from_native(
-            cq.Workplane("XY", origin=(0, 0, -(self.depth + overcut)))
-            .circle(r)
-            .extrude(self.depth + 2 * overcut)
+            bd.Pos(0.0, 0.0, -(self.depth + overcut))
+            * bd.Cylinder(radius=r, height=self.depth + 2.0 * overcut, align=align)
         )
 
 
@@ -110,67 +113,76 @@ class CounterboreHole:
     def solid(self) -> Solid:
         """Positive representation of the hole, anchored at Z=0."""
         tol = self.tolerance
-        shaft_r = (self.shaft_diameter / 2.0) + tol.free.radial
-        shaft = cq.Workplane("XY", origin=(0, 0, -self.shaft_depth)).circle(shaft_r).extrude(self.shaft_depth)
+        bd = require_build123d("CounterboreHole")
+        align = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
 
+        shaft_r = (self.shaft_diameter / 2.0) + tol.free.radial
         head_r = (self.head_diameter / 2.0) + max(0.0, tol.free.radial)
         z_recess = -tol.free.axial
 
-        if self.head_type == "cone":
-            angle_rad = math.radians(self.head_angle / 2.0)
-            cone_h = (head_r - shaft_r) / math.tan(angle_rad)
-            head = (cq.Workplane("XY", origin=(0, 0, z_recess - cone_h))
-                    .circle(shaft_r).workplane(offset=cone_h).circle(head_r).loft())
-        else:
-            # Sink DOWN from the entry face (z_recess), matching the shaft's
-            # and the cone branch's direction — extrude()'s default direction
-            # is +Z (outward, into open air above the entry face), which is
-            # the wrong side for a recess that must cut INTO the part.
-            head = (
-                cq.Workplane("XY", origin=(0, 0, z_recess - self.head_depth))
-                .circle(head_r)
-                .extrude(self.head_depth)
-            )
+        with bd.BuildPart() as bp:
+            with bd.Locations((0.0, 0.0, -self.shaft_depth)):
+                bd.Cylinder(radius=shaft_r, height=self.shaft_depth, align=align)
 
-        return Solid.from_native(shaft.union(head))
+            if self.head_type == "cone":
+                angle_rad = math.radians(self.head_angle / 2.0)
+                cone_h = (head_r - shaft_r) / math.tan(angle_rad)
+                if head_r > shaft_r + 1e-9 and cone_h > 1e-9:
+                    with bd.Locations((0.0, 0.0, z_recess - cone_h)):
+                        bd.Cone(
+                            bottom_radius=shaft_r,
+                            top_radius=head_r,
+                            height=cone_h,
+                            align=align,
+                        )
+            elif self.head_depth > 0.0:
+                # Sink DOWN from the entry face (z_recess), matching the shaft's
+                # and cone branch's direction into the part.
+                with bd.Locations((0.0, 0.0, z_recess - self.head_depth)):
+                    bd.Cylinder(radius=head_r, height=self.head_depth, align=align)
+
+        return Solid.from_native(bp)
 
     def to_cutter(self, profile: ProfileSpec = None) -> Solid:
         """Boolean-subtraction tool with through-hole overcut on the shaft side."""
         tol = resolve_profile(self._profile if profile is None else profile)
+        bd = require_build123d("CounterboreHole.to_cutter")
+        align = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
+
         overcut = _THROUGH_OVERCUT  # baked per-class
         shaft_r = (self.shaft_diameter / 2.0) + tol.free.radial
-        shaft = (
-            cq.Workplane("XY", origin=(0, 0, -(self.shaft_depth + overcut)))
-            .circle(shaft_r)
-            .extrude(self.shaft_depth + overcut + 1)
-        )
-
         head_r = (self.head_diameter / 2.0) + max(0.0, tol.free.radial)
         z_recess = -tol.free.axial
 
-        if self.head_type == "cone":
-            angle_rad = math.radians(self.head_angle / 2.0)
-            cone_h = (head_r - shaft_r) / math.tan(angle_rad)
-            cone = (cq.Workplane("XY", origin=(0, 0, z_recess - cone_h))
-                    .circle(shaft_r).workplane(offset=cone_h).circle(head_r).loft())
-            head_overcut = cq.Workplane("XY", origin=(0, 0, z_recess)).circle(head_r).extrude(overcut)
-            head = cone.union(head_overcut)
-        else:
-            # Mirror the cone branch's two-part structure: sink the recess
-            # body DOWN into the part by head_depth (the direction the
-            # original bug got backwards), then a separate small overcut
-            # breaking OUTWARD past the entry face (z_recess, +Z) per the
-            # "outward overcut on entry face" convention — this is the
-            # opening-side overcut, not extra depth into the part.
-            head_body = (
-                cq.Workplane("XY", origin=(0, 0, z_recess - max(self.head_depth, 0.0)))
-                .circle(head_r)
-                .extrude(max(self.head_depth, 0.0))
-            )
-            head_overcut = cq.Workplane("XY", origin=(0, 0, z_recess)).circle(head_r).extrude(overcut)
-            head = head_body.union(head_overcut)
+        with bd.BuildPart() as bp:
+            with bd.Locations((0.0, 0.0, -(self.shaft_depth + overcut))):
+                bd.Cylinder(
+                    radius=shaft_r,
+                    height=self.shaft_depth + overcut + 1.0,
+                    align=align,
+                )
 
-        return Solid.from_native(shaft.union(head))
+            if self.head_type == "cone":
+                angle_rad = math.radians(self.head_angle / 2.0)
+                cone_h = (head_r - shaft_r) / math.tan(angle_rad)
+                if head_r > shaft_r + 1e-9 and cone_h > 1e-9:
+                    with bd.Locations((0.0, 0.0, z_recess - cone_h)):
+                        bd.Cone(
+                            bottom_radius=shaft_r,
+                            top_radius=head_r,
+                            height=cone_h,
+                            align=align,
+                        )
+            elif self.head_depth > 0.0:
+                # Sink the recess body DOWN into the part by head_depth.
+                with bd.Locations((0.0, 0.0, z_recess - self.head_depth)):
+                    bd.Cylinder(radius=head_r, height=self.head_depth, align=align)
+
+            # Outward opening-side overcut breaking past the entry face (+Z).
+            with bd.Locations((0.0, 0.0, z_recess)):
+                bd.Cylinder(radius=head_r, height=overcut, align=align)
+
+        return Solid.from_native(bp)
 
 
 class TeardropHole:
@@ -196,36 +208,32 @@ class TeardropHole:
     def tolerance(self) -> ToleranceProfile:
         return resolve_profile(self._profile)
 
-    def _get_teardrop_wire(self, tol: ToleranceProfile) -> cq.Workplane:
-        """Generates a single closed 2D teardrop profile on XY (apex along +Y)."""
+    def _build_extruded(self, tol: ToleranceProfile, z0: float, height: float) -> Solid:
+        bd = require_build123d("TeardropHole")
         r = (self.diameter / 2.0) + tol.free.radial
         alpha = math.radians(self.angle)
         tx = r * math.cos(alpha)
         ty = r * math.sin(alpha)
         apex_y = r / math.sin(alpha)
-        return (
-            cq.Workplane("XY")
-            .moveTo(-tx, ty)
-            .lineTo(0.0, apex_y)
-            .lineTo(tx, ty)
-            .threePointArc((0.0, -r), (-tx, ty))
-            .close()
-        )
+
+        with bd.BuildPart() as bp:
+            with bd.BuildSketch(bd.Plane.XY.offset(z0)):
+                with bd.BuildLine():
+                    bd.Line((-tx, ty), (0.0, apex_y))
+                    bd.Line((0.0, apex_y), (tx, ty))
+                    bd.ThreePointArc((tx, ty), (0.0, -r), (-tx, ty))
+                bd.make_face()
+            bd.extrude(amount=height)
+        return Solid.from_native(bp)
 
     @property
     def solid(self) -> Solid:
-        return Solid.from_native(
-            self._get_teardrop_wire(self.tolerance).extrude(self.depth).translate((0, 0, -self.depth))
-        )
+        return self._build_extruded(self.tolerance, -self.depth, self.depth)
 
     def to_cutter(self, profile: ProfileSpec = None) -> Solid:
         tol = resolve_profile(self._profile if profile is None else profile)
         overcut = _THROUGH_OVERCUT  # baked per-class
-        return Solid.from_native(
-            self._get_teardrop_wire(tol)
-            .extrude(self.depth + 2 * overcut)
-            .translate((0, 0, -(self.depth + overcut)))
-        )
+        return self._build_extruded(tol, -(self.depth + overcut), self.depth + 2.0 * overcut)
 
 
 class SlottedHole:
@@ -253,25 +261,29 @@ class SlottedHole:
     def tolerance(self) -> ToleranceProfile:
         return resolve_profile(self._profile)
 
+    def _build_extruded(self, tol: ToleranceProfile, z0: float, height: float) -> Solid:
+        bd = require_build123d("SlottedHole")
+        r = (self.diameter / 2.0) + tol.free.radial
+        slot_len = max(self.length, self.diameter)
+        with bd.BuildPart() as bp:
+            with bd.BuildSketch(bd.Plane.XY.offset(z0)):
+                # Degenerate to a circle when length <= tolerance-expanded diameter
+                # (avoids invalid self-inverted slots / SlotOverall width > height error).
+                if slot_len <= 2.0 * r + 1e-9:
+                    bd.Circle(r)
+                else:
+                    bd.SlotOverall(slot_len, 2.0 * r)
+            bd.extrude(amount=height)
+        return Solid.from_native(bp)
+
     @property
     def solid(self) -> Solid:
-        r = (self.diameter / 2.0) + self.tolerance.free.radial
-        # CadQuery slot2D takes overall length and diameter
-        slot_len = max(self.length, self.diameter)  # Prevent invalid slots where length < diameter
-        return Solid.from_native(
-            cq.Workplane("XY", origin=(0, 0, -self.depth)).slot2D(slot_len, r * 2).extrude(self.depth)
-        )
+        return self._build_extruded(self.tolerance, -self.depth, self.depth)
 
     def to_cutter(self, profile: ProfileSpec = None) -> Solid:
         tol = resolve_profile(self._profile if profile is None else profile)
         overcut = _THROUGH_OVERCUT  # baked per-class
-        r = (self.diameter / 2.0) + tol.free.radial
-        slot_len = max(self.length, self.diameter)
-        return Solid.from_native(
-            cq.Workplane("XY", origin=(0, 0, -(self.depth + overcut)))
-            .slot2D(slot_len, r * 2)
-            .extrude(self.depth + 2 * overcut)
-        )
+        return self._build_extruded(tol, -(self.depth + overcut), self.depth + 2.0 * overcut)
 
 
 class TaperedHole:
@@ -305,26 +317,43 @@ class TaperedHole:
         tol = self.tolerance
         top_r = (self.top_diameter / 2.0) + tol.free.radial
         bot_r = (self.bottom_diameter / 2.0) + tol.free.radial
-        return Solid.from_native(
-            cq.Workplane("XY", origin=(0, 0, -self.depth))
-            .circle(bot_r).workplane(offset=self.depth).circle(top_r).loft()
-        )
+        bd = require_build123d("TaperedHole")
+        align = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
+        if math.isclose(top_r, bot_r, abs_tol=1e-9):
+            shape = bd.Pos(0.0, 0.0, -self.depth) * bd.Cylinder(
+                radius=top_r, height=self.depth, align=align
+            )
+        else:
+            shape = bd.Pos(0.0, 0.0, -self.depth) * bd.Cone(
+                bottom_radius=bot_r, top_radius=top_r, height=self.depth, align=align
+            )
+        return Solid.from_native(shape)
 
     def to_cutter(self, profile: ProfileSpec = None) -> Solid:
-        # For the cutter, we must extend the top and bottom cones straight out
-        # rather than just lofting the overcuts, to avoid unintended scaling.
+        # Extend the top and bottom radii straight out rather than lofting the
+        # overcuts, avoiding unintended radial flare past the host faces.
         tol = resolve_profile(self._profile if profile is None else profile)
         overcut = _THROUGH_OVERCUT  # baked per-class
         top_r = (self.top_diameter / 2.0) + tol.free.radial
         bot_r = (self.bottom_diameter / 2.0) + tol.free.radial
-
-        main_cone = (cq.Workplane("XY", origin=(0, 0, -self.depth))
-                     .circle(bot_r).workplane(offset=self.depth).circle(top_r).loft())
-
-        top_overcut = cq.Workplane("XY", origin=(0, 0, 0)).circle(top_r).extrude(overcut)
-        bot_overcut = cq.Workplane("XY", origin=(0, 0, -self.depth - overcut)).circle(bot_r).extrude(overcut)
-
-        return Solid.from_native(main_cone.union(top_overcut).union(bot_overcut))
+        bd = require_build123d("TaperedHole.to_cutter")
+        align = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
+        with bd.BuildPart() as bp:
+            with bd.Locations((0.0, 0.0, -self.depth)):
+                if math.isclose(top_r, bot_r, abs_tol=1e-9):
+                    bd.Cylinder(radius=top_r, height=self.depth, align=align)
+                else:
+                    bd.Cone(
+                        bottom_radius=bot_r,
+                        top_radius=top_r,
+                        height=self.depth,
+                        align=align,
+                    )
+            with bd.Locations((0.0, 0.0, 0.0)):
+                bd.Cylinder(radius=top_r, height=overcut, align=align)
+            with bd.Locations((0.0, 0.0, -self.depth - overcut)):
+                bd.Cylinder(radius=bot_r, height=overcut, align=align)
+        return Solid.from_native(bp)
 
 
 class Keyhole:
@@ -355,33 +384,30 @@ class Keyhole:
     def tolerance(self) -> ToleranceProfile:
         return resolve_profile(self._profile)
 
-    def _get_keyhole_wire(self, tol: ToleranceProfile) -> cq.Workplane:
+    def _build_extruded(self, tol: ToleranceProfile, z0: float, height: float) -> Solid:
+        bd = require_build123d("Keyhole")
         head_r = (self.head_diameter / 2.0) + tol.free.radial
         shaft_r = (self.shaft_diameter / 2.0) + tol.free.radial
 
-        # Base circular entry for the head
-        entry = cq.Workplane("XY").circle(head_r)
-
-        # Linear slot for the main shaft (starting from origin going to length).
-        # slot2D centers the slot. We want it offset so it goes from X=0 to X=length.
-        slot = cq.Workplane("XY", origin=(self.length / 2.0, 0, 0)).slot2D(self.length + shaft_r * 2, shaft_r * 2)
-
-        return entry.union(slot)
+        with bd.BuildPart() as bp:
+            with bd.BuildSketch(bd.Plane.XY.offset(z0)):
+                if self.length > 1e-9:
+                    bd.Circle(head_r)
+                    with bd.Locations((self.length / 2.0, 0.0)):
+                        bd.SlotOverall(self.length + 2.0 * shaft_r, 2.0 * shaft_r)
+                else:
+                    bd.Circle(max(head_r, shaft_r))
+            bd.extrude(amount=height)
+        return Solid.from_native(bp)
 
     @property
     def solid(self) -> Solid:
-        return Solid.from_native(
-            self._get_keyhole_wire(self.tolerance).extrude(self.depth).translate((0, 0, -self.depth))
-        )
+        return self._build_extruded(self.tolerance, -self.depth, self.depth)
 
     def to_cutter(self, profile: ProfileSpec = None) -> Solid:
         tol = resolve_profile(self._profile if profile is None else profile)
         overcut = _THROUGH_OVERCUT  # baked per-class
-        return Solid.from_native(
-            self._get_keyhole_wire(tol)
-            .extrude(self.depth + 2 * overcut)
-            .translate((0, 0, -(self.depth + overcut)))
-        )
+        return self._build_extruded(tol, -(self.depth + overcut), self.depth + 2.0 * overcut)
 
 
 class CaptiveNutPocket:
@@ -416,19 +442,25 @@ class CaptiveNutPocket:
     def tolerance(self) -> ToleranceProfile:
         return resolve_profile(self._profile)
 
+    def _build_hex(self, tol: ToleranceProfile) -> Solid:
+        bd = require_build123d("CaptiveNutPocket")
+        # Width Across Flats (WAF) = inscribed diameter -> circumradius = r_in / cos(30°).
+        r_inscribed = (self.width_across_flats / 2.0) + tol.free.radial
+        r_circumscribed = r_inscribed / math.cos(math.radians(30.0))
+        with bd.BuildPart() as bp:
+            with bd.BuildSketch(bd.Plane.XY.offset(-self.thickness)):
+                bd.RegularPolygon(
+                    radius=r_circumscribed,
+                    side_count=6,
+                    major_radius=True,
+                    rotation=0.0,
+                )
+            bd.extrude(amount=self.thickness)
+        return Solid.from_native(bp)
+
     @property
     def solid(self) -> Solid:
-        # CadQuery's polygon(6, diameter) defines a *circumscribed* circle diameter.
-        # Width Across Flats (WAF) = inscribed circle diameter
-        # → circumscribed diameter = WAF / cos(30 degrees).
-        r_inscribed = (self.width_across_flats / 2.0) + self.tolerance.free.radial
-        r_circumscribed = r_inscribed / math.cos(math.radians(30))
-
-        return Solid.from_native(
-            cq.Workplane("XY", origin=(0, 0, -self.thickness))
-            .polygon(6, r_circumscribed * 2)
-            .extrude(self.thickness)
-        )
+        return self._build_hex(self.tolerance)
 
     def to_cutter(self, profile: ProfileSpec = None) -> Solid:
         """Blind-pocket cutter — exactly bounded between Z=-thickness and Z=0.
@@ -439,11 +471,4 @@ class CaptiveNutPocket:
         additional clearance on whichever face exits the host body.
         """
         tol = resolve_profile(self._profile if profile is None else profile)
-        r_inscribed = (self.width_across_flats / 2.0) + tol.free.radial
-        r_circumscribed = r_inscribed / math.cos(math.radians(30))
-
-        return Solid.from_native(
-            cq.Workplane("XY", origin=(0, 0, -self.thickness))
-            .polygon(6, r_circumscribed * 2)
-            .extrude(self.thickness)
-        )
+        return self._build_hex(tol)

@@ -6,8 +6,7 @@ from __future__ import annotations
 
 from typing import Literal, get_args
 
-import cadquery as cq
-
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.print_settings import ProfileSpec, resolve_profile
 from vibe_cading.protocols import AssemblyPiece
@@ -63,28 +62,27 @@ class Bearing:
         self.thickness = float(thickness)
         self.flange_diameter = float(flange_diameter) if flange_diameter else None
         self.flange_thickness = float(flange_thickness) if flange_thickness else None
-        self._solid: Solid = self._build()
+        self._solid: Solid | None = None
 
     def _build(self) -> Solid:
-        b = (
-            cq.Workplane("XY")
-            .circle(self.outer_diameter / 2.0)
-            .circle(self.inner_diameter / 2.0)
-            .extrude(self.thickness)
-        )
-        if self.flange_diameter and self.flange_thickness:
-            flange = (
-                cq.Workplane("XY")
-                .circle(self.flange_diameter / 2.0)
-                .circle(self.inner_diameter / 2.0)
-                .extrude(self.flange_thickness)
-            )
-            b = b.union(flange)
-        return Solid.from_native(b)
+        bd = require_build123d("Bearing")
+        with bd.BuildPart() as bp:
+            with bd.BuildSketch(bd.Plane.XY):
+                bd.Circle(self.outer_diameter / 2.0)
+                bd.Circle(self.inner_diameter / 2.0, mode=bd.Mode.SUBTRACT)
+            bd.extrude(amount=self.thickness)
+            if self.flange_diameter and self.flange_thickness:
+                with bd.BuildSketch(bd.Plane.XY):
+                    bd.Circle(self.flange_diameter / 2.0)
+                    bd.Circle(self.inner_diameter / 2.0, mode=bd.Mode.SUBTRACT)
+                bd.extrude(amount=self.flange_thickness)
+        return Solid.from_native(bp)
 
     @property
     def solid(self) -> Solid:
         """The solid representing the exact bearing geometry."""
+        if self._solid is None:
+            self._solid = self._build()
         return self._solid
 
     def outer_pocket(
@@ -105,19 +103,21 @@ class Bearing:
         grade = getattr(prof, fit)
         radial_clearance = grade.radial
         depth_clearance = grade.axial
-        p = (
-            cq.Workplane("XY")
-            .circle((self.outer_diameter / 2.0) + radial_clearance)
-            .extrude(self.thickness + depth_clearance)
-        )
-        if self.flange_diameter and self.flange_thickness:
-            flange = (
-                cq.Workplane("XY")
-                .circle((self.flange_diameter / 2.0) + radial_clearance)
-                .extrude(self.flange_thickness + depth_clearance)
+        bd = require_build123d("Bearing.outer_pocket")
+        align = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
+        with bd.BuildPart() as bp:
+            bd.Cylinder(
+                radius=(self.outer_diameter / 2.0) + radial_clearance,
+                height=self.thickness + depth_clearance,
+                align=align,
             )
-            p = p.union(flange)
-        return Solid.from_native(p)
+            if self.flange_diameter and self.flange_thickness:
+                bd.Cylinder(
+                    radius=(self.flange_diameter / 2.0) + radial_clearance,
+                    height=self.flange_thickness + depth_clearance,
+                    align=align,
+                )
+        return Solid.from_native(bp)
 
     @staticmethod
     def blind_pocket_dims(
@@ -162,12 +162,14 @@ class Bearing:
         """
         prof = resolve_profile(profile)
         radial_clearance = prof.slip.radial
-        return Solid.from_native(
-            cq.Workplane("XY")
-            .circle((self.inner_diameter / 2.0) + radial_clearance)
-            .extrude(self.thickness * 2.0)  # Make it comfortably longer for generic through-cuts
-            .translate((0, 0, -self.thickness / 2.0))
+        bd = require_build123d("Bearing.shaft_cutter")
+        align = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
+        cyl = bd.Pos(0.0, 0.0, -self.thickness / 2.0) * bd.Cylinder(
+            radius=(self.inner_diameter / 2.0) + radial_clearance,
+            height=self.thickness * 2.0,
+            align=align,
         )
+        return Solid.from_native(cyl)
 
     # --- Common Standards Presets ---
 
@@ -208,7 +210,10 @@ class Bearing:
         pocket = brg.outer_pocket()
 
         # Example housing demonstrating the cut
-        housing = Solid.from_native(cq.Workplane("XY").rect(20, 20).extrude(10))
+        bd = require_build123d("Bearing.demo")
+        housing = Solid.from_native(
+            bd.Box(20.0, 20.0, 10.0, align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN))
+        )
         housing = housing.cut(pocket)
 
         return [

@@ -29,7 +29,7 @@ For non-trivial geometry changes, please open an issue first describing the use 
 
 ## 🛠️ 3. Dev Setup
 
-The repo ships a multi-stage Docker environment ([`docker/Dockerfile`](docker/Dockerfile) + [`docker/compose.yaml`](docker/compose.yaml)) with Python 3.11 + `gh` — defaulting to the legacy CadQuery stage, plus a zero-CadQuery `build123d` stage (`docker build --target build123d -f docker/Dockerfile -t vibe-cading:build123d .`). You can also develop directly against a local Python 3.11+ environment with `build123d` (`pip install --no-deps -e . && pip install "build123d==0.12.0"`) or `cadquery` installed (see [README.md > Quick start](README.md#quick-start)).
+The repo ships a multi-stage Docker environment ([`docker/Dockerfile`](docker/Dockerfile) + [`docker/compose.yaml`](docker/compose.yaml)) with Python 3.11 + `gh` — defaulting to a dual-backend transition stage (`cadquery==2.8.0` + co-installed `build123d==0.12.0` preserving `cadquery-ocp`/VTK during Waves 1–5 so unmigrated CadQuery models calling migrated `build123d` helpers work out of the box), plus a zero-CadQuery `build123d` stage (`docker build --target build123d -f docker/Dockerfile -t vibe-cading:build123d .`). You can also develop directly against a local Python 3.11+ environment with `build123d` or dual-backend co-install (see [README.md > Quick start](README.md#quick-start)).
 
 **Clone and start the container:**
 

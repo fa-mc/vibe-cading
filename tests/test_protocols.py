@@ -59,7 +59,7 @@ def _instantiate(module_path: str, class_name: str, ctor):
 # and selects which family protocol to additionally check on top of CutterProtocol.
 # ``xfail_reason`` is None when the class is healthy, or a string when a
 # known pre-existing bug prevents ``.to_cutter()`` from succeeding with
-# defaults — see the Keyhole note below.
+# defaults.
 _CUTTER_CASES: list[tuple[str, str, object, str, str | None]] = [
     # Holes — CutterProtocol
     ("vibe_cading.mechanical.holes", "ClearanceHole",
@@ -76,10 +76,7 @@ _CUTTER_CASES: list[tuple[str, str, object, str, str | None]] = [
      "cutter", None),
     ("vibe_cading.mechanical.holes", "Keyhole",
      {"head_diameter": 5.5, "shaft_diameter": 3.2,
-      "length": 4.0, "depth": 5.0}, "cutter",
-     "Pre-existing bug: _get_keyhole_wire calls .union() on a Wire-only "
-     "Workplane (cq.Workplane raises). Not consumed by build.toml; "
-     "tracked as separate follow-up."),
+      "length": 4.0, "depth": 5.0}, "cutter", None),
     ("vibe_cading.mechanical.holes", "CaptiveNutPocket",
      {"width_across_flats": 5.5, "thickness": 2.4}, "cutter", None),
     # Drives — FastenerDrive + CutterProtocol

@@ -4,8 +4,7 @@
 
 from __future__ import annotations
 
-import cadquery as cq
-
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.print_settings import ProfileSpec, resolve_profile
 from vibe_cading.protocols import AssemblyPiece
@@ -28,8 +27,10 @@ class DiscMagnet:
     @property
     def solid(self) -> Solid:
         """The solid representing the standard magnet body."""
+        bd = require_build123d("DiscMagnet")
+        align = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         return Solid.from_native(
-            cq.Workplane("XY").circle(self.diameter / 2.0).extrude(self.thickness)
+            bd.Cylinder(radius=self.diameter / 2.0, height=self.thickness, align=align)
         )
 
     def to_cutter(self, profile: ProfileSpec = None) -> Solid:
@@ -41,10 +42,14 @@ class DiscMagnet:
         prof = resolve_profile(profile)
         radial_clearance = prof.slip.radial
         depth_clearance = prof.slip.axial
+        bd = require_build123d("DiscMagnet.to_cutter")
+        align = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         return Solid.from_native(
-            cq.Workplane("XY")
-            .circle((self.diameter / 2.0) + radial_clearance)
-            .extrude(self.thickness + depth_clearance)
+            bd.Cylinder(
+                radius=(self.diameter / 2.0) + radial_clearance,
+                height=self.thickness + depth_clearance,
+                align=align,
+            )
         )
 
     # --- Common Standards Presets ---
@@ -94,9 +99,9 @@ class BarMagnet:
 
     @property
     def solid(self) -> Solid:
-        return Solid.from_native(
-            cq.Workplane("XY").rect(self.length, self.width).extrude(self.thickness)
-        )
+        bd = require_build123d("BarMagnet")
+        align = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
+        return Solid.from_native(bd.Box(self.length, self.width, self.thickness, align=align))
 
     def to_cutter(self, profile: ProfileSpec = None) -> Solid:
         """Cutter for a glue-in pocket.
@@ -107,10 +112,15 @@ class BarMagnet:
         prof = resolve_profile(profile)
         clearance = prof.slip.radial
         z_clearance = prof.slip.axial
+        bd = require_build123d("BarMagnet.to_cutter")
+        align = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         return Solid.from_native(
-            cq.Workplane("XY")
-            .rect(self.length + clearance * 2.0, self.width + clearance * 2.0)
-            .extrude(self.thickness + z_clearance)
+            bd.Box(
+                self.length + clearance * 2.0,
+                self.width + clearance * 2.0,
+                self.thickness + z_clearance,
+                align=align,
+            )
         )
 
     @classmethod

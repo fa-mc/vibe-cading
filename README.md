@@ -162,19 +162,24 @@ docker build --target build123d -f docker/Dockerfile -t vibe-cading:build123d .
 ```
 
 <details>
-<summary>Advanced: co-installing CadQuery and build123d in one local virtualenv</summary>
+<summary>Co-installing CadQuery and build123d in one local virtualenv (required for Waves 1–5)</summary>
 
-Both `cadquery==2.8.0` and `build123d==0.12.0` share the OCCT 7.9 ABI, so you can
-install `cadquery==2.8.0` first (supplying `cadquery-ocp` with VTK) and layer
+During the `0.10.x` migration transition (Waves 1–5), migrated foundational modules
+(`holes.py`, `bearings.py`, `inserts.py`, etc.) run on `build123d`, so unmigrated
+CadQuery models that call them require both backends co-installed (the default
+Docker stage in [`docker/Dockerfile`](docker/Dockerfile) already sets this up).
+Both `cadquery==2.8.0` and `build123d==0.12.0` share the OCCT 7.9 ABI, so install
+`cadquery==2.8.0` first (supplying `cadquery-ocp` with VTK) and layer
 `build123d==0.12.0` on top without replacing `OCP`:
 
 ```bash
 pip install cadquery==2.8.0
 pip install --no-deps build123d==0.12.0
-pip install anytree bd_materials ezdxf ipython lib3mf ocp_gordon ocpsvg \
-    pygltflib scikit-learn scipy svgpathtools sympy threejs-materials \
-    trianglesolver webcolors
+pip install -r requirements-ci-build123d-deps.txt
 ```
+
+Migrated models, CLI tools, and MCP continue to run standalone in the zero-CadQuery
+`build123d` environment above.
 
 </details>
 

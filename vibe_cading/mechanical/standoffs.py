@@ -7,8 +7,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-import cadquery as cq
-
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.print_settings import ProfileSpec, resolve_profile
 from vibe_cading.protocols import AssemblyPiece
@@ -48,21 +47,44 @@ class HexStandoff:
 
     @property
     def solid(self) -> Solid:
-        body = cq.Workplane("XY").polygon(6, self.radius * 2).extrude(self.length)
-        if self.type_ in ["F-F", "M-F"]:
-            depth = self.length if self.type_ == "F-F" else self.length / 2.0
-            body = body.faces(">Z").workplane().circle(self.nominal_diameter / 2.0).cutBlind(-depth)
-            
-        if self.type_ in ["M-F", "M-M"]:
-            stud = cq.Workplane("XY").circle(self.nominal_diameter / 2.0).extrude(-self.thread_length)
-            body = body.union(stud)
+        bd = require_build123d("HexStandoff")
+        align = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
+        with bd.BuildPart() as bp:
+            with bd.BuildSketch(bd.Plane.XY):
+                bd.RegularPolygon(
+                    radius=self.radius, side_count=6, major_radius=True, rotation=0.0
+                )
+            bd.extrude(amount=self.length)
 
-        if self.type_ == "M-M":
-            stud2 = (cq.Workplane("XY").transformed(offset=cq.Vector(0, 0, self.length))
-                     .circle(self.nominal_diameter / 2.0).extrude(self.thread_length))
-            body = body.union(stud2)
+            if self.type_ in ("F-F", "M-F"):
+                depth = self.length if self.type_ == "F-F" else self.length / 2.0
+                z0 = self.length - depth - (1.0 if self.type_ == "F-F" else 0.0)
+                bore_h = (self.length + 1.0) - z0
+                with bd.Locations((0.0, 0.0, z0)):
+                    bd.Cylinder(
+                        radius=self.nominal_diameter / 2.0,
+                        height=bore_h,
+                        align=align,
+                        mode=bd.Mode.SUBTRACT,
+                    )
 
-        return Solid.from_native(body)
+            if self.type_ in ("M-F", "M-M"):
+                with bd.Locations((0.0, 0.0, -self.thread_length)):
+                    bd.Cylinder(
+                        radius=self.nominal_diameter / 2.0,
+                        height=self.thread_length + 0.01,
+                        align=align,
+                    )
+
+            if self.type_ == "M-M":
+                with bd.Locations((0.0, 0.0, self.length - 0.01)):
+                    bd.Cylinder(
+                        radius=self.nominal_diameter / 2.0,
+                        height=self.thread_length + 0.01,
+                        align=align,
+                    )
+
+        return Solid.from_native(bp)
 
     def to_cutter(self, profile: ProfileSpec = None) -> Solid:
         """Pocket cutter sized to slip-fit the standoff body.
@@ -76,9 +98,14 @@ class HexStandoff:
         radial_allowance = prof.free.radial
         depth_allowance = prof.free.axial
         r = self.radius + radial_allowance
-        return Solid.from_native(
-            cq.Workplane("XY").polygon(6, r * 2).extrude(self.length + depth_allowance)
-        )
+        bd = require_build123d("HexStandoff.to_cutter")
+        with bd.BuildPart() as bp:
+            with bd.BuildSketch(bd.Plane.XY):
+                bd.RegularPolygon(
+                    radius=r, side_count=6, major_radius=True, rotation=0.0
+                )
+            bd.extrude(amount=self.length + depth_allowance)
+        return Solid.from_native(bp)
 
     @classmethod
     def demo(cls, **kwargs) -> list[AssemblyPiece]:

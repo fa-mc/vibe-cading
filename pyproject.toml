@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "vibe_cading"
-version = "0.9.1"
+version = "0.10.0"
 description = "Parametric Python Code-CAD engine and engineering-skills toolkit built for AI agents"
 readme = "README.md"
 license = "Apache-2.0"
@@ -37,6 +37,11 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Operating System :: OS Independent",
 ]
+# During the 0.10.x build123d migration (Waves 1–5), default `cadquery` remains
+# listed while unmigrated models finish porting; consumers running unmigrated
+# CadQuery models that call Wave 1+ build123d helpers must co-install
+# `build123d==0.12.0` via `--no-deps` + `requirements-ci-build123d-deps.txt`
+# (see README.md so `cadquery-ocp-novtk` never replaces `cadquery-ocp`).
 dependencies = [
     "cadquery",
 ]

@@ -21,6 +21,7 @@ can configure ``VIBE_ENV_PATH`` / ``VIBE_IGNORE_USER_PROFILES`` before
 from __future__ import annotations
 
 import argparse
+import ast
 from collections.abc import Sequence
 import hashlib
 import importlib.metadata
@@ -180,36 +181,82 @@ def _collect_kernel_versions() -> dict[str, str]:
     return versions
 
 
+def _scan_module_backends(mod: Any) -> tuple[bool, bool]:
+    """Return ``(has_build123d, has_cadquery)`` from *mod*'s globals and AST imports."""
+    has_b123d = False
+    has_cq = False
+
+    mod_dict = getattr(mod, "__dict__", {})
+    for val in mod_dict.values():
+        mod_name = str(getattr(val, "__name__", ""))
+        if mod_name == "build123d" or mod_name.startswith("build123d."):
+            has_b123d = True
+        elif mod_name == "cadquery" or mod_name.startswith("cadquery."):
+            has_cq = True
+
+    try:
+        src = inspect.getsource(mod)
+        tree = ast.parse(src)
+    except (OSError, TypeError, SyntaxError):
+        return has_b123d, has_cq
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                name = alias.name
+                if (
+                    name == "build123d"
+                    or name.startswith("build123d.")
+                    or name == "vibe_cading._b123d_utils"
+                ):
+                    has_b123d = True
+                elif (
+                    name == "cadquery"
+                    or name.startswith("cadquery.")
+                    or name == "vibe_cading.cq_utils"
+                ):
+                    has_cq = True
+        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            mod_name = node.module
+            if (
+                mod_name == "build123d"
+                or mod_name.startswith("build123d.")
+                or mod_name == "vibe_cading._b123d_utils"
+            ):
+                has_b123d = True
+            elif (
+                mod_name == "cadquery"
+                or mod_name.startswith("cadquery.")
+                or mod_name == "vibe_cading.cq_utils"
+            ):
+                has_cq = True
+
+    return has_b123d, has_cq
+
+
 def _infer_legacy_backend(
     cls: type,
     *,
     before_cq: bool,
     before_b123d: bool,
 ) -> str:
-    if not before_b123d and "build123d" in sys.modules:
-        return "build123d"
-    if not before_cq and "cadquery" in sys.modules:
-        return "cadquery"
-
+    # 1. Inspect the target class's own module first so an unmigrated CadQuery
+    #    model that lazily invokes a migrated build123d helper isn't mislabeled.
     mod = sys.modules.get(cls.__module__)
     if mod is not None:
-        mod_dict = getattr(mod, "__dict__", {})
-        for val in mod_dict.values():
-            mod_name = getattr(val, "__name__", "")
-            if mod_name == "build123d" or str(mod_name).startswith("build123d."):
-                return "build123d"
-            if mod_name == "cadquery" or str(mod_name).startswith("cadquery."):
-                return "cadquery"
-        try:
-            src = inspect.getsource(mod)
-        except (OSError, TypeError):
-            src = ""
-        has_b123d = "import build123d" in src or "from build123d" in src
-        has_cq = "import cadquery" in src or "from cadquery" in src
+        has_b123d, has_cq = _scan_module_backends(mod)
         if has_b123d and not has_cq:
             return "build123d"
         if has_cq and not has_b123d:
             return "cadquery"
+
+    # 2. Fall back to process-wide sys.modules delta only when unambiguous.
+    new_b123d = not before_b123d and "build123d" in sys.modules
+    new_cq = not before_cq and "cadquery" in sys.modules
+    if new_b123d and not new_cq:
+        return "build123d"
+    if new_cq and not new_b123d:
+        return "cadquery"
 
     if "build123d" in sys.modules and "cadquery" not in sys.modules:
         return "build123d"

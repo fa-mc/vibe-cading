@@ -56,8 +56,15 @@ ARG USERNAME=dev
 RUN pip install --no-cache-dir build123d==0.12.0
 USER ${USERNAME}
 
-# ── cadquery target (default final stage for docker compose) ─────────────────
+# ── cadquery target (default final stage for docker compose; dual-backend transition) ──
+# Layers build123d==0.12.0 (--no-deps) + non-OCP deps atop cadquery==2.8.0 so
+# unmigrated CadQuery models calling Wave 1+ build123d helpers run cleanly while
+# preserving cadquery-ocp (VTK) during Waves 1-5.
 FROM base AS cadquery
 ARG USERNAME=dev
-RUN pip install --no-cache-dir cadquery==2.8.0
+COPY requirements-ci-build123d-deps.txt /tmp/requirements-ci-build123d-deps.txt
+RUN pip install --no-cache-dir cadquery==2.8.0 \
+    && pip install --no-cache-dir --no-deps build123d==0.12.0 \
+    && pip install --no-cache-dir -r /tmp/requirements-ci-build123d-deps.txt \
+    && rm -f /tmp/requirements-ci-build123d-deps.txt
 USER ${USERNAME}

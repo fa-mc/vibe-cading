@@ -1,0 +1,23 @@
+# Non-OCP dependencies of build123d==0.12.0 for dual-backend transition CI and Docker.
+# Installed after requirements-ci.txt / cadquery==2.8.0 (which supplies cadquery-ocp)
+# and `pip install --no-deps build123d==0.12.0` so cadquery-ocp-novtk is never
+# pulled into a VTK-enabled environment.
+numpy<3,>=2
+ezdxf<2,>=1.1.0
+fonttools<5,>=4.39.0
+sympy
+scipy
+typing_extensions<5,>=4.16.0
+svgpathtools<2,>=1.5.1
+anytree<3,>=2.8.0
+ipython<10,>=8.0.0
+ocpsvg<0.7,>=0.6
+ocp_gordon<0.3,>=0.2
+trianglesolver
+scikit-learn<2,>=1.5
+webcolors~=24.8.0
+requests<3,>=2.32
+lib3mf>=2.4.1; sys_platform != "linux" or platform_machine != "aarch64"
+py-lib3mf>=2.4.1; sys_platform == "linux" and platform_machine == "aarch64"
+bd_materials<0.3.0,>=0.2.0
+threejs-materials<1.3.0,>=1.2.1

@@ -5,8 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import math
 
-import cadquery as cq
-
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.print_settings import ProfileSpec, resolve_profile
 from vibe_cading.protocols import AssemblyPiece
@@ -52,11 +51,9 @@ class HexVentilationGrille:
 
         Centred on the origin at Z=0, extruding upwards.
         """
-        base = Solid.from_native(
-            cq.Workplane("XY").box(
-                self.width, self.length, self.thickness, centered=(True, True, False)
-            )
-        )
+        bd = require_build123d("HexVentilationGrille")
+        align = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
+        base = Solid.from_native(bd.Box(self.width, self.length, self.thickness, align=align))
         return base.cut(self.to_cutter())
 
     def to_cutter(self, profile: ProfileSpec = None) -> Solid:
@@ -100,14 +97,18 @@ class HexVentilationGrille:
         if not pts:
             return Solid.empty()
 
-        cutter = (
-            cq.Workplane("XY")
-            .workplane(offset=-overcut)
-            .pushPoints(pts)
-            .polygon(6, self.hex_radius * 2)  # polygon takes circumdiameter
-            .extrude(thickness + 2 * overcut)
-        )
-        return Solid.from_native(cutter)
+        bd = require_build123d("HexVentilationGrille.to_cutter")
+        with bd.BuildPart() as bp:
+            with bd.BuildSketch(bd.Plane.XY.offset(-overcut)):
+                with bd.Locations(pts):
+                    bd.RegularPolygon(
+                        radius=self.hex_radius,
+                        side_count=6,
+                        major_radius=True,
+                        rotation=0.0,
+                    )
+            bd.extrude(amount=thickness + 2.0 * overcut)
+        return Solid.from_native(bp)
 
 
 @dataclass
@@ -131,18 +132,18 @@ class SlottedVentilationGrille:
 
         Centres the plate on the origin at Z=0, extruding upwards.
         """
-        base = Solid.from_native(
-            cq.Workplane("XY").box(
-                self.width, self.length, self.thickness, centered=(True, True, False)
-            )
-        )
+        bd = require_build123d("SlottedVentilationGrille")
+        align = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
+        base = Solid.from_native(bd.Box(self.width, self.length, self.thickness, align=align))
         return base.cut(self.to_cutter())
 
     def to_cutter(self, profile: ProfileSpec = None) -> Solid:
         """Subtractive cutter geometry for the slotted hole pattern.
 
         Through-hole cutter — extends symmetrically in Z by
-        ``_THROUGH_OVERCUT``.
+        ``_THROUGH_OVERCUT``.  Slots run vertically along Y (matching
+        ``slot_width`` along X and ``slot_length`` along Y) across the
+        X-stepped grid.
 
         :param profile: Validated via :func:`resolve_profile` for
             ``CutterProtocol`` conformance; pattern dimensions are fully
@@ -164,11 +165,13 @@ class SlottedVentilationGrille:
         if not pts:
             return Solid.empty()
 
-        cutter = (
-            cq.Workplane("XY")
-            .workplane(offset=-overcut)
-            .pushPoints(pts)
-            .slot2D(self.slot_length, self.slot_width)
-            .extrude(thickness + 2 * overcut)
-        )
-        return Solid.from_native(cutter)
+        bd = require_build123d("SlottedVentilationGrille.to_cutter")
+        with bd.BuildPart() as bp:
+            with bd.BuildSketch(bd.Plane.XY.offset(-overcut)):
+                with bd.Locations(pts):
+                    if self.slot_length <= self.slot_width + 1e-9:
+                        bd.Circle(self.slot_width / 2.0)
+                    else:
+                        bd.SlotOverall(self.slot_length, self.slot_width, rotation=90.0)
+            bd.extrude(amount=thickness + 2.0 * overcut)
+        return Solid.from_native(bp)
