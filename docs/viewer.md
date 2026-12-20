@@ -46,9 +46,9 @@ python3 vibe_cading/tools/render_3d.py \
 python3 vibe_cading/tools/render_3d.py \
     vibe_cading.mechanical.screws.metric.MetricMachineScrew --demo --format both
 
-# Multi-part assembly + exploded view + multi-body STEP export
+# Multi-part assembly + exploded view + compact tessellation (<2 MB for preview proxies) + multi-body STEP export
 python3 vibe_cading/tools/render_3d.py \
-    --assembly vibe_cading.rc.wheels.assembly --explode Z=15 \
+    --assembly vibe_cading.rc.wheels.assembly --explode Z=15 --compact \
     --export tmp/rc_wheel.step
 
 # Inspect an existing STEP file interactively
@@ -57,14 +57,15 @@ python3 vibe_cading/tools/render_3d.py tmp/part.step
 
 **Why zero-server HTML + `.glb`:**
 - **Pure stdlib + pure OCP** (`Solid.tessellate()`) — works identically in both CadQuery and zero-CadQuery `build123d` environments, with zero VTK or third-party dependencies.
-- **Opens directly via `file://`** — zero CDN requests, zero localhost server, zero WebSocket drops.
+- **Compact mode (`--compact`):** sets `--tolerance 0.12 --angular-tolerance 0.22` (explicit `--tolerance` / `--angular-tolerance` flags override) so dense multi-part assemblies stay comfortably under ~2 MB for chat/preview proxies.
+- **Opens directly via `file://` (or over LAN on headless hosts):** zero CDN requests and zero WebSocket drops locally; when inspecting from another machine on a headless Linux host, serve `tmp/preview/` bound to the LAN IP (`python3 -m http.server <port> --bind <LAN_IP> -d tmp/preview`) rather than `localhost` or raw `file://` links.
 - Includes CAD Z-up orbit/pan/zoom, view presets (`Iso NE`, `Iso SW`, `Top`, `Bottom`, `Front`, `Right`), wireframe/grid toggles, per-part visibility checkboxes, exact bounding-box readout, and an offline **Download `.glb`** button.
 
 ---
 
 ## 3. Unified Preview Wrapper (`preview.py`)
 
-`vibe_cading/tools/preview.py` accepts `--format {svg,png,sheet,both,html,glb}`, `--demo`, `--assembly`, `--explode AXIS=MM`, and `--export PATH.step`:
+`vibe_cading/tools/preview.py` accepts `--format {svg,png,sheet,both,html,glb}`, `--compact` (for `html`/`glb`), `--demo`, `--assembly`, `--explode AXIS=MM`, and `--export PATH.step`:
 
 ```bash
 python3 vibe_cading/tools/preview.py \

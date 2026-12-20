@@ -454,3 +454,77 @@ def test_strict_solid_enforcement_rejects_raw_cadquery_workplane(tmp_path, monke
         model_loader.load_demo(f"{mod_name}.BadDemoModel")
     with pytest.raises(TypeError):
         render_3d.main([f"{mod_name}.BadSolidModel", "--out", str(tmp_path / "a.glb")])
+
+
+def test_compact_preset_reduces_mesh_size_and_allows_explicit_override(tmp_path, monkeypatch):
+    """--compact coarsens curved tessellation (0.12 mm / 0.22 rad) and forwards via preview.py."""
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeSphere
+
+    from vibe_cading.tools import preview
+
+    sphere_step = tmp_path / "sphere.step"
+    Solid(BRepPrimAPI_MakeSphere(20.0).Shape()).export_step(sphere_step)
+
+    out_default = tmp_path / "default"
+    out_compact = tmp_path / "compact"
+    out_override = tmp_path / "override"
+    out_preview = tmp_path / "preview"
+
+    assert render_3d.main([str(sphere_step), "--format", "both", "--out", str(out_default)]) == 0
+    assert render_3d.main([str(sphere_step), "--compact", "--format", "both", "--out", str(out_compact)]) == 0
+
+    default_glb = (out_default / "sphere.glb").read_bytes()
+    compact_glb = (out_compact / "sphere.glb").read_bytes()
+    default_html = (out_default / "sphere_3d.html").read_bytes()
+    compact_html = (out_compact / "sphere_3d.html").read_bytes()
+
+    doc_default, _ = _parse_glb(default_glb)
+    doc_compact, _ = _parse_glb(compact_glb)
+    assert doc_compact["accessors"][0]["count"] < doc_default["accessors"][0]["count"]
+    assert len(compact_glb) < len(default_glb)
+    assert len(compact_html) < len(default_html)
+
+    # Explicit --tolerance overrides --compact linear deflection while keeping compact angular deflection.
+    seen_tols: list[tuple[float, float]] = []
+    orig_pack = render_3d.pieces_to_glb_bytes
+
+    def _spy_pack(pieces, *, tolerance=render_3d.DEFAULT_TOLERANCE, angular_tolerance=render_3d.DEFAULT_ANGULAR_TOLERANCE):
+        seen_tols.append((tolerance, angular_tolerance))
+        return orig_pack(pieces, tolerance=tolerance, angular_tolerance=angular_tolerance)
+
+    monkeypatch.setattr(render_3d, "pieces_to_glb_bytes", _spy_pack)
+    assert render_3d.main([
+        str(sphere_step),
+        "--compact",
+        "--tolerance", "0.05",
+        "--format", "glb",
+        "--out", str(out_override),
+    ]) == 0
+    assert render_3d.main([
+        str(sphere_step),
+        "--compact",
+        "--angular-tolerance", "0.15",
+        "--format", "glb",
+        "--out", str(out_override),
+    ]) == 0
+    assert seen_tols == [
+        (0.05, render_3d.COMPACT_ANGULAR_TOLERANCE),
+        (render_3d.COMPACT_TOLERANCE, 0.15),
+    ]
+
+    # preview.py --format html|glb --compact matches render_3d --compact identically.
+    preview.main([str(sphere_step), "--format", "html", "--compact", "--out", str(out_preview)])
+    assert (out_preview / "sphere_3d.html").read_bytes() == compact_html
+    preview.main([str(sphere_step), "--format", "glb", "--compact", "--out", str(out_preview)])
+    assert (out_preview / "sphere.glb").read_bytes() == compact_glb
+
+    # Non-positive / non-finite tolerances are rejected.
+    for bad_args in (
+        ["--tolerance", "0"],
+        ["--tolerance", "-0.1"],
+        ["--tolerance", "inf"],
+        ["--angular-tolerance", "nan"],
+    ):
+        with pytest.raises(SystemExit) as exc:
+            render_3d.main([str(sphere_step), *bad_args, "--out", str(tmp_path / "bad")])
+        assert exc.value.code == 2

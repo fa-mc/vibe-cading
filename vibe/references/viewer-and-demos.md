@@ -11,14 +11,14 @@ Model class files MUST NOT contain `if __name__ == "__main__":` blocks or `ocp_v
 Use the dedicated chat-native CLI tools under `vibe_cading/tools/`:
 
 ```bash
+# Zero-server interactive 3D HTML viewer and/or binary glTF 2.0 (.glb) — add --compact for dense assemblies (<2 MB)
+python3 vibe_cading/tools/render_3d.py <module.path.ClassName> [--params key=value ...] --compact
+
 # Shaded 4-view PNG contact sheet (on-demand visual check; requires VTK)
 python3 vibe_cading/tools/render_png.py <module.path.ClassName> [--params key=value ...] --sheet
 
-# Zero-server interactive 3D HTML viewer and/or binary glTF 2.0 (.glb)
-python3 vibe_cading/tools/render_3d.py <module.path.ClassName> [--params key=value ...] --format both
-
-# Unified wrapper (svg / png / sheet / both / html / glb + optional --export PATH.step)
-python3 vibe_cading/tools/preview.py <module.path.ClassName> --format sheet
+# Unified wrapper (svg / png / sheet / both / html / glb + optional --compact / --export PATH.step)
+python3 vibe_cading/tools/preview.py <module.path.ClassName> --format html --compact
 ```
 
 ---
@@ -27,7 +27,9 @@ python3 vibe_cading/tools/preview.py <module.path.ClassName> --format sheet
 
 Visual renders are **on-demand**, not mandatory after every geometry edit. Use them when they add concrete value:
 
-- **Sharing an interactive 3D preview with the user:** generate a self-contained zero-server HTML viewer via `vibe_cading/tools/render_3d.py <target>` (opens offline via `file://` in any browser, works identically in zero-CadQuery `build123d` installs with no VTK, supports `--format glb` and `--export PATH.step`).
+- **Interactive 3D inspection (preferred for assemblies, aesthetics & ergonomics):** generate a self-contained zero-server HTML viewer via `vibe_cading/tools/render_3d.py <target> --compact` (works identically in zero-CadQuery `build123d` installs with no VTK, supports `--format both` / `glb` and `--export PATH.step`).
+  - **Proxy size limit (~2 MB):** default tessellation (`0.03 mm` / `0.1 rad`) can exceed 2 MB on dense or filleted multi-part assemblies and trip preview-proxy byte limits. Pass `--compact` (sets `--tolerance 0.12 --angular-tolerance 0.22`; explicit `--tolerance` / `--angular-tolerance` flags override) to stay cleanly under 2 MB.
+  - **Local vs. headless server sharing:** open locally via `file://`, or on a headless host serve the static directory over the machine's LAN IP (`python3 -m http.server <port> --bind <LAN_IP> -d tmp/preview`) — never share `localhost` or raw `file://` URLs when the user inspects from another machine.
 - **Debugging tricky geometry or verifying against a reference:** render a headless 4-view shaded PNG contact sheet via `vibe_cading/tools/render_png.py <target> --sheet` (requires VTK / CadQuery) or pure-OCP SVGs via `preview.py`; use `vibe_cading/tools/section_slicer.py` for blind holes and internal cavities.
 - **Clean up scratch:** put ad-hoc renders under `tmp/` (git-ignored) and delete session scratch when done unless the user asked to keep an interactive `.html` / `.glb` preview.
 

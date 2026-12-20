@@ -391,3 +391,7 @@ end-user part design from repo maintenance:
    and merging routine PRs once verified, reserving manual sign-off for
    publishing new releases, policy/licensing changes, public `build.toml`
    presets, and destructive git actions.
+
+## Compact 3D Previews & Post-PR-#122 Workflow Refinements
+
+*Changed 2026-12-19 (`0.9.1`, operational/tooling refinements from the PR #122 `rc-wheels` retrospective; no policy change).* Added `--compact` (`0.12 mm` / `0.22 rad`) to `render_3d.py` and `preview.py` and promoted compact offline 3D HTML + headless LAN serving (`--bind <LAN_IP>`) in `viewer-and-demos.md` / `view-3d.md` / `docs/viewer.md` so dense assemblies stay under ~2 MB for preview proxies; added concise reminders in `INSTRUCTIONS.md` / `reviewer.md` / `git-and-pr-policy.md` to keep optional `docs/design_plans/` free of constant/file-list mirroring, verify the SemVer bump tier + `CHANGELOG.md` before spawning the reviewer, and invoke `python3 -m flake8` / `python3 -m pytest` (ensuring `gh` is on `PATH` in non-interactive shells).

@@ -204,7 +204,7 @@ def export_previews(
     )
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
         description="Export orthographic SVG or shaded PNG previews of a vibe-cading model, assembly, or STEP file.",
     )
@@ -271,6 +271,11 @@ def main() -> None:
         ),
     )
     parser.add_argument(
+        "--compact",
+        action="store_true",
+        help="For --format html|glb, use coarser tessellation (0.12 mm / 0.22 rad) to stay under ~2 MB",
+    )
+    parser.add_argument(
         "--export",
         default=None,
         metavar="PATH",
@@ -281,7 +286,7 @@ def main() -> None:
         action="store_true",
         help="Print all available view names and exit.",
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     if args.list_views:
         print("Available views:")
@@ -340,15 +345,24 @@ def main() -> None:
             print(f"WROTE {p}")
 
     if args.format in ("html", "glb"):
-        from vibe_cading.tools.render_3d import export_glb, render_html
+        from vibe_cading.tools.render_3d import (
+            COMPACT_ANGULAR_TOLERANCE,
+            COMPACT_TOLERANCE,
+            DEFAULT_ANGULAR_TOLERANCE,
+            DEFAULT_TOLERANCE,
+            export_glb,
+            render_html,
+        )
 
+        tol = COMPACT_TOLERANCE if args.compact else DEFAULT_TOLERANCE
+        ang = COMPACT_ANGULAR_TOLERANCE if args.compact else DEFAULT_ANGULAR_TOLERANCE
         if args.format == "html":
             p = out_dir / f"{label}_3d.html"
-            render_html(pieces, p, title=label)
+            render_html(pieces, p, title=label, tolerance=tol, angular_tolerance=ang)
             print(f"WROTE {p}")
         else:
             p = out_dir / f"{label}.glb"
-            export_glb(pieces, p)
+            export_glb(pieces, p, tolerance=tol, angular_tolerance=ang)
             print(f"WROTE {p}")
 
     if args.export:
