@@ -170,21 +170,31 @@ _RC_WHEEL_PRESETS: list[str] = [
     "1.9_crawler", "2.8_mt", "2.2_3.0_sct",
 ]
 _GROUP_F: dict[tuple[str, str, str], list[str]] = {
+    ("MeshFaceplate", "__init__", "preset"): _RC_WHEEL_PRESETS,
+    ("ModularRcWheel", "__init__", "preset"): _RC_WHEEL_PRESETS,
     ("MonsterBeetleFace", "__init__", "preset"): _RC_WHEEL_PRESETS,
+    ("MonsterBeetleFaceplate", "__init__", "preset"): _RC_WHEEL_PRESETS,
     ("RcWheel", "__init__", "preset"): _RC_WHEEL_PRESETS,
+    ("WheelCore", "__init__", "preset"): _RC_WHEEL_PRESETS,
     ("WheelHub", "__init__", "preset"): _RC_WHEEL_PRESETS,
     ("WheelRim", "__init__", "preset"): _RC_WHEEL_PRESETS,
 }
 
-# Group G — bridge mode (raising _VALID_BRIDGE_MODES authority → EQUALITY)
+# Group G — bridge mode & wheel core web style (closed Literal sets)
 _GROUP_G: dict[tuple[str, str, str], list[str]] = {
     ("ArrmaGraniteWingSpacer", "__init__", "counterbore_bridge"): [
         "stepped", "membrane", "none",
     ],
 }
 
+_GROUP_H: dict[tuple[str, str, str], list[str]] = {
+    ("ModularRcWheel", "__init__", "web_style"): ["spoked", "solid"],
+    ("WheelCore", "__init__", "web_style"): ["spoked", "solid"],
+}
+
 _ALL_EMITTED = {
-    **_GROUP_A, **_GROUP_B, **_GROUP_C, **_GROUP_D, **_GROUP_E, **_GROUP_F, **_GROUP_G,
+    **_GROUP_A, **_GROUP_B, **_GROUP_C, **_GROUP_D, **_GROUP_E,
+    **_GROUP_F, **_GROUP_G, **_GROUP_H,
 }
 
 
@@ -545,8 +555,8 @@ def test_artifact_matches_source_literal(site, artifact):
 def test_emitted_site_count(artifact):
     """The artifact emits exactly the Coverage-list emitted-site set.
 
-    44 emitted sites = Coverage Groups A(15)+B(7)+C(9)+D(2)+E(6)+F(4)+G(1); the
-    keyword-only TechnicPinHole.standard.fit is NOT emitted.
+    50 emitted sites = Coverage Groups A(15)+B(7)+C(9)+D(2)+E(6)+F(8)+G(1)+H(2);
+    the keyword-only TechnicPinHole.standard.fit is NOT emitted.
     """
     emitted = {
         site
@@ -557,7 +567,7 @@ def test_emitted_site_count(artifact):
         f"missing: {set(_ALL_EMITTED) - emitted}; "
         f"extra: {emitted - set(_ALL_EMITTED)}"
     )
-    assert len(emitted) == 44
+    assert len(emitted) == 50
 
 
 def test_standard_fit_kwonly_not_emitted(artifact):

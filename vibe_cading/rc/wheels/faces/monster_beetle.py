@@ -1,26 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 
-"""Genuine Tamiya Monster Beetle–inspired flat recessed RC wheel face.
+"""Classic Tamiya Monster Beetle–inspired wheel face (basher) & faceplate (modular).
 
-Coordinate system
------------------
-* Rotation axis: ``Z`` (centred at ``X = 0, Y = 0``).
-* ``Z = 0``: Barrel–Hub mating plane (bottom of the monolithic structural web).
-* ``+Z``: outboard show face rising to ``Z = spec.web_thickness`` (with a raised
-  central lug-bolt collar rising ``+collar_height`` above the flat dish floor).
+Provides two classes sharing the authentic dual-ring cutout silhouette:
 
-Design features
----------------
-* Monolithic deep-dish face designed to fuse seamlessly into
-  :class:`~vibe_cading.rc.wheels.rim.WheelRim` while staying decoupled via the
-  :class:`~vibe_cading.rc.wheels.faces.protocol.WheelFace` protocol.
-* **6 outer half-circle cutouts** flush against the inner rim wall at
-  ``30°, 90°, ...`` plus **6 staggered inner full round holes** at ``0°, 60°, ...``,
-  matching the original Tamiya Monster Beetle silhouette.
-* **6 functional front-entry lug bolts** (``M3`` on ``basher_6bolt``, ``4-40``
-  on ``slw``) through clean ``Ø 3.80 mm`` bore holes (``recess_bolts=False`` by
-  default so scale heads sit proud like genuine rims; set ``recess_bolts=True``
-  to counterbore), surrounding a ``Ø 5.2 mm`` M4/5 mm stub-axle pass-through bore.
+* :class:`MonsterBeetleFace` (implements :class:`WheelFace`): monolithic web
+  fused into 1-piece basher :class:`~vibe_cading.rc.wheels.rim.WheelRim`.
+* :class:`MonsterBeetleFaceplate` (implements :class:`WheelFaceplate`):
+  standalone flat-backed swappable faceplate for 3-piece modular scale
+  :class:`~vibe_cading.rc.wheels.core.WheelCore`, with toggleable
+  ``center_hole`` (open wrench bore or support-free 45°-vaulted closed cap).
 """
 
 from __future__ import annotations
@@ -32,6 +21,12 @@ import cadquery as cq
 
 from vibe_cading.geometry import Solid
 from vibe_cading.print_settings import ProfileSpec, resolve_profile
+from vibe_cading.rc.wheels.faces._common import (
+    apply_center_feature,
+    cut_faceplate_bolts,
+    validate_faceplate_thickness,
+    validate_open_bore_recessed_bolts,
+)
 from vibe_cading.rc.wheels.hub_interfaces import (
     HubInterface,
     cut_bolt_clearance_circle,
@@ -39,33 +34,37 @@ from vibe_cading.rc.wheels.hub_interfaces import (
     resolve_hub_interface,
 )
 from vibe_cading.rc.wheels.specs import (
+    DEFAULT_FACEPLATE_THICKNESS,
     WheelSpec,
     resolve_wheel_spec,
     validate_spec_with_hub,
 )
 
-# Overcut for through-cutouts in the structural web disc.
-_CUTOUT_OVERCUT: float = 2.0
+# Overcut for through-cutouts in the structural web / faceplate disc.
+_WEB_CUTOUT_OVERCUT: float = 2.0
+_FACEPLATE_CUTOUT_OVERCUT: float = 1.0
 # Minimum solid clamping flange (mm) below counterbore seat above rear hub pocket.
 _MIN_CLAMPING_FLANGE: float = 1.5
 
 
 class MonsterBeetleFace:
-    """Authentic Monster Beetle 6-half-circle + 6-round-hole wheel face.
+    """Authentic Monster Beetle 6-half-circle + 6-round-hole monolithic wheel face.
 
-    Origin ``(0, 0, 0)`` lies on the rotation axis at the Barrel–Hub mating
+    Origin ``(0, 0, 0)`` lies on the rotation axis at the Rim–Hub mating
     plane. Calls :meth:`build_web_solid` to supply the structural face web
-    fused monolithically into :class:`WheelRim`.
+    fused monolithically into :class:`WheelRim` (recommended for bashers).
 
     Parameters
     ----------
     preset : str
         Named category preset from :data:`WHEEL_PRESETS` (default ``"2.2_mt"``).
     hub_interface : str | HubInterface
-        Hub mounting standard (``"basher_6bolt"`` or ``"slw"``, or custom).
-    hole_count : int
-        Number of cutouts per ring (default ``6``, yielding 6 outer half-circles
-        and 6 staggered inner full round holes; pass ``0`` for a solid dish).
+        Hub mounting standard (``"basher_6bolt"``, ``"basher_5bolt"``,
+        ``"slw"``, or custom :class:`HubInterface`).
+    hole_count : int | None
+        Number of cutouts per ring (``None`` defaults to
+        ``hub_interface.bolt_count``: 6 on 6-lug, 5 on 5-lug; pass ``0`` for a
+        solid dish).
     outer_hole_diameter : float | None
         Diameter of the outer semicircular rim-wall cutouts in mm. ``None``
         scales proportionally (10.60 mm on ``2.2_mt``); pass ``0.0`` to omit.
@@ -100,7 +99,7 @@ class MonsterBeetleFace:
             "2.2_3.0_sct",
         ] = "2.2_mt",
         hub_interface: str | HubInterface = "basher_6bolt",
-        hole_count: int = 6,
+        hole_count: int | None = None,
         outer_hole_diameter: float | None = None,
         inner_hole_diameter: float | None = None,
         collar_height: float = 0.0,
@@ -109,7 +108,7 @@ class MonsterBeetleFace:
         profile: ProfileSpec = None,
         **spec_overrides: Any,
     ) -> None:
-        if hole_count < 0:
+        if hole_count is not None and hole_count < 0:
             raise ValueError("hole_count must be >= 0")
         if outer_hole_diameter is not None and outer_hole_diameter < 0:
             raise ValueError("outer_hole_diameter must be >= 0")
@@ -133,12 +132,15 @@ class MonsterBeetleFace:
             )
 
         self._prof = resolve_profile(profile)
-        self.hole_count = int(hole_count)
+        self.hole_count = (
+            self._hub.bolt_count if hole_count is None else int(hole_count)
+        )
         self.outer_hole_diameter = outer_hole_diameter
         self.inner_hole_diameter = inner_hole_diameter
         self.collar_height = float(collar_height)
         self.recess_bolts = bool(recess_bolts)
         if self.recess_bolts:
+            validate_open_bore_recessed_bolts(self._hub, self._prof)
             _, head_depth = self._hub.bolt_head_dims(self._prof)
             cbore_floor_z = self._spec.web_thickness + collar_height - head_depth
             pocket_ceil_z = self._hub.interlock_depth + self._prof.slip.axial
@@ -224,8 +226,9 @@ class MonsterBeetleFace:
             pitch_deg = 360.0 / self.hole_count
             half_pitch = pitch_deg / 2.0
             ang_offset = self._hub.bolt_angle_offset_deg
-            cut_z0 = -(s.rear_gusset_size + _CUTOUT_OVERCUT)
-            cut_h = (t + h_col) - cut_z0 + _CUTOUT_OVERCUT
+            cut_z0 = -(s.rear_gusset_size + _WEB_CUTOUT_OVERCUT)
+            cut_h = (t + h_col) - cut_z0 + _WEB_CUTOUT_OVERCUT
+            bolt_positions = self._hub.bolt_positions()
 
             outer_dia_ref = min(
                 (r_in - bolt_outer_r - 2.0) * 1.45,
@@ -242,24 +245,30 @@ class MonsterBeetleFace:
                 # Center outer semicircles right on the inner barrel wall R_in
                 # so the cutout arcs meet the wall flush with zero setback.
                 outer_center_r = r_in
+                outer_centers = [
+                    (
+                        outer_center_r * math.cos(math.radians(ang_offset + i * pitch_deg)),
+                        outer_center_r * math.sin(math.radians(ang_offset + i * pitch_deg)),
+                    )
+                    for i in range(self.hole_count)
+                ]
                 inner_edge = outer_center_r - outer_dia / 2.0
+                min_outer_to_bolt = min(
+                    math.hypot(ox - bx, oy - by)
+                    for ox, oy in outer_centers
+                    for bx, by in bolt_positions
+                )
                 if inner_edge <= bolt_outer_r + 0.8 or (
+                    min_outer_to_bolt - outer_dia / 2.0 < r_cbore + 0.8
+                ) or (
                     h_col > 0.0 and inner_edge <= r_collar_outer + 0.4
                 ):
                     raise ValueError(
                         f"outer_hole_diameter ({outer_dia} mm) clips lug bolt circle"
                     )
-                for i in range(self.hole_count):
-                    ang = math.radians(ang_offset + i * pitch_deg)
+                for ox, oy in outer_centers:
                     part = part.cut(
-                        cq.Workplane(
-                            "XY",
-                            origin=(
-                                outer_center_r * math.cos(ang),
-                                outer_center_r * math.sin(ang),
-                                cut_z0,
-                            ),
-                        )
+                        cq.Workplane("XY", origin=(ox, oy, cut_z0))
                         .circle(outer_dia / 2.0)
                         .extrude(cut_h)
                     )
@@ -268,12 +277,19 @@ class MonsterBeetleFace:
                 inner_r_pitch = round(r_in * 0.653, 3)
                 if h_col > 0.0:
                     inner_r_pitch = max(inner_r_pitch, r_collar_outer + 2.4)
-                half_rad = math.radians(half_pitch)
                 r_pocket_lobe = getattr(self._hub, "lobe_radius", 0.0) + tol.slip.radial
                 r_bolt_keepout = max(r_cbore, r_pocket_lobe)
-                dist_to_bolt = math.hypot(
-                    inner_r_pitch - r_bolt * math.cos(half_rad),
-                    r_bolt * math.sin(half_rad),
+                inner_centers = [
+                    (
+                        inner_r_pitch * math.cos(math.radians(ang_offset - half_pitch + i * pitch_deg)),
+                        inner_r_pitch * math.sin(math.radians(ang_offset - half_pitch + i * pitch_deg)),
+                    )
+                    for i in range(self.hole_count)
+                ]
+                dist_to_bolt = min(
+                    math.hypot(ix - bx, iy - by)
+                    for ix, iy in inner_centers
+                    for bx, by in bolt_positions
                 )
                 max_from_bolt = max(1.0, (dist_to_bolt - r_bolt_keepout - 1.5) * 2.0)
                 default_pocket_r = (
@@ -310,7 +326,8 @@ class MonsterBeetleFace:
                 )
                 if dist_to_bolt - inner_dia / 2.0 < r_bolt_keepout + 0.5:
                     raise ValueError(
-                        f"inner_hole_diameter ({inner_dia} mm) clips bolt counterbore / clutch lobe"
+                        f"inner_hole_diameter ({inner_dia} mm) with hole_count={self.hole_count} "
+                        f"clips bolt counterbore / clutch lobe"
                     )
                 if inner_r_pitch - inner_dia / 2.0 < r_valley_keepout + 0.5:
                     raise ValueError(
@@ -320,17 +337,9 @@ class MonsterBeetleFace:
                     raise ValueError(
                         f"inner_hole_diameter ({inner_dia} mm) clips inner barrel wall"
                     )
-                for i in range(self.hole_count):
-                    ang = math.radians(ang_offset - half_pitch + i * pitch_deg)
+                for ix, iy in inner_centers:
                     part = part.cut(
-                        cq.Workplane(
-                            "XY",
-                            origin=(
-                                inner_r_pitch * math.cos(ang),
-                                inner_r_pitch * math.sin(ang),
-                                cut_z0,
-                            ),
-                        )
+                        cq.Workplane("XY", origin=(ix, iy, cut_z0))
                         .circle(inner_dia / 2.0)
                         .extrude(cut_h)
                     )
@@ -349,4 +358,302 @@ class MonsterBeetleFace:
     @property
     def solid(self) -> Solid:
         """Standalone solid of the face disc (``Z = 0`` bottom datum)."""
+        return self._solid
+
+
+class MonsterBeetleFaceplate:
+    """Swappable Monster Beetle dual-ring cutout decorative RC wheel faceplate.
+
+    Origin ``(0, 0, 0)`` lies on the rotation axis at the flat back mating
+    plane (native FDM print bed). Automatically adapts to 6-lug (6+6 holes)
+    or 5-lug (5+5 holes) symmetry from ``hub_interface`` and seats flat onto
+    :class:`~vibe_cading.rc.wheels.core.WheelCore`.
+
+    Parameters
+    ----------
+    preset : str
+        Named category preset from :data:`WHEEL_PRESETS` (default ``"2.2_mt"``).
+    hub_interface : str | HubInterface
+        Hub mounting standard (``"basher_6bolt"``, ``"basher_5bolt"``,
+        ``"slw"``, or custom :class:`HubInterface`).
+    center_hole : bool
+        Keep the center wrench bore open for direct M4 locknut access
+        (default ``True``); pass ``False`` for a closed scale center hubcap
+        clearing the M4 locknut and stub axle.
+    faceplate_thickness : float
+        Nominal flat faceplate thickness in mm (default ``3.2``).
+    hole_count : int | None
+        Number of cutouts per ring (``None`` defaults to
+        ``hub_interface.bolt_count``: 6 on 6-lug, 5 on 5-lug; ``0`` builds a
+        solid dish).
+    outer_hole_diameter : float | None
+        Diameter of the outer semicircular rim-wall cutouts in mm. ``None``
+        scales proportionally (10.60 mm on ``2.2_mt``); pass ``0.0`` to omit.
+    inner_hole_diameter : float | None
+        Diameter of the inner staggered full round cutouts in mm. ``None``
+        scales proportionally (6.40 mm on ``2.2_mt`` ``fdm_standard``); pass
+        ``0.0`` to omit.
+    recess_bolts : bool
+        If ``True``, counterbore front lug bolts (requires thicker
+        ``faceplate_thickness``); default ``False`` uses proud scale heads.
+    spec : WheelSpec | None
+        Optional explicit :class:`WheelSpec`.
+    profile : ProfileSpec
+        Tolerance profile name or instance.
+    **spec_overrides
+        Optional individual :class:`WheelSpec` field overrides.
+    """
+
+    def __init__(
+        self,
+        preset: Literal[
+            "2.2_mt",
+            "2.2_buggy_rear",
+            "2.2_crawler",
+            "1.9_crawler",
+            "2.8_mt",
+            "2.2_3.0_sct",
+        ] = "2.2_mt",
+        hub_interface: str | HubInterface = "basher_6bolt",
+        center_hole: bool = True,
+        faceplate_thickness: float = DEFAULT_FACEPLATE_THICKNESS,
+        hole_count: int | None = None,
+        outer_hole_diameter: float | None = None,
+        inner_hole_diameter: float | None = None,
+        recess_bolts: bool = False,
+        spec: WheelSpec | None = None,
+        profile: ProfileSpec = None,
+        **spec_overrides: Any,
+    ) -> None:
+        if hole_count is not None and hole_count < 0:
+            raise ValueError("hole_count must be >= 0")
+        if outer_hole_diameter is not None and outer_hole_diameter < 0:
+            raise ValueError("outer_hole_diameter must be >= 0")
+        if inner_hole_diameter is not None and inner_hole_diameter < 0:
+            raise ValueError("inner_hole_diameter must be >= 0")
+
+        self._spec = resolve_wheel_spec(
+            preset=preset, spec=spec, overrides=spec_overrides
+        )
+        self._hub = resolve_hub_interface(hub_interface)
+        validate_spec_with_hub(self._spec, self._hub)
+        self._prof = resolve_profile(profile)
+        self._faceplate_thickness = float(faceplate_thickness)
+        self._center_hole = bool(center_hole)
+        self.recess_bolts = bool(recess_bolts)
+
+        validate_faceplate_thickness(
+            spec=self._spec,
+            hub_interface=self._hub,
+            faceplate_thickness=self._faceplate_thickness,
+            recess_bolts=self.recess_bolts,
+            tol=self._prof,
+        )
+
+        self.hole_count = (
+            self._hub.bolt_count if hole_count is None else int(hole_count)
+        )
+        self.outer_hole_diameter = outer_hole_diameter
+        self.inner_hole_diameter = inner_hole_diameter
+
+        self._solid = self._build()
+        assert self._solid.solid_count == 1, (
+            f"MonsterBeetleFaceplate: expected single contiguous solid, got "
+            f"{self._solid.solid_count} pieces"
+        )
+
+    @property
+    def spec(self) -> WheelSpec:
+        """Resolved :class:`WheelSpec` governing faceplate envelope."""
+        return self._spec
+
+    @property
+    def hub_interface(self) -> HubInterface:
+        """Resolved :class:`HubInterface` for the bolt pattern."""
+        return self._hub
+
+    @property
+    def faceplate_thickness(self) -> float:
+        """Nominal flat faceplate thickness in mm."""
+        return self._faceplate_thickness
+
+    @property
+    def center_hole(self) -> bool:
+        """Whether the center wrench-access bore is open (``True``) or closed (``False``)."""
+        return self._center_hole
+
+    def _build(self) -> Solid:
+        s = self._spec
+        tol = self._prof
+        t = self._faceplate_thickness
+
+        r_in = s.outer_inner_radius()
+        r_face_outer = r_in - tol.free.radial
+        r_center_bore = self._hub.center_bore_diameter / 2.0 + tol.free.radial
+        r_bolt = self._hub.bolt_circle_diameter / 2.0
+        head_dia, _ = self._hub.bolt_head_dims(tol)
+        r_cbore = head_dia / 2.0
+        bolt_outer_r = r_bolt + r_cbore
+
+        # Base solid faceplate disc spanning Z ∈ [0, faceplate_thickness]
+        part = cq.Workplane("XY").circle(r_face_outer).extrude(t)
+
+        # Dual Monster Beetle cutout rings
+        if self.hole_count > 0:
+            pitch_deg = 360.0 / self.hole_count
+            half_pitch = pitch_deg / 2.0
+            ang_offset = self._hub.bolt_angle_offset_deg
+            cut_z0 = -_FACEPLATE_CUTOUT_OVERCUT
+            cut_h = t + 2.0 * _FACEPLATE_CUTOUT_OVERCUT
+            bolt_positions = self._hub.bolt_positions()
+
+            outer_dia_ref = min(
+                (r_in - bolt_outer_r - 2.0) * 1.45,
+                r_in * 0.438,
+                13.8,
+            )
+            if self.outer_hole_diameter is None or self.outer_hole_diameter > 0:
+                default_outer_dia = round(outer_dia_ref, 2)
+                outer_dia = (
+                    default_outer_dia
+                    if self.outer_hole_diameter is None
+                    else float(self.outer_hole_diameter)
+                )
+                outer_center_r = r_in
+                outer_centers = [
+                    (
+                        outer_center_r * math.cos(math.radians(ang_offset + i * pitch_deg)),
+                        outer_center_r * math.sin(math.radians(ang_offset + i * pitch_deg)),
+                    )
+                    for i in range(self.hole_count)
+                ]
+                inner_edge = outer_center_r - outer_dia / 2.0
+                min_outer_to_bolt = min(
+                    math.hypot(ox - bx, oy - by)
+                    for ox, oy in outer_centers
+                    for bx, by in bolt_positions
+                )
+                if inner_edge <= bolt_outer_r + 0.8 or (
+                    min_outer_to_bolt - outer_dia / 2.0 < r_cbore + 0.8
+                ):
+                    raise ValueError(
+                        f"outer_hole_diameter ({outer_dia} mm) clips lug bolt circle"
+                    )
+                for ox, oy in outer_centers:
+                    part = part.cut(
+                        cq.Workplane("XY", origin=(ox, oy, cut_z0))
+                        .circle(outer_dia / 2.0)
+                        .extrude(cut_h)
+                    )
+                # Round the sharp perimeter tips where outer half-circles meet r_face_outer
+                # (eliminates thin razor corners for FDM printability / DfAM C3).
+                # Skip when the cutout barely touches r_face_outer (smooth vertical seam
+                # edge would otherwise be selected) and clamp against inter-cutout chord gap.
+                if outer_dia > 2.0 * tol.free.radial + 0.2:
+                    chord_gap = (
+                        2.0 * r_face_outer * math.sin(math.pi / self.hole_count) - outer_dia
+                        if self.hole_count > 1
+                        else outer_dia
+                    )
+                    r_tip_fillet = min(1.2, outer_dia * 0.15, 0.4 * chord_gap)
+                    if r_tip_fillet >= 0.1:
+                        tip_edges = [
+                            e
+                            for e in part.edges("|Z").vals()
+                            if abs(math.hypot(e.Center().x, e.Center().y) - r_face_outer) < 0.15
+                        ]
+                        if len(tip_edges) >= 2:
+                            part = part.newObject(tip_edges).fillet(r_tip_fillet)
+
+            if self.inner_hole_diameter is None or self.inner_hole_diameter > 0:
+                inner_r_pitch = round(r_in * 0.653, 3)
+                r_pocket_lobe = getattr(self._hub, "lobe_radius", 0.0) + tol.slip.radial
+                r_bolt_keepout = max(r_cbore, r_pocket_lobe)
+                inner_centers = [
+                    (
+                        inner_r_pitch * math.cos(math.radians(ang_offset - half_pitch + i * pitch_deg)),
+                        inner_r_pitch * math.sin(math.radians(ang_offset - half_pitch + i * pitch_deg)),
+                    )
+                    for i in range(self.hole_count)
+                ]
+                dist_to_bolt = min(
+                    math.hypot(ix - bx, iy - by)
+                    for ix, iy in inner_centers
+                    for bx, by in bolt_positions
+                )
+                max_from_bolt = max(1.0, (dist_to_bolt - r_bolt_keepout - 1.5) * 2.0)
+                default_pocket_r = (
+                    getattr(
+                        self._hub,
+                        "pilot_diameter",
+                        self._hub.center_bore_diameter + 2.0,
+                    )
+                    / 2.0
+                )
+                r_valley_keepout = max(
+                    r_center_bore + 1.5,
+                    getattr(self._hub, "valley_radius", default_pocket_r)
+                    + tol.slip.radial,
+                )
+                max_from_valley = max(1.0, (inner_r_pitch - r_valley_keepout - 1.2) * 2.0)
+                max_from_wall = max(1.0, (r_in - inner_r_pitch - 2.2) * 2.0)
+
+                default_inner_dia = round(
+                    min(
+                        r_in * 0.2645,
+                        max_from_bolt,
+                        max_from_valley,
+                        max_from_wall,
+                        8.5,
+                    ),
+                    2,
+                )
+                inner_dia = (
+                    default_inner_dia
+                    if self.inner_hole_diameter is None
+                    else float(self.inner_hole_diameter)
+                )
+                if dist_to_bolt - inner_dia / 2.0 < r_bolt_keepout + 1.0 - 1e-9:
+                    raise ValueError(
+                        f"inner_hole_diameter ({inner_dia} mm) with hole_count={self.hole_count} "
+                        f"clips bolt counterbore / clutch lobe"
+                    )
+                if inner_r_pitch - inner_dia / 2.0 < r_valley_keepout + 0.5:
+                    raise ValueError(
+                        f"inner_hole_diameter ({inner_dia} mm) clips center bore / hub ring"
+                    )
+                if inner_r_pitch + inner_dia / 2.0 > r_in - 1.2:
+                    raise ValueError(
+                        f"inner_hole_diameter ({inner_dia} mm) clips outer faceplate edge"
+                    )
+                for ix, iy in inner_centers:
+                    part = part.cut(
+                        cq.Workplane("XY", origin=(ix, iy, cut_z0))
+                        .circle(inner_dia / 2.0)
+                        .extrude(cut_h)
+                    )
+
+        # Open center wrench bore (center_hole=True) or closed 45-deg vaulted dome
+        part = apply_center_feature(
+            part=part,
+            spec=s,
+            hub_interface=self._hub,
+            faceplate_thickness=t,
+            center_hole=self._center_hole,
+            recess_bolts=self.recess_bolts,
+            tol=tol,
+        )
+
+        # Front-entry N-bolt clearance or counterbored holes
+        return cut_faceplate_bolts(
+            part=part,
+            hub_interface=self._hub,
+            faceplate_thickness=t,
+            recess_bolts=self.recess_bolts,
+            tol=tol,
+        )
+
+    @property
+    def solid(self) -> Solid:
+        """Standalone single-solid faceplate geometry (``Z = 0`` flat print bed)."""
         return self._solid

@@ -1,11 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 
-"""Parametric RC wheel specifications and category presets.
+"""Parametric RC wheel specifications, shared core constants, and presets.
 
 Defines :class:`WheelSpec` (the tire-side and structural envelope dimensions of
-an RC wheel) plus :data:`WHEEL_PRESETS` covering common rim sizes and vehicle
-categories (1.9" crawler, 2.2" MT / buggy / crawler, 2.8" MT, and stepped
-2.2"/3.0" Short Course Truck).
+an RC wheel), shared outer-ring and default faceplate constants used by
+:class:`~vibe_cading.rc.wheels.core.WheelCore` and every
+:class:`~vibe_cading.rc.wheels.faces.protocol.WheelFaceplate`, plus
+:data:`WHEEL_PRESETS` covering common rim sizes and vehicle categories
+(1.9" crawler, 2.2" MT / buggy / crawler, 2.8" MT, and stepped 2.2"/3.0"
+Short Course Truck).
 
 All length dimensions are in millimetres (mm).
 """
@@ -19,6 +22,10 @@ if TYPE_CHECKING:
     from vibe_cading.rc.wheels.hub_interfaces import HubInterfaceSpec
 
 DEFAULT_PRESET: str = "2.2_mt"
+
+# Shared Core / Faceplate dimensional constants (nominal mm, kernel-free).
+CORE_OUTER_RING_WIDTH: float = 4.20
+DEFAULT_FACEPLATE_THICKNESS: float = 3.2
 
 
 @dataclass(frozen=True)
@@ -112,7 +119,7 @@ class WheelSpec:
         return self.inner_bead_radius() - self.drum_step_depth
 
     def outer_inner_radius(self) -> float:
-        """Inner bore radius of the barrel on the outboard (face) side (mm)."""
+        """Inner bore radius of the barrel on the outboard (faceplate) side (mm)."""
         return self.outer_drum_radius() - self.barrel_wall_thickness
 
     def inner_inner_radius(self) -> float:
@@ -120,7 +127,7 @@ class WheelSpec:
         return self.inner_drum_radius() - self.barrel_wall_thickness
 
     def z_back(self) -> float:
-        """Inboard (rear) flange Z coordinate relative to Barrel-Hub plane Z=0."""
+        """Inboard (rear) flange Z coordinate relative to Rim/Core–Hub plane Z=0."""
         return self.front_projection - self.width
 
     def z_mid(self) -> float:
@@ -257,11 +264,11 @@ def resolve_wheel_spec(
 
 
 def validate_spec_with_hub(spec: WheelSpec, hub_interface: HubInterfaceSpec) -> None:
-    """Validate cross-contract geometric compatibility between rim and hub.
+    """Validate cross-contract geometric compatibility between rim/core and hub.
 
     Ensures the barrel's inner bore clears the hub interface's central boss
-    ring and that the barrel's structural web retains at least 2.0 mm of solid
-    ceiling above the rear torque-interlock pocket.
+    ring and that the structural web retains at least 2.0 mm of solid ceiling
+    above the rear torque-interlock pocket.
     """
     min_inner_r = hub_interface.min_boss_radius + 1.0
     if spec.outer_inner_radius() <= min_inner_r:

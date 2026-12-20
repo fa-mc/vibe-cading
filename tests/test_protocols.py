@@ -367,7 +367,7 @@ def test_nut_to_captive_slot_returns_solid():
 
 
 # --------------------------------------------------------------------------
-# OQ3 drift guards: Magnets, Bearing, Shaft, HubInterface, WheelFace
+# OQ3 drift guards: Magnets, Bearing, Shaft, HubInterface, WheelFace, WheelFaceplate
 # --------------------------------------------------------------------------
 
 def test_magnets_have_no_pocket_method():
@@ -430,7 +430,7 @@ def test_shaft_part_and_cutter_protocol():
 
 @pytest.mark.parametrize(
     "iface_name",
-    ["basher_6bolt", "slw"],
+    ["basher_6bolt", "basher_5bolt", "slw"],
 )
 def test_hub_interface_protocols(iface_name):
     """Every shipped hub interface satisfies ``HubInterfaceSpec`` and ``HubInterface``."""
@@ -472,7 +472,7 @@ def test_all_registered_hub_interfaces_covered():
 
 
 def test_wheel_face_protocol():
-    """``MonsterBeetleFace`` satisfies ``WheelFace`` and ``PartProtocol`` with ``Solid`` returns."""
+    """``MonsterBeetleFace`` satisfies ``WheelFace`` and ``PartProtocol``."""
     from vibe_cading.rc.wheels.faces.monster_beetle import MonsterBeetleFace
     from vibe_cading.rc.wheels.faces.protocol import WheelFace
 
@@ -481,3 +481,18 @@ def test_wheel_face_protocol():
     assert isinstance(face, PartProtocol)
     assert isinstance(face.solid, Solid)
     assert isinstance(face.build_web_solid(), Solid)
+
+
+def test_wheel_faceplate_protocol():
+    """Shipped decorative faceplates satisfy ``WheelFaceplate`` and ``PartProtocol``."""
+    from vibe_cading.rc.wheels.faces.mesh import MeshFaceplate
+    from vibe_cading.rc.wheels.faces.monster_beetle import MonsterBeetleFaceplate
+    from vibe_cading.rc.wheels.faces.protocol import WheelFaceplate
+
+    for cls in (MeshFaceplate, MonsterBeetleFaceplate):
+        face = cls()
+        assert isinstance(face, WheelFaceplate)
+        assert isinstance(face, PartProtocol)
+        assert isinstance(face.solid, Solid)
+        assert isinstance(face.faceplate_thickness, float)
+        assert isinstance(face.center_hole, bool)

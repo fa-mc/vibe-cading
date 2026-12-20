@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 
-"""2-piece RC wheel assembly and preview composite.
+"""2-piece basher RC wheel assembly and preview composite.
 
 Coordinate system
 -----------------
@@ -13,8 +13,10 @@ Note on multi-body composition
 :class:`RcWheel` composes the monolithic printable 1-piece :class:`WheelRim`
 (tire barrel + pluggable :class:`WheelFace`) and the replaceable :class:`WheelHub`
 into a **2-body compound :class:`~vibe_cading.geometry.Solid`** (never ``.union()``)
-for live previews, visual contracts, and exploded inspection. Each part prints and
-exports independently via :class:`WheelRim` and :class:`WheelHub`.
+for live previews, visual contracts, and exploded inspection. Ideal for basher
+durability; for a 3-piece modular scale wheel (load-bearing core + swappable
+decorative faceplate + hub), see
+:class:`~vibe_cading.rc.wheels.modular_assembly.ModularRcWheel`.
 """
 
 from __future__ import annotations
@@ -32,7 +34,7 @@ from vibe_cading.rc.wheels.specs import WheelSpec, resolve_wheel_spec
 
 
 class RcWheel:
-    """2-piece parametric RC wheel preview/contract composite (2-body compound).
+    """2-piece parametric basher RC wheel preview/contract composite (2-body compound).
 
     Origin ``(0, 0, 0)`` lies on the rotation axis at the Rim–Hub mating
     plane. Use ``.rim`` and ``.hub`` for individual single-solid STL/STEP
@@ -44,7 +46,8 @@ class RcWheel:
     preset : str
         Category preset (default ``"2.2_mt"``).
     hub_interface : str | HubInterface
-        Hub mounting standard (``"basher_6bolt"`` or ``"slw"``, or custom).
+        Hub mounting standard (``"basher_6bolt"``, ``"basher_5bolt"``,
+        ``"slw"``, or custom :class:`HubInterface`).
     face : str | WheelFace
         Wheel face registry name (``"monster_beetle"``) or pre-built
         :class:`WheelFace` instance defining the rim face style.
