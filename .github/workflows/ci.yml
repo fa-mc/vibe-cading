@@ -176,4 +176,4 @@ jobs:
             tests/mcp/test_tools.py \
             -v
       - name: Smoke-test migrated build123d example (zero-CadQuery)
-        run: python examples/snap_fit_hook.py
+        run: PYTHONPATH=. python examples/snap_fit_hook.py
