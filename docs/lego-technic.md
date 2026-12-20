@@ -281,28 +281,23 @@ applied separately, from your active `ToleranceProfile`: `TechnicAxleHole`
 sizes its cutter `nominal + 2 × slip.radial`. Calibrate the *profile*, not the
 constant:
 
-1. Print the `AxleHoleGauge` model (`vibe_cading/lego/axle_hole_gauge.py`): a
-   flat block of swept round through-holes, each engraved with its diameter.
-   Print it flat (hole axes vertical, parallel to build-Z) with the same
+1. Print [`ProfileCalibrationGauge`](../vibe_cading/mechanical/calibration/profile_calibration_gauge.py)
+   with `gauges=("m3", "lego_axle")` (or standalone
+   [`TechnicAxleFitGauge`](../vibe_cading/mechanical/calibration/technic_axle_fit_gauge.py))
+   flat on the bed (hole/slot axes vertical, parallel to build-Z) with the same
    slicer settings used for real parts.
-2. Insert a real Lego Technic axle into each hole. The smallest hole the axle
-   slips into — judged by axial slide feel, not rotational wobble — gives the
-   effective fitting modelled diameter `D` for your printer and material.
-3. Convert that diameter to a profile clearance with:
+2. Measure your best-fitting M3 radial holes and insert a real Lego Technic
+   axle into the `S+` cross-slot row (judged by axial slide feel without
+   excessive rotational slop).
+3. Run `python3 vibe_cading/tools/calibrate.py` (passing `--slip-diameter`,
+   `--slot`, etc., or interactively) to compute and write the calibrated
+   values into your gitignored `local/print_profiles_user.json` (field-level
+   deep-merged over `print_profiles.json`), e.g.:
 
-       slip.radial = (D − 4.80) / 2
+       { "bambu_p1s__pla": { "slip": { "radial": 0.05, "slot": 0.10 } } }
 
-   (4.80 is `AXLE_HOLE_TIP_TO_TIP`; `radial` is half-extra-material on
-   diameter.)
-4. Write the result into the gitignored `local/print_profiles_user.json` (it
-   field-level deep-merges over `print_profiles.json`), e.g. for a fitting
-   `D = 5.00`:
-
-       { "fdm_standard": { "slip": { "radial": 0.10 } } }
-
-   You only need to specify the single overridden leaf — `axial` and `slot`
-   inherit from the shipped grade. These local overrides stay out of git,
-   and every slip-fit consumer picks them up automatically.
+   You can then select that profile globally via `PRINT_PROFILE` in `.env` or
+   per build via `profile = "bambu_p1s__pla"` in `local/presets.toml`.
 
 ### The `slot` allowance — narrow `+` cross slots
 
@@ -318,33 +313,19 @@ allowance, `slot`, applied **only** to the cross-arm slot width on top of
 
 The shipped `fdm_standard` profile already ships a conservative
 `slip.slot = 0.10` — a geometric floor that puts the cross-arm slot in the
-tight half of the proven working band. The arm fit is **forgiving** (~0.20 mm
-acceptable band), so most users **leave `slot` at its shipped default and
-calibrate only `slip.radial`**. Override `slot` in `local/print_profiles_user.json`
-only on an unusual printer whose narrow-slot tightening differs markedly.
-
-> **Legacy-flat divergence.** A `print_profiles_user.json` still in the
-> legacy *flat* schema (`slip_fit` / `z_clearance` / …) has no `slot` concept.
-> It migrates to `slot = 0.0`, so its cross arms keep the pre-`slot` width
-> (`AXLE_HOLE_ARM_WIDTH + 2 × slip.radial`) — narrower than the shipped
-> nested `fdm_standard`. This is intentional (a stale config gets stable
-> legacy behaviour, not a silent geometry change), but if you maintain a
-> legacy-flat user file and want the cross-arm widening, migrate it to the
-> nested schema and add `"slot": 0.10` to the `slip` grade.
+tight half of the proven working band. Override `slot` in
+`local/print_profiles_user.json` (or calibrate with `TechnicAxleFitGauge` +
+`calibrate.py --slot`) if your printer/filament differs markedly.
 
 ### Concave-corner blowout — verified adequate
 
 The `+` cross hole's four inner concave corners are where FDM extrusion
-over-deposits ("corner blowout"), which can choke the slot. The
-`AxleCrossHoleGauge` calibration tool isolates the arm-slot width from this
-effect by relieving the corners with a **dog-bone** pocket; production
-`TechnicAxleHole` instead keeps a plain `concave_radius` fillet (default
-0.3 mm). A confirmation print (2026-05-22, `bambu_p1s` + PLA) of production
-cross holes at the calibrated `slot` found 2 of 3 holes fitting well and 1
-slightly tight, **none binding** — the 0.6 mm fillet was adequate once the
-arm slot was correctly widened. No dedicated corner-relief parameter is needed
-at the calibrated arm width; revisit only if a printer with more aggressive
-blowout shows the fillet binding a real axle.
+over-deposits ("corner blowout"), which can choke the slot. Production
+`TechnicAxleHole` keeps a plain `concave_radius` fillet (default 0.3 mm). A
+confirmation print (2026-05-22, `bambu_p1s` + PLA) of production cross holes
+at the calibrated `slot` found 2 of 3 holes fitting well and 1 slightly tight,
+**none binding** — no dedicated corner-relief parameter is needed once the arm
+slot is properly widened.
 
 Follow-up 2026-05-28 on the same printer at a re-calibrated `slip.slot`
 (0.1125): a 2-variant in-script sweep (`tmp/print_concave_sweep_2.py`)

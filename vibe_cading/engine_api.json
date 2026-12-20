@@ -67,154 +67,6 @@
       "design": null
     },
     {
-      "module": "vibe_cading.lego.axle_cross_hole_gauge",
-      "name": "AxleCrossHoleGauge",
-      "fqn": "vibe_cading.lego.axle_cross_hole_gauge.AxleCrossHoleGauge",
-      "doc": "Printable gauge isolating the arm-slot width of the ``+`` cross\nTechnic axle-hole fit.\n\nEach hole is a ``+`` cross cutter at a fixed (profile-derived)\ntip-to-tip, with the arm-slot width swept across the row and a\n**dog-bone relief** at each of the four inner concave corners so the\nconcave corner cannot confound the fit \u2014 the user finds the modelled\narm width that accepts and keys a real Lego axle cleanly.\n\nWhy this gauge exists\n---------------------\nStage 1 (``AxleHoleGauge``) calibrated *tip-to-tip* using round\nholes.  A round hole has no arms, so the ``+`` cross slot \u2014 the flat\narm walls and the four concave corners \u2014 was never physically\ntested.  The cross fit has two unknowns: the flat slot-wall (arm)\nwidth, and the concave corner where FDM \"corner blowout\"\nover-deposits.  Measuring both at once repeats the failed-sweep\nmistake.  This gauge therefore **isolates the arm-slot width**: it\nsweeps arm width while the concave corners are held generously open\nby a dog-bone relief, so the corners cannot be the binding\nconstraint.  The concave-corner treatment itself is Stage 2b\n(data-gated; see the design brief).\n\nDog-bone corner relief\n----------------------\nEach ``+`` hole carries a circular relief pocket at each of its four\ninner concave corners, *replacing* the ``concave_radius`` fillet of\n:class:`~vibe_cading.lego.cutters.technic_axle_hole.TechnicAxleHole`.\nThe pocket centre sits on the corner's 45-degree bisector, offset\noutward by ``corner_relief / sqrt(2)`` per axis so the pocket circle\npasses exactly through the geometric corner point.  Passing through\nthe corner point **undercuts** the corner \u2014 hole material is removed\n*behind* the corner point \u2014 so the axle's rounded corner can never\nregister against hole material there.  The corner is fully relieved\nas a contact for *any* positive ``corner_relief``; a larger radius\nonly removes more (functionally wasted) material and eats more flat\nslot wall.  ``corner_relief`` is therefore sized to fully clear the\ncorner while leaving a defined flat slot wall along each arm \u2014 the\nsurface that actually *measures* arm width \u2014 across the whole sweep\n(see the ``corner_relief`` parameter note).\n\nOrigin (0, 0, 0): the block is plan-centred \u2014 its XY centroid sits at\nthe origin \u2014 and its bottom face lies on the Z=0 print bed; the block\nextrudes up into +Z.  Hole axes are parallel to Z.\n\nCalibration procedure\n---------------------\n1. Print the gauge flat, holes vertical (axis parallel to build-Z),\n   on the same printer / material / slicer settings as the Stage-1\n   gauge and your real parts (XY hole compensation = 0).\n2. Insert a real Lego Technic axle into each ``+`` hole from the\n   labelled (top) face.\n3. The good hole accepts the axle **without force** AND keys it with\n   **minimal rotational slop** \u2014 note its arm-width label\n   ``W_good``.  Judge by both the axial slide *and* the rotational\n   keying: a ``+`` hole that slides but spins freely is too wide.\n4. Report ``W_good``.  The flat-wall arm requirement is then::\n\n       arm_wall_excess = W_good - (AXLE_HOLE_ARM_WIDTH\n                                   + 2 * profile.slip.radial)\n\n   ``arm_wall_excess ~ 0`` means the profile radial already serves\n   the flat-wall arm fit; ``> 0`` means the flat walls need\n   clearance the shared profile radial does not give.  The concave\n   corner is relieved away on this gauge \u2014 it is assessed separately\n   in Stage 2b.  See ``docs/lego-technic.md`` > Tuning Tolerances.\n5. Write the calibrated value ``slip.slot = arm_wall_excess / 2``\n   onto the ``slip`` grade in ``print_profiles_user.json``.  The\n   ``/ 2`` converts the total arm-width excess to a per-side slot\n   clearance, since ``ARM_WIDTH = nominal + 2 * radial + 2 * slot``.\n\nParameters\n----------\narm_widths:\n    Swept arm-slot widths (mm), one ``+`` cross through-hole per\n    entry.  The default range 1.85-2.35 in 0.10 mm increments\n    brackets the 2.03 mm prediction (``AXLE_HOLE_ARM_WIDTH`` 1.83 +\n    2 * the user's calibrated ``slip.radial``).  A shifted or finer\n    pass is just a different tuple.\nprofile:\n    Manufacturing tolerance profile.  Supplies the fixed tip-to-tip\n    via ``slip.radial``; defaults to the active global profile.\ncorner_relief:\n    Dog-bone relief radius (mm) at each of the four inner concave\n    corners.  The pocket passes through the corner point, eating\n    ``corner_relief * sqrt(2)`` of flat slot wall along each arm.\n    The default 0.35 mm fully relieves the corner while leaving a\n    defined flat slot wall (~0.48 mm) even on the *widest* swept\n    hole (arm 2.35), whose flat wall \u2014 the corner-to-tip-arc run \u2014\n    is the shortest in the sweep at ~0.97 mm.  Larger values relieve\n    no more (the corner is already a full undercut once the pocket\n    reaches the corner point) but consume more wall; raise it only\n    for a narrower sweep whose widest hole still leaves enough wall.\n    The design brief's nominal of 0.8 mm is geometrically infeasible\n    here \u2014 at 0.8 the pocket would eat ~1.13 mm, more than the entire\n    ~0.97 mm flat wall of the widest hole \u2014 see the brief's\n    Implementation Status / Developer note.\ndepth:\n    Block thickness = hole depth (mm).  Default 8.0 = one stud unit.\nhole_pitch:\n    Cell width per hole along X (mm) \u2014 centre-to-centre hole\n    spacing.\nengrave_depth:\n    Depth of the arm-width label engraving on the top face (mm).\nlabels:\n    When ``True`` (default) each hole is engraved with its arm width on\n    the top face \u2014 kept for physical prints, ``build.py`` and\n    ``render_3d.py``.  When ``False`` the gauge is geometry-only (no\n    engraving); the visual-contract render sets ``labels=False`` because\n    ``cq.text()`` glyph tessellation is host-font-dependent and not\n    reproducible across CI / clone hosts (see\n    :func:`vibe_cading.cq_utils.engraved_labels`).",
-      "constructors": [
-        {
-          "kind": "init",
-          "name": "__init__",
-          "doc": null,
-          "params": [
-            {
-              "name": "arm_widths",
-              "type": "Sequence[float]",
-              "required": false,
-              "default": "(1.85, 1.95, 2.05, 2.15, 2.25, 2.35)",
-              "units": null,
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "profile",
-              "type": "ProfileSpec",
-              "required": false,
-              "default": "None",
-              "units": null,
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "corner_relief",
-              "type": "float",
-              "required": false,
-              "default": "0.35",
-              "units": null,
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "depth",
-              "type": "float",
-              "required": false,
-              "default": "8.0",
-              "units": "mm",
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "hole_pitch",
-              "type": "float",
-              "required": false,
-              "default": "9.0",
-              "units": "mm",
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "engrave_depth",
-              "type": "float",
-              "required": false,
-              "default": "0.6",
-              "units": "mm",
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "labels",
-              "type": "bool",
-              "required": false,
-              "default": "True",
-              "units": null,
-              "allowed_values": null,
-              "value_doc": null
-            }
-          ]
-        }
-      ],
-      "result_accessor": ".solid",
-      "capabilities": [
-        "solid"
-      ],
-      "design": null
-    },
-    {
-      "module": "vibe_cading.lego.axle_hole_gauge",
-      "name": "AxleHoleGauge",
-      "fqn": "vibe_cading.lego.axle_hole_gauge.AxleHoleGauge",
-      "doc": "Printable round-hole gauge for calibrating the effective Technic\naxle-hole tip-to-tip diameter on a specific FDM printer / material.\n\nA Lego Technic cross axle contacts a *round* hole only at its four\ncurved arm tips \u2014 each tip is an arc of radius ``tip_to_tip / 2``, so\nthe axle's outer envelope is a circle of diameter ``tip_to_tip``.  A\nround hole has no concave corners, so FDM \"corner blowout\" cannot\nconfound the measurement: the smallest round hole that accepts the\naxle measures the effective tip-to-tip directly.  This gauge sweeps a\nrow of round through-holes so the user can read that diameter off a\nsingle printed part.\n\nOrigin (0, 0, 0): the block is plan-centred \u2014 its XY centroid sits at\nthe origin \u2014 and its bottom face lies on the Z=0 print bed; the block\nextrudes up into +Z.  Hole axes are parallel to Z.\n\nCalibration procedure\n---------------------\n1. Print the gauge flat, holes vertical (axis parallel to build-Z),\n   on the target printer + material, with the same slicer settings\n   used for real parts.\n2. Insert a real Lego Technic axle into each hole from the labelled\n   (top) face.\n3. The smallest hole the axle enters with a firm-but-free slip \u2014 no\n   slop, no force \u2014 gives the effective fitting modelled diameter\n   ``D``.  Judge by *axial slide feel*, not rotational wobble: a round\n   hole contacts the axle at four tips only, so some rotational wobble\n   is inherent and expected, not a defect.\n4. The gauge yields a *profile* clearance, not a constant override.\n   The axle-hole nominal (``AXLE_HOLE_TIP_TO_TIP = 4.80``) is fixed\n   real-Lego geometry; printer clearance lives in the active\n   ``ToleranceProfile``.  Convert the fitting diameter with::\n\n       slip.radial = (D - 4.80) / 2\n\n   and write it into the untracked ``print_profiles_user.json``\n   (field-level deep-merges over ``print_profiles.json``), e.g. for\n   ``D = 5.00``::\n\n       {\"fdm_standard\": {\"slip\": {\"radial\": 0.10}}}\n\n   See ``docs/lego-technic.md`` > Tuning Tolerances for the full\n   procedure.\n\nParameters\n----------\ndiameters:\n    Swept hole diameters (mm), one straight cylindrical through-hole\n    per entry.  The default range 4.70-5.00 in 0.05 mm increments\n    brackets the 4.80 mm real-Lego axle-hole nominal with margin for\n    FDM hole-shrink.\ndepth:\n    Block thickness = hole depth (mm).  Default 8.0 = one stud unit.\nhole_pitch:\n    Cell width per hole along X (mm) \u2014 centre-to-centre hole spacing.\nengrave_depth:\n    Depth of the diameter label engraving on the top face (mm).\nlabels:\n    When ``True`` (default) each hole is engraved with its diameter on\n    the top face \u2014 kept for physical prints, ``build.py`` and\n    ``render_3d.py``.  When ``False`` the gauge is geometry-only (no\n    engraving); the visual-contract render sets ``labels=False`` because\n    ``cq.text()`` glyph tessellation is host-font-dependent and not\n    reproducible across CI / clone hosts (see\n    :func:`vibe_cading.cq_utils.engraved_labels`).",
-      "constructors": [
-        {
-          "kind": "init",
-          "name": "__init__",
-          "doc": null,
-          "params": [
-            {
-              "name": "diameters",
-              "type": "Sequence[float]",
-              "required": false,
-              "default": "(4.7, 4.75, 4.8, 4.85, 4.9, 4.95, 5.0)",
-              "units": null,
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "depth",
-              "type": "float",
-              "required": false,
-              "default": "8.0",
-              "units": "mm",
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "hole_pitch",
-              "type": "float",
-              "required": false,
-              "default": "9.0",
-              "units": "mm",
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "engrave_depth",
-              "type": "float",
-              "required": false,
-              "default": "0.6",
-              "units": "mm",
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "labels",
-              "type": "bool",
-              "required": false,
-              "default": "True",
-              "units": null,
-              "allowed_values": null,
-              "value_doc": null
-            }
-          ]
-        }
-      ],
-      "result_accessor": ".solid",
-      "capabilities": [
-        "solid"
-      ],
-      "design": null
-    },
-    {
       "module": "vibe_cading.lego.block",
       "name": "LegoBlock",
       "fqn": "vibe_cading.lego.block.LegoBlock",
@@ -450,7 +302,7 @@
       "module": "vibe_cading.lego.cutters.technic_pin_hole",
       "name": "TechnicPinHole",
       "fqn": "vibe_cading.lego.cutters.technic_pin_hole.TechnicPinHole",
-      "doc": "Lego Technic pin hole profile.\n\nBuilds a cylindrical cutter sized to the Technic pin *hole* dimensions,\nwith optional counterbores on both ends (matching the flanged recess on\nthe real part).\n\nUse the :pymeth:`to_cutter` method as a boolean cutter::\n\n    from vibe_cading.lego.cutters.technic_pin_hole import TechnicPinHole\n\n    hole = TechnicPinHole(depth=8.0)\n    part = part.cut(hole.to_cutter())\n\nThe legacy ``.solid`` accessor remains as an alias for backwards\ncompatibility and is read-only.\n\nThrough-vs-blind: this cutter is **blind** by design \u2014 the bore\nterminates exactly at the requested ``depth`` so the upper\ncounterbore forms a defined-floor cavity.  A 0.01 mm entry overcut\nis baked at Z=0 so the cutter clears the host face cleanly.\n\nProfile awareness\n-----------------\n\n``PIN_HOLE_DIAMETER`` (4.8 mm) is the **real-Lego nominal** envelope \u2014\nno printer clearance is baked into the constant.  Printer / material\nclearance is supplied by the active\n:class:`~vibe_cading.print_settings.ToleranceProfile`:\n\n* The **bore** diameter is sized ``PIN_HOLE_DIAMETER + 2 *\n  grade.radial`` (the round envelope), matching ``TechnicAxleHole`` /\n  ``Bearing`` / ``ClearanceHole`` patterns.  ``fit`` selects the\n  :class:`~vibe_cading.print_settings.FitGrade` (\"slip\" / \"free\" /\n  \"press\"); default ``fit=\"slip\"`` per ``docs/print-tolerances.md``\n  \u00a71 (pin-in-printed-socket = slip semantics).\n* The **counterbore** diameter is **NOT** profile-widened.  It is a\n  seating surface for the real LEGO pin's flanged head (Cailliau\n  6.0\u20136.2 mm range) \u2014 a one-time press-down-and-seat interface, not\n  a sliding interface.  The default ``6.2 mm`` is already the\n  loose-FDM edge of the Cailliau range; adding ``2 * slip.radial``\n  on top would exceed the range and risk loss of seat.  The\n  counterbore stays printer-independent at this scale.\n\nTo tune the printed pin fit, calibrate ``slip.radial`` in\n``print_profiles_user.json`` via ``python3 tools/calibrate.py slip``\n\u2014 not the constants.  See ``docs/print-tolerances.md`` \u00a74.\n\nParameters\n----------\ndepth:\n    Total axial depth of the hole (mm).\ndiameter:\n    Explicit bore-diameter override (mm).  When ``None`` (the\n    default) the bore is computed as ``PIN_HOLE_DIAMETER + 2 *\n    profile.<fit>.radial``.  When non-``None`` the value wins\n    as-is \u2014 **no profile widening is applied on top**.  This\n    precedence is load-bearing for\n    :class:`~vibe_cading.mechanical.tolerance_gauge.ToleranceGauge`,\n    which pre-computes the exact bore it wants per column.\ncounterbore_depth:\n    Depth of each counterbore end cap (mm). Pass 0 to omit. Default 1.0.\ncounterbore_diameter:\n    Diameter of the counterbore flanges (mm). Default 6.2 mm.\n    Stays at nominal \u2014 see the *Profile awareness* note above.\ncounterbore_ends:\n    Which rims carry a counterbore flange. Keyword-only.\n\n    * ``\"both\"`` (default) \u2014 entry and far rim, the **through-hole**\n      shape. Matches LDraw's ``connhole`` primitive and preserves every\n      pre-existing caller's geometry byte-for-byte.\n    * ``\"entry\"`` \u2014 entry rim only, the **blind-hole** shape. Matches\n      LDraw's ``connhol3``, which real LEGO parts use where a pin hole\n      stops inside the part: there is no far face for a flange to sit\n      on, and cutting one anyway hollows out the material behind the\n      bore floor \u2014 exactly where a blind hole has least to spare.\n    * ``\"none\"`` \u2014 plain bore, no flanges at either end.\n\n    Independent of ``counterbore_depth``: setting that to ``0`` also\n    yields a plain bore, but ``counterbore_ends`` says *where* rather\n    than *how deep*, so the two compose without either being a magic\n    sentinel for the other.\nfit:\n    Tolerance fit grade selector \u2014 ``\"slip\"`` / ``\"free\"`` /\n    ``\"press\"``.  Default ``\"slip\"`` (pin-in-socket semantics).\n    Ignored when ``diameter`` is passed explicitly.\nprofile:\n    Manufacturing tolerance profile.  Accepts a\n    :class:`~vibe_cading.print_settings.ToleranceProfile` instance,\n    a string profile name (resolved via\n    :func:`~vibe_cading.print_settings.get_profile`), or ``None`` to\n    resolve the process-global profile lazily at construction time.\n    Ignored when ``diameter`` is passed explicitly.",
+      "doc": "Lego Technic pin hole profile.\n\nBuilds a cylindrical cutter sized to the Technic pin *hole* dimensions,\nwith optional counterbores on both ends (matching the flanged recess on\nthe real part).\n\nUse the :pymeth:`to_cutter` method as a boolean cutter::\n\n    from vibe_cading.lego.cutters.technic_pin_hole import TechnicPinHole\n\n    hole = TechnicPinHole(depth=8.0)\n    part = part.cut(hole.to_cutter())\n\nThe legacy ``.solid`` accessor remains as an alias for backwards\ncompatibility and is read-only.\n\nThrough-vs-blind: this cutter is **blind** by design \u2014 the bore\nterminates exactly at the requested ``depth`` so the upper\ncounterbore forms a defined-floor cavity.  A 0.01 mm entry overcut\nis baked at Z=0 so the cutter clears the host face cleanly.\n\nProfile awareness\n-----------------\n\n``PIN_HOLE_DIAMETER`` (4.8 mm) is the **real-Lego nominal** envelope \u2014\nno printer clearance is baked into the constant.  Printer / material\nclearance is supplied by the active\n:class:`~vibe_cading.print_settings.ToleranceProfile`:\n\n* The **bore** diameter is sized ``PIN_HOLE_DIAMETER + 2 *\n  grade.radial`` (the round envelope), matching ``TechnicAxleHole`` /\n  ``Bearing`` / ``ClearanceHole`` patterns.  ``fit`` selects the\n  :class:`~vibe_cading.print_settings.FitGrade` (\"slip\" / \"free\" /\n  \"press\"); default ``fit=\"slip\"`` per ``docs/print-tolerances.md``\n  \u00a71 (pin-in-printed-socket = slip semantics).\n* The **counterbore** diameter is **NOT** profile-widened.  It is a\n  seating surface for the real LEGO pin's flanged head (Cailliau\n  6.0\u20136.2 mm range) \u2014 a one-time press-down-and-seat interface, not\n  a sliding interface.  The default ``6.2 mm`` is already the\n  loose-FDM edge of the Cailliau range; adding ``2 * slip.radial``\n  on top would exceed the range and risk loss of seat.  The\n  counterbore stays printer-independent at this scale.\n\nTo tune the printed pin fit, calibrate ``slip.radial`` in\n``local/print_profiles_user.json`` via ``python3 vibe_cading/tools/calibrate.py``\n\u2014 not the constants.  See ``docs/print-tolerances.md`` \u00a74.\n\nParameters\n----------\ndepth:\n    Total axial depth of the hole (mm).\ndiameter:\n    Explicit bore-diameter override (mm).  When ``None`` (the\n    default) the bore is computed as ``PIN_HOLE_DIAMETER + 2 *\n    profile.<fit>.radial``.  When non-``None`` the value wins\n    as-is \u2014 **no profile widening is applied on top**, allowing callers\n    such as custom fit gauges to request an exact bore directly.\ncounterbore_depth:\n    Depth of each counterbore end cap (mm). Pass 0 to omit. Default 1.0.\ncounterbore_diameter:\n    Diameter of the counterbore flanges (mm). Default 6.2 mm.\n    Stays at nominal \u2014 see the *Profile awareness* note above.\ncounterbore_ends:\n    Which rims carry a counterbore flange. Keyword-only.\n\n    * ``\"both\"`` (default) \u2014 entry and far rim, the **through-hole**\n      shape. Matches LDraw's ``connhole`` primitive and preserves every\n      pre-existing caller's geometry byte-for-byte.\n    * ``\"entry\"`` \u2014 entry rim only, the **blind-hole** shape. Matches\n      LDraw's ``connhol3``, which real LEGO parts use where a pin hole\n      stops inside the part: there is no far face for a flange to sit\n      on, and cutting one anyway hollows out the material behind the\n      bore floor \u2014 exactly where a blind hole has least to spare.\n    * ``\"none\"`` \u2014 plain bore, no flanges at either end.\n\n    Independent of ``counterbore_depth``: setting that to ``0`` also\n    yields a plain bore, but ``counterbore_ends`` says *where* rather\n    than *how deep*, so the two compose without either being a magic\n    sentinel for the other.\nfit:\n    Tolerance fit grade selector \u2014 ``\"slip\"`` / ``\"free\"`` /\n    ``\"press\"``.  Default ``\"slip\"`` (pin-in-socket semantics).\n    Ignored when ``diameter`` is passed explicitly.\nprofile:\n    Manufacturing tolerance profile.  Accepts a\n    :class:`~vibe_cading.print_settings.ToleranceProfile` instance,\n    a string profile name (resolved via\n    :func:`~vibe_cading.print_settings.get_profile`), or ``None`` to\n    resolve the process-global profile lazily at construction time.\n    Ignored when ``diameter`` is passed explicitly.",
       "constructors": [
         {
           "kind": "classmethod",
@@ -2336,7 +2188,7 @@
       "module": "vibe_cading.lego_adapters.technic_pin_hole_bushing",
       "name": "TechnicPinHoleBushing",
       "fqn": "vibe_cading.lego_adapters.technic_pin_hole_bushing.TechnicPinHoleBushing",
-      "doc": "Plain round bushing that fits into a real Lego Technic pin hole.\n\nA two-cylinder union (barrel + optional retaining flange) with a single\nclearance through-bore, bridging a real Lego Technic pin hole\n(``PIN_HOLE_DIAMETER`` = 4.8 mm) to a machine screw \u2014 M3 by default, or\nany size via ``bore_nominal_diameter`` (e.g.\n``MetricMachineScrew.from_size(\"M2\", length=1.0).clearance_diameter``\nfor an M2 variant). Every diameter is derived from ``PIN_HOLE_DIAMETER``\n/ the screw's clearance catalog entry and the active\n:class:`~vibe_cading.print_settings.ToleranceProfile` \u2014 nothing here is\na hardcoded magic number.\n\nOrigin / datum\n---------------\n``(0, 0, 0)`` is the boundary between the barrel and the optional\nflange, with the bore axis on ``+Z``. ``length`` is the TOTAL axial\nspan of the whole part \u2014 barrel plus flange combined, when the flange\nis enabled \u2014 chosen so that a caller sets ``length`` to the target\ninsertion depth (e.g. one beam thickness) and gets exactly that depth\nback, regardless of the ``flange`` flag. Concretely: the optional\nflange occupies ``Z in [-flange_thickness, 0]`` (nested inside the\nreal beam's own counterbore recess, see *Flange* below \u2014 it is NOT\nextra length beyond the beam), and the barrel occupies\n``Z in [0, length - flange_thickness]`` when ``flange=True`` or\n``Z in [0, length]`` when ``flange=False``. Either way the total\nZ-span (``bbox.zmax - bbox.zmin``) equals ``length``.\n\n**This means the barrel's own Z-extent is NOT invariant under the**\n**``flange`` flag** \u2014 toggling ``flange`` off at a fixed ``length``\nmakes the barrel ``flange_thickness`` mm longer, because that length\nis no longer reserved for the nested flange. This is deliberate: a\ncaller reasons about ``length`` as \"how deep a hole this bushing\nfills,\" and that quantity \u2014 not the barrel-only length \u2014 is what must\nstay invariant against the beam it is sized for.\n\nOuter-diameter formula (male fit \u2014 sign is NEGATED vs. female holes)\n----------------------------------------------------------------------\n``OD = PIN_HOLE_DIAMETER - 2 * getattr(profile, fit).radial``, default\n``fit=\"slip\"`` (see *Why the default is `slip`, not `press`* below).\nThe sign is the opposite of every existing ``fit`` consumer in this\ncodebase (e.g. ``TechnicPinHole``'s ``PIN_HOLE_DIAMETER + 2 *\ngrade.radial``), and that is correct: every existing consumer sizes a\nprinted VOID against a rigid real part, so \"widen the hole\" is \"add\nmaterial removal\". This class sizes a printed PEG against a rigid\nreal hole, so \"add material removal\" instead *shrinks* the peg \u2014\nhence the ``-`` sign. Subtraction is also the only sign that preserves\ngrade monotonicity (shipped ``fdm_standard``: ``press.radial=0.04 <\nslip.radial=0.05 < free.radial=0.15``, so subtraction gives ``press``\nOD (4.72) > ``slip`` OD (4.70) > ``free`` OD (4.50) \u2014 \"press\" is\nalways the largest / tightest peg, matching\n``docs/print-tolerances.md``, regardless of which grade the *default*\nhappens to be. Addition would invert this ordering.\n\n**Why the default is `slip`, not `press` \u2014 measured, not assumed.**\nAn earlier revision defaulted to ``fit=\"press\"``, reasoning that a\nfriction-fit bushing *should* want the tightest grade. A printed and\nmeasured M3 unit (PETG, `fdm_standard`-equivalent calibration)\ncontradicted that: the OD landed within measurement error of the\n*modelled* 4.72 mm target \u2014 0.08 mm **under** the 4.8 mm nominal pin\nhole \u2014 and it spun freely, exactly what \"under nominal\" predicts.\n``press`` at the shipped radial values does not model genuine\ninterference on this printer; it models a fit that behaves like\n``slip``. Rather than ship a `press` label a calibrated user will\nreliably find loose, the default is `slip` \u2014 the grade whose *name*\nmatches the measured behavior. A user who wants to chase true\ninterference can still pass ``fit=\"press\"`` explicitly and calibrate\na **negative** ``press.radial`` (see\n:mod:`~vibe_cading.print_settings`) \u2014 but that is now an\nopt-in, not the default promise.\n\nBore\n----\nThe bore is an M3 clearance hole sized as\n``bore_nominal_diameter + 2 * getattr(profile, bore_fit).radial``\n(ordinary female/void sign convention \u2014 unlike ``fit`` above, this is\nNOT inverted). It is cut with a hand-rolled through-hole cutter\n(same ``_THROUGH_OVERCUT`` convention as\n:class:`~vibe_cading.mechanical.holes.ClearanceHole`, but with a\ncaller-selectable grade \u2014 ``ClearanceHole`` itself hardcodes\n``free.radial`` with no override), never\n``MetricMachineScrew.to_cutter()``, which delegates to a counterbore\ncutter that would blow a \u00d85.5 mm x 3.0 mm-deep crater through this\npart's thin flange and barrel.\n\n``fit`` and ``bore_fit`` are INDEPENDENT \u2014 ``fit`` governs the OD only,\n``bore_fit`` governs the bore only. Default ``bore_fit=\"slip\"``: a\nscrew must still pass through *freely* (this is a clearance hole, not\na thread), but \"slip\" removes the rattle \"free\" leaves at the default\nM3 nominal. At defaults (OD 4.72, bore ``3.2 + 2*0.05`` = 3.30 on\n``fdm_standard``) this leaves a 0.71 mm wall \u2014 a user needing a\nthicker wall still calibrates the profile or ``bore_nominal_diameter``\ndownward, exactly as before, just against ``bore_fit``'s grade instead\nof an unconditional ``free``.\n\n``bore_nominal_diameter``, when given, replaces only the *nominal*\ncatalog diameter (e.g. M3's 3.2 -> M4's 4.3); profile widening via\n``bore_fit``'s grade always applies on top \u2014 unlike ``TechnicPinHole``'s\n``diameter=`` override, which wins as-is with no profile widening (that\ncarve-out exists solely for ``ToleranceGauge``, which has no analogue\nhere).\n\nFlange\n------\nA single optional retaining flange (default enabled, \u00d85.5 x 0.8 mm)\nsits strictly at ``Z <= 0``, nested inside the real beam's own\ncounterbore recess \u2014 its thickness is carved out of ``length``, not\nadded on top of it (see *Origin / datum* above). The default OD is\nthe midpoint between\n``PIN_HOLE_DIAMETER`` (4.8 mm) and the standard Technic pin-hole\ncounterbore diameter (``TECHNIC_PIN_CB_DIAMETER`` = 6.2 mm, from\n:mod:`vibe_cading.lego.cutters.technic_pin_hole`): wide enough that it\ncannot pass through the pin hole itself (it catches on the step\nbetween the through-hole and the counterbore), but narrow enough that\nit sinks *below* the beam's flat outer face into that counterbore\nrecess rather than standing proud on top of it. The default\n``flange_thickness`` (0.8 mm) is likewise kept under\n``TECHNIC_PIN_CB_DEPTH`` (1.0 mm) so the flange face never protrudes\npast the beam's outer face. It is deliberately NOT profile-widened \u2014\nit is a free-standing face touching nothing dimensionally critical, and\nthe fit against the counterbore step is not itself a friction fit.\n\nParameters\n----------\nlength:\n    TOTAL axial length of the whole part (mm) \u2014 barrel plus flange\n    combined when ``flange=True`` (the flange is nested within this\n    span, not additional to it; see *Origin / datum* above). Must be\n    strictly greater than ``flange_thickness`` when ``flange=True``.\n    Default ``BEAM_THICKNESS`` (7.8 mm) \u2014 one beam's worth of\n    insertion depth.\nfit:\n    Tolerance fit grade selector for the barrel OUTER diameter only \u2014\n    ``\"free\"`` / ``\"slip\"`` / ``\"press\"``. Default ``\"slip\"`` \u2014 see\n    *Why the default is `slip`, not `press`* above; pass\n    ``fit=\"press\"`` (with a calibrated negative ``press.radial``) if\n    you want to chase genuine interference instead. Independent of\n    ``bore_fit`` (see *Bore* above).\nbore_fit:\n    Tolerance fit grade selector for the BORE only \u2014 ``\"free\"`` /\n    ``\"slip\"`` / ``\"press\"``. Default ``\"slip\"`` (snug clearance\n    around the M3 screw shaft, no rattle). Ordinary female/void sign\n    convention (NOT inverted like ``fit``). Independent of ``fit``.\nflange:\n    Whether to add the retaining flange below ``Z=0``. Default\n    ``True``.\nflange_od:\n    Flange outer diameter (mm). Must be strictly greater than the\n    barrel OD or it cannot act as an axial stop. Default is the\n    midpoint between ``PIN_HOLE_DIAMETER`` and\n    ``TECHNIC_PIN_CB_DIAMETER`` (5.5 mm) \u2014 see *Flange* above.\nflange_thickness:\n    Flange axial thickness (mm). Must be strictly positive when\n    ``flange=True``. Default 0.8 mm, kept under\n    ``TECHNIC_PIN_CB_DEPTH`` (1.0 mm) \u2014 see *Flange* above.\nbore_nominal_diameter:\n    Explicit override for the bore's *nominal* (pre-profile) diameter\n    (mm). When ``None`` (the default), the nominal is\n    ``MetricMachineScrew.from_size(\"M3\").clearance_diameter`` (3.2 mm).\n    Profile widening via ``free.radial`` always applies on top of\n    whichever nominal is in effect.\nprofile:\n    Manufacturing tolerance profile. Accepts a\n    :class:`~vibe_cading.print_settings.ToleranceProfile` instance, a\n    string profile name (resolved via\n    :func:`~vibe_cading.print_settings.resolve_profile`), or ``None`` to\n    resolve the process-global default profile (honouring the\n    ``PRINT_PROFILE`` env override).",
+      "doc": "Plain round bushing that fits into a real Lego Technic pin hole.\n\nA two-cylinder union (barrel + optional retaining flange) with a single\nclearance through-bore, bridging a real Lego Technic pin hole\n(``PIN_HOLE_DIAMETER`` = 4.8 mm) to a machine screw \u2014 M3 by default, or\nany size via ``bore_nominal_diameter`` (e.g.\n``MetricMachineScrew.from_size(\"M2\", length=1.0).clearance_diameter``\nfor an M2 variant). Every diameter is derived from ``PIN_HOLE_DIAMETER``\n/ the screw's clearance catalog entry and the active\n:class:`~vibe_cading.print_settings.ToleranceProfile` \u2014 nothing here is\na hardcoded magic number.\n\nOrigin / datum\n---------------\n``(0, 0, 0)`` is the boundary between the barrel and the optional\nflange, with the bore axis on ``+Z``. ``length`` is the TOTAL axial\nspan of the whole part \u2014 barrel plus flange combined, when the flange\nis enabled \u2014 chosen so that a caller sets ``length`` to the target\ninsertion depth (e.g. one beam thickness) and gets exactly that depth\nback, regardless of the ``flange`` flag. Concretely: the optional\nflange occupies ``Z in [-flange_thickness, 0]`` (nested inside the\nreal beam's own counterbore recess, see *Flange* below \u2014 it is NOT\nextra length beyond the beam), and the barrel occupies\n``Z in [0, length - flange_thickness]`` when ``flange=True`` or\n``Z in [0, length]`` when ``flange=False``. Either way the total\nZ-span (``bbox.zmax - bbox.zmin``) equals ``length``.\n\n**This means the barrel's own Z-extent is NOT invariant under the**\n**``flange`` flag** \u2014 toggling ``flange`` off at a fixed ``length``\nmakes the barrel ``flange_thickness`` mm longer, because that length\nis no longer reserved for the nested flange. This is deliberate: a\ncaller reasons about ``length`` as \"how deep a hole this bushing\nfills,\" and that quantity \u2014 not the barrel-only length \u2014 is what must\nstay invariant against the beam it is sized for.\n\nOuter-diameter formula (male fit \u2014 sign is NEGATED vs. female holes)\n----------------------------------------------------------------------\n``OD = PIN_HOLE_DIAMETER - 2 * getattr(profile, fit).radial``, default\n``fit=\"slip\"`` (see *Why the default is `slip`, not `press`* below).\nThe sign is the opposite of every existing ``fit`` consumer in this\ncodebase (e.g. ``TechnicPinHole``'s ``PIN_HOLE_DIAMETER + 2 *\ngrade.radial``), and that is correct: every existing consumer sizes a\nprinted VOID against a rigid real part, so \"widen the hole\" is \"add\nmaterial removal\". This class sizes a printed PEG against a rigid\nreal hole, so \"add material removal\" instead *shrinks* the peg \u2014\nhence the ``-`` sign. Subtraction is also the only sign that preserves\ngrade monotonicity (shipped ``fdm_standard``: ``press.radial=0.04 <\nslip.radial=0.05 < free.radial=0.15``, so subtraction gives ``press``\nOD (4.72) > ``slip`` OD (4.70) > ``free`` OD (4.50) \u2014 \"press\" is\nalways the largest / tightest peg, matching\n``docs/print-tolerances.md``, regardless of which grade the *default*\nhappens to be. Addition would invert this ordering.\n\n**Why the default is `slip`, not `press` \u2014 measured, not assumed.**\nAn earlier revision defaulted to ``fit=\"press\"``, reasoning that a\nfriction-fit bushing *should* want the tightest grade. A printed and\nmeasured M3 unit (PETG, `fdm_standard`-equivalent calibration)\ncontradicted that: the OD landed within measurement error of the\n*modelled* 4.72 mm target \u2014 0.08 mm **under** the 4.8 mm nominal pin\nhole \u2014 and it spun freely, exactly what \"under nominal\" predicts.\n``press`` at the shipped radial values does not model genuine\ninterference on this printer; it models a fit that behaves like\n``slip``. Rather than ship a `press` label a calibrated user will\nreliably find loose, the default is `slip` \u2014 the grade whose *name*\nmatches the measured behavior. A user who wants to chase true\ninterference can still pass ``fit=\"press\"`` explicitly and calibrate\na **negative** ``press.radial`` (see\n:mod:`~vibe_cading.print_settings`) \u2014 but that is now an\nopt-in, not the default promise.\n\nBore\n----\nThe bore is an M3 clearance hole sized as\n``bore_nominal_diameter + 2 * getattr(profile, bore_fit).radial``\n(ordinary female/void sign convention \u2014 unlike ``fit`` above, this is\nNOT inverted). It is cut with a hand-rolled through-hole cutter\n(same ``_THROUGH_OVERCUT`` convention as\n:class:`~vibe_cading.mechanical.holes.ClearanceHole`, but with a\ncaller-selectable grade \u2014 ``ClearanceHole`` itself hardcodes\n``free.radial`` with no override), never\n``MetricMachineScrew.to_cutter()``, which delegates to a counterbore\ncutter that would blow a \u00d85.5 mm x 3.0 mm-deep crater through this\npart's thin flange and barrel.\n\n``fit`` and ``bore_fit`` are INDEPENDENT \u2014 ``fit`` governs the OD only,\n``bore_fit`` governs the bore only. Default ``bore_fit=\"slip\"``: a\nscrew must still pass through *freely* (this is a clearance hole, not\na thread), but \"slip\" removes the rattle \"free\" leaves at the default\nM3 nominal. At defaults (OD 4.72, bore ``3.2 + 2*0.05`` = 3.30 on\n``fdm_standard``) this leaves a 0.71 mm wall \u2014 a user needing a\nthicker wall still calibrates the profile or ``bore_nominal_diameter``\ndownward, exactly as before, just against ``bore_fit``'s grade instead\nof an unconditional ``free``.\n\n``bore_nominal_diameter``, when given, replaces only the *nominal*\ncatalog diameter (e.g. M3's 3.2 -> M4's 4.3); profile widening via\n``bore_fit``'s grade always applies on top \u2014 unlike ``TechnicPinHole``'s\n``diameter=`` override, which wins as-is with no profile widening.\n\nFlange\n------\nA single optional retaining flange (default enabled, \u00d85.5 x 0.8 mm)\nsits strictly at ``Z <= 0``, nested inside the real beam's own\ncounterbore recess \u2014 its thickness is carved out of ``length``, not\nadded on top of it (see *Origin / datum* above). The default OD is\nthe midpoint between\n``PIN_HOLE_DIAMETER`` (4.8 mm) and the standard Technic pin-hole\ncounterbore diameter (``TECHNIC_PIN_CB_DIAMETER`` = 6.2 mm, from\n:mod:`vibe_cading.lego.cutters.technic_pin_hole`): wide enough that it\ncannot pass through the pin hole itself (it catches on the step\nbetween the through-hole and the counterbore), but narrow enough that\nit sinks *below* the beam's flat outer face into that counterbore\nrecess rather than standing proud on top of it. The default\n``flange_thickness`` (0.8 mm) is likewise kept under\n``TECHNIC_PIN_CB_DEPTH`` (1.0 mm) so the flange face never protrudes\npast the beam's outer face. It is deliberately NOT profile-widened \u2014\nit is a free-standing face touching nothing dimensionally critical, and\nthe fit against the counterbore step is not itself a friction fit.\n\nParameters\n----------\nlength:\n    TOTAL axial length of the whole part (mm) \u2014 barrel plus flange\n    combined when ``flange=True`` (the flange is nested within this\n    span, not additional to it; see *Origin / datum* above). Must be\n    strictly greater than ``flange_thickness`` when ``flange=True``.\n    Default ``BEAM_THICKNESS`` (7.8 mm) \u2014 one beam's worth of\n    insertion depth.\nfit:\n    Tolerance fit grade selector for the barrel OUTER diameter only \u2014\n    ``\"free\"`` / ``\"slip\"`` / ``\"press\"``. Default ``\"slip\"`` \u2014 see\n    *Why the default is `slip`, not `press`* above; pass\n    ``fit=\"press\"`` (with a calibrated negative ``press.radial``) if\n    you want to chase genuine interference instead. Independent of\n    ``bore_fit`` (see *Bore* above).\nbore_fit:\n    Tolerance fit grade selector for the BORE only \u2014 ``\"free\"`` /\n    ``\"slip\"`` / ``\"press\"``. Default ``\"slip\"`` (snug clearance\n    around the M3 screw shaft, no rattle). Ordinary female/void sign\n    convention (NOT inverted like ``fit``). Independent of ``fit``.\nflange:\n    Whether to add the retaining flange below ``Z=0``. Default\n    ``True``.\nflange_od:\n    Flange outer diameter (mm). Must be strictly greater than the\n    barrel OD or it cannot act as an axial stop. Default is the\n    midpoint between ``PIN_HOLE_DIAMETER`` and\n    ``TECHNIC_PIN_CB_DIAMETER`` (5.5 mm) \u2014 see *Flange* above.\nflange_thickness:\n    Flange axial thickness (mm). Must be strictly positive when\n    ``flange=True``. Default 0.8 mm, kept under\n    ``TECHNIC_PIN_CB_DEPTH`` (1.0 mm) \u2014 see *Flange* above.\nbore_nominal_diameter:\n    Explicit override for the bore's *nominal* (pre-profile) diameter\n    (mm). When ``None`` (the default), the nominal is\n    ``MetricMachineScrew.from_size(\"M3\").clearance_diameter`` (3.2 mm).\n    Profile widening via ``free.radial`` always applies on top of\n    whichever nominal is in effect.\nprofile:\n    Manufacturing tolerance profile. Accepts a\n    :class:`~vibe_cading.print_settings.ToleranceProfile` instance, a\n    string profile name (resolved via\n    :func:`~vibe_cading.print_settings.resolve_profile`), or ``None`` to\n    resolve the process-global default profile (honouring the\n    ``PRINT_PROFILE`` env override).",
       "constructors": [
         {
           "kind": "init",
@@ -2539,140 +2391,10 @@
       "design": null
     },
     {
-      "module": "vibe_cading.mechanical.calibration.m3_clearance_gauge",
-      "name": "MThreeClearanceGauge",
-      "fqn": "vibe_cading.mechanical.calibration.m3_clearance_gauge.MThreeClearanceGauge",
-      "doc": "Printable round-hole gauge for calibrating the M3 clearance hole\ndiameter on a specific FDM printer / material.\n\nCalibrates the ``free.radial`` knob of the active\n:class:`~vibe_cading.print_settings.ToleranceProfile`. The smallest\nswept hole that accepts an actual M3 machine screw with a\nfirm-but-free clearance fit gives the effective fitting diameter\n``D``; the calibrated value is::\n\n    free.radial = (D - METRIC_SIZES[\"M3\"][\"clearance\"]) / 2\n                = (D - 3.2) / 2\n\nOrigin (0, 0, 0): the block is plan-centred \u2014 its XY centroid sits\nat the origin \u2014 and its bottom face lies on the Z=0 print bed; the\nblock extrudes up into +Z. Hole axes are parallel to Z.\n\nCalibration procedure\n---------------------\n1. Print the gauge flat, holes vertical (axis parallel to build-Z),\n   on the target printer + material, with the same slicer settings\n   used for real parts.\n2. Insert a real M3 machine screw shank (NOT a head \u2014 just the\n   unthreaded shoulder / threaded shank \u2014 through each hole from\n   the labelled (top) face.\n3. The smallest hole the screw enters with a firm-but-free slip \u2014\n   no slop, no force, no thread engagement \u2014 gives the effective\n   fitting modelled diameter ``D``.\n4. Hand ``D`` to ``tools/calibrate.py free --diameter <D>`` to\n   write the calibrated ``free.radial`` into your\n   ``print_profiles_user.json``.\n\nParameters\n----------\ndiameters:\n    Swept hole diameters (mm), one straight cylindrical through-hole\n    per entry. Default ``DEFAULT_DIAMETERS`` brackets 3.2 mm \u00b10.30\n    in 0.10 mm steps.\ndepth:\n    Block thickness = hole depth (mm). Default 8.0 = one stud unit.\nhole_pitch:\n    Cell width per hole along X (mm) \u2014 centre-to-centre spacing.\nengrave_depth:\n    Depth of the diameter label engraving on the top face (mm).\nlabels:\n    When ``True`` (default) each hole is engraved with its diameter on\n    the top face \u2014 kept for physical prints, ``build.py`` and\n    ``render_3d.py``.  When ``False`` the gauge is geometry-only (no\n    engraving); the visual-contract render sets ``labels=False`` because\n    ``cq.text()`` glyph tessellation is host-font-dependent and not\n    reproducible across CI / clone hosts (see\n    :func:`vibe_cading.cq_utils.engraved_labels`).",
-      "constructors": [
-        {
-          "kind": "init",
-          "name": "__init__",
-          "doc": null,
-          "params": [
-            {
-              "name": "diameters",
-              "type": "Sequence[float]",
-              "required": false,
-              "default": "DEFAULT_DIAMETERS",
-              "units": null,
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "depth",
-              "type": "float",
-              "required": false,
-              "default": "8.0",
-              "units": "mm",
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "hole_pitch",
-              "type": "float",
-              "required": false,
-              "default": "9.0",
-              "units": "mm",
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "engrave_depth",
-              "type": "float",
-              "required": false,
-              "default": "0.6",
-              "units": "mm",
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "labels",
-              "type": "bool",
-              "required": false,
-              "default": "True",
-              "units": null,
-              "allowed_values": null,
-              "value_doc": null
-            }
-          ]
-        }
-      ],
-      "result_accessor": ".solid",
-      "capabilities": [
-        "solid"
-      ],
-      "design": null
-    },
-    {
-      "module": "vibe_cading.mechanical.calibration.m3_nut_pocket_gauge",
-      "name": "MThreeNutPocketGauge",
-      "fqn": "vibe_cading.mechanical.calibration.m3_nut_pocket_gauge.MThreeNutPocketGauge",
-      "doc": "Printable hex-pocket gauge for calibrating M3 nut press-fit\nwidth-across-flats on a specific FDM printer / material.\n\nCalibrates the ``press.radial`` knob of the active\n:class:`~vibe_cading.print_settings.ToleranceProfile`. The smallest\nswept pocket that grips an actual M3 hex nut as a press-fit gives\nthe effective fitting width-across-flats ``D``; the calibrated\nvalue is::\n\n    press.radial = (D - MetricHexNut.DIMENSIONS[\"M3\"][\"width_flats\"]) / 2\n                 = (D - 5.5) / 2\n\nThe hex-pocket case is geometrically identical to the round-hole\ncase because ``width_flats`` is a diameter-like dimension\n(across-the-flats face-to-face distance), and\n:meth:`MetricHexNut.to_cutter` inflates ``width_flats`` by\n``2 * grade.radial`` to size the pocket \u2014 symmetric to a round\nhole.\n\nOrigin (0, 0, 0): the block is plan-centred \u2014 its XY centroid sits\nat the origin \u2014 and its bottom face lies on the Z=0 print bed; the\nblock extrudes up into +Z. Pocket axes are parallel to Z, flats\naligned to the +X / -X axis (matching the layout convention of\n:class:`vibe_cading.mechanical.holes.CaptiveNutPocket`).\n\nCalibration procedure\n---------------------\n1. Print the gauge flat, pockets vertical (axis parallel to\n   build-Z), on the target printer + material, with the same\n   slicer settings used for real parts.\n2. Press a real M3 hex nut into each pocket from the labelled\n   (top) face. Apply firm finger pressure \u2014 do NOT hammer.\n3. The smallest pocket the nut enters as a press-fit (snug enough\n   that the nut does not wobble or fall out, tight enough that a\n   firm push is required) gives the effective fitting\n   width-across-flats ``D``.\n4. Hand ``D`` to ``tools/calibrate.py press --diameter <D>`` to\n   write the calibrated ``press.radial`` into your\n   ``print_profiles_user.json``.\n\nParameters\n----------\nwidths:\n    Swept pocket widths-across-flats (mm), one hex pocket per\n    entry. Default ``DEFAULT_WIDTHS`` brackets 5.5 mm in 0.10 mm\n    steps from 5.30 to 5.80.\ndepth:\n    Block thickness = pocket depth (mm). Default 8.0 = one stud\n    unit \u2014 well over the 2.4 mm M3 hex nut thickness so the user\n    can press the nut fully home.\npocket_pitch:\n    Cell width per pocket along X (mm) \u2014 centre-to-centre spacing.\nengrave_depth:\n    Depth of the width label engraving on the top face (mm).\nlabels:\n    When ``True`` (default) each pocket is engraved with its width on\n    the top face \u2014 kept for physical prints, ``build.py`` and\n    ``render_3d.py``.  When ``False`` the gauge is geometry-only (no\n    engraving); the visual-contract render sets ``labels=False`` because\n    ``cq.text()`` glyph tessellation is host-font-dependent and not\n    reproducible across CI / clone hosts (see\n    :func:`vibe_cading.cq_utils.engraved_labels`).",
-      "constructors": [
-        {
-          "kind": "init",
-          "name": "__init__",
-          "doc": null,
-          "params": [
-            {
-              "name": "widths",
-              "type": "Sequence[float]",
-              "required": false,
-              "default": "DEFAULT_WIDTHS",
-              "units": null,
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "depth",
-              "type": "float",
-              "required": false,
-              "default": "8.0",
-              "units": "mm",
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "pocket_pitch",
-              "type": "float",
-              "required": false,
-              "default": "10.0",
-              "units": "mm",
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "engrave_depth",
-              "type": "float",
-              "required": false,
-              "default": "0.6",
-              "units": "mm",
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "labels",
-              "type": "bool",
-              "required": false,
-              "default": "True",
-              "units": null,
-              "allowed_values": null,
-              "value_doc": null
-            }
-          ]
-        }
-      ],
-      "result_accessor": ".solid",
-      "capabilities": [
-        "solid"
-      ],
-      "design": null
-    },
-    {
-      "module": "vibe_cading.mechanical.calibration.profile_calibration_gauge",
-      "name": "ProfileCalibrationGauge",
-      "fqn": "vibe_cading.mechanical.calibration.profile_calibration_gauge.ProfileCalibrationGauge",
-      "doc": "All-in-one printable gauge for calibrating a ``ToleranceProfile``.\n\nOrigin ``(0, 0, 0)``: the block is plan-centred \u2014 its XY centroid sits at\n``(0, 0)`` \u2014 and its bottom face lies flat on the ``Z = 0`` print bed; the\nblock extrudes upward to ``Z = depth``. All hole, counterbore, and optional\ncross-slot axes are parallel to Z, with labels engraved on the ``+Z`` top\nface.\n\nCalibration procedure (M3 socket-head cap screw)\n------------------------------------------------\n1. Print flat (engraved labels facing up, holes vertical) in the target\n   filament with your normal slicer settings.\n2. **Radial holes (top 1\u20132 rows):** Insert an M3 screw shank from the\n   labelled top face (avoiding first-layer elephant's foot; use the smooth\n   unthreaded shoulder if available, or measure the screw OD with calipers\n   and pass ``--shank-diameter`` to ``calibrate.py profile``, as rolled 6g\n   M3 threads measure 2.874\u20132.980 mm OD and can bias ``press``/``slip``\n   readings tighter):\n   - **Press fit** (firm thumb push, zero wobble):\n     ``press.radial = (D_press - 3.00) / 2``\n   - **Slip fit** (smooth slide, zero radial play):\n     ``slip.radial = (D_slip - 3.00) / 2``\n   - **Free fit** (drops/slides freely, zero thread drag):\n     ``free.radial = (D_free - 3.20) / 2``\n3. **Axial counterbore check (``Z+`` row, 0.20 mm layer-aligned):** Drop the\n   M3 socket-head screw into each pocket from the top face to verify flush\n   seating at the shipped ``0.20 mm`` allowance (or check whether binding\n   requires a larger ``axial`` value via ``calibrate.py profile --axial``).\n   Because ISO 4762 M3 heads can measure 2.86\u20133.00 mm and top-entry floors\n   do not show downward-pocket ceiling sag, keep the shipped ``0.20 mm``\n   axial allowance unless you observe binding.\n4. **Optional slot row (``include_slot=True``, ``S+`` row):** Insert a Lego\n   Technic cross axle from the top face. The smallest ``S+`` offset that\n   slides cleanly without excessive rotational slop gives ``slip.slot``\n   relative to ``slot_slip_radial``. If ``slip.radial`` also changed in the\n   same pass, ``calibrate.py profile`` compensates ``slip.slot`` to preserve\n   the approved arm width and warns that ``TIP_TO_TIP`` shifts (for critical\n   Lego Technic fits, re-verify with a gauge built at the new\n   ``slot_slip_radial``).\n5. Pass the readings to ``vibe_cading/tools/calibrate.py profile``.\n\nParameters\n----------\nradial_diameters:\n    Swept M3 through-hole diameters (mm). Sequences longer than\n    ``max_radial_cols`` (default 8) split cleanly into balanced rows of at\n    most ``max_radial_cols`` holes.\naxial_offsets:\n    Swept M3 socket-head counterbore depth allowances (mm) added to the\n    nominal 3.0 mm SHCS head height.\ninclude_slot:\n    When ``True``, append a Lego Technic ``+`` cross-slot sweep row for\n    ``slip.slot``. Defaults to ``False`` so the standard repo gauge needs\n    only an M3 screw. Both ``False`` and ``True`` are 100% profile-\n    independent (never read ``PRINT_PROFILE``).\nslot_offsets:\n    Swept ``slip.slot`` allowances (mm) used when ``include_slot=True``.\nslot_slip_radial:\n    Fixed ``slip.radial`` (mm) used to size the cross-slot tip-to-tip and\n    arm base width when ``include_slot=True``. Defaults to\n    ``DEFAULT_SLOT_SLIP_RADIAL`` (``0.05 mm``) so a single printed gauge is\n    universal across all printers and filaments; override explicitly for a\n    Stage 2 verification gauge. Ignored when ``include_slot=False``.\ndepth:\n    Block thickness along Z (mm). Default ``8.0`` mm.\nradial_pitch:\n    Centre-to-centre X spacing between adjacent radial holes (mm).\naxial_pitch:\n    Centre-to-centre X spacing between adjacent axial counterbores (mm).\nslot_pitch:\n    Centre-to-centre X spacing between adjacent cross-slots (mm).\nmax_radial_cols:\n    Maximum holes per radial row before splitting into two rows (default 8).\nengrave_depth:\n    Top-face label engraving depth (mm). Default ``0.6`` mm.\nlabels:\n    When ``True`` (default), engraves numeric labels on the top face.\n    Set ``False`` for host-independent visual-contract rendering.\nlabel_fontsize:\n    Engraved label height (mm). Default ``4.2`` mm for crisp FDM strokes.\n    Automatically capped at ``3.2`` mm when any row needs 3-dp labels\n    (5 chars, e.g. ``\"2.775\"``) so adjacent markings stay separated.\nlabel_kind:\n    Font style passed to :func:`vibe_cading.cq_utils.engraved_labels`\n    (``\"regular\"``, ``\"bold\"``, or ``\"italic\"``). Default ``\"bold\"`` for\n    reliable FDM printability on 0.4 mm nozzles.",
+      "module": "vibe_cading.mechanical.calibration.m3_fit_gauge",
+      "name": "M3FitGauge",
+      "fqn": "vibe_cading.mechanical.calibration.m3_fit_gauge.M3FitGauge",
+      "doc": "Standalone printable M3 screw calibration gauge (radial + axial rows).\n\nOrigin ``(0, 0, 0)``: XY centroid of the block sits at ``(0, 0)`` and its\nbottom face lies flat on the ``Z = 0`` print bed, extruding upward to\n``Z = depth``. All holes and counterbores run parallel to Z with bold\nlabels engraved on the ``+Z`` top face. Completely profile-independent.",
       "constructors": [
         {
           "kind": "init",
@@ -2693,33 +2415,6 @@
               "type": "Sequence[float]",
               "required": false,
               "default": "DEFAULT_AXIAL_OFFSETS",
-              "units": null,
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "include_slot",
-              "type": "bool",
-              "required": false,
-              "default": "False",
-              "units": null,
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "slot_offsets",
-              "type": "Sequence[float]",
-              "required": false,
-              "default": "DEFAULT_SLOT_OFFSETS",
-              "units": null,
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "slot_slip_radial",
-              "type": "float",
-              "required": false,
-              "default": "DEFAULT_SLOT_SLIP_RADIAL",
               "units": null,
               "allowed_values": null,
               "value_doc": null
@@ -2752,19 +2447,10 @@
               "value_doc": null
             },
             {
-              "name": "slot_pitch",
-              "type": "float",
-              "required": false,
-              "default": "12.0",
-              "units": "mm",
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
               "name": "max_radial_cols",
               "type": "int",
               "required": false,
-              "default": "_MAX_COLS_PER_RADIAL_ROW",
+              "default": "8",
               "units": null,
               "allowed_values": null,
               "value_doc": null
@@ -2810,7 +2496,151 @@
         {
           "kind": "classmethod",
           "name": "fine_stage",
-          "doc": "Build an optional Stage 2 zoom-in / window-shift gauge.\n\nGenerates deduplicated, sorted sweeps of ``center + k * step`` for\n``k in [-half_span, +half_span]`` around each Stage 1 reading. Use\n``step=0.05`` (default) to shift past a Stage 1 boundary, or\n``step=0.025`` for high-resolution nozzles / resin / CNC. Axial sweeps\ndefault to ``axial_step=0.20`` (standard FDM layer height) so floors\nstay layer-aligned.",
+          "doc": "Build a Stage 2 zoom-in or window-shift M3 gauge.",
+          "params": [
+            {
+              "name": "radial_centers",
+              "type": "Sequence[float]",
+              "required": false,
+              "default": "()",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "axial_center",
+              "type": "float | None",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "step",
+              "type": "float",
+              "required": false,
+              "default": "0.05",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "axial_step",
+              "type": "float",
+              "required": false,
+              "default": "0.2",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "half_span",
+              "type": "int",
+              "required": false,
+              "default": "2",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ],
+      "design": null
+    },
+    {
+      "module": "vibe_cading.mechanical.calibration.profile_calibration_gauge",
+      "name": "ProfileCalibrationGauge",
+      "fqn": "vibe_cading.mechanical.calibration.profile_calibration_gauge.ProfileCalibrationGauge",
+      "doc": "Fused assembly of individual calibration gauges on one ``Z = 0`` block.\n\nOrigin ``(0, 0, 0)``: XY centroid sits at ``(0, 0)`` and the bottom face\nlies flat on the ``Z = 0`` print bed, extruding upward to ``Z = depth``.\nAll holes, counterbores, and cross-slots run parallel to Z with bold labels\nengraved on the ``+Z`` top face.\n\nPass explicit gauge instances (or string shorthands ``\"m3\"``,\n``\"lego_axle\"`` / ``\"technic_axle\"``) via *gauges* to fuse any combination\ninto one monolithic print, e.g.::\n\n    # Default M3-only gauge\n    ProfileCalibrationGauge()\n\n    # Fused M3 + Lego Technic cross-axle gauge (instances or shorthands)\n    ProfileCalibrationGauge(gauges=[M3FitGauge(), TechnicAxleFitGauge()])\n    ProfileCalibrationGauge(gauges=(\"m3\", \"lego_axle\"))\n    ProfileCalibrationGauge(include_slot=True)",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "gauges",
+              "type": "Sequence[M3FitGauge | TechnicAxleFitGauge | str] | str | None",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "include_slot",
+              "type": "bool",
+              "required": false,
+              "default": "False",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "slot_slip_radial",
+              "type": "float",
+              "required": false,
+              "default": "DEFAULT_SLOT_SLIP_RADIAL",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "depth",
+              "type": "float | None",
+              "required": false,
+              "default": "None",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "engrave_depth",
+              "type": "float",
+              "required": false,
+              "default": "0.6",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "labels",
+              "type": "bool",
+              "required": false,
+              "default": "True",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "label_fontsize",
+              "type": "float",
+              "required": false,
+              "default": "4.2",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "label_kind",
+              "type": "str",
+              "required": false,
+              "default": "'bold'",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        },
+        {
+          "kind": "classmethod",
+          "name": "fine_stage",
+          "doc": "Build a Stage 2 zoom-in / window-shift fused calibration gauge.",
           "params": [
             {
               "name": "radial_centers",
@@ -2871,6 +2701,149 @@
               "type": "bool",
               "required": false,
               "default": "False",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "slot_slip_radial",
+              "type": "float",
+              "required": false,
+              "default": "DEFAULT_SLOT_SLIP_RADIAL",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "depth",
+              "type": "float | None",
+              "required": false,
+              "default": "None",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ],
+      "design": null
+    },
+    {
+      "module": "vibe_cading.mechanical.calibration.technic_axle_fit_gauge",
+      "name": "TechnicAxleFitGauge",
+      "fqn": "vibe_cading.mechanical.calibration.technic_axle_fit_gauge.TechnicAxleFitGauge",
+      "doc": "Standalone printable Lego Technic ``+`` cross-slot calibration gauge.\n\nOrigin ``(0, 0, 0)``: XY centroid of the block sits at ``(0, 0)`` and its\nbottom face lies flat on the ``Z = 0`` print bed, extruding upward to\n``Z = depth``. All cross-slots run parallel to Z with bold ``S+`` labels\nengraved on the ``+Z`` top face. Completely profile-independent.",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "slot_offsets",
+              "type": "Sequence[float]",
+              "required": false,
+              "default": "DEFAULT_SLOT_OFFSETS",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "slot_slip_radial",
+              "type": "float",
+              "required": false,
+              "default": "DEFAULT_SLOT_SLIP_RADIAL",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "depth",
+              "type": "float",
+              "required": false,
+              "default": "8.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "slot_pitch",
+              "type": "float",
+              "required": false,
+              "default": "12.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "engrave_depth",
+              "type": "float",
+              "required": false,
+              "default": "0.6",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "labels",
+              "type": "bool",
+              "required": false,
+              "default": "True",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "label_fontsize",
+              "type": "float",
+              "required": false,
+              "default": "4.2",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "label_kind",
+              "type": "str",
+              "required": false,
+              "default": "'bold'",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        },
+        {
+          "kind": "classmethod",
+          "name": "fine_stage",
+          "doc": "Build a Stage 2 zoom-in or re-centered cross-slot gauge.",
+          "params": [
+            {
+              "name": "slot_center",
+              "type": "float",
+              "required": true,
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "step",
+              "type": "float",
+              "required": false,
+              "default": "0.05",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "half_span",
+              "type": "int",
+              "required": false,
+              "default": "2",
               "units": null,
               "allowed_values": null,
               "value_doc": null
@@ -5980,35 +5953,6 @@
       "capabilities": [
         "solid",
         "cutter"
-      ],
-      "design": null
-    },
-    {
-      "module": "vibe_cading.mechanical.tolerance_gauge",
-      "name": "ToleranceGauge",
-      "fqn": "vibe_cading.mechanical.tolerance_gauge.ToleranceGauge",
-      "doc": "Parametric block to test clearance tuning for FDM printers.",
-      "constructors": [
-        {
-          "kind": "init",
-          "name": "__init__",
-          "doc": null,
-          "params": [
-            {
-              "name": "offsets",
-              "type": "Sequence[float]",
-              "required": false,
-              "default": "(0.0, 0.05, 0.1, 0.15, 0.2)",
-              "units": null,
-              "allowed_values": null,
-              "value_doc": null
-            }
-          ]
-        }
-      ],
-      "result_accessor": ".solid",
-      "capabilities": [
-        "solid"
       ],
       "design": null
     },

@@ -110,3 +110,178 @@ def test_export_preset_cable_clip_build123d(tmp_path):
     rc = export.main(["--preset", "cable_clip", "--out", str(out_stl), "--check-topology"])
     assert rc == 0
     assert out_stl.exists() and out_stl.stat().st_size > 0
+
+
+def test_preset_top_level_profile_drives_build_without_env_leak(tmp_path, monkeypatch, capsys):
+    """Top-level preset `profile = ...` selects a user profile per build cleanly."""
+    pytest.importorskip("cadquery")
+    import os
+    from vibe_cading.geometry import import_step
+
+    profiles_file = tmp_path / "print_profiles_user.json"
+    profiles_file.write_text(
+        json.dumps({
+            "my_tight_tpu": {
+                "free": {"radial": 0.01, "axial": 0.05},
+                "slip": {"radial": 0.01, "axial": 0.05, "slot": 0.02},
+                "press": {"radial": 0.01, "axial": 0.05},
+            },
+            "my_loose_petg": {
+                "free": {"radial": 0.35, "axial": 0.35},
+                "slip": {"radial": 0.35, "axial": 0.35, "slot": 0.25},
+                "press": {"radial": 0.20, "axial": 0.35},
+            },
+        }),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("VIBE_PRINT_PROFILES_USER_PATH", str(profiles_file))
+    monkeypatch.setenv("PRINT_PROFILE", "fdm_standard")
+
+    usr_presets = tmp_path / "presets.toml"
+    usr_presets.write_text(
+        """
+[presets.beam_tight]
+model = "vibe_cading.lego.technic_beam.LegoTechnicBeam"
+profile = "my_tight_tpu"
+format = "step"
+[presets.beam_tight.params]
+length_in_studs = 3
+
+[presets.beam_loose]
+model = "vibe_cading.lego.technic_beam.LegoTechnicBeam"
+profile = "my_loose_petg"
+format = "step"
+[presets.beam_loose.params]
+length_in_studs = 3
+
+[presets.esc_custom]
+model = "vibe_cading.rc.arrma_223s_esc_mount.Arrma223sEscMount"
+profile = "my_tight_tpu"
+format = "step"
+""".lstrip(),
+        encoding="utf-8",
+    )
+
+    # --list displays top-level profile=<name>
+    rc_list = export.main(["--list", "--user-config", str(usr_presets), "--source", "local"])
+    assert rc_list == 0
+    assert "profile=my_tight_tpu" in capsys.readouterr().out
+
+    out_tight = tmp_path / "tight.step"
+    out_loose = tmp_path / "loose.step"
+    assert export.main(["--user-config", str(usr_presets), "--preset", "beam_tight", "--out", str(out_tight)]) == 0
+    assert "Profile: my_tight_tpu" in capsys.readouterr().out
+    assert export.main(["--user-config", str(usr_presets), "--preset", "beam_loose", "--out", str(out_loose)]) == 0
+    assert "Profile: my_loose_petg" in capsys.readouterr().out
+
+    # Larger radial clearance removes more hole material -> strictly smaller solid volume.
+    assert import_step(out_loose).volume < import_step(out_tight).volume
+
+    # Also propagates to classes with a non-None literal `material="petg"` default.
+    out_esc_tight = tmp_path / "esc_tight.step"
+    out_esc_loose = tmp_path / "esc_loose.step"
+    assert export.main(["--user-config", str(usr_presets), "--preset", "esc_custom", "--out", str(out_esc_tight)]) == 0
+    assert export.main([
+        "--user-config", str(usr_presets),
+        "--preset", "esc_custom",
+        "--profile", "my_loose_petg",
+        "--out", str(out_esc_loose),
+    ]) == 0
+    assert import_step(out_esc_loose).volume < import_step(out_esc_tight).volume
+
+    # Global PRINT_PROFILE must remain untouched (no env leak).
+    assert os.environ["PRINT_PROFILE"] == "fdm_standard"
+
+    # Unknown explicit --profile, blank --profile, and unknown preset profile fail loudly.
+    assert export.main([
+        "--user-config", str(usr_presets),
+        "--preset", "beam_tight",
+        "--profile", "definitely_missing_profile_xyz",
+        "--out", str(tmp_path / "missing_cli.step"),
+    ]) == 1
+    assert "Unknown print profile" in capsys.readouterr().err
+
+    for bad_cli_profile in ("", "   "):
+        assert export.main([
+            "--user-config", str(usr_presets),
+            "--preset", "beam_tight",
+            "--profile", bad_cli_profile,
+            "--out", str(tmp_path / "blank_cli.step"),
+        ]) == 1
+        assert "non-empty" in capsys.readouterr().err
+
+    typo_presets = tmp_path / "typo_presets.toml"
+    typo_presets.write_text(
+        """
+[presets.beam_typo]
+model = "vibe_cading.lego.technic_beam.LegoTechnicBeam"
+profile = "definitely_missing_profile_xyz"
+format = "step"
+[presets.beam_typo.params]
+length_in_studs = 3
+""".lstrip(),
+        encoding="utf-8",
+    )
+    assert export.main([
+        "--user-config", str(typo_presets),
+        "--preset", "beam_typo",
+        "--out", str(tmp_path / "typo_preset.step"),
+    ]) == 1
+    assert "Unknown print profile" in capsys.readouterr().err
+    assert not (tmp_path / "typo_preset.step").exists()
+
+
+def test_instantiate_profile_persists_on_lazy_models_and_check_topology_batch(tmp_path, monkeypatch):
+    """Profile forwarding works on lazy-resolving models and check_topology --config."""
+    pytest.importorskip("cadquery")
+    from vibe_cading.tools import check_topology, model_loader
+
+    monkeypatch.setenv("PRINT_PROFILE", "fdm_standard")
+
+    # Lazy-resolving ClearanceHole must retain 'cnc' after instantiate() exits.
+    hole = model_loader.instantiate(
+        "vibe_cading.mechanical.holes.ClearanceHole",
+        {"diameter": 3.2, "depth": 8.0},
+        profile="cnc",
+    )
+    assert hole.tolerance.name == "cnc"
+
+    # ArrmaGraniteWingSpacer must not split-brain .solid vs .tolerance / .bore_diameter.
+    spacer = model_loader.instantiate(
+        "vibe_cading.rc.arrma_granite_wing_spacer.ArrmaGraniteWingSpacer",
+        {},
+        profile="cnc",
+    )
+    assert spacer.tolerance.name == "cnc"
+    assert abs(spacer.bore_diameter - 3.24) < 1e-6
+
+    # check_topology.run_config_batch forwards preset top-level profile cleanly.
+    cfg = tmp_path / "batch.toml"
+    cfg.write_text(
+        """
+[presets.cnc_beam]
+model = "vibe_cading.lego.technic_beam.LegoTechnicBeam"
+profile = "cnc"
+[presets.cnc_beam.params]
+length_in_studs = 3
+""".lstrip(),
+        encoding="utf-8",
+    )
+    seen_profiles: list[str | None] = []
+    orig_load = check_topology.load_target
+
+    def _spy_load(target, kwargs, *, profile=None):
+        seen_profiles.append(profile)
+        return orig_load(target, kwargs, profile=profile)
+
+    monkeypatch.setattr(check_topology, "load_target", _spy_load)
+    assert check_topology.run_config_batch(cfg, {}) == 0
+    assert seen_profiles == ["cnc"]
+
+    # Explicit unknown profile passed to model_loader fails loudly (strict=True).
+    with pytest.raises(ValueError, match="Unknown print profile"):
+        model_loader.instantiate(
+            "vibe_cading.mechanical.holes.ClearanceHole",
+            {"diameter": 3.2, "depth": 8.0},
+            profile="definitely_missing_profile_xyz",
+        )

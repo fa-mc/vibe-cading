@@ -89,7 +89,7 @@ def test_stdio_initialize_and_tools_call():
     payload = json.loads(out["text"])
     assert payload["count"] == len(payload["classes"])
     assert payload["count"] > 0
-    assert payload["tool_contract_version"] == "1.2"
+    assert payload["tool_contract_version"] == "1.3"
 
     assert out["inspect_is_error"] is False
     inspect_payload = json.loads(out["inspect_text"])

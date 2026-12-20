@@ -43,9 +43,6 @@ from vibe_cading.print_settings import (
     FitGrade,
     ToleranceProfile,
     _deep_merge_profiles,
-    _emit_deprecation_once,
-    _is_legacy_flat_entry,
-    _migrate_flat_to_nested,
     _profile_from_nested,
     get_default_profile_name,
     get_profile,
@@ -54,12 +51,8 @@ from vibe_cading.print_settings import (
 
 
 def _reset_deprecation_state() -> None:
-    """Clear the module-level ``_emitted_deprecations`` set between tests.
-
-    Each test that exercises deprecation emission must start from a
-    clean slate; the set is module-level state.
-    """
-    print_settings_module._emitted_deprecations.clear()
+    """Clear the module-level ``_emitted_warnings`` set between tests."""
+    print_settings_module._emitted_warnings.clear()
 
 
 @pytest.fixture(autouse=False)
@@ -185,116 +178,6 @@ def test_profile_from_nested_dict_reads_slot():
     assert prof.slip.slot == 0.10
     # Grades omitting the key still default to 0.0.
     assert prof.free.slot == 0.0
-    assert prof.press.slot == 0.0
-
-
-# --------------------------------------------------------------------------
-# Legacy flat → nested bridge (Phase 3 §3 — back-compat)
-# --------------------------------------------------------------------------
-
-def test_legacy_flat_detection():
-    """``_is_legacy_flat_entry`` distinguishes flat from nested dicts."""
-    legacy_flat = {
-        "z_clearance": 0.20,
-        "free_fit": 0.15,
-        "slip_fit": 0.05,
-        "press_fit": 0.04,
-    }
-    nested = {
-        "free": {"radial": 0.15, "axial": 0.20},
-        "slip": {"radial": 0.05, "axial": 0.20},
-        "press": {"radial": 0.04, "axial": 0.20},
-    }
-    partial_flat = {"z_clearance": 0.20}
-    not_a_dict = "string"
-
-    assert _is_legacy_flat_entry(legacy_flat) is True
-    assert _is_legacy_flat_entry(nested) is False
-    assert _is_legacy_flat_entry(partial_flat) is True
-    assert _is_legacy_flat_entry(not_a_dict) is False
-    assert _is_legacy_flat_entry({}) is False
-
-
-def test_legacy_flat_to_nested_migration():
-    """The bridge maps ``z_clearance`` onto every grade's ``axial`` slot.
-
-    Geometry-preserving invariant — every historical callsite that paired
-    ``prof.<fit>`` with ``prof.z_clearance`` continues to read the same
-    numerical values post-migration via ``prof.<fit>.axial``.
-    """
-    legacy = {
-        "z_clearance": 0.20,
-        "free_fit": 0.15,
-        "slip_fit": 0.05,
-        "press_fit": 0.04,
-    }
-    nested = _migrate_flat_to_nested(legacy)
-
-    assert nested["free"]["radial"] == 0.15
-    assert nested["slip"]["radial"] == 0.05
-    assert nested["press"]["radial"] == 0.04
-
-    # The single z_clearance replicates onto every grade
-    assert nested["free"]["axial"] == 0.20
-    assert nested["slip"]["axial"] == 0.20
-    assert nested["press"]["axial"] == 0.20
-
-
-def test_legacy_flat_to_nested_defaults_when_partial():
-    """The bridge supplies sensible defaults when a field is missing."""
-    legacy_partial = {"z_clearance": 0.10}
-    nested = _migrate_flat_to_nested(legacy_partial)
-
-    # Defaults pulled from the bridge function's literals (0.15/0.05/0.04).
-    assert nested["free"]["radial"] == 0.15
-    assert nested["slip"]["radial"] == 0.05
-    assert nested["press"]["radial"] == 0.04
-
-    # z_clearance flows through to all axial slots
-    assert nested["free"]["axial"] == 0.10
-    assert nested["slip"]["axial"] == 0.10
-    assert nested["press"]["axial"] == 0.10
-
-
-def test_legacy_bridge_then_build_profile():
-    """End-to-end: legacy-flat → nested → ``ToleranceProfile`` is consistent."""
-    legacy = {
-        "z_clearance": 0.20,
-        "free_fit": 0.15,
-        "slip_fit": 0.05,
-        "press_fit": 0.04,
-    }
-    assert _is_legacy_flat_entry(legacy) is True
-    nested = _migrate_flat_to_nested(legacy)
-    prof = _profile_from_nested("bridge_test", nested)
-
-    assert prof.free.radial == 0.15
-    assert prof.free.axial == 0.20
-    assert prof.slip.radial == 0.05
-    assert prof.slip.axial == 0.20
-    assert prof.press.radial == 0.04
-    assert prof.press.axial == 0.20
-
-
-def test_legacy_flat_migration_yields_zero_slot():
-    """A legacy-flat profile migrates with ``slot == 0.0`` on every grade.
-
-    Stage 2b Test #3: the legacy flat schema has no narrow-slot concept,
-    so ``_migrate_flat_to_nested`` emits no ``slot`` key and the loader
-    defaults it to 0.0 — a stale legacy-flat ``print_profiles_user.json``
-    keeps pre-Stage-2b narrow-slot behaviour, intentionally diverging
-    from the shipped nested ``fdm_standard`` (``slip.slot = 0.10``).
-    """
-    legacy = {
-        "z_clearance": 0.20,
-        "free_fit": 0.15,
-        "slip_fit": 0.11,
-        "press_fit": 0.04,
-    }
-    nested = _migrate_flat_to_nested(legacy)
-    prof = _profile_from_nested("legacy_bambu", nested)
-    assert prof.free.slot == 0.0
-    assert prof.slip.slot == 0.0
     assert prof.press.slot == 0.0
 
 
@@ -533,13 +416,13 @@ def _import_print_settings_against(tmp_path, monkeypatch):
     Do NOT call ``importlib.reload(print_settings_module)`` here: reloading
     re-defines ``ToleranceProfile``, which breaks ``isinstance`` checks in
     previously imported modules (e.g. ``vibe_cading.rc.wheels.hub_interfaces``).
-    ``monkeypatch`` plus ``_emitted_deprecations.clear()`` already isolate all
+    ``monkeypatch`` plus ``_emitted_warnings.clear()`` already isolate all
     mutable module state.
     """
     monkeypatch.setattr(print_settings_module, "_REPO_ROOT", tmp_path)
     monkeypatch.setattr(print_settings_module, "_resolve_shipped_file", lambda: tmp_path / "print_profiles.json" if (tmp_path / "print_profiles.json").exists() else None)
     monkeypatch.setattr(print_settings_module, "_resolve_user_file", lambda: tmp_path / "print_profiles_user.json" if (tmp_path / "print_profiles_user.json").exists() else None)
-    print_settings_module._emitted_deprecations.clear()
+    print_settings_module._emitted_warnings.clear()
     return print_settings_module
 
 
@@ -750,105 +633,6 @@ def test_env_neither_returns_default(monkeypatch, capsys, reset_deprecations):
 
 
 # --------------------------------------------------------------------------
-# T14: deprecation-emitter idempotence (Data Contract §5)
-# --------------------------------------------------------------------------
-
-def test_deprecation_emitted_once_per_key(capsys, reset_deprecations):
-    """T14 (FR13, Q1): same key emitted twice → exactly one stderr line + one warning.
-
-    Different keys emit independently.
-    """
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        _emit_deprecation_once("test_key_1", "first message about key 1")
-        _emit_deprecation_once("test_key_1", "duplicate message about key 1")
-        _emit_deprecation_once("test_key_1", "another duplicate about key 1")
-        _emit_deprecation_once("test_key_2", "first message about key 2")
-
-    captured = capsys.readouterr()
-    # key_1 emits once, key_2 emits once — total two DEPRECATION lines.
-    assert captured.err.count("DEPRECATION") == 2
-    # First (and only) emission per key — duplicates discarded.
-    assert captured.err.count("first message about key 1") == 1
-    assert captured.err.count("duplicate message about key 1") == 0
-    assert captured.err.count("first message about key 2") == 1
-
-    deprecation_warnings = [w for w in caught if issubclass(w.category, DeprecationWarning)]
-    assert len(deprecation_warnings) == 2
-
-
-# --------------------------------------------------------------------------
-# T15 + T16: legacy-flat ↔ nested migration in the merge pipeline (Data Contract §2)
-# --------------------------------------------------------------------------
-
-def test_legacy_flat_user_merges_with_nested_shipped(tmp_path, monkeypatch):
-    """T15 (FR10): legacy-flat user file migrates before merging onto nested shipped.
-
-    Per Data Contract §2 the ordering invariant is: migrate each side
-    *first*, then deep-merge.  A legacy-flat user entry has no ``slot``
-    concept; after migration its grade dicts carry no ``slot`` key, so
-    the deep-merge inherits ``slot`` from the shipped nested side via
-    branch (a).
-    """
-    mod = _import_print_settings_against(tmp_path, monkeypatch)
-    (tmp_path / "print_profiles.json").write_text(json.dumps({
-        "fdm_standard": {
-            "free":  {"radial": 0.15, "axial": 0.20},
-            "slip":  {"radial": 0.05, "axial": 0.20, "slot": 0.10},
-            "press": {"radial": 0.04, "axial": 0.20},
-        },
-    }))
-    # User in legacy-flat shape — migrates to nested with z_clearance → axial
-    # on every grade, no slot key on any grade.
-    (tmp_path / "print_profiles_user.json").write_text(json.dumps({
-        "fdm_standard": {
-            "z_clearance": 0.25,
-            "free_fit":    0.15,
-            "slip_fit":    0.11,
-            "press_fit":   0.04,
-        },
-    }))
-    prof = mod.get_profile("fdm_standard")
-    # User-side values land on the resolved profile.
-    assert prof.slip.radial == 0.11
-    assert prof.slip.axial == 0.25
-    # User had no slot key — inherits 0.10 from shipped via the deep-merge
-    # branch (a).  This is the *strictly better* behaviour Data Contract §3
-    # of the Domain Expert review calls out.
-    assert prof.slip.slot == 0.10
-
-
-def test_nested_user_override_inherits_from_legacy_flat_shipped(tmp_path, monkeypatch):
-    """T16 (FR8, FR10): nested user override merges onto a legacy-flat shipped entry.
-
-    If a hypothetical contributor ships a legacy-flat shipped file, a
-    nested user override should still deep-merge correctly: shipped
-    migrates to nested first, then user override's leaf wins, siblings
-    inherited from the migrated shipped dict.
-    """
-    mod = _import_print_settings_against(tmp_path, monkeypatch)
-    # Shipped in legacy-flat shape.
-    (tmp_path / "print_profiles.json").write_text(json.dumps({
-        "fdm_standard": {
-            "z_clearance": 0.20,
-            "free_fit":    0.15,
-            "slip_fit":    0.05,
-            "press_fit":   0.04,
-        },
-    }))
-    # User in nested shape — override one leaf only.
-    (tmp_path / "print_profiles_user.json").write_text(json.dumps({
-        "fdm_standard": {"slip": {"radial": 0.11}},
-    }))
-    prof = mod.get_profile("fdm_standard")
-    # User leaf wins on radial; shipped-migrated axial inherits.
-    assert prof.slip.radial == 0.11
-    assert prof.slip.axial == 0.20  # from shipped z_clearance → axial migration
-    # No slot anywhere — defaults to 0.0.
-    assert prof.slip.slot == 0.0
-
-
-# --------------------------------------------------------------------------
 # T17: module docstring covers the new contracts (FR4, FR15)
 # --------------------------------------------------------------------------
 
@@ -896,21 +680,13 @@ def test_resolve_profile_variants(monkeypatch):
         resolve_profile(123)  # type: ignore[arg-type]
 
 
-def test_axle_hole_gauge_loads_under_new_loader():
-    """T18 (FR3): a profile-consuming model class constructs without error.
-
-    Smoke test that the end-to-end loader+consumer path survives the
-    refactor — ``AxleHoleGauge`` consumes ``slip.radial`` via the active
-    profile, and a broken loader would surface as an import or
-    construction error.
-    """
+def test_profile_calibration_gauge_loads_cleanly():
+    """Smoke test: composable ProfileCalibrationGauge constructs without error."""
     pytest.importorskip("cadquery")
-    from vibe_cading.lego.axle_hole_gauge import AxleHoleGauge
+    from vibe_cading.mechanical.calibration import ProfileCalibrationGauge
 
-    gauge = AxleHoleGauge()
-    # Construct should succeed without raising; the resolved profile's
-    # slip.radial must be positive (any of the shipped profiles satisfy this).
-    assert gauge is not None
+    gauge = ProfileCalibrationGauge(labels=False)
+    assert gauge.solid.solid_count == 1
     prof = get_profile()
     assert prof.slip.radial > 0.0
 

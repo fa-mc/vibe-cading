@@ -77,7 +77,7 @@ class MetricHexNut:
         than ``fit="captive"`` which uses the shipped
         ``free.radial = 0.15``). The first press print is likely to
         feel tight — run a quick test fit (or calibrate via
-        ``python3 tools/calibrate.py press``) before relying on a
+        ``python3 vibe_cading/tools/calibrate.py``) before relying on a
         press joint in a finished part.
         """
         prof = resolve_profile(profile)

@@ -1,13 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 
-"""Printable calibration gauges for the active print-tolerance profile.
+"""Composable printable calibration gauges for ``ToleranceProfile``.
 
-This sub-package collects sweep gauges consumed by ``vibe_cading/tools/calibrate.py``:
-single-anchor gauges (``MThreeClearanceGauge``, ``MThreeNutPocketGauge`` — each
-exposing ``.solid`` and a public swept-dimension tuple per FR11) and the
-multi-row all-in-one ``ProfileCalibrationGauge`` (whose multi-band layout is
-structurally distinct from single-row gauges, so a shared ``_SweepGaugeBase``
-remains deferred per design brief R7).
+Ships standalone, profile-independent gauge strips (:class:`M3FitGauge`,
+:class:`TechnicAxleFitGauge`) and :class:`ProfileCalibrationGauge`, which fuses
+any selection of individual gauges into a single monolithic ``Z = 0`` block.
 
 Lazy PEP 562 re-exports keep package import backend-neutral until a concrete
 gauge class is accessed.
@@ -19,19 +16,17 @@ import importlib
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from vibe_cading.mechanical.calibration.m3_clearance_gauge import (
-        MThreeClearanceGauge,
-    )
-    from vibe_cading.mechanical.calibration.m3_nut_pocket_gauge import (
-        MThreeNutPocketGauge,
-    )
+    from vibe_cading.mechanical.calibration.m3_fit_gauge import M3FitGauge
     from vibe_cading.mechanical.calibration.profile_calibration_gauge import (
         ProfileCalibrationGauge,
     )
+    from vibe_cading.mechanical.calibration.technic_axle_fit_gauge import (
+        TechnicAxleFitGauge,
+    )
 
 _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
-    "MThreeClearanceGauge": (".m3_clearance_gauge", "MThreeClearanceGauge"),
-    "MThreeNutPocketGauge": (".m3_nut_pocket_gauge", "MThreeNutPocketGauge"),
+    "M3FitGauge": (".m3_fit_gauge", "M3FitGauge"),
+    "TechnicAxleFitGauge": (".technic_axle_fit_gauge", "TechnicAxleFitGauge"),
     "ProfileCalibrationGauge": (
         ".profile_calibration_gauge",
         "ProfileCalibrationGauge",
@@ -39,8 +34,8 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
 }
 
 __all__ = [
-    "MThreeClearanceGauge",
-    "MThreeNutPocketGauge",
+    "M3FitGauge",
+    "TechnicAxleFitGauge",
     "ProfileCalibrationGauge",
 ]
 

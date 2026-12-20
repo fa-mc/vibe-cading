@@ -124,10 +124,13 @@ Run inside the provided **Docker container** ([`docker/compose.yaml`](docker/com
    python3 vibe_cading/tools/render_3d.py vibe_cading.mechanical.gears.spur.SpurGear --params module=1.0 teeth=20 face_width=5.0 --format both
    ```
    Details and options: [docs/viewer.md](docs/viewer.md).
-5. **Before your first print**, calibrate the slip fit for your printer + material:
-   print the axle gauge and run `python3 vibe_cading/tools/calibrate.py slip` — it
-   writes the measured `slip.radial` into your gitignored `local/print_profiles_user.json`
-   so Lego pins and axles fit. (Why it matters, plus the other knobs:
+5. **Before your first print**, calibrate your printer + filament profile:
+   print [`ProfileCalibrationGauge`](vibe_cading/mechanical/calibration/profile_calibration_gauge.py)
+   (optionally fused with Lego Technic cross-slots via `gauges=("m3", "lego_axle")`)
+   and run `python3 vibe_cading/tools/calibrate.py` — it writes the calibrated
+   values into your gitignored `local/print_profiles_user.json`. You can set a
+   global default `PRINT_PROFILE` in `.env` or pick a profile per build via
+   `profile = "<name>"` in `local/presets.toml`. (Full guide:
    [docs/print-tolerances.md](docs/print-tolerances.md).)
 
 → Full dev environment, the local test/lint/export loop (`vibe_cading/tools/export.py`), and
@@ -187,12 +190,13 @@ Windows already have it.
 Printed fits are printer- and material-dependent. vibe-cading keeps real-world
 *nominal* geometry fixed and carries the per-machine clearance separately in a
 **tolerance profile** — `fdm_standard`, `resin_precise`, `cnc`, and `petg` ship in-repo,
-selected via `PRINT_PROFILE` and overridable per-machine in a gitignored
-`local/print_profiles_user.json`.
+overridable per printer/filament in gitignored `local/print_profiles_user.json`
+and selectable globally via `PRINT_PROFILE` or per build via `profile = "..."`
+in `local/presets.toml`.
 
-`slip.radial` (the Lego-axle slip fit) is the one knob almost everyone re-tunes;
-calibrate it by printing a gauge and running `python3 vibe_cading/tools/calibrate.py slip`.
-The `free` and `press` defaults work for most FDM printers out of the box.
+Calibrate your printer + filament in one print using `ProfileCalibrationGauge`
+(composing `M3FitGauge` + optional `TechnicAxleFitGauge`) and
+`python3 vibe_cading/tools/calibrate.py`.
 
 → Full fit-grade model and calibration workflow: **[docs/print-tolerances.md](docs/print-tolerances.md)**.
 

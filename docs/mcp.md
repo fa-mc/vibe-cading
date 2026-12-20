@@ -15,7 +15,7 @@ This page is the canonical, user-facing reference. The implementation lives unde
 | | |
 |---|---|
 | **Server name** | `vibe-cading-engine` |
-| **Tool-contract version** | `1.2` |
+| **Tool-contract version** | `1.3` |
 | **Transport** | MCP **stdio** (JSON-RPC on stdin/stdout) — no network listener, no port, no API key |
 | **Trust model** | single-tenant, local-trust (the client and server run on the same machine) |
 | **Launch** | `python3 -m vibe_cading.mcp` |
@@ -123,7 +123,7 @@ the committed contract, it does **not** re-walk the AST).
 
 ```json
 {
-  "tool_contract_version": "1.2",
+  "tool_contract_version": "1.3",
   "engine_api_schema_version": "<from engine_api.json>",
   "count": 2,
   "classes": [
@@ -160,7 +160,7 @@ silently picking one; a miss returns `class_not_found`.
 
 ```json
 {
-  "tool_contract_version": "1.2",
+  "tool_contract_version": "1.3",
   "engine_api_schema_version": "1.2",
   "class": {
     "fqn": "...",
@@ -191,7 +191,7 @@ pointers** (path + anchor — never inlined prose).
 
 ```json
 {
-  "tool_contract_version": "1.2",
+  "tool_contract_version": "1.3",
   "schema_version": "1.1",
   "tolerance_profile": {
     "name": "fdm_standard",
@@ -238,7 +238,7 @@ Compile a model class or named preset **once on the local machine** and return a
 
 ```json
 {
-  "tool_contract_version": "1.2",
+  "tool_contract_version": "1.3",
   "geometry_summary": {
     "solids": 1,
     "topology_ok": true,
@@ -261,9 +261,7 @@ With `return_inline: true`:
 > - Artifacts are written under a `vibe_cading_mcp_*` directory in the OS temp
 >   root (never the repo tree). Cleanup is left to the OS temp reaper so the
 >   returned path is still valid when the client opens it.
-> - `compile_model` threads **no** tolerance profile — the model class resolves
->   its own tolerance (via `get_profile` / `.env`). To compile at a specific fit,
->   pass it through `params` if the class exposes such a parameter.
+> - When `preset` is supplied and sets a top-level `profile = "<name>"` in `local/presets.toml` / `build.toml`, `compile_model` scopes that profile for the build (forwarding into constructors that accept `profile`/`material` and via `track_profile_reads(default_profile=...)` without mutating global `PRINT_PROFILE`). For direct `class_path` calls, the model resolves its own tolerance via `get_profile` / `.env` unless passed in `params`.
 
 ### 5. `inspect_model`
 
@@ -304,7 +302,7 @@ cross-section SVGs and optional edge geometry reports.
 
 ```json
 {
-  "tool_contract_version": "1.2",
+  "tool_contract_version": "1.3",
   "axis": "Z",
   "slices": [
     {
@@ -352,10 +350,10 @@ or `VIBE_PRESETS_PATH`). Pure stdlib — loads zero CAD kernels.
 
 ```json
 {
-  "tool_contract_version": "1.2",
+  "tool_contract_version": "1.3",
   "count": 1,
   "presets": [
-    { "id": "technic_beam_5stud", "model": "...", "source": "public", "backend": "cadquery", "format": "step", "pinned_profile": null }
+    { "id": "technic_beam_5stud", "model": "...", "source": "public", "backend": "cadquery", "format": "step", "profile": null, "pinned_profile": null }
   ]
 }
 ```
@@ -402,7 +400,7 @@ exactly what changed:
 
 | Field | Versions | Appears on |
 |---|---|---|
-| `tool_contract_version` (`1.2`) | The **tool surface** — names, argument schemas, result shapes. | Every result. |
+| `tool_contract_version` (`1.3`) | The **tool surface** — names, argument schemas, result shapes. | Every result. |
 | `engine_api_schema_version` | The **class-record schema** that introspection reads. | `list_engine_classes`, `query_engine_class`. |
 | `schema_version` (`1.1`) | The **`get_design_context` payload** shape. | `get_design_context`. |
 

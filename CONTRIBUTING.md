@@ -49,7 +49,7 @@ Inside a container session, `git` may report `detected dubious ownership` on a U
 **First-clone checklist:**
 
 1. **Initialize the workspace.** From inside your AI agent host: *"please initialize the project"* (or manually per [vibe/INSTRUCTIONS.md](vibe/INSTRUCTIONS.md) §5 *Workspace Init*). This creates `tmp/`, copies `print_profiles.json.example` → `local/print_profiles_user.json` (if missing), and copies `.env.example` → `.env` (if missing).
-2. **Calibrate your printer's `slip.radial`.** The shipped `fdm_standard` profile is a reasonable starting point, but the slip fit for Lego pins/axles is printer-specific. Print the axle gauge and run `python3 vibe_cading/tools/calibrate.py slip` — the calibrated value lands in your gitignored `local/print_profiles_user.json`. Full procedure in [docs/print-tolerances.md](docs/print-tolerances.md).
+2. **Calibrate your printer + filament.** Print [`ProfileCalibrationGauge`](vibe_cading/mechanical/calibration/profile_calibration_gauge.py) (optionally fused with `TechnicAxleFitGauge` via `gauges=("m3", "lego_axle")`) and run `python3 vibe_cading/tools/calibrate.py` — the calibrated values land in your gitignored `local/print_profiles_user.json` and can be chosen globally via `PRINT_PROFILE` or per build via `profile = "..."` in `local/presets.toml`. Full procedure in [docs/print-tolerances.md](docs/print-tolerances.md).
 3. **Try an example.** `python3 examples/lego_technic_beam.py` writes a STEP file under `examples/build/` — confirms your environment works end-to-end.
 
 **Local dev loop:**
@@ -124,7 +124,7 @@ Before opening a PR, validate locally:
 | `python3 vibe_cading/tools/preview.py <module.path.ClassName>` | Generate orthographic hidden-line SVGs (or wrap `--format sheet\|png\|html\|glb`) to visually validate orientation and dimensions against drawings. |
 | `python3 vibe_cading/tools/section_slicer.py` | Slice a part along an axis to verify internal features (blind holes, snap rings, counterbores) that external views can't show. |
 | `python3 vibe_cading/tools/boolean_diff.py <reference.step> <module.path.ClassName> --model` | Quantitative volume comparison against a reference STEP file. |
-| `python3 vibe_cading/tools/calibrate.py [all\|free\|slip\|press\|profile]` | Calibrate your `local/print_profiles_user.json` against a printed gauge (see `--help` for flags). |
+| `python3 vibe_cading/tools/calibrate.py [--press-diameter ...]` | Calibrate your `local/print_profiles_user.json` against `ProfileCalibrationGauge` / `M3FitGauge` / `TechnicAxleFitGauge` (see `--help` for flags). |
 | `python3 vibe_cading/tools/export.py --preset <id> [--format step\|stl]` | Export a single STEP or STL on demand from public `build.toml` / `local/presets.toml` (or pass a dotted class path). |
 | `python -m pytest tests/ -v` | Run the unit + smoke test suite. |
 

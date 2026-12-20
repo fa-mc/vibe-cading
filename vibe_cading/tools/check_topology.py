@@ -17,11 +17,11 @@ from typing import Any
 # imports below.
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 from vibe_cading.geometry import Solid  # noqa: E402
-from vibe_cading.tools.model_loader import instantiate, parse_params, resolve_solid  # noqa: E402
+from vibe_cading.tools.model_loader import load_solid, parse_params  # noqa: E402
 from vibe_cading.tools.step_primitives import as_solid, load_step  # noqa: E402
 
 
-def load_target(target: str, kwargs: dict) -> Solid:
+def load_target(target: str, kwargs: dict, *, profile: str | None = None) -> Solid:
     if target.lower().endswith(('.step', '.stp')):
         return load_step(target).solid
 
@@ -33,7 +33,9 @@ def load_target(target: str, kwargs: dict) -> Solid:
     class_name = parts[-1]
 
     try:
-        instance = instantiate(target, kwargs)
+        instance, resolved = load_solid(
+            target, kwargs, profile=profile, missing="instance"
+        )
     except ModuleNotFoundError as e:
         print(f"Error loading module {'.'.join(parts[:-1])}: {e}", file=sys.stderr)
         sys.exit(1)
@@ -44,7 +46,6 @@ def load_target(target: str, kwargs: dict) -> Solid:
         print(f"Error instantiating {target}: {e}", file=sys.stderr)
         raise e
 
-    resolved = resolve_solid(instance, missing="instance")
     if resolved is instance:
         try:
             return Solid.from_native(instance)
@@ -128,9 +129,11 @@ def run_config_batch(
     for entry in entries:
         model = entry["model"]
         params = entry["params"]
+        preset_profile = entry.get("profile")
         ignore = ignore_overrides.get(model, 0)
-        print(f"::: {entry['id']} → {model} (--ignore {ignore})")
-        workplane = load_target(model, params)
+        profile_suffix = f", profile={preset_profile}" if preset_profile else ""
+        print(f"::: {entry['id']} → {model} (--ignore {ignore}{profile_suffix})")
+        workplane = load_target(model, params, profile=preset_profile)
 
         if check_solid(model, workplane, ignore=ignore, export=export):
             passed += 1

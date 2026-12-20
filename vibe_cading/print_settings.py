@@ -83,24 +83,6 @@ foot-gun, and ``null`` is not a tolerance-domain-valid value.  A
 type-mismatch (e.g. user puts a primitive where the shipped profile
 has a dict) likewise raises ``ValueError`` with the JSON-pointer-style
 key path, preventing silent shape coercion downstream.
-
-Legacy flat → nested schema
----------------------------
-
-For backwards compatibility, the loader also accepts the legacy flat
-schema (``z_clearance`` / ``press_fit`` / ``slip_fit`` / ``free_fit``)
-and migrates it in-memory by mapping ``z_clearance`` onto every grade's
-``.axial`` value.  Migration runs on each side (shipped + user)
-**independently before** the field-level deep merge — see
-:func:`_load_json_profiles`.  The legacy flat schema has no
-narrow-slot concept, so a migrated profile gets ``slot = 0.0`` on
-every grade — pre-Stage-2b narrow-slot behaviour, which intentionally
-diverges from the shipped nested ``fdm_standard`` (``slip.slot =
-0.10``).  A user file in *combined* shape (legacy-flat sibling keys
-alongside a nested ``free`` dict) is detected as nested by
-:func:`_is_legacy_flat_entry` and the flat-style siblings (``z_clearance``,
-``slip_fit``, …) are silently ignored — in practice a hand-edited user
-file does not produce this combination.
 """
 
 from __future__ import annotations
@@ -136,84 +118,26 @@ load_env_file()
 
 
 # --------------------------------------------------------------------------
-# Warning emitter (deprecation + general user-warning, once-per-process)
+# Warning emitter (once-per-process)
 # --------------------------------------------------------------------------
 
-# Module-level state — guards against repeat emissions across the many
-# get_profile() calls in a single process.  Each entry is a stable key
-# string identifying *what* was warned about (e.g.
-# "shipped_file_legacy_only", "unknown_profile_foo"); the *first* call
-# with a given key emits both a stderr line and a ``warnings.warn`` of
-# the requested category, subsequent calls with the same key are no-ops.
-#
-# Renamed from ``_emitted_deprecations`` when the once-per-process
-# guard was generalised to cover the unknown-profile-name ``UserWarning``
-# in addition to the original ``DeprecationWarning`` cases — the guarding
-# mechanism is category-agnostic, only the message prefix and warning
-# category differ per call site.
 _emitted_warnings: set[str] = set()
-
-# Backwards-compatibility alias for any external test code that imported
-# the pre-refactor name.  The set object is the same — both names point
-# at the single source of truth above.
-_emitted_deprecations = _emitted_warnings
 
 
 def _emit_once(
     key: str,
     message: str,
     *,
-    category: type[Warning] = DeprecationWarning,
-    prefix: str = "DEPRECATION",
+    category: type[Warning] = UserWarning,
+    prefix: str = "WARNING",
     stacklevel: int = 3,
 ) -> None:
-    """Emit a warning of ``category`` exactly once per process per ``key``.
-
-    Mechanism: ``warnings.warn`` for programmatic filtering + a
-    one-shot stderr mirror so the user sees the warning even with
-    default CPython warning filters (which suppress
-    ``DeprecationWarning`` by default in many contexts, and may
-    suppress ``UserWarning`` depending on environment).
-
-    Belt-and-suspenders: the stderr mirror guarantees visibility; the
-    ``warnings.warn`` call lets test suites and tooling capture
-    programmatically.  Both are gated by the same idempotence set so
-    a noisy hot-path call (every ``get_profile()`` invocation) emits
-    at most one of each kind per (process, key).
-
-    ``stacklevel=N`` attributes the warning to the N-th frame up from
-    ``warnings.warn``; default ``3`` = caller-of-caller of
-    :func:`_emit_once` (i.e. the function that called the thin
-    wrapper, which called this).  Pass a higher value when the chain
-    has additional intermediate frames so tooling that filters
-    warnings by source location attributes the warning to the
-    user-visible public surface instead of an internal helper.
-    """
+    """Emit a warning of ``category`` exactly once per process per ``key``."""
     if key in _emitted_warnings:
         return
     _emitted_warnings.add(key)
     print(f"{prefix}: {message}", file=sys.stderr)
     warnings.warn(message, category, stacklevel=stacklevel)
-
-
-def _emit_deprecation_once(key: str, message: str, *, stacklevel: int = 3) -> None:
-    """Emit a deprecation warning exactly once per process per ``key``.
-
-    Thin wrapper around :func:`_emit_once` preserving the prior name and
-    signature; defaults to ``DeprecationWarning`` + ``"DEPRECATION"``
-    stderr prefix.  See :func:`_emit_once` for the frame-counting
-    semantics of ``stacklevel`` — default ``3`` attributes the warning to
-    the caller-of-caller of ``_emit_deprecation_once`` (e.g. the
-    user-visible public function that called the resolver that called
-    this).
-    """
-    _emit_once(
-        key,
-        message,
-        category=DeprecationWarning,
-        prefix="DEPRECATION",
-        stacklevel=stacklevel,
-    )
 
 
 # --------------------------------------------------------------------------
@@ -229,7 +153,7 @@ def get_default_profile_name() -> str:
     2. ``"fdm_standard"`` — hardcoded coarse default (loosest /
        safest profile).
     """
-    name = os.getenv("PRINT_PROFILE")
+    name = (os.getenv("PRINT_PROFILE") or "").strip()
     if name:
         return name
 
@@ -276,46 +200,6 @@ class ToleranceProfile:
     press: FitGrade
 
 
-# --------------------------------------------------------------------------
-# Schema bridging (legacy flat → new nested)
-# --------------------------------------------------------------------------
-
-def _is_legacy_flat_entry(entry: dict) -> bool:
-    """Heuristic — a dict that has any flat key but no nested ``free``."""
-    if not isinstance(entry, dict):
-        return False
-    if "free" in entry and isinstance(entry["free"], dict):
-        return False
-    return any(k in entry for k in ("z_clearance", "free_fit", "slip_fit", "press_fit"))
-
-
-def _migrate_flat_to_nested(entry: dict) -> dict:
-    """Convert a legacy flat entry into the new nested schema in-place-safe.
-
-    The old single ``z_clearance`` value is replicated onto every grade's
-    ``axial`` slot.  This is the geometry-preserving mapping: every
-    historical call site that paired ``prof.<radial>`` with
-    ``prof.z_clearance`` continues to pair the same numerical values
-    after migration, because each grade's ``.axial`` now carries the
-    same value the old single ``z_clearance`` carried.
-    """
-    z = float(entry.get("z_clearance", 0.0))
-    return {
-        "free": {
-            "radial": float(entry.get("free_fit", 0.15)),
-            "axial": z,
-        },
-        "slip": {
-            "radial": float(entry.get("slip_fit", 0.05)),
-            "axial": z,
-        },
-        "press": {
-            "radial": float(entry.get("press_fit", 0.04)),
-            "axial": z,
-        },
-    }
-
-
 def _fitgrade_from_dict(
     data: dict,
     *,
@@ -323,14 +207,7 @@ def _fitgrade_from_dict(
     default_axial: float = 0.0,
     default_slot: float = 0.0,
 ) -> FitGrade:
-    """Build a ``FitGrade`` from a dict, falling back to defaults per field.
-
-    ``default_slot`` stays ``0.0`` — an omitted ``slot`` key always loads
-    as ``0.0``.  The shipped non-zero ``slot`` (0.10 on ``fdm_standard``)
-    lives in the JSON *data*, not this dataclass-load default, so a
-    legacy-flat profile (which never carries a ``slot`` key) migrates to
-    ``slot = 0.0`` and keeps pre-Stage-2b narrow-slot behaviour.
-    """
+    """Build a ``FitGrade`` from a dict, falling back to defaults per field."""
     if not isinstance(data, dict):
         return FitGrade(radial=default_radial, axial=default_axial, slot=default_slot)
     return FitGrade(
@@ -559,27 +436,12 @@ def _resolve_user_file() -> Path | Traversable | None:
     return xdg_path if xdg_path is not None and xdg_path.exists() else None
 
 
-def _normalise_raw_profiles(raw: dict) -> dict:
-    """Run legacy-flat → nested migration on every top-level entry.
-
-    Returns a new dict; the input is not modified.  Migration runs
-    *per side* (shipped + user) *before* :func:`_deep_merge_profiles`
-    so the merge always sees structurally compatible dict shapes — see
-    design brief §2.
-    """
-    return {
-        k: (_migrate_flat_to_nested(v) if _is_legacy_flat_entry(v) else v)
-        for k, v in raw.items()
-    }
-
-
 def _load_json_profiles(ignore_user_profiles: bool = False) -> dict:
     """Load profiles from the shipped + user JSON files.
 
     Returns a dict keyed by profile name; each value is a nested-schema
-    dict (``{"free": {...}, "slip": {...}, "press": {...}}``).  Legacy
-    flat entries are migrated transparently on load.  User overrides are
-    merged onto the shipped defaults via :func:`_deep_merge_profiles`
+    dict (``{"free": {...}, "slip": {...}, "press": {...}}``).  User overrides
+    are merged onto the shipped defaults via :func:`_deep_merge_profiles`
     (field-level recursive leaf-wins) — a user override of a single leaf
     inherits its sibling fields from the shipped grade.
 
@@ -587,8 +449,8 @@ def _load_json_profiles(ignore_user_profiles: bool = False) -> dict:
     repo-root, and XDG user-profile files while still honoring an explicitly
     set ``VIBE_PRINT_PROFILES_USER_PATH``.
     """
-    shipped_norm: dict = {}
-    user_norm: dict = {}
+    shipped_data: dict = {}
+    user_data: dict = {}
 
     # 1. Load shipped defaults.
     shipped_file = _resolve_shipped_file()
@@ -596,7 +458,8 @@ def _load_json_profiles(ignore_user_profiles: bool = False) -> dict:
         try:
             with shipped_file.open("r") as f:
                 shipped_raw = json.load(f)
-            shipped_norm = _normalise_raw_profiles(shipped_raw)
+            if isinstance(shipped_raw, dict):
+                shipped_data = shipped_raw
         except Exception as e:
             print(f"Warning: Could not parse {shipped_file.name} - {e}")
 
@@ -614,12 +477,13 @@ def _load_json_profiles(ignore_user_profiles: bool = False) -> dict:
         try:
             with user_file.open("r") as f:
                 user_raw = json.load(f)
-            user_norm = _normalise_raw_profiles(user_raw)
+            if isinstance(user_raw, dict):
+                user_data = user_raw
         except Exception as e:
             print(f"Warning: Could not parse {user_file.name} - {e}")
 
     # 3. Field-level deep merge — user overrides win at every leaf.
-    return _deep_merge_profiles(shipped_norm, user_norm)
+    return _deep_merge_profiles(shipped_data, user_data)
 
 
 # --------------------------------------------------------------------------
