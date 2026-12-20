@@ -11,6 +11,7 @@ from __future__ import annotations
 import importlib.metadata
 import importlib.util
 import sys
+from collections.abc import Sequence
 from typing import Any
 
 
@@ -53,3 +54,70 @@ def require_build123d(owner: str = "This component") -> Any:
             "Install it with: pip install 'build123d>=0.12,<1.0'"
         ) from exc
     return bd
+
+
+def axle_cross_section_b123d(
+    tip_to_tip: float,
+    arm_width: float,
+    length: float,
+) -> Any:
+    """Return a native ``build123d.Solid`` Lego Technic ``+`` cross-section.
+
+    Intersection of a bounding cylinder (radius ``tip_to_tip / 2``) with two
+    perpendicular rectangular prisms (``tip_to_tip × arm_width`` and
+    ``arm_width × tip_to_tip``), centred in XY and spanning ``Z ∈ [0, length]``.
+    """
+    from vibe_cading.geometry import Solid
+
+    bd = require_build123d("axle_cross_section_b123d")
+    align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
+    cyl = Solid.from_native(
+        bd.Cylinder(radius=tip_to_tip / 2.0, height=length, align=align_min)
+    )
+    arm_h = Solid.from_native(
+        bd.Box(tip_to_tip, arm_width, length, align=align_min)
+    )
+    arm_v = Solid.from_native(
+        bd.Box(arm_width, tip_to_tip, length, align=align_min)
+    )
+    return bd.Solid(cyl.intersect(arm_h.union(arm_v)).to_ocp())
+
+
+def engraved_labels_b123d(
+    specs: Sequence[tuple[str, tuple[float, float, float]]],
+    *,
+    fontsize: float,
+    depth: float,
+    labels: bool = True,
+    kind: str = "regular",
+) -> Any:
+    """Build one ``Solid`` compound of extruded ``build123d.Text`` glyphs.
+
+    Returns ``None`` when *labels* is ``False`` or *specs* is empty.  Each
+    glyph is centred in XY on ``(x, y)`` and spans ``[z - depth / 2, z + depth / 2]``
+    along Z (intentionally fixing ``cq_utils.engraved_labels``, where
+    ``cq.Workplane.text(..., distance=depth)`` extruded ``[0, +depth]`` rather
+    than symmetrically — cutting only ``depth / 2`` into the top face).
+    """
+    if not labels or not specs:
+        return None
+
+    from vibe_cading.geometry import Solid
+
+    bd = require_build123d("engraved_labels_b123d")
+    style_map = {
+        "regular": bd.FontStyle.REGULAR,
+        "bold": bd.FontStyle.BOLD,
+        "italic": bd.FontStyle.ITALIC,
+    }
+    font_style = style_map.get(kind, bd.FontStyle.REGULAR)
+    glyphs = []
+    for text, (x, y, z) in specs:
+        t_sk = bd.Text(
+            text,
+            font_size=fontsize,
+            font_style=font_style,
+            align=(bd.Align.CENTER, bd.Align.CENTER),
+        )
+        glyphs.append(bd.Pos(x, y, z - depth / 2.0) * bd.extrude(t_sk, amount=depth))
+    return Solid.from_native(bd.Compound(children=glyphs))

@@ -134,6 +134,22 @@ LAYER_B_MODULES: tuple[str, ...] = (
     "vibe_cading.mechanical.gears.helical",
     "vibe_cading.mechanical.gears.bevel",
     "vibe_cading.mechanical.gears.rack",
+    "vibe_cading.lego",
+    "vibe_cading.lego.block",
+    "vibe_cading.lego.cutters",
+    "vibe_cading.lego.cutters.hole_mouth_selector",
+    "vibe_cading.lego.cutters.technic_axle_hole",
+    "vibe_cading.lego.cutters.technic_pin_hole",
+    "vibe_cading.lego.gears.gear_28t",
+    "vibe_cading.lego.technic_axle",
+    "vibe_cading.lego.technic_beam",
+    "vibe_cading.lego.technic_beam_perp",
+    "vibe_cading.lego.technic_l_liftarm",
+    "vibe_cading.mechanical.calibration",
+    "vibe_cading.mechanical.calibration._layout",
+    "vibe_cading.mechanical.calibration.m3_fit_gauge",
+    "vibe_cading.mechanical.calibration.technic_axle_fit_gauge",
+    "vibe_cading.mechanical.calibration.profile_calibration_gauge",
 )
 
 # Backwards-compatible alias kept for callers importing the PR 1 constant name.

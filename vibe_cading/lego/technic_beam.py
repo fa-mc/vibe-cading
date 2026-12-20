@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-import cadquery as cq
-
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.lego.constants import (
-    BEAM_END_RADIUS,
     BEAM_THICKNESS,
     BEAM_WIDTH,
     LEAD_IN,
@@ -17,7 +15,7 @@ from vibe_cading.lego.cutters.technic_pin_hole import TechnicPinHole
 from vibe_cading.protocols import AssemblyPiece
 
 
-def stadium_beam_body(length_mm: float, thickness: float = BEAM_THICKNESS) -> cq.Workplane:
+def stadium_beam_body(length_mm: float, thickness: float = BEAM_THICKNESS) -> Solid:
     """Build and return the extruded stadium-shaped beam body.
 
     The body is the 2D sketch (rect + two hemicircular end-caps) extruded
@@ -42,23 +40,9 @@ def stadium_beam_body(length_mm: float, thickness: float = BEAM_THICKNESS) -> cq
         real part's thicker cross-section, without moving the shared
         constant or affecting other callers.
     """
-    rect_centre_x = length_mm / 2
-    rect_width_x = length_mm - 2 * BEAM_END_RADIUS
-    end_x_left = BEAM_END_RADIUS
-    end_x_right = length_mm - BEAM_END_RADIUS
-
-    sketch = (
-        cq.Workplane("XY")
-        .sketch()
-        .push([(rect_centre_x, 0.0)])
-        .rect(rect_width_x, BEAM_WIDTH)
-        .reset()
-        .push([(end_x_left, 0.0), (end_x_right, 0.0)])
-        .circle(BEAM_END_RADIUS)
-        .clean()
-        .finalize()
-    )
-    return sketch.extrude(thickness)
+    bd = require_build123d("stadium_beam_body")
+    profile = bd.Pos(length_mm / 2.0, 0.0, 0.0) * bd.SlotOverall(length_mm, BEAM_WIDTH)
+    return Solid.from_native(bd.extrude(profile, amount=thickness))
 
 
 class LegoTechnicBeam:
@@ -126,11 +110,7 @@ class LegoTechnicBeam:
         # 1.0 mm counterbore well inset from each Z face.
         cutter_depth = BEAM_WIDTH + 2 * TechnicPinHole._ENTRY_OVERCUT
         # Profile-awareness inherited from TechnicPinHole.standard default fit="slip".
-        cutter = (
-            TechnicPinHole.standard(depth=cutter_depth)
-            .to_cutter()
-            .to_cadquery()
-        )
+        cutter = TechnicPinHole.standard(depth=cutter_depth).to_cutter()
 
         positions = [
             (STUD_PITCH * i + STUD_PITCH / 2, 0.0)
@@ -154,18 +134,7 @@ class LegoTechnicBeam:
             body = body.cut(placed)
 
         # ── Step 4: lead-in chamfer at every counterbore-rim edge ────────────
-        # The selector picks edges by (geomType, radius, |center.z - mid|) — see
-        # _HoleMouthSelector docstring for why this is necessary over a string
-        # selector or lambda.  The edge count under the Round-6 Z-axis contract
-        # is a clean 2*N for ALL N ≥ 1 (one full counterbore-rim CIRCLE per hole
-        # per Z face).  Note: the Round-5 special-case "N=1 → 4 edges" applied
-        # ONLY under the prior Y-axis contract, where the curved end-cap surfaces
-        # wrapped *transverse* to the hole-axis and split the rim into top+bottom
-        # arc pairs.  Under Round 6 the end-caps extrude *parallel* to the
-        # hole-axis (+Z), so they intersect the Z-faces in r=BEAM_END_RADIUS=3.9
-        # circles that sit beside (not across) the rim — the r=3.1 rim circles
-        # therefore remain whole, even at N=1.  Live-probe verified
-        # (tmp/probe_n1_edges.py, 2026-05-17).
+        bd = require_build123d("LegoTechnicBeam")
         chamfer_selector = _HoleMouthSelector(
             target_radius=TechnicPinHole.DEFAULT_CB_DIAMETER / 2,  # 3.1 mm
             target_z_abs_from_mid=BEAM_THICKNESS / 2,              # 3.9 mm
@@ -175,24 +144,25 @@ class LegoTechnicBeam:
         # 0 when no holes were cut) and (b) chamfer-selector predicate drift
         # (selector returns the wrong count when radius/z tolerances are off).
         expected_edges = 2 * self.length_in_studs
-        got_edges = len(body.edges(chamfer_selector).vals())
+        body_bd = bd.Solid(body.to_ocp())
+        chamfer_edges = chamfer_selector.filter(body_bd.edges())
+        got_edges = len(chamfer_edges)
         assert got_edges == expected_edges, (
             f"Expected {expected_edges} chamfer edges at length_in_studs="
             f"{self.length_in_studs}, got {got_edges}.  Likely cause: cutter "
             f"translation-Z sign wrong (0 edges → cutter outside beam) or selector "
             f"predicate drifted (radius/z tolerances)."
         )
-        body = body.edges(chamfer_selector).chamfer(LEAD_IN)
+        body = Solid.from_native(body_bd.chamfer(LEAD_IN, None, chamfer_edges))
 
         # ── Step 5: FR16 single-solid topological guard ──────────────────────
-        solid_count = len(body.solids().vals())
-        assert solid_count == 1, (
-            f"Expected single solid, got {solid_count}.  Likely cause: cutter "
+        assert body.solid_count == 1, (
+            f"Expected single solid, got {body.solid_count}.  Likely cause: cutter "
             f"left a wafer between the two side faces, or the body sketch produced "
             f"disconnected faces."
         )
 
-        return Solid.from_native(body)
+        return body
 
     @property
     def solid(self) -> Solid:

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from vibe_cading.cq_utils import axle_cross_section
+from vibe_cading._b123d_utils import axle_cross_section_b123d, require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.lego.constants import (
     AXLE_ARM_PROTRUSION,
@@ -72,23 +72,24 @@ class TechnicAxle:
     # ── Solid builder ─────────────────────────────────────────────────────────
     def _build(self) -> Solid:
         """Build the + cross-section axle solid with lead-in chamfers on both ends."""
+        bd = require_build123d("TechnicAxle")
         length = self.length  # guaranteed non-None when _build is called
 
         # Curved-tip + cross (like the real axle): cylinder ∩ cross mask.
-        # Shared construction — see vibe_cading.cq_utils.axle_cross_section.
-        cross = axle_cross_section(self.tip_to_tip, self.arm_width, length)
+        cross = axle_cross_section_b123d(self.tip_to_tip, self.arm_width, length)
 
         # Fillet the 4 inner concave corners (the only remaining vertical edges after intersect)
         if self.corner_radius > 0:
-            cross = cross.edges("|Z").fillet(self.corner_radius)
+            cross = cross.fillet(
+                self.corner_radius, cross.edges().filter_by(bd.Axis.Z)
+            )
 
         # Chamfer the perimeter edges on both end faces for easy sliding
         if self.lead_in > 0:
-            cross = (
-                cross
-                .faces(">Z").edges().chamfer(self.lead_in)
-                .faces("<Z").edges().chamfer(self.lead_in)
-            )
+            top_edges = cross.faces().sort_by(bd.Axis.Z)[-1].edges()
+            cross = cross.chamfer(self.lead_in, None, top_edges)
+            bot_edges = cross.faces().sort_by(bd.Axis.Z)[0].edges()
+            cross = cross.chamfer(self.lead_in, None, bot_edges)
 
         return Solid.from_native(cross)
 

@@ -147,17 +147,27 @@ def test_thickness_override_main_holes_break_through() -> None:
     """
     n = 3
     p = PerpendicularHolesLiftarm(num_holes=n, hole_axes=["main"] * n, thickness=8.0)
-    wp = p.solid.to_cadquery()
-    top_faces = wp.faces(">Z").vals()
-    bot_faces = wp.faces("<Z").vals()
+    import build123d as bd
+
+    shape_bd = p.solid.to_build123d()
+    top_faces = [
+        f
+        for f in shape_bd.faces()
+        if f.geom_type == bd.GeomType.PLANE and abs(f.center().Z - 8.0) < 1e-4
+    ]
+    bot_faces = [
+        f
+        for f in shape_bd.faces()
+        if f.geom_type == bd.GeomType.PLANE and abs(f.center().Z - 0.0) < 1e-4
+    ]
     assert len(top_faces) == 1 and len(bot_faces) == 1
-    assert len(top_faces[0].innerWires()) == n, (
+    assert len(top_faces[0].inner_wires()) == n, (
         f"Top face expected {n} inner wires (one per main hole) — got "
-        f"{len(top_faces[0].innerWires())}.  A blind main hole at thickness=8.0 "
+        f"{len(top_faces[0].inner_wires())}.  A blind main hole at thickness=8.0 "
         f"would leave the top face with fewer (or zero) inner wires — the "
         f"regression this test guards against."
     )
-    assert len(bot_faces[0].innerWires()) == n
+    assert len(bot_faces[0].inner_wires()) == n
     bb = p.solid.bounding_box()
     assert bb.zlen == pytest.approx(8.0, abs=0.01)
     assert p.solid.solid_count == 1
@@ -187,6 +197,7 @@ def test_hole_axes_none_position_unbored() -> None:
     # chamfer applied) built the same way — if "none" left a hidden bore, or
     # a chamfer/cut mismatch, the two solids would differ by more than the
     # boolean-residual tolerance below.
+    import build123d as bd
     from vibe_cading.lego.constants import LEAD_IN
     from vibe_cading.lego.technic_beam import stadium_beam_body
     from vibe_cading.lego.technic_beam_perp import _MainAxisChamferSelector
@@ -194,16 +205,15 @@ def test_hole_axes_none_position_unbored() -> None:
     length_mm = 3 * STUD_PITCH
     ref = stadium_beam_body(length_mm)
     cutter_depth_main = BEAM_THICKNESS + 2 * TechnicPinHole._ENTRY_OVERCUT
-    main_cutter = (
-        TechnicPinHole.standard(depth=cutter_depth_main).to_cutter().to_cadquery()
-    )
+    main_cutter = TechnicPinHole.standard(depth=cutter_depth_main).to_cutter()
     for i in (0, 2):
         x_i = STUD_PITCH * i + STUD_PITCH / 2
         ref = ref.cut(main_cutter.translate((x_i, 0.0, -TechnicPinHole._ENTRY_OVERCUT)))
     ref_sel = _MainAxisChamferSelector(
         target_radius=TechnicPinHole.DEFAULT_CB_DIAMETER / 2, thickness=BEAM_THICKNESS
     )
-    ref_solid = Solid.from_native(ref.edges(ref_sel).chamfer(LEAD_IN))
+    ref_bd = bd.Solid(ref.to_ocp())
+    ref_solid = Solid.from_native(ref_bd.chamfer(LEAD_IN, None, ref_sel.filter(ref_bd.edges())))
 
     p_cut_ref = p.solid.cut(ref_solid).volume
     ref_cut_p = ref_solid.cut(p.solid).volume

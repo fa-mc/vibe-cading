@@ -10,11 +10,9 @@ from __future__ import annotations
 
 from typing import Literal
 
-import cadquery as cq
-
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.lego.constants import (
-    BEAM_END_RADIUS,
     BEAM_THICKNESS,
     BEAM_WIDTH,
     LEAD_IN,
@@ -98,7 +96,7 @@ class LegoTechnicLLiftarm:
         centre_x: float,
         centre_y: float,
         along_x: bool,
-    ) -> cq.Workplane:
+    ) -> Solid:
         """Build one straight arm's stadium body at the requested centreline position.
 
         Each arm is constructed at its canonical centreline, centred on
@@ -118,48 +116,13 @@ class LegoTechnicLLiftarm:
             True → arm extends along the X axis (like LegoTechnicBeam).
             False → arm extends along the Y axis (Arm-B).
         """
-        # Distance from each end-cap centre to the arm's outermost tangent face.
-        # The end-cap radius (3.9 mm) differs from the stud-pitch half (4.0 mm)
-        # by 0.1 mm — intentional per the NOTE in constants.py.
-        r = BEAM_END_RADIUS
-
-        # Rectangle between the two end-cap centres, width = BEAM_WIDTH.
-        rect_span = length_mm - 2 * r  # distance between the two cap centres
-
-        if along_x:
-            # Arm runs along X: rect is wide in X, narrow in Y.
-            # Cap centres at (centre_x ± rect_span/2, centre_y).
-            cap_left = (centre_x - rect_span / 2, centre_y)
-            cap_right = (centre_x + rect_span / 2, centre_y)
-            sketch = (
-                cq.Workplane("XY")
-                .sketch()
-                .push([(centre_x, centre_y)])
-                .rect(rect_span, BEAM_WIDTH)
-                .reset()
-                .push([cap_left, cap_right])
-                .circle(r)
-                .clean()
-                .finalize()
-            )
-        else:
-            # Arm runs along Y: rect is wide in Y, narrow in X.
-            # Cap centres at (centre_x, centre_y ± rect_span/2).
-            cap_top = (centre_x, centre_y - rect_span / 2)
-            cap_bot = (centre_x, centre_y + rect_span / 2)
-            sketch = (
-                cq.Workplane("XY")
-                .sketch()
-                .push([(centre_x, centre_y)])
-                .rect(BEAM_WIDTH, rect_span)
-                .reset()
-                .push([cap_top, cap_bot])
-                .circle(r)
-                .clean()
-                .finalize()
-            )
-
-        return sketch.extrude(BEAM_THICKNESS)
+        bd = require_build123d("LegoTechnicLLiftarm")
+        profile = bd.Pos(centre_x, centre_y, 0.0) * bd.SlotOverall(
+            length_mm,
+            BEAM_WIDTH,
+            rotation=0.0 if along_x else 90.0,
+        )
+        return Solid.from_native(bd.extrude(profile, amount=BEAM_THICKNESS))
 
     def _build(self) -> Solid:
         """Build the L-liftarm: two arm bodies → union → de-duplicated hole pass → chamfer."""
@@ -219,13 +182,9 @@ class LegoTechnicLLiftarm:
         # for the square cross-section, so cutter_depth == BEAM_WIDTH + 2*overcut.
         overcut = TechnicPinHole._ENTRY_OVERCUT
         cutter_depth = BEAM_THICKNESS + 2 * overcut
-        cutter = (
-            TechnicPinHole.standard(
-                depth=cutter_depth, fit=self.fit, profile=self._profile
-            )
-            .to_cutter()
-            .to_cadquery()
-        )
+        cutter = TechnicPinHole.standard(
+            depth=cutter_depth, fit=self.fit, profile=self._profile
+        ).to_cutter()
 
         for hx, hy in all_holes:
             # Translate so cutter bottom face sits at Z = −overcut, piercing
@@ -234,29 +193,31 @@ class LegoTechnicLLiftarm:
             body = body.cut(placed)
 
         # ── Step 4: Lead-in chamfer at every counterbore-rim edge ────────────
+        bd = require_build123d("LegoTechnicLLiftarm")
         chamfer_selector = _HoleMouthSelector(
             target_radius=TechnicPinHole.DEFAULT_CB_DIAMETER / 2,  # 3.1 mm
             target_z_abs_from_mid=BEAM_THICKNESS / 2,              # 3.9 mm
         )
         total_holes = len(all_holes)
         expected_edges = 2 * total_holes  # one rim circle per hole per Z face
-        got_edges = len(body.edges(chamfer_selector).vals())
+        body_bd = bd.Solid(body.to_ocp())
+        chamfer_edges = chamfer_selector.filter(body_bd.edges())
+        got_edges = len(chamfer_edges)
         assert got_edges == expected_edges, (
             f"Expected {expected_edges} chamfer-rim edges for {total_holes} holes, "
             f"got {got_edges}.  Likely cause: cutter translation-Z sign wrong "
             f"(0 edges → cutters landed outside body) or selector predicate drifted."
         )
-        body = body.edges(chamfer_selector).chamfer(LEAD_IN)
+        body = Solid.from_native(body_bd.chamfer(LEAD_IN, None, chamfer_edges))
 
         # ── Step 5: Single-solid topological guard ────────────────────────────
-        solid_count = len(body.solids().vals())
-        assert solid_count == 1, (
-            f"Expected single solid after L-liftarm union+cut, got {solid_count}.  "
+        assert body.solid_count == 1, (
+            f"Expected single solid after L-liftarm union+cut, got {body.solid_count}.  "
             f"Likely cause: arm overlap region did not merge (check STUD_PITCH/2 "
             f"vs BEAM_END_RADIUS corner geometry) or a cut produced a wafer."
         )
 
-        return Solid.from_native(body)
+        return body
 
     @property
     def solid(self) -> Solid:

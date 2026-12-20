@@ -16,9 +16,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Callable, Sequence
 
-import cadquery as cq
-
-from vibe_cading.cq_utils import engraved_labels
+from vibe_cading._b123d_utils import engraved_labels_b123d, require_build123d
 from vibe_cading.geometry import Solid
 
 _OVERCUT: float = 1.0            # waste-side boolean overcut (mm)
@@ -37,7 +35,7 @@ class _CalibrationBand:
     needs_3dp: bool
     build_fn: Callable[
         [float, float, float],
-        tuple[list[cq.Workplane], list[tuple[str, tuple[float, float, float]]]],
+        tuple[list[Solid], list[tuple[str, tuple[float, float, float]]]],
     ]
 
 
@@ -110,17 +108,17 @@ def _build_fused_block(
     label_kind: str,
 ) -> tuple[float, float, Solid]:
     """Build one monolithic ``Z = 0`` block fusing all *bands* top-to-bottom."""
+    bd = require_build123d("_build_fused_block")
+    align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
     width, length = _envelope_for_bands(bands)
 
-    base = (
-        cq.Workplane("XY")
-        .rect(width, length)
-        .extrude(depth)
-        .edges("|Z")
-        .chamfer(_CORNER_CHAMFER)
+    base_shape = bd.Box(width, length, depth, align=align_min)
+    base_shape = base_shape.chamfer(
+        _CORNER_CHAMFER, None, base_shape.edges().filter_by(bd.Axis.Z)
     )
+    base = Solid.from_native(base_shape)
 
-    cutters: list[cq.Workplane] = []
+    cutters: list[Solid] = []
     label_specs: list[tuple[str, tuple[float, float, float]]] = []
     cursor_y = length / 2.0 - _MARGIN_Y
 
@@ -141,7 +139,7 @@ def _build_fused_block(
     effective_fontsize = (
         min(label_fontsize, _LABEL_FONTSIZE_3DP_CAP) if any_3dp else label_fontsize
     )
-    engraving = engraved_labels(
+    engraving = engraved_labels_b123d(
         label_specs,
         fontsize=effective_fontsize,
         depth=engrave_depth,
@@ -151,8 +149,7 @@ def _build_fused_block(
     if engraving is not None:
         base = base.cut(engraving)
 
-    result = Solid.from_native(base)
-    assert result.solid_count == 1, (
-        f"Expected single solid, got {result.solid_count}"
+    assert base.solid_count == 1, (
+        f"Expected single solid, got {base.solid_count}"
     )
-    return width, length, result
+    return width, length, base
