@@ -34,29 +34,26 @@ def _unique_hole_centres(part: Solid) -> list[tuple[float, float]]:
     cylinder faces per hole (bore + counterbores) all share the same (cx, cy)
     axis centre and collapse to one entry.
     """
-    # OCP is the OCCT wrapper used by cadquery (import path is OCP.*, not OCC.*).
-    from OCP.BRep import BRep_Tool
-    from OCP.GeomAdaptor import GeomAdaptor_Surface
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
     from OCP.GeomAbs import GeomAbs_Cylinder
+    from OCP.TopAbs import TopAbs_FACE
+    from OCP.TopExp import TopExp_Explorer
+    from OCP.TopoDS import TopoDS
 
     max_r = BEAM_END_RADIUS - 0.1  # < 3.9 mm; excludes end-cap arc cylinders
     centres: dict[tuple[float, float], None] = {}
-    for face in part.to_cadquery().faces().vals():
-        try:
-            if face.geomType() != "CYLINDER":
-                continue
-            surf = BRep_Tool.Surface_s(face.wrapped)
-            adaptor = GeomAdaptor_Surface(surf)
-            if adaptor.GetType() != GeomAbs_Cylinder:
-                continue
-            r = adaptor.Cylinder().Radius()
-            if r >= max_r:
-                continue  # skip end-cap arc cylinders (r = BEAM_END_RADIUS = 3.9)
-            cx = round(face.Center().x, 2)
-            cy = round(face.Center().y, 2)
-            centres[(cx, cy)] = None
-        except Exception:
+    exp = TopExp_Explorer(part.to_ocp(), TopAbs_FACE)
+    while exp.More():
+        face = TopoDS.Face_s(exp.Current())
+        exp.Next()
+        adaptor = BRepAdaptor_Surface(face)
+        if adaptor.GetType() != GeomAbs_Cylinder:
             continue
+        cyl = adaptor.Cylinder()
+        if cyl.Radius() >= max_r:
+            continue  # skip end-cap arc cylinders (r = BEAM_END_RADIUS = 3.9)
+        loc = cyl.Location()
+        centres[(round(loc.X(), 2), round(loc.Y(), 2))] = None
     return list(centres.keys())
 
 

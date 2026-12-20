@@ -4,9 +4,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-import cadquery as cq
-
-from vibe_cading.cq_utils import axle_cross_section
+from vibe_cading._b123d_utils import axle_cross_section_b123d, require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.lego.constants import (
     AXLE_HOLE_ARM_WIDTH,
@@ -148,30 +146,34 @@ class TechnicAxleHole:
 
     def _build(self) -> Solid:
         """Build the + cross solid using the axle hole dimensions."""
+        bd = require_build123d("TechnicAxleHole")
         tip = self.TIP_TO_TIP
         arm = self.ARM_WIDTH
         half_arm = arm / 2
 
-        # Curved-tip + cross: cylinder ∩ cross mask.  Shared construction —
-        # see vibe_cading.cq_utils.axle_cross_section.
-        cross = axle_cross_section(tip, arm, self.depth)
+        # Curved-tip + cross: cylinder ∩ cross mask.
+        cross = axle_cross_section_b123d(tip, arm, self.depth)
 
         # Fillet the 4 inner concave corners first (larger radius).
         # These sit at (±half_arm, ±half_arm) in XY — select via a tight
         # central box that excludes the outer junction edges.
         if self.concave_radius > 0:
             eps = 0.01
-            inner_sel = cq.selectors.BoxSelector(
-                (-half_arm - eps, -half_arm - eps, -eps),
-                (half_arm + eps, half_arm + eps, self.depth + eps),
-            )
-            cross = cross.edges(inner_sel).fillet(self.concave_radius)
+            inner_edges = [
+                e
+                for e in cross.edges().filter_by(bd.Axis.Z)
+                if abs(e.center().X) <= half_arm + eps
+                and abs(e.center().Y) <= half_arm + eps
+            ]
+            cross = cross.fillet(self.concave_radius, inner_edges)
 
         # Fillet the remaining outer convex junction edges.
         # After the concave fillet above the only remaining |Z edges are
         # the 8 outer junctions where cylinder arc meets flat arm side.
         if self.convex_radius > 0:
-            cross = cross.edges("|Z").fillet(self.convex_radius)
+            cross = cross.fillet(
+                self.convex_radius, cross.edges().filter_by(bd.Axis.Z)
+            )
 
         return Solid.from_native(cross)
 
@@ -198,8 +200,12 @@ class TechnicAxleHole:
     @classmethod
     def demo(cls, **kwargs) -> list[AssemblyPiece]:
         """Show a depth-8 axle hole cut into a small Ø8 cylinder."""
+        bd = require_build123d("TechnicAxleHole.demo")
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         depth = 8.0
         hole_cutter = cls(depth=depth).to_cutter()
-        main_body = cq.Workplane("XY").circle(8.0 / 2).extrude(depth)
-        part = main_body.cut(hole_cutter.to_cadquery())
-        return [(Solid.from_native(part), "TechnicAxleHole demo", "tan")]
+        main_body = Solid.from_native(
+            bd.Cylinder(radius=8.0 / 2.0, height=depth, align=align_min)
+        )
+        part = main_body.cut(hole_cutter)
+        return [(part, "TechnicAxleHole demo", "tan")]

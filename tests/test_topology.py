@@ -126,12 +126,12 @@ _LEGACY_TARGETS: tuple[tuple[str, dict[str, Any], str], ...] = (
     (
         "vibe_cading.lego.technic_beam.LegoTechnicBeam",
         {"length_in_studs": 5},
-        "cadquery",
+        "build123d",
     ),
     (
         "vibe_cading.lego.technic_beam_perp.PerpendicularHolesLiftarm",
         {"num_holes": 5},
-        "cadquery",
+        "build123d",
     ),
     (
         "vibe_cading.mechanical.hinge.PrintInPlaceHinge",

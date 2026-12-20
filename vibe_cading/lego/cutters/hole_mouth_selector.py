@@ -4,12 +4,11 @@
 
 from typing import Literal
 
-import cadquery as cq
-
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.lego.constants import BEAM_THICKNESS, BEAM_WIDTH
 
 
-class _HoleMouthSelector(cq.Selector):
+class _HoleMouthSelector:
     """Pick the counterbore-rim circle edges at hole entries for chamfer operations.
 
     Supports two axis discriminators via the ``axis`` keyword:
@@ -83,13 +82,15 @@ class _HoleMouthSelector(cq.Selector):
         self.axis = axis
 
     def filter(self, edges):
+        bd = require_build123d("_HoleMouthSelector")
         kept = []
         for e in edges:
             try:
-                if e.geomType() != "CIRCLE":
+                if e.geom_type != bd.GeomType.CIRCLE:
                     continue
-                if abs(e.radius() - self.target_radius) >= self.tol:
+                if abs(e.radius - self.target_radius) >= self.tol:
                     continue
+                c = e.arc_center
                 if self.axis == "z":
                     # ── Z-axis holes (main): top/bottom flat faces ───────────
                     # Fold through the mid-plane Z=BEAM_THICKNESS/2 so the top face
@@ -97,7 +98,7 @@ class _HoleMouthSelector(cq.Selector):
                     # |center.z - BEAM_THICKNESS/2| ≈ BEAM_THICKNESS/2 threshold.
                     # NO Y-centreline guard — LegoTechnicLLiftarm's rims sit at
                     # non-zero Y (≈ -4…-36 mm) and must not be rejected.
-                    if abs(abs(e.Center().z - BEAM_THICKNESS / 2) - self.target_z_abs_from_mid) >= self.tol:
+                    if abs(abs(c.Z - BEAM_THICKNESS / 2) - self.target_z_abs_from_mid) >= self.tol:
                         continue
                 else:
                     # ── Y-axis holes (perp): narrow ±Y side faces ────────────
@@ -110,11 +111,11 @@ class _HoleMouthSelector(cq.Selector):
                     # predicate alone separates face-entry rims from interior
                     # counterbore-floor circles at |center.y| ≈ 2.9 mm), and it would
                     # INCORRECTLY REJECT the legitimate n=1 end-cap-clipped rims.
-                    if abs(abs(e.Center().y) - BEAM_WIDTH / 2) >= self.tol:
+                    if abs(abs(c.Y) - BEAM_WIDTH / 2) >= self.tol:
                         continue
                 kept.append(e)
             except Exception:
-                # geomType()/radius()/Center() may raise on non-circular edge types;
+                # geom_type/radius/arc_center may fail on non-circular edge types;
                 # treat any failure as "not a hole-mouth edge" and skip.
                 continue
         return kept

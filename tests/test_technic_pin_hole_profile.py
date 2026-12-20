@@ -125,10 +125,14 @@ def test_pin_hole_standard_forwards_profile() -> None:
 
 def _rim_radius_at(cutter: TechnicPinHole, z: float) -> float:
     """Outer radius of the cutter solid at height ``z``."""
-    import cadquery as cq
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+    from OCP.gp import gp_Pnt
 
-    slab = Solid.from_native(
-        cq.Workplane("XY").box(40.0, 40.0, 0.02).translate((0.0, 0.0, z))
+    slab = Solid(
+        BRepPrimAPI_MakeBox(
+            gp_Pnt(-20.0, -20.0, z - 0.01),
+            gp_Pnt(20.0, 20.0, z + 0.01),
+        ).Shape()
     )
     sl = cutter.to_cutter().intersect(slab)
     return sl.bounding_box().xlen / 2.0

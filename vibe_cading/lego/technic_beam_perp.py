@@ -12,8 +12,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-import cadquery as cq
-
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.lego.constants import (
     BEAM_THICKNESS,
@@ -36,7 +35,7 @@ from vibe_cading.protocols import AssemblyPiece
 _MINIMUM_WALL_MM: float = 0.8
 
 
-class _MainAxisChamferSelector(cq.Selector):
+class _MainAxisChamferSelector:
     """Local selector for main-hole (Z-face) chamfer rims at an arbitrary thickness.
 
     The shared :class:`~vibe_cading.lego.cutters.hole_mouth_selector._HoleMouthSelector`
@@ -65,18 +64,19 @@ class _MainAxisChamferSelector(cq.Selector):
         self.tol = tol
 
     def filter(self, edges):
+        bd = require_build123d("_MainAxisChamferSelector")
         kept = []
         for e in edges:
             try:
-                if e.geomType() != "CIRCLE":
+                if e.geom_type != bd.GeomType.CIRCLE:
                     continue
-                if abs(e.radius() - self.target_radius) >= self.tol:
+                if abs(e.radius - self.target_radius) >= self.tol:
                     continue
-                z = e.Center().z
+                z = e.arc_center.Z
                 if abs(z) < self.tol or abs(z - self.thickness) < self.tol:
                     kept.append(e)
             except Exception:
-                # geomType()/radius()/Center() may raise on non-circular edge
+                # geom_type/radius/arc_center may fail on non-circular edge
                 # types; treat any failure as "not a hole-mouth edge" and skip.
                 continue
         return kept
@@ -258,13 +258,9 @@ class PerpendicularHolesLiftarm:
         # uncut).  See test_thickness_override_main_holes_break_through for the
         # durable regression guard.
         cutter_depth_main = thickness + 2 * TechnicPinHole._ENTRY_OVERCUT
-        main_cutter = (
-            TechnicPinHole.standard(
-                depth=cutter_depth_main, fit=self.fit, profile=self.profile
-            )
-            .to_cutter()
-            .to_cadquery()
-        )
+        main_cutter = TechnicPinHole.standard(
+            depth=cutter_depth_main, fit=self.fit, profile=self.profile
+        ).to_cutter()
 
         for i, axis in enumerate(hole_axes):
             if axis == "main":
@@ -272,36 +268,14 @@ class PerpendicularHolesLiftarm:
                 placed = main_cutter.translate((x_i, 0.0, -TechnicPinHole._ENTRY_OVERCUT))
                 body = body.cut(placed)
 
-        # ── Step 3: perpendicular holes (±Y bore, through narrow side faces) ─
-        # The cutter starts as a standard +Z TechnicPinHole, then:
-        #   1. Rotated -90° about the X-axis → bore axis flips from +Z to +Y.
-        #      Sign choice: rotate(..., (1,0,0), -90) maps (0,0,1) → (0,1,0),
-        #      i.e. the native +Z bore becomes +Y.  A +90° rotation would map
-        #      to -Y and would require the opposite translation sign.
-        #   2. Translated to (x_i, -BEAM_WIDTH/2 - _ENTRY_OVERCUT, thickness/2)
-        #      so the bore entry face starts _ENTRY_OVERCUT past the -Y side face
-        #      and the bore terminates _ENTRY_OVERCUT past the +Y side face,
-        #      centred at mid-height (Z = thickness/2).
-        # Depth = BEAM_WIDTH + 2*_ENTRY_OVERCUT so the cutter spans the full
-        # ±Y side-face extent with strictly positive overcut on BOTH ends (FR 9, 10).
-        #
-        # NB (TL round, 2026-08-19 — the other half of the crossed-constant bug):
-        # the perp bore runs through `BEAM_WIDTH` (the beam's Y-extent), NOT
-        # `BEAM_THICKNESS` — a prior version of this line read
-        # `cutter_depth_perp = BEAM_THICKNESS + 2*_ENTRY_OVERCUT`, latent for the
-        # same reason as the main-side crossing above (harmless over-shoot, not
-        # a blind hole, since BEAM_WIDTH never varies per-instance — but crossed
-        # nonetheless, and left crossed would silently misdescribe the geometry
-        # if BEAM_WIDTH itself is ever parametrised).
         cutter_depth_perp = BEAM_WIDTH + 2 * TechnicPinHole._ENTRY_OVERCUT
         perp_cutter = (
             TechnicPinHole.standard(
                 depth=cutter_depth_perp, fit=self.fit, profile=self.profile
             )
             .to_cutter()
-            .to_cadquery()
-            # -90° about X: native +Z bore → +Y bore (see rotation-sign comment above)
-            .rotate((0, 0, 0), (1, 0, 0), -90)
+            # -90° about X: native +Z bore → +Y bore
+            .rotate("X", -90.0)
         )
 
         for i, axis in enumerate(hole_axes):
@@ -316,30 +290,23 @@ class PerpendicularHolesLiftarm:
                 body = body.cut(placed)
 
         # ── Step 4a: lead-in chamfer — main-hole rims (Z-face counterbore edges) ─
-        # Two sequential chamfer passes are MANDATORY (OQ-5 / OCCT homogeneity):
-        # mixing edge families (Z-face rims + Y-face rims) in a single .chamfer()
-        # call causes "BRep_API: command not done".  Each pass selects only its own
-        # family of edges for a homogeneous edge set.
-        #
-        # Uses the file-local _MainAxisChamferSelector (not the shared
-        # _HoleMouthSelector's axis="z" branch) because that shared selector
-        # folds around the fixed module constant BEAM_THICKNESS/2, which is
-        # only correct when thickness == BEAM_THICKNESS — see the selector's
-        # own docstring above for the full rationale.
+        bd = require_build123d("PerpendicularHolesLiftarm")
         n_main = hole_axes.count("main")
         if n_main > 0:
             main_sel = _MainAxisChamferSelector(
                 target_radius=TechnicPinHole.DEFAULT_CB_DIAMETER / 2,  # 3.1 mm
                 thickness=thickness,
             )
-            got_main = len(body.edges(main_sel).vals())
+            body_bd = bd.Solid(body.to_ocp())
+            main_edges = main_sel.filter(body_bd.edges())
+            got_main = len(main_edges)
             assert got_main == 2 * n_main, (
                 f"Expected {2 * n_main} main-hole chamfer edges "
                 f"(2 per main hole × {n_main} main holes), got {got_main}.  "
                 f"Likely cause: main cutter Z-translation sign wrong (0 edges) "
                 f"or selector radius/z tolerance drifted."
             )
-            body = body.edges(main_sel).chamfer(LEAD_IN)
+            body = Solid.from_native(body_bd.chamfer(LEAD_IN, None, main_edges))
 
         # ── Step 4b: lead-in chamfer — perp-hole rims (Y-face counterbore edges) ─
         n_perp = hole_axes.count("perp")
@@ -348,18 +315,9 @@ class PerpendicularHolesLiftarm:
                 target_radius=TechnicPinHole.DEFAULT_CB_DIAMETER / 2,  # 3.1 mm
                 axis="y",
             )
-            got_perp = len(body.edges(perp_sel).vals())
-            # Exact assertion for the non-degenerate case (num_holes > 1 OR any
-            # mix with n_perp ≥ 2): each perp hole contributes exactly 2 face-entry
-            # rim circles (one per ±Y face), so got_perp must equal exactly 2*n_perp.
-            #
-            # Exception — num_holes=1 all-perp: the single Ø6.2 counterbore at x=4 mm
-            # clips both rounded end-caps of the 8 mm beam, splitting each rim into two
-            # arcs at Z≈0.8 mm and Z≈7.0 mm.  This yields 4 edges (2 per ±Y face)
-            # instead of the normally-expected 2, so for this one degenerate configuration
-            # n_perp=1 the count is 4 = 2*2*n_perp.  The upper bound 4*n_perp handles
-            # this without masking gross over-selection (> 4 edges per perp hole has no
-            # known geometric cause and indicates a selector regression).
+            body_bd = bd.Solid(body.to_ocp())
+            perp_edges = perp_sel.filter(body_bd.edges())
+            got_perp = len(perp_edges)
             if self.num_holes == 1:
                 # Degenerate: single all-perp hole may clip end-caps → 2..4 edges.
                 assert 2 * n_perp <= got_perp <= 4 * n_perp, (
@@ -376,17 +334,16 @@ class PerpendicularHolesLiftarm:
                     f"selector radius/y-face tolerance drifted, or over-selection "
                     f"(interior floor circles at |y|≈2.9 mm leaking through)."
                 )
-            body = body.edges(perp_sel).chamfer(LEAD_IN)
+            body = Solid.from_native(body_bd.chamfer(LEAD_IN, None, perp_edges))
 
         # ── Step 5: single-solid topology guard (FR 22, AC-1) ───────────────
-        solid_count = len(body.solids().vals())
-        assert solid_count == 1, (
-            f"Expected single solid, got {solid_count}.  Likely cause: a cutter "
+        assert body.solid_count == 1, (
+            f"Expected single solid, got {body.solid_count}.  Likely cause: a cutter "
             f"left a disconnected wafer, or the body sketch produced disconnected "
             f"faces."
         )
 
-        return Solid.from_native(body)
+        return body
 
     @property
     def solid(self) -> Solid:

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-pytest.importorskip("cadquery")
+pytest.importorskip("build123d")
 
 from vibe_cading.geometry import Solid  # noqa: E402
 from vibe_cading.mechanical.calibration import (  # noqa: E402

@@ -4,9 +4,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-import cadquery as cq
-
-from vibe_cading.cq_utils import cylinder
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.lego.constants import PIN_HOLE_DIAMETER
 from vibe_cading.print_settings import ProfileSpec, resolve_profile
@@ -207,26 +205,41 @@ class TechnicPinHole:
         # Standard bore strictly bounded to the requested depth.
         # We use a small overcut at the bottom (Z=0) so it cuts cleanly
         # when placed flush against a face, but it ends exactly at self.depth.
+        bd = require_build123d("TechnicPinHole")
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         overcut = self._ENTRY_OVERCUT
-        bore = cylinder(self.diameter / 2, self.depth + overcut, center=(0, 0, -overcut))
+        bore = Solid.from_native(
+            bd.Pos(0.0, 0.0, -overcut)
+            * bd.Cylinder(
+                radius=self.diameter / 2.0,
+                height=self.depth + overcut,
+                align=align_min,
+            )
+        )
 
         if self.counterbore_depth > 0 and self.counterbore_ends != "none":
-            cb_bottom = cylinder(
-                self.counterbore_diameter / 2,
-                self.counterbore_depth + overcut,
-                center=(0, 0, -overcut)
+            cb_bottom = Solid.from_native(
+                bd.Pos(0.0, 0.0, -overcut)
+                * bd.Cylinder(
+                    radius=self.counterbore_diameter / 2.0,
+                    height=self.counterbore_depth + overcut,
+                    align=align_min,
+                )
             )
             bore = bore.union(cb_bottom)
             if self.counterbore_ends == "both":
                 # Top counterbore stops exactly at self.depth, forming the blind cavity
-                cb_top = cylinder(
-                    self.counterbore_diameter / 2,
-                    self.counterbore_depth,
-                    center=(0, 0, self.depth - self.counterbore_depth),
+                cb_top = Solid.from_native(
+                    bd.Pos(0.0, 0.0, self.depth - self.counterbore_depth)
+                    * bd.Cylinder(
+                        radius=self.counterbore_diameter / 2.0,
+                        height=self.counterbore_depth,
+                        align=align_min,
+                    )
                 )
                 bore = bore.union(cb_top)
 
-        return Solid.from_native(bore)
+        return bore
 
     def to_cutter(self, profile: ProfileSpec = None) -> Solid:
         """Return the cutter solid for boolean subtraction.
@@ -249,8 +262,12 @@ class TechnicPinHole:
     @classmethod
     def demo(cls, **kwargs) -> list[AssemblyPiece]:
         """Show a depth-8 standard pin hole cut into a small Ø8 cylinder."""
+        bd = require_build123d("TechnicPinHole.demo")
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         depth = 8.0
         hole_cutter = cls.standard(depth=depth).to_cutter()
-        main_body = cq.Workplane("XY").circle(8.0 / 2).extrude(depth)
-        part = main_body.cut(hole_cutter.to_cadquery())
-        return [(Solid.from_native(part), "TechnicPinHole demo", "tan")]
+        main_body = Solid.from_native(
+            bd.Cylinder(radius=8.0 / 2.0, height=depth, align=align_min)
+        )
+        part = main_body.cut(hole_cutter)
+        return [(part, "TechnicPinHole demo", "tan")]

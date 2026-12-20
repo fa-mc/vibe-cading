@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-import cadquery as cq
-
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.lego.constants import (
     BLOCK_PLAY,
@@ -141,8 +140,8 @@ class LegoBlock:
         return [(i - (n - 1) / 2.0) * STUD_PITCH for i in range(n)]
 
     def _underside_features(
-        self, body: cq.Workplane, cavity_h: float
-    ) -> cq.Workplane:
+        self, body: Solid, cavity_h: float
+    ) -> Solid:
         """Add the underside clutch tubes (hollow cylinders) where they belong.
 
         Clutch tubes sit at the *interior* grid vertices — the midpoints between
@@ -163,41 +162,59 @@ class LegoBlock:
         if not tube_pts:
             return body
 
-        tubes = (
-            cq.Workplane("XY")
-            .pushPoints(tube_pts)
-            .circle(CLUTCH_TUBE_OD / 2)
-            .extrude(cavity_h)
+        bd = require_build123d("LegoBlock")
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
+        tubes = Solid.from_native(
+            bd.Compound(
+                children=[
+                    bd.Pos(tx, ty, 0.0)
+                    * bd.Cylinder(
+                        radius=CLUTCH_TUBE_OD / 2.0,
+                        height=cavity_h,
+                        align=align_min,
+                    )
+                    for tx, ty in tube_pts
+                ]
+            )
         )
         # Profile-driven clutch bore (see __init__): grips a stud from below.
         # Extend the entry below Z=0 by _BORE_ENTRY_OVERCUT so the bore mouth is
         # not coincident with the body bottom face; the terminal stays at cavity_h
         # (blind, closed by the roof — never overcut into the roof). The extra
         # cutter volume sits in empty space below Z=0, so the solid is unchanged.
-        bores = (
-            cq.Workplane("XY")
-            .workplane(offset=-_BORE_ENTRY_OVERCUT)
-            .pushPoints(tube_pts)
-            .circle(self.clutch_bore_diameter / 2)
-            .extrude(cavity_h + _BORE_ENTRY_OVERCUT)
+        bores = Solid.from_native(
+            bd.Compound(
+                children=[
+                    bd.Pos(tx, ty, -_BORE_ENTRY_OVERCUT)
+                    * bd.Cylinder(
+                        radius=self.clutch_bore_diameter / 2.0,
+                        height=cavity_h + _BORE_ENTRY_OVERCUT,
+                        align=align_min,
+                    )
+                    for tx, ty in tube_pts
+                ]
+            )
         )
         return body.union(tubes).cut(bores)
 
     def _build(self) -> Solid:
         """Body box → hollow underside → clutch tubes → optional studs."""
+        bd = require_build123d("LegoBlock")
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         cavity_h = self.height - BLOCK_ROOF  # always > 0 (min height 3.2 > roof 1.0)
 
         # Outer body: bottom rim at Z=0, centred in XY.
-        body = cq.Workplane("XY").box(
-            self.footprint_x, self.footprint_y, self.height,
-            centered=(True, True, False),
+        body = Solid.from_native(
+            bd.Box(self.footprint_x, self.footprint_y, self.height, align=align_min)
         )
         # Hollow the underside, leaving BLOCK_WALL walls and a BLOCK_ROOF top.
-        cavity = cq.Workplane("XY").box(
-            self.footprint_x - 2 * BLOCK_WALL,
-            self.footprint_y - 2 * BLOCK_WALL,
-            cavity_h,
-            centered=(True, True, False),
+        cavity = Solid.from_native(
+            bd.Box(
+                self.footprint_x - 2 * BLOCK_WALL,
+                self.footprint_y - 2 * BLOCK_WALL,
+                cavity_h,
+                align=align_min,
+            )
         )
         body = body.cut(cavity)
 
@@ -209,23 +226,28 @@ class LegoBlock:
                 for x in self._grid_centres(self.studs_x)
                 for y in self._grid_centres(self.studs_y)
             ]
-            studs = (
-                cq.Workplane("XY")
-                .workplane(offset=self.height)
-                .pushPoints(stud_pts)
-                .circle(STUD_DIAMETER / 2)
-                .extrude(STUD_HEIGHT)
+            studs = Solid.from_native(
+                bd.Compound(
+                    children=[
+                        bd.Pos(sx, sy, self.height)
+                        * bd.Cylinder(
+                            radius=STUD_DIAMETER / 2.0,
+                            height=STUD_HEIGHT,
+                            align=align_min,
+                        )
+                        for sx, sy in stud_pts
+                    ]
+                )
             )
             body = body.union(studs)
 
         # Single-solid topological guard (project invariant).
-        solid_count = len(body.solids().vals())
-        assert solid_count == 1, (
-            f"Expected single solid, got {solid_count} for "
+        assert body.solid_count == 1, (
+            f"Expected single solid, got {body.solid_count} for "
             f"{self.studs_x}x{self.studs_y} plates={self.plates} "
             f"studded={self.studded}."
         )
-        return Solid.from_native(body)
+        return body
 
     @property
     def solid(self) -> Solid:

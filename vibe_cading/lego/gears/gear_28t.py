@@ -4,8 +4,7 @@
 
 from __future__ import annotations
 
-import cadquery as cq
-
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.lego.cutters.technic_axle_hole import TechnicAxleHole
 from vibe_cading.mechanical.gears import SpurGear
@@ -33,9 +32,12 @@ class LegoGear28T:
             bore=None  # We will cut a specific axle hole
         )
 
+        bd = require_build123d("LegoGear28T")
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
+
         # Center the gear at Z = 0 over its thickness for symmetry or keep its base at Z=0.
         # SpurGear extrudes from Z=0 to Z=face_width.
-        res = gear.solid.to_cadquery()
+        res = gear.solid
 
         # Add TechnicAxleHole cutter
         # We need the cutter hole to go all the way through, meaning its depth needs to be face_width + some margin.
@@ -43,7 +45,6 @@ class LegoGear28T:
             TechnicAxleHole(depth=self.face_width + 1.0)
             .to_cutter()
             .translate((0.0, 0.0, -0.5))
-            .to_cadquery()
         )
 
         res = res.cut(axle_cutter)
@@ -58,10 +59,17 @@ class LegoGear28T:
         # Cut 4 pin holes at X/Y grid positions to be compatible with other lego.
         # If it's a 28T gear, pitch radius is 14mm. So grid points at ±8,0 and 0,±8 work nicely.
         for dx, dy in [(8, 0), (-8, 0), (0, 8), (0, -8)]:
-            cutter = cq.Workplane("XY").center(dx, dy).circle(pin_hole_dia / 2).extrude(self.face_width + 1.0).translate((0, 0, -0.5))
+            cutter = Solid.from_native(
+                bd.Pos(dx, dy, -0.5)
+                * bd.Cylinder(
+                    radius=pin_hole_dia / 2.0,
+                    height=self.face_width + 1.0,
+                    align=align_min,
+                )
+            )
             res = res.cut(cutter)
 
-        return Solid.from_native(res)
+        return res
 
     @property
     def solid(self) -> Solid:

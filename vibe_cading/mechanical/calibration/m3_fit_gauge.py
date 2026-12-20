@@ -12,8 +12,7 @@ from __future__ import annotations
 
 from typing import Sequence
 
-import cadquery as cq
-
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.mechanical.calibration._layout import (
     _MARGIN_X,
@@ -202,18 +201,25 @@ class M3FitGauge:
                 *,
                 _dias: tuple[float, ...] = row_dias,
             ) -> tuple[
-                list[cq.Workplane], list[tuple[str, tuple[float, float, float]]]
+                list[Solid], list[tuple[str, tuple[float, float, float]]]
             ]:
+                bd = require_build123d("M3FitGauge")
+                align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
                 y_hole = band_cy - 2.8
                 y_lbl = band_cy + 3.2
                 label_z = depth - engrave_depth / 2.0
-                cutters: list[cq.Workplane] = []
+                cutters: list[Solid] = []
                 specs: list[tuple[str, tuple[float, float, float]]] = []
                 for x, dia in zip(_row_x_coords(len(_dias), self.radial_pitch), _dias):
                     cutters.append(
-                        cq.Workplane("XY", origin=(x, y_hole, -_OVERCUT))
-                        .circle(dia / 2.0)
-                        .extrude(depth + 2.0 * _OVERCUT)
+                        Solid.from_native(
+                            bd.Pos(x, y_hole, -_OVERCUT)
+                            * bd.Cylinder(
+                                radius=dia / 2.0,
+                                height=depth + 2.0 * _OVERCUT,
+                                align=align_min,
+                            )
+                        )
                     )
                     specs.append(
                         (_format_sweep_value(dia, radial_3dp), (x, y_lbl, label_z))
@@ -241,27 +247,39 @@ class M3FitGauge:
         def _build_axial_row(
             band_cy: float, depth: float, engrave_depth: float
         ) -> tuple[
-            list[cq.Workplane], list[tuple[str, tuple[float, float, float]]]
+            list[Solid], list[tuple[str, tuple[float, float, float]]]
         ]:
+            bd = require_build123d("M3FitGauge")
+            align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
             y_hole = band_cy + 2.2
             y_lbl = band_cy - 5.2
             label_z = depth - engrave_depth / 2.0
-            cutters: list[cq.Workplane] = []
+            cutters: list[Solid] = []
             specs: list[tuple[str, tuple[float, float, float]]] = [
                 ("Z+", (axial_hdr_x, y_hole, label_z))
             ]
             for x, ax in zip(axial_xs, self.axial_offsets):
                 cutters.append(
-                    cq.Workplane("XY", origin=(x, y_hole, -_OVERCUT))
-                    .circle(self._shaft_bore_dia / 2.0)
-                    .extrude(depth + 2.0 * _OVERCUT)
+                    Solid.from_native(
+                        bd.Pos(x, y_hole, -_OVERCUT)
+                        * bd.Cylinder(
+                            radius=self._shaft_bore_dia / 2.0,
+                            height=depth + 2.0 * _OVERCUT,
+                            align=align_min,
+                        )
+                    )
                 )
                 recess_depth = M3_SHCS_HEAD_H + ax
                 floor_z = depth - recess_depth
                 cutters.append(
-                    cq.Workplane("XY", origin=(x, y_hole, floor_z))
-                    .circle(self._head_bore_dia / 2.0)
-                    .extrude(recess_depth + _OVERCUT)
+                    Solid.from_native(
+                        bd.Pos(x, y_hole, floor_z)
+                        * bd.Cylinder(
+                            radius=self._head_bore_dia / 2.0,
+                            height=recess_depth + _OVERCUT,
+                            align=align_min,
+                        )
+                    )
                 )
                 specs.append(
                     (_format_sweep_value(ax, axial_3dp), (x, y_lbl, label_z))

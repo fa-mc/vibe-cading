@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from typing import Protocol, Sequence, runtime_checkable
 
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.mechanical.calibration._layout import (
     _CalibrationBand,
@@ -250,6 +251,7 @@ class ProfileCalibrationGauge:
     def solid(self) -> Solid:
         """Return the fused monolithic calibration block as a Solid."""
         if self._solid is None:
+            require_build123d("ProfileCalibrationGauge")
             _, _, self._solid = _build_fused_block(
                 self._bands,
                 depth=self.depth,

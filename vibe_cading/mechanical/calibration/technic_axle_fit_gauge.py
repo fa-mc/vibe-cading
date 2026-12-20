@@ -12,8 +12,7 @@ from __future__ import annotations
 
 from typing import Sequence
 
-import cadquery as cq
-
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.lego.constants import AXLE_HOLE_TIP_TO_TIP
 from vibe_cading.lego.cutters.technic_axle_hole import TechnicAxleHole
@@ -132,12 +131,12 @@ class TechnicAxleFitGauge:
         def _build_slot_row(
             band_cy: float, depth: float, engrave_depth: float
         ) -> tuple[
-            list[cq.Workplane], list[tuple[str, tuple[float, float, float]]]
+            list[Solid], list[tuple[str, tuple[float, float, float]]]
         ]:
             y_slot = band_cy + 2.2
             y_lbl = band_cy - 4.8
             label_z = depth - engrave_depth / 2.0
-            cutters: list[cq.Workplane] = []
+            cutters: list[Solid] = []
             specs: list[tuple[str, tuple[float, float, float]]] = [
                 ("S+", (slot_hdr_x, y_slot, label_z))
             ]
@@ -158,7 +157,6 @@ class TechnicAxleFitGauge:
                     )
                     .to_cutter()
                     .translate((x, y_slot, -_OVERCUT))
-                    .to_cadquery()
                 )
                 cutters.append(cross)
                 specs.append(
@@ -179,6 +177,7 @@ class TechnicAxleFitGauge:
     def solid(self) -> Solid:
         """Return the standalone Technic cross-slot gauge block as a Solid."""
         if self._solid is None:
+            require_build123d("TechnicAxleFitGauge")
             _, _, self._solid = _build_fused_block(
                 self.calibration_bands(),
                 depth=self.depth,

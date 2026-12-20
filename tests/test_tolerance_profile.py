@@ -682,7 +682,7 @@ def test_resolve_profile_variants(monkeypatch):
 
 def test_profile_calibration_gauge_loads_cleanly():
     """Smoke test: composable ProfileCalibrationGauge constructs without error."""
-    pytest.importorskip("cadquery")
+    pytest.importorskip("build123d")
     from vibe_cading.mechanical.calibration import ProfileCalibrationGauge
 
     gauge = ProfileCalibrationGauge(labels=False)
