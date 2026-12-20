@@ -142,7 +142,7 @@ _LEGACY_TARGETS: tuple[tuple[str, dict[str, Any], str], ...] = (
             "thickness": 4.0,
             "knuckle_diameter": 10.0,
         },
-        "cadquery",
+        "build123d",
     ),
 )
 

@@ -42,8 +42,7 @@ from __future__ import annotations
 import math
 import warnings
 
-import cadquery as cq
-
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.protocols import AssemblyPiece
 
@@ -58,7 +57,7 @@ class BevelGear(Gear):
     (:meth:`Gear.gear_blank_with_teeth_2d`) and bore-cutter logic.  The only
     bevel-specific construction is the conical loft: a heel toothed section
     at ``Z = 0`` lofted to a uniformly-scaled toe section at ``Z = _axial_height``
-    via :meth:`cq.Solid.makeLoft(..., ruled=True)`.
+    via :meth:`build123d.Solid.make_loft(..., ruled=True)`.
 
     **Simplification disclosure (T1 / T2 / R4):**
     The tooth profile is arrayed using the **real tooth count z**, not the
@@ -218,12 +217,15 @@ class BevelGear(Gear):
         # Exposed so contributors understand the conservative-safe undercut floor.
         self.virtual_teeth: float = self.teeth / math.cos(delta)
 
-        # Build the solid and cache it.
-        self._solid: Solid = self._build()
+        # Lazily build the solid on first `.solid` access so instantiation
+        # imports zero CAD kernels.
+        self._solid: Solid | None = None
 
     @property
     def solid(self) -> Solid:
         """The backend-neutral solid representing the generated bevel gear."""
+        if self._solid is None:
+            self._solid = self._build()
         return self._solid
 
     def _build(self) -> Solid:
@@ -252,22 +254,20 @@ class BevelGear(Gear):
         s = self._toe_scale
         toe_pts = [(x * s, y * s) for (x, y) in heel_pts]
 
+        bd = require_build123d("BevelGear")
+
         # Step 3: Build closed polygon wires at each Z plane.
-        # IMPORTANT: cq.Wire.makePolygon defaults close=False (open polyline).
-        # We MUST pass close=True for a valid closed section that lofts to a
-        # solid rather than an open shell.  (Design Dev-C2.)
-        heel_wire = cq.Wire.makePolygon(
-            [cq.Vector(x, y, 0.0) for (x, y) in heel_pts],
+        heel_wire = bd.Wire.make_polygon(
+            [(x, y, 0.0) for (x, y) in heel_pts],
             close=True,
         )
-        toe_wire = cq.Wire.makePolygon(
-            [cq.Vector(x, y, self._axial_height) for (x, y) in toe_pts],
+        toe_wire = bd.Wire.make_polygon(
+            [(x, y, self._axial_height) for (x, y) in toe_pts],
             close=True,
         )
 
         # Step 4: Ruled loft — straight ruled faces (geometrically correct for cones).
-        loft_solid = cq.Solid.makeLoft([heel_wire, toe_wire], ruled=True)
-        gear = cq.Workplane("XY").add(loft_solid)
+        gear = Solid.from_native(bd.Solid.make_loft([heel_wire, toe_wire], ruled=True))
 
         # Step 5: Through-bore.
         # Use self._axial_height (= z_toe = face_width·cosδ), NOT self.face_width.
@@ -276,15 +276,15 @@ class BevelGear(Gear):
         # bore_cutter already adds ±overcut at both ends, ensuring clean
         # breakthrough at Z=0 (heel) and Z=_axial_height (toe).
         if self.bore is not None:
-            gear = gear.cut(Gear.bore_cutter(self.bore, self._axial_height).to_cadquery())
+            gear = gear.cut(Gear.bore_cutter(self.bore, self._axial_height))
 
         # Step 6: Topology guard.
-        assert len(gear.solids().vals()) == 1, (
+        assert gear.solid_count == 1, (
             f"BevelGear._build: expected a single contiguous solid, "
-            f"got {len(gear.solids().vals())} pieces. "
+            f"got {gear.solid_count} pieces. "
             "Check the loft wires for open/mismatched profiles."
         )
-        return Solid.from_native(gear)
+        return gear
 
     def mesh_with(
         self,

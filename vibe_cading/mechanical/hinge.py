@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-import cadquery as cq
-
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.print_settings import ProfileSpec, ToleranceProfile, resolve_profile
 from vibe_cading.protocols import AssemblyPiece
@@ -154,9 +153,9 @@ class PrintInPlaceHinge:
 
     def _apply_screw_holes(
         self,
-        leaf: cq.Workplane,
+        leaf: Solid,
         centers: list[tuple[float, float]],
-    ) -> cq.Workplane:
+    ) -> Solid:
         """Cut countersunk M3 flat-head cutter holes into ``leaf`` at ``centers``.
 
         The cutter origin is placed at the plate top face:
@@ -185,9 +184,8 @@ class PrintInPlaceHinge:
             .from_size("M3", length=10.0, head_type="flat")
             .to_cutter(profile=self._profile)
         )
-        cutter_wp = cutter.to_cadquery()
         for (hx, hy) in centers:
-            leaf = leaf.cut(cutter_wp.translate((hx, hy, plate_top_z)))
+            leaf = leaf.cut(cutter.translate((hx, hy, plate_top_z)))
         return leaf
 
     def _get_knuckle_ranges(self, target_parity: int):
@@ -200,146 +198,166 @@ class PrintInPlaceHinge:
             start_y = end_y + self.face_gap
         return ranges
 
-    def _build_pin(self, y_gap: float, dir_y: int) -> cq.Workplane:
+    def _build_pin(self, y_gap: float, dir_y: int) -> Solid:
         """ dir_y is 1 for +Y, -1 for -Y. """
+        bd = require_build123d("PrintInPlaceHinge")
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         pin_h = self.cone_height - self.clearance
         pin_r = self.cone_base_radius - self.clearance
-        
-        pin = (
-            cq.Workplane("XZ")
-            .circle(pin_r)
-            .workplane(offset=pin_h)
-            .circle(0.01)
-            .loft(combine=True)
-            # Extrude backwards to join with main body
-            .union(cq.Workplane("XZ").circle(pin_r).extrude(-self.face_gap))
-        )
-        if dir_y == -1:
-            pin = pin.rotate((0,0,0), (1,0,0), 180)
-            
-        return pin.translate((0, y_gap, 0))
 
-    def _build_socket(self, y_gap: float, dir_y: int) -> cq.Workplane:
+        cone = Solid.from_native(
+            bd.Plane.XZ
+            * bd.Cone(bottom_radius=pin_r, top_radius=0.01, height=pin_h, align=align_min)
+        )
+        back = Solid.from_native(
+            bd.Plane.XZ
+            * bd.Pos(0.0, 0.0, -self.face_gap)
+            * bd.Cylinder(radius=pin_r, height=self.face_gap, align=align_min)
+        )
+        pin = cone.union(back)
+        if dir_y == -1:
+            pin = pin.rotate("X", 180.0)
+        return pin.translate((0.0, y_gap, 0.0))
+
+    def _build_socket(self, y_gap: float, dir_y: int) -> Solid:
         """ dir_y is 1 for +Y, -1 for -Y. """
+        bd = require_build123d("PrintInPlaceHinge")
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         soc_h = self.cone_height
         soc_r = self.cone_base_radius
-        
-        soc = (
-            cq.Workplane("XZ")
-            .circle(soc_r)
-            .workplane(offset=soc_h + 0.1) # tiny overcut at tip
-            .circle(0.01)
-            .loft(combine=True)
-            # Extrude backwards past face level to ensure breaking the outer face
-            .union(cq.Workplane("XZ").circle(soc_r).extrude(-self.face_gap))
+
+        cone = Solid.from_native(
+            bd.Plane.XZ
+            * bd.Cone(
+                bottom_radius=soc_r,
+                top_radius=0.01,
+                height=soc_h + 0.1,  # tiny overcut at tip
+                align=align_min,
+            )
         )
+        back = Solid.from_native(
+            bd.Plane.XZ
+            * bd.Pos(0.0, 0.0, -self.face_gap)
+            * bd.Cylinder(radius=soc_r, height=self.face_gap, align=align_min)
+        )
+        soc = cone.union(back)
         if dir_y == -1:
-            soc = soc.rotate((0,0,0), (1,0,0), 180)
-            
-        return soc.translate((0, y_gap, 0))
+            soc = soc.rotate("X", 180.0)
+        return soc.translate((0.0, y_gap, 0.0))
 
     def _build_leaf_a(self) -> Solid:
         """Leaf A (+X). Knuckles with even indices (0, 2, 4...)"""
-        plate = (
-            cq.Workplane("XY")
-            .center(self.leaf_a_length / 2, 0)
-            .box(self.leaf_a_length, self.leaf_a_width, self.thickness)
+        bd = require_build123d("PrintInPlaceHinge")
+        plate = Solid.from_native(
+            bd.Pos(
+                self.leaf_a_length / 2.0,
+                0.0,
+                (self.thickness - self.knuckle_diameter) / 2.0,
+            )
+            * bd.Box(self.leaf_a_length, self.leaf_a_width, self.thickness)
         )
-        plate = plate.translate((0, 0, (self.thickness - self.knuckle_diameter) / 2))
-        
+
         # Carve rectangular spaces where B's knuckles rotate
         b_ranges = self._get_knuckle_ranges(1)
         clearance_x = self.knuckle_diameter + self.face_gap * 4
-        
+
         for (y_min, y_max, idx) in b_ranges:
             kw = y_max - y_min
-            y_mid = (y_min + y_max) / 2
-            clearance_box = (
-                cq.Workplane("XY")
-                .box(clearance_x, kw + self.face_gap * 2, self.knuckle_diameter * 2)
-                .translate((0, y_mid, 0))
+            y_mid = (y_min + y_max) / 2.0
+            clearance_box = Solid.from_native(
+                bd.Pos(0.0, y_mid, 0.0)
+                * bd.Box(clearance_x, kw + self.face_gap * 2, self.knuckle_diameter * 2)
             )
             plate = plate.cut(clearance_box)
 
         # Build knuckles
-        knuckles_solid = cq.Workplane("XZ")
+        knuckles_solid: Solid | None = None
         a_ranges = self._get_knuckle_ranges(0)
         for (y_min, y_max, idx) in a_ranges:
-            y_mid = (y_min + y_max) / 2
+            y_mid = (y_min + y_max) / 2.0
             kw = y_max - y_min
-            knuckle = cq.Workplane("XZ").cylinder(kw, self.knuckle_diameter / 2).translate((0, y_mid, 0))
-            knuckles_solid = knuckles_solid.union(knuckle)
-            
+            knuckle = Solid.from_native(
+                bd.Plane.XZ * bd.Cylinder(radius=self.knuckle_diameter / 2.0, height=kw)
+            ).translate((0.0, y_mid, 0.0))
+            knuckles_solid = knuckle if knuckles_solid is None else knuckles_solid.union(knuckle)
+
         # Attach male pins (which only ever exist on A leaf knuckles)
         for (left_idx, right_idx, y_gap) in self._gaps_list:
             if left_idx % 2 == 0:
-                knuckles_solid = knuckles_solid.union(self._build_pin(y_gap, 1))
+                pin = self._build_pin(y_gap, 1)
+                knuckles_solid = pin if knuckles_solid is None else knuckles_solid.union(pin)
             elif right_idx % 2 == 0:
-                knuckles_solid = knuckles_solid.union(self._build_pin(y_gap, -1))
+                pin = self._build_pin(y_gap, -1)
+                knuckles_solid = pin if knuckles_solid is None else knuckles_solid.union(pin)
 
-        leaf = plate.union(knuckles_solid)
+        leaf = plate if knuckles_solid is None else plate.union(knuckles_solid)
 
         if self.screw_holes:
             # Centers computed in leaf_a (+X) coordinate space.
             centers = self._compute_screw_hole_centers(self.leaf_a_length)
             leaf = self._apply_screw_holes(leaf, centers)
-            assert len(leaf.solids().vals()) == 1, (
+            assert leaf.solid_count == 1, (
                 "leaf_a screw holes produced floating fragments"
             )
 
-        return Solid.from_native(leaf)
+        return leaf
 
     def _build_leaf_b(self) -> Solid:
         """Leaf B (-X). Knuckles with odd indices (1, 3, 5...)"""
-        plate = (
-            cq.Workplane("XY")
-            .center(-self.leaf_b_length / 2, 0)
-            .box(self.leaf_b_length, self.leaf_b_width, self.thickness)
+        bd = require_build123d("PrintInPlaceHinge")
+        plate = Solid.from_native(
+            bd.Pos(
+                -self.leaf_b_length / 2.0,
+                0.0,
+                (self.thickness - self.knuckle_diameter) / 2.0,
+            )
+            * bd.Box(self.leaf_b_length, self.leaf_b_width, self.thickness)
         )
-        plate = plate.translate((0, 0, (self.thickness - self.knuckle_diameter) / 2))
-        
+
         # Carve rectangular spaces where A's knuckles rotate
         a_ranges = self._get_knuckle_ranges(0)
         clearance_x = self.knuckle_diameter + self.face_gap * 4
-        
+
         for (y_min, y_max, idx) in a_ranges:
             kw = y_max - y_min
-            y_mid = (y_min + y_max) / 2
-            clearance_box = (
-                cq.Workplane("XY")
-                .box(clearance_x, kw + self.face_gap * 2, self.knuckle_diameter * 2)
-                .translate((0, y_mid, 0))
+            y_mid = (y_min + y_max) / 2.0
+            clearance_box = Solid.from_native(
+                bd.Pos(0.0, y_mid, 0.0)
+                * bd.Box(clearance_x, kw + self.face_gap * 2, self.knuckle_diameter * 2)
             )
             plate = plate.cut(clearance_box)
 
         # Build knuckles
-        knuckles_solid = cq.Workplane("XZ")
+        knuckles_solid: Solid | None = None
         b_ranges = self._get_knuckle_ranges(1)
         for (y_min, y_max, idx) in b_ranges:
-            y_mid = (y_min + y_max) / 2
+            y_mid = (y_min + y_max) / 2.0
             kw = y_max - y_min
-            knuckle = cq.Workplane("XZ").cylinder(kw, self.knuckle_diameter / 2).translate((0, y_mid, 0))
-            knuckles_solid = knuckles_solid.union(knuckle)
-            
-        # Cut female cavities (which only ever exist on B leaf knuckles)
-        for (left_idx, right_idx, y_gap) in self._gaps_list:
-            if left_idx % 2 == 0:
-                knuckles_solid = knuckles_solid.cut(self._build_socket(y_gap, 1))
-            elif right_idx % 2 == 0:
-                knuckles_solid = knuckles_solid.cut(self._build_socket(y_gap, -1))
+            knuckle = Solid.from_native(
+                bd.Plane.XZ * bd.Cylinder(radius=self.knuckle_diameter / 2.0, height=kw)
+            ).translate((0.0, y_mid, 0.0))
+            knuckles_solid = knuckle if knuckles_solid is None else knuckles_solid.union(knuckle)
 
-        leaf = plate.union(knuckles_solid)
+        # Cut female cavities (which only ever exist on B leaf knuckles)
+        if knuckles_solid is not None:
+            for (left_idx, right_idx, y_gap) in self._gaps_list:
+                if left_idx % 2 == 0:
+                    knuckles_solid = knuckles_solid.cut(self._build_socket(y_gap, 1))
+                elif right_idx % 2 == 0:
+                    knuckles_solid = knuckles_solid.cut(self._build_socket(y_gap, -1))
+
+        leaf = plate if knuckles_solid is None else plate.union(knuckles_solid)
 
         if self.screw_holes:
             # Centers for leaf_b: same Y offsets, but X is negated (−X direction).
             centers_a = self._compute_screw_hole_centers(self.leaf_b_length)
             centers = [(-hx, hy) for (hx, hy) in centers_a]
             leaf = self._apply_screw_holes(leaf, centers)
-            assert len(leaf.solids().vals()) == 1, (
+            assert leaf.solid_count == 1, (
                 "leaf_b screw holes produced floating fragments"
             )
 
-        return Solid.from_native(leaf)
+        return leaf
 
     @property
     def solid(self) -> Solid:
@@ -357,7 +375,7 @@ class PrintInPlaceHinge:
         hinge = cls(
             width=40,
             knuckle_count=5,
-            leaf_a_width=20,
+            leaf_a_width=40,
             leaf_b_width=60,
             leaf_a_length=25,
             leaf_b_length=25,

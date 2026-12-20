@@ -9,8 +9,7 @@ of the shared 2D toothed cross-section per Phase 6 §T6.6.
 
 from __future__ import annotations
 
-import cadquery as cq
-
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.protocols import AssemblyPiece
 
@@ -65,14 +64,17 @@ class SpurGear(Gear):
     ) -> None:
         super().__init__(module, teeth, face_width, bore, pressure_angle)
         self._n_flank = int(n_flank)
-        self._solid: Solid = self._build()
+        self._solid: Solid | None = None
 
     @property
     def solid(self) -> Solid:
         """The backend-neutral solid representing the generated gear."""
+        if self._solid is None:
+            self._solid = self._build()
         return self._solid
 
     def _build(self) -> Solid:
+        bd = require_build123d("SpurGear")
         pts = Gear.gear_blank_with_teeth_2d(
             module=self.module,
             teeth=self.teeth,
@@ -80,17 +82,13 @@ class SpurGear(Gear):
             n_flank=self._n_flank,
         )
 
-        gear = (
-            cq.Workplane("XY")
-            .polyline(pts)
-            .close()
-            .extrude(self.face_width)
-        )
+        wire = bd.Wire.make_polygon([(x, y, 0.0) for (x, y) in pts], close=True)
+        gear = Solid.from_native(bd.extrude(bd.Face(wire), amount=self.face_width))
 
         if self.bore is not None:
-            gear = gear.cut(Gear.bore_cutter(self.bore, self.face_width).to_cadquery())
+            gear = gear.cut(Gear.bore_cutter(self.bore, self.face_width))
 
-        return Solid.from_native(gear)
+        return gear
 
     @classmethod
     def demo(cls, **kwargs) -> list[AssemblyPiece]:

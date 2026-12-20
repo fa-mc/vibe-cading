@@ -18,8 +18,7 @@ from __future__ import annotations
 
 import math
 
-import cadquery as cq
-
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.protocols import AssemblyPiece
 
@@ -64,10 +63,12 @@ class RackGear:
         self.face_width = float(face_width)
         self.thickness = float(thickness)
         self.pressure_angle = float(pressure_angle)
-        self._solid: Solid = self._build()
+        self._solid: Solid | None = None
 
     @property
     def solid(self) -> Solid:
+        if self._solid is None:
+            self._solid = self._build()
         return self._solid
 
     # ------------------------------------------------------------------
@@ -144,25 +145,30 @@ class RackGear:
 
         profile_pts.append((start_x + actual_length, -dedendum - self.thickness))
 
-        rack = (
-            cq.Workplane("XY")
-            .polyline(profile_pts)
-            .close()
-            .extrude(self.face_width)
+        bd = require_build123d("RackGear")
+        wire = bd.Wire.make_polygon(
+            [(x, y, 0.0) for (x, y) in profile_pts], close=True
+        )
+        rack = Solid.from_native(
+            bd.extrude(bd.Face(wire), amount=self.face_width, dir=(0.0, 0.0, 1.0))
         )
 
         # Trim to exact length requested.  The bounding box keeps the
         # central ``length`` portion; teeth that fall outside the user-
         # requested length are sliced through their middle, which produces
         # clean endcaps for chained rack segments.
-        trim_box = (
-            cq.Workplane("XY")
-            .rect(self.length, (addendum + dedendum + self.thickness) * 4)
-            .extrude(self.face_width * 2)
-            .translate((0, 0, -self.face_width / 2.0))
+        align = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
+        trim_box = Solid.from_native(
+            bd.Pos(0.0, 0.0, -self.face_width / 2.0)
+            * bd.Box(
+                self.length,
+                (addendum + dedendum + self.thickness) * 4,
+                self.face_width * 2,
+                align=align,
+            )
         )
 
-        return Solid.from_native(rack.intersect(trim_box))
+        return rack.intersect(trim_box)
 
     @classmethod
     def demo(cls, **kwargs) -> list[AssemblyPiece]:

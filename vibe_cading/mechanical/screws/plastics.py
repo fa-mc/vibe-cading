@@ -5,8 +5,7 @@ from __future__ import annotations
 import math
 from typing import Literal
 
-import cadquery as cq
-
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.print_settings import ProfileSpec, resolve_profile
 from vibe_cading.protocols import AssemblyPiece
@@ -79,23 +78,56 @@ class PlasticsScrew:
 
     @property
     def solid(self) -> Solid:
-        shaft = cq.Workplane("XY").circle(self.major_diameter / 2).extrude(-self.length)
-        core = cq.Workplane("XY").circle(self.core_diameter / 2).extrude(-self.length)
-        
+        bd = require_build123d("PlasticsScrew")
+        align = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
+        shaft_shape = bd.Pos(0.0, 0.0, -self.length) * bd.Cylinder(
+            radius=self.major_diameter / 2.0,
+            height=self.length,
+            align=align,
+        )
+        bottom_edges = shaft_shape.edges().filter_by_position(
+            bd.Axis.Z, -self.length - 1e-6, -self.length + 1e-6
+        )
+        shaft = Solid.from_native(shaft_shape.fillet(0.2, bottom_edges))
+        core = Solid.from_native(
+            bd.Pos(0.0, 0.0, -self.length)
+            * bd.Cylinder(
+                radius=self.core_diameter / 2.0,
+                height=self.length,
+                align=align,
+            )
+        )
+
         if self.head_type == "flat":
             r1 = self.head_diameter / 2.0
             r2 = self.major_diameter / 2.0
             angle_rad = math.radians(self.head_angle / 2.0)
             physical_cone_height = (r1 - r2) / math.tan(angle_rad)
-            head = cq.Workplane("XY", origin=(0,0,-physical_cone_height)).circle(r2).workplane(offset=physical_cone_height).circle(r1).loft()
-            return Solid.from_native(core.union(shaft.edges("<Z").fillet(0.2)).union(head))
+            head = Solid.from_native(
+                bd.Pos(0.0, 0.0, -physical_cone_height)
+                * bd.Cone(
+                    bottom_radius=r2,
+                    top_radius=r1,
+                    height=physical_cone_height,
+                    align=align,
+                )
+            )
         else:
-            head = cq.Workplane("XY").circle(self.head_diameter / 2.0).extrude(self.head_height)
+            head_shape = bd.Cylinder(
+                radius=self.head_diameter / 2.0,
+                height=self.head_height,
+                align=align,
+            )
             try:
-                head = head.edges(">Z").fillet(self.head_height * 0.4)
-            except:
+                top_edges = head_shape.edges().filter_by_position(
+                    bd.Axis.Z, self.head_height - 1e-6, self.head_height + 1e-6
+                )
+                head_shape = head_shape.fillet(self.head_height * 0.4, top_edges)
+            except Exception:
                 pass
-            return Solid.from_native(core.union(shaft.edges("<Z").fillet(0.2)).union(head))
+            head = Solid.from_native(head_shape)
+
+        return core.union(shaft).union(head)
 
     def to_cutter(self, profile: ProfileSpec = None, fit: str = "tap") -> Solid:
         """Boolean-subtraction tool for self-tapping plastics screws.

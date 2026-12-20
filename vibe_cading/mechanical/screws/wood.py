@@ -5,8 +5,7 @@ from __future__ import annotations
 import math
 from typing import Literal
 
-import cadquery as cq
-
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.print_settings import ProfileSpec, resolve_profile
 
@@ -49,40 +48,56 @@ class WoodScrew:
     @property
     def solid(self) -> Solid:
         """Generates the positive physical model of the wood screw (with a tapered tip)."""
+        bd = require_build123d("WoodScrew")
+        align = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         r = self.major_diameter / 2.0
-        
+
         # Wood screws typically have a pointed tip.
         # We will devote the last roughly ~2mm (or 20% of length, whichever is smaller) to a point
         tip_length = min(2.0, self.length * 0.2)
         straight_length = self.length - tip_length
-        
+
         # Base straight shaft
-        shaft_straight = cq.Workplane("XY").circle(r).extrude(-straight_length)
-        # Tapered tip
-        tip = (cq.Workplane("XY", origin=(0, 0, -straight_length))
-               .circle(r)
-               .workplane(offset=-tip_length)
-               .circle(0.1) # practically a point
-               .loft())
-               
+        shaft_straight = Solid.from_native(
+            bd.Pos(0.0, 0.0, -straight_length)
+            * bd.Cylinder(radius=r, height=straight_length, align=align)
+        )
+        # Tapered tip (0.1 mm radius tip = practically a point)
+        tip = Solid.from_native(
+            bd.Pos(0.0, 0.0, -straight_length - tip_length)
+            * bd.Cone(bottom_radius=0.1, top_radius=r, height=tip_length, align=align)
+        )
         shaft = shaft_straight.union(tip)
-        
+
         # Build head
         if self.head_type == "flat":
             r1 = self.head_diameter / 2.0
             angle_rad = math.radians(self.head_angle / 2.0)
             physical_cone_height = (r1 - r) / math.tan(angle_rad)
-            
-            head = cq.Workplane("XY", origin=(0,0,-physical_cone_height)).circle(r).workplane(offset=physical_cone_height).circle(r1).loft()
-            return Solid.from_native(shaft.union(head))
-            
-        else:
-            head = cq.Workplane("XY").circle(self.head_diameter / 2.0).extrude(self.head_height)
-            try:
-                head = head.edges(">Z").fillet(self.head_height * 0.4)
-            except:
-                pass
-            return Solid.from_native(shaft.union(head))
+            head = Solid.from_native(
+                bd.Pos(0.0, 0.0, -physical_cone_height)
+                * bd.Cone(
+                    bottom_radius=r,
+                    top_radius=r1,
+                    height=physical_cone_height,
+                    align=align,
+                )
+            )
+            return shaft.union(head)
+
+        head_shape = bd.Cylinder(
+            radius=self.head_diameter / 2.0,
+            height=self.head_height,
+            align=align,
+        )
+        try:
+            top_edges = head_shape.edges().filter_by_position(
+                bd.Axis.Z, self.head_height - 1e-6, self.head_height + 1e-6
+            )
+            head_shape = head_shape.fillet(self.head_height * 0.4, top_edges)
+        except Exception:
+            pass
+        return shaft.union(Solid.from_native(head_shape))
 
     def to_cutter(self, profile: ProfileSpec = None, fit: str = "clearance") -> Solid:
         """Boolean-subtraction tool for the wood screw.

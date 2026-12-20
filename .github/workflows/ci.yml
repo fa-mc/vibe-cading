@@ -165,6 +165,11 @@ jobs:
             tests/test_build123d_pilot.py \
             tests/test_cutter_overcut.py \
             tests/mechanical/test_wave1_build123d.py \
+            tests/mechanical/test_wave2_build123d.py \
+            tests/mechanical/test_helical_gear.py \
+            tests/mechanical/test_bevel_gear.py \
+            tests/mechanical/test_metric_nut.py \
+            tests/test_hinge.py \
             tests/test_topology.py \
             tests/test_tolerance_profile.py \
             tests/tools/test_design_build.py \
@@ -175,5 +180,8 @@ jobs:
             tests/tools/test_export.py \
             tests/mcp/test_tools.py \
             -v
-      - name: Smoke-test migrated build123d example (zero-CadQuery)
-        run: PYTHONPATH=. python examples/snap_fit_hook.py
+      - name: Smoke-test migrated build123d examples (zero-CadQuery)
+        run: |
+          PYTHONPATH=. python examples/snap_fit_hook.py
+          PYTHONPATH=. python examples/screw_cutter.py
+          PYTHONPATH=. python examples/gear_from_iso.py

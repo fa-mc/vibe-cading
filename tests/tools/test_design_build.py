@@ -1044,24 +1044,24 @@ def test_subprocess_no_user_profiles_ignores_planted_dotenv_and_local_json(tmp_p
 
 
 # ---------------------------------------------------------------------------
-# Backend-gated real model E2E tests (CadQuery SpurGear & build123d CableClip)
+# Backend-gated real model E2E tests (CadQuery TechnicAxle & build123d CableClip)
 # ---------------------------------------------------------------------------
 
 
-def test_cadquery_spur_gear_end_to_end_and_error_modes(tmp_path):
+def test_cadquery_technic_axle_end_to_end_and_error_modes(tmp_path):
     pytest.importorskip("cadquery")
 
-    params_file = tmp_path / "gear_params.json"
+    params_file = tmp_path / "axle_params.json"
     params_file.write_text(
-        json.dumps({"module": 2, "teeth": 20, "face_width": 6, "bore": 4}),
+        json.dumps({"studs": 4}),
         encoding="utf-8",
     )
-    out_dir = tmp_path / "spur_out"
+    out_dir = tmp_path / "axle_out"
 
     rc = DB.main(
         [
             "--design",
-            "vibe_cading.mechanical.gears.spur.SpurGear",
+            "vibe_cading.lego.technic_axle.TechnicAxle",
             "--allow-legacy",
             "--params",
             f"@{params_file}",
@@ -1098,7 +1098,7 @@ def test_cadquery_spur_gear_end_to_end_and_error_modes(tmp_path):
 
     for fmt in ("stl", "glb", "step"):
         art = manifest["artifacts"][fmt]
-        assert art["path"] == f"spur-gear.{fmt}"
+        assert art["path"] == f"technic-axle.{fmt}"
         assert not Path(art["path"]).is_absolute()
         art_path = out_dir / art["path"]
         assert art_path.is_file()
@@ -1106,11 +1106,11 @@ def test_cadquery_spur_gear_end_to_end_and_error_modes(tmp_path):
         assert art["sha256"] == _sha256_file(art_path)
 
     # --formats 3mf returns FORMAT_UNSUPPORTED and exits non-zero.
-    out_3mf = tmp_path / "spur_3mf"
+    out_3mf = tmp_path / "axle_3mf"
     rc_3mf = DB.main(
         [
             "--design",
-            "vibe_cading.mechanical.gears.spur.SpurGear",
+            "vibe_cading.lego.technic_axle.TechnicAxle",
             "--allow-legacy",
             "--params",
             f"@{params_file}",
@@ -1133,7 +1133,7 @@ def test_cadquery_spur_gear_end_to_end_and_error_modes(tmp_path):
         rc_p = DB.main(
             [
                 "--design",
-                "vibe_cading.mechanical.gears.spur.SpurGear",
+                "vibe_cading.lego.technic_axle.TechnicAxle",
                 "--allow-legacy",
                 "--params",
                 f"@{params_file}",

@@ -5,7 +5,7 @@
 Primitive demonstrated: ``MetricMachineScrew.to_cutter(profile=..., fit=...)``
 from ``vibe_cading.mechanical.screws.metric`` combined with
 ``get_profile("fdm_standard")`` from ``vibe_cading.print_settings``.  A
-plain CadQuery host block becomes a fastener mount when the screw's
+plain ``build123d`` host block becomes a fastener mount when the screw's
 boolean cutter is subtracted from it — this is the canonical
 "compose a part with library hardware" pattern.
 
@@ -18,7 +18,7 @@ Outputs (under ``examples/build/screw_cutter/``):
 """
 from pathlib import Path
 
-import cadquery as cq
+import build123d as bd
 
 from vibe_cading.geometry import Solid
 from vibe_cading.mechanical.screws.metric import MetricMachineScrew
@@ -30,7 +30,7 @@ if __name__ == "__main__":
     # Walls ~ (15 - 5.5) / 2 ~= 4.75 mm around the M3 counterbore — see
     # design's Known Risks for the wall-thickness reasoning.
     host = Solid.from_native(
-        cq.Workplane("XY").box(15, 15, 6, centered=(True, True, False))
+        bd.Box(15, 15, 6, align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN))
     )
 
     # Build the screw and request its boolean cutter.  Hard-coded
