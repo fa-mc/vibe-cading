@@ -67,6 +67,712 @@
       "design": null
     },
     {
+      "module": "parts.technic_belt_drive.diff_pulley_42124",
+      "name": "DiffPulleyInnerHalf",
+      "fqn": "parts.technic_belt_drive.diff_pulley_42124.DiffPulleyInnerHalf",
+      "doc": "Part A (diff-housing side, ``Z in [0.00, 4.00 mm]``) of the 42124 24T diff pulley.\n\nPrints directly on the Z = 0 build plate (flange down) with zero supports,\nzero overhangs > 45 deg, and zero bridges.",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "teeth",
+              "type": "int",
+              "required": false,
+              "default": "24",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "pitch",
+              "type": "float",
+              "required": false,
+              "default": "4.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "belt_backing_thickness",
+              "type": "float",
+              "required": false,
+              "default": "1.35",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ],
+      "design": null
+    },
+    {
+      "module": "parts.technic_belt_drive.diff_pulley_42124",
+      "name": "DiffPulleyOuterHalf",
+      "fqn": "parts.technic_belt_drive.diff_pulley_42124.DiffPulleyOuterHalf",
+      "doc": "Part B (outer frame side + diff hub, ``Z in [2.80, 7.80 mm]``) of the 42124 24T diff pulley.\n\n``.solid`` is oriented **ready to print flat on the Z = 0 build plate**\n(i.e. outer face ``Z_asm = 7.80 mm`` sits at ``z_print = 0.00 mm``, and the\ninternal diff hub / bevel-gear ring cut / 3 tab pockets open straight upward\ntoward ``z_print = 5.00 mm`` \u2014 zero overhangs, zero bridges, zero supports!).\n\nUse ``.assembled_solid()`` to flip it into assembly coordinates\n(``Z_asm in [2.80, 7.80 mm]``) mating onto ``DiffPulleyInnerHalf`` (``Z in [0, 4.00]``).",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "teeth",
+              "type": "int",
+              "required": false,
+              "default": "24",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "pitch",
+              "type": "float",
+              "required": false,
+              "default": "4.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "belt_backing_thickness",
+              "type": "float",
+              "required": false,
+              "default": "1.35",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ],
+      "design": null
+    },
+    {
+      "module": "parts.technic_belt_drive.diff_pulley_42124",
+      "name": "Lego65414InterfaceSpec",
+      "fqn": "parts.technic_belt_drive.diff_pulley_42124.Lego65414InterfaceSpec",
+      "doc": "Official LDraw-derived nominal mating dimensions for Lego 65414 + 6589 (mm).\n\nCoordinate datum: ``Z = 0.0`` is the diff-facing end (``z_65413 = -4.00 mm``),\n``Z = 7.80`` is the outer Technic-frame face (0.20 mm axial relief inside\nthe nominal 8.00 mm 1-stud bay).",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "total_width",
+              "type": "float",
+              "required": false,
+              "default": "7.8",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "split_z",
+              "type": "float",
+              "required": false,
+              "default": "4.0",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "web_seat_z",
+              "type": "float",
+              "required": false,
+              "default": "2.8",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "flange_height",
+              "type": "float",
+              "required": false,
+              "default": "0.8",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "housing_cavity_radius_nom",
+              "type": "float",
+              "required": false,
+              "default": "10.6",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "bevel_ring_radius_nom",
+              "type": "float",
+              "required": false,
+              "default": "4.8",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "bevel_ring_depth",
+              "type": "float",
+              "required": false,
+              "default": "1.2",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "tab_angles_deg",
+              "type": "tuple[float, float, float]",
+              "required": false,
+              "default": "(-90.0, 30.0, 150.0)",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "tab_width_nom",
+              "type": "float",
+              "required": false,
+              "default": "6.8",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "tab_inner_r_nom",
+              "type": "float",
+              "required": false,
+              "default": "8.0",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "tab_pocket_outer_r_nom",
+              "type": "float",
+              "required": false,
+              "default": "10.5",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "catch_ledge_r",
+              "type": "float",
+              "required": false,
+              "default": "9.78",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "catch_ramp_start_z",
+              "type": "float",
+              "required": false,
+              "default": "1.8",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "catch_ledge_width",
+              "type": "float",
+              "required": false,
+              "default": "6.2",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "key_angles_deg",
+              "type": "tuple[float, float, float]",
+              "required": false,
+              "default": "(90.0, -30.0, -150.0)",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "key_width",
+              "type": "float",
+              "required": false,
+              "default": "3.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "key_radial_depth",
+              "type": "float",
+              "required": false,
+              "default": "1.1",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": null,
+      "capabilities": [],
+      "design": null
+    },
+    {
+      "module": "vibe_cading.lego.belts.belt",
+      "name": "TechnicTimingBelt",
+      "fqn": "vibe_cading.lego.belts.belt.TechnicTimingBelt",
+      "doc": "Printable closed-loop TPU timing belt with Lego Technic stud-grid factories.\n\nThin wrapper around :class:`~vibe_cading.mechanical.belts.TimingBelt`\nwhere center distances are specified in Lego Technic studs\n(``1 stud = 8.0 mm``).",
+      "constructors": [
+        {
+          "kind": "classmethod",
+          "name": "for_drive",
+          "doc": "Factory: build the exact closed-loop belt for a two-pulley Technic drive.",
+          "params": [
+            {
+              "name": "teeth_a",
+              "type": "int",
+              "required": false,
+              "default": "16",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "teeth_b",
+              "type": "int",
+              "required": false,
+              "default": "24",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "stud_distance",
+              "type": "float",
+              "required": false,
+              "default": "6.0",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "pitch",
+              "type": "float",
+              "required": false,
+              "default": "4.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "total_width",
+              "type": "float",
+              "required": false,
+              "default": "7.6",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "belt_backing_thickness",
+              "type": "float",
+              "required": false,
+              "default": "1.35",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "pretension",
+              "type": "float",
+              "required": false,
+              "default": "0.01",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "spec",
+              "type": "BeltProfileSpec | None",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        },
+        {
+          "kind": "classmethod",
+          "name": "for_pulleys",
+          "doc": "Factory: generate the matching belt for two pulleys spaced by ``stud_distance`` studs.",
+          "params": [
+            {
+              "name": "pulley_a",
+              "type": "_PulleyLike",
+              "required": true,
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "pulley_b",
+              "type": "_PulleyLike",
+              "required": true,
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "stud_distance",
+              "type": "float",
+              "required": true,
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "pretension",
+              "type": "float",
+              "required": false,
+              "default": "0.01",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ],
+      "design": null
+    },
+    {
+      "module": "vibe_cading.lego.belts.drive",
+      "name": "TechnicBeltDrive",
+      "fqn": "vibe_cading.lego.belts.drive.TechnicBeltDrive",
+      "doc": "Two-pulley Lego Technic timed belt drive spaced on the 8 mm stud grid.",
+      "constructors": [
+        {
+          "kind": "classmethod",
+          "name": "create",
+          "doc": "Create a matched two-pulley Lego Technic drive spaced by ``stud_distance`` studs.",
+          "params": [
+            {
+              "name": "teeth_a",
+              "type": "int",
+              "required": false,
+              "default": "16",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "teeth_b",
+              "type": "int",
+              "required": false,
+              "default": "24",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "stud_distance",
+              "type": "float",
+              "required": false,
+              "default": "6.0",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "bore_a",
+              "type": "str",
+              "required": false,
+              "default": "'axle'",
+              "units": null,
+              "allowed_values": [
+                "axle",
+                "pin_free",
+                "pin_slip"
+              ],
+              "value_doc": {
+                "axle": "Lego Technic cross-axle hole (slip fit, drives torque)",
+                "pin_free": "Free-spinning Technic pin bore for idler pulleys",
+                "pin_slip": "Snug Technic pin bore (slip fit)"
+              }
+            },
+            {
+              "name": "bore_b",
+              "type": "str",
+              "required": false,
+              "default": "'axle'",
+              "units": null,
+              "allowed_values": [
+                "axle",
+                "pin_free",
+                "pin_slip"
+              ],
+              "value_doc": {
+                "axle": "Lego Technic cross-axle hole (slip fit, drives torque)",
+                "pin_free": "Free-spinning Technic pin bore for idler pulleys",
+                "pin_slip": "Snug Technic pin bore (slip fit)"
+              }
+            },
+            {
+              "name": "pitch",
+              "type": "float",
+              "required": false,
+              "default": "4.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "total_width",
+              "type": "float",
+              "required": false,
+              "default": "7.6",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "belt_backing_thickness",
+              "type": "float",
+              "required": false,
+              "default": "1.35",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "pretension",
+              "type": "float",
+              "required": false,
+              "default": "0.01",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "mating_pins",
+              "type": "bool",
+              "required": false,
+              "default": "True",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "spec",
+              "type": "BeltProfileSpec | None",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        },
+        {
+          "kind": "classmethod",
+          "name": "from_pulleys",
+          "doc": "Assemble two pre-configured pulleys spaced by ``stud_distance`` studs.",
+          "params": [
+            {
+              "name": "pulley_a",
+              "type": "TimingPulley",
+              "required": true,
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "pulley_b",
+              "type": "TimingPulley",
+              "required": true,
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "stud_distance",
+              "type": "float",
+              "required": true,
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "pretension",
+              "type": "float",
+              "required": false,
+              "default": "0.01",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": null,
+      "capabilities": [],
+      "design": null
+    },
+    {
+      "module": "vibe_cading.lego.belts.pulley",
+      "name": "TechnicTimingPulley",
+      "fqn": "vibe_cading.lego.belts.pulley.TechnicTimingPulley",
+      "doc": "Symmetric 2-half 1-stud Lego Technic timing pulley.\n\nThin wrapper around :class:`~vibe_cading.mechanical.belts.TimingPulley`\nadding profile-driven Lego Technic center bores (``\"axle\"``,\n``\"pin_free\"``, ``\"pin_slip\"``) and optional 8 mm grid pin holes on\nlarger pulleys (auto-enabled when ``root_radius >= 12.0 mm``, e.g. 24T+).\n\nParameters\n----------\nteeth:\n    Number of pulley teeth (at default 4.0 mm pitch with ``mating_pins=True``:\n    ``>= 12`` on ``fdm_standard`` / ``>= 13`` on ``petg`` for ``bore=\"axle\"``,\n    and ``>= 13`` for ``pin_free``/``pin_slip``; with ``mating_pins=False``:\n    ``>= 11`` axle / ``>= 12`` pin). Default 16.\nbore:\n    Center mounting bore: ``\"axle\"`` for a Lego Technic cross-axle,\n    ``\"pin_free\"`` for a free-spinning idler, or ``\"pin_slip\"`` for a\n    snug Technic pin bore.\npitch:\n    Timing belt pitch in mm. Default 4.0 mm (4 exact teeth per stud on\n    1:1 drives).\ntotal_width:\n    Assembled two-half pulley width in mm. Default 7.60 mm (2 x 3.80 mm,\n    fits cleanly inside an 8.0 mm 1-stud Technic bay).\nbelt_backing_thickness:\n    Matching belt backing thickness in mm. Default 1.35 mm for TPU 95A.\npin_holes:\n    Whether to add 4 Lego Technic grid pin holes at ``(\u00b18, 0), (0, \u00b18)``.\n    ``None`` (default) auto-enables them when ``root_radius >= 12.0 mm``.\nmating_pins:\n    Whether to add press-fit opposite-diagonal alignment pins and\n    glue-reservoir pockets on the mid-plane seam face. Default ``True``.\nprofile:\n    Manufacturing tolerance profile. Defaults to active global profile.\nspec:\n    Optional explicit :class:`BeltProfileSpec`.",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "teeth",
+              "type": "int",
+              "required": false,
+              "default": "16",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "bore",
+              "type": "str",
+              "required": false,
+              "default": "'axle'",
+              "units": "mm",
+              "allowed_values": [
+                "axle",
+                "pin_free",
+                "pin_slip"
+              ],
+              "value_doc": {
+                "axle": "Lego Technic cross-axle hole (slip fit, drives torque)",
+                "pin_free": "Free-spinning Technic pin bore for idler pulleys",
+                "pin_slip": "Snug Technic pin bore (slip fit)"
+              }
+            },
+            {
+              "name": "pitch",
+              "type": "float",
+              "required": false,
+              "default": "4.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "total_width",
+              "type": "float",
+              "required": false,
+              "default": "7.6",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "belt_backing_thickness",
+              "type": "float",
+              "required": false,
+              "default": "1.35",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "pin_holes",
+              "type": "bool | None",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "mating_pins",
+              "type": "bool",
+              "required": false,
+              "default": "True",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "spec",
+              "type": "BeltProfileSpec | None",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ],
+      "design": null
+    },
+    {
       "module": "vibe_cading.lego.block",
       "name": "LegoBlock",
       "fqn": "vibe_cading.lego.block.LegoBlock",
@@ -2388,6 +3094,852 @@
       "capabilities": [
         "solid"
       ],
+      "design": null
+    },
+    {
+      "module": "vibe_cading.mechanical.belts.belt",
+      "name": "TimingBelt",
+      "fqn": "vibe_cading.mechanical.belts.belt.TimingBelt",
+      "doc": "Printable closed-loop TPU timing belt (circular print geometry).\n\nGeometry is built lazily on first access to ``.solid`` so instantiation\nimports zero CAD kernels.\n\nParameters\n----------\nteeth:\n    Integer number of belt teeth around the closed loop (``>= 12``).\npitch:\n    Nominal belt pitch in mm (default 4.0 mm HTD-4M).\ntotal_width:\n    Host pulley assembled width in mm (sets ``belt_width`` via\n    :class:`BeltProfileSpec`). Default 7.60 mm -> 5.60 mm wide belt.\nbelt_backing_thickness:\n    Continuous outer backing band thickness in mm (default 1.35 mm for\n    3 x 0.45 mm TPU 95A perimeters; use ~1.0 mm for stiffer TPU 72D).\npretension:\n    Fractional belt stretch when installed (``0.0`` to ``0.05``; default\n    ``0.01`` = 1.0%).\nprinted_pitch_length:\n    Optional explicit printed pitch-line circumference in mm. When\n    ``None``, computed as ``teeth * pitch / (1 + pretension)``.\nspec:\n    Optional explicit :class:`BeltProfileSpec`. When provided, overrides\n    ``pitch``, ``total_width``, and ``belt_backing_thickness``.\nlayout:\n    Optional solved :class:`DriveLayout` (populated automatically by\n    :meth:`for_drive` and :meth:`for_pulleys`).",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "teeth",
+              "type": "int",
+              "required": false,
+              "default": "42",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "pitch",
+              "type": "float",
+              "required": false,
+              "default": "4.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "total_width",
+              "type": "float",
+              "required": false,
+              "default": "7.6",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "belt_backing_thickness",
+              "type": "float",
+              "required": false,
+              "default": "1.35",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "pretension",
+              "type": "float",
+              "required": false,
+              "default": "0.01",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "printed_pitch_length",
+              "type": "float | None",
+              "required": false,
+              "default": "None",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "spec",
+              "type": "BeltProfileSpec | None",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "layout",
+              "type": "DriveLayout | None",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        },
+        {
+          "kind": "classmethod",
+          "name": "for_drive",
+          "doc": "Factory: build the exact closed-loop belt for a two-pulley drive (mm).",
+          "params": [
+            {
+              "name": "teeth_a",
+              "type": "int",
+              "required": false,
+              "default": "16",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "teeth_b",
+              "type": "int",
+              "required": false,
+              "default": "24",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "center_distance_mm",
+              "type": "float",
+              "required": false,
+              "default": "48.0",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "pitch",
+              "type": "float",
+              "required": false,
+              "default": "4.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "total_width",
+              "type": "float",
+              "required": false,
+              "default": "7.6",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "belt_backing_thickness",
+              "type": "float",
+              "required": false,
+              "default": "1.35",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "pretension",
+              "type": "float",
+              "required": false,
+              "default": "0.01",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "spec",
+              "type": "BeltProfileSpec | None",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        },
+        {
+          "kind": "classmethod",
+          "name": "for_pulleys",
+          "doc": "Factory: generate the exact matching belt for two pulley objects.\n\nAccepts any two pulleys exposing ``.teeth`` and ``.spec`` (such as\n:class:`TimingPulley`, ``TechnicTimingPulley``, or custom pulleys).\nValidates tooth-profile compatibility and sizes the belt width to\nclear both pulleys' channels.",
+          "params": [
+            {
+              "name": "pulley_a",
+              "type": "_PulleyLike",
+              "required": true,
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "pulley_b",
+              "type": "_PulleyLike",
+              "required": true,
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "center_distance_mm",
+              "type": "float",
+              "required": true,
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "pretension",
+              "type": "float",
+              "required": false,
+              "default": "0.01",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        },
+        {
+          "kind": "classmethod",
+          "name": "build_installed_solid",
+          "doc": "Build the deformed installed belt wrapped around both pulleys.\n\nIntended for visual assemblies and 3D interference verification:\nPulley A is at ``(0, 0)``, Pulley B at ``(center_distance_mm, 0)``,\nand the belt sits vertically centered inside the pulley channel\n(``Z in [belt_z_offset, belt_z_offset + belt_width]``).",
+          "params": [
+            {
+              "name": "layout",
+              "type": "DriveLayout",
+              "required": true,
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ],
+      "design": null
+    },
+    {
+      "module": "vibe_cading.mechanical.belts.drive",
+      "name": "TimingBeltDrive",
+      "fqn": "vibe_cading.mechanical.belts.drive.TimingBeltDrive",
+      "doc": "Complete two-pulley timing belt drive (pulleys + printable & installed belt).",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "layout",
+              "type": "DriveLayout",
+              "required": true,
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "pulley_a",
+              "type": "TimingPulley",
+              "required": true,
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "pulley_b",
+              "type": "TimingPulley",
+              "required": true,
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "printable_belt",
+              "type": "TimingBelt",
+              "required": true,
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        },
+        {
+          "kind": "classmethod",
+          "name": "create",
+          "doc": "Create a matched two-pulley drive from tooth counts and center distance (mm).",
+          "params": [
+            {
+              "name": "teeth_a",
+              "type": "int",
+              "required": false,
+              "default": "16",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "teeth_b",
+              "type": "int",
+              "required": false,
+              "default": "24",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "center_distance_mm",
+              "type": "float",
+              "required": false,
+              "default": "48.0",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "bore_a",
+              "type": "float | Bore | None",
+              "required": false,
+              "default": "5.0",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "bore_b",
+              "type": "float | Bore | None",
+              "required": false,
+              "default": "5.0",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "pitch",
+              "type": "float",
+              "required": false,
+              "default": "4.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "total_width",
+              "type": "float",
+              "required": false,
+              "default": "7.6",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "belt_backing_thickness",
+              "type": "float",
+              "required": false,
+              "default": "1.35",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "pretension",
+              "type": "float",
+              "required": false,
+              "default": "0.01",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "mating_pins",
+              "type": "bool",
+              "required": false,
+              "default": "True",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "spec",
+              "type": "BeltProfileSpec | None",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        },
+        {
+          "kind": "classmethod",
+          "name": "from_pulleys",
+          "doc": "Assemble two pre-configured pulleys at ``center_distance_mm`` with a matched belt.",
+          "params": [
+            {
+              "name": "pulley_a",
+              "type": "TimingPulley",
+              "required": true,
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "pulley_b",
+              "type": "TimingPulley",
+              "required": true,
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "center_distance_mm",
+              "type": "float",
+              "required": true,
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "pretension",
+              "type": "float",
+              "required": false,
+              "default": "0.01",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": null,
+      "capabilities": [],
+      "design": null
+    },
+    {
+      "module": "vibe_cading.mechanical.belts.pulley",
+      "name": "TimingPulley",
+      "fqn": "vibe_cading.mechanical.belts.pulley.TimingPulley",
+      "doc": "Symmetric 2-half FDM-printable double-flanged timing pulley.\n\n``.solid`` is ONE printable symmetric half (``Z in [0, half_width]``,\nflange flat on ``Z = 0``, plus optional 1.20 mm tapered alignment pins):\n- Crisp 90 deg square flange on the ``Z = 0`` bed.\n- Full-depth curvilinear timing teeth up to ``Z = half_width``.\n- Optional opposite-diagonal press-fit mating pins (``+45 / -135 deg``)\n  and recessed glue-reservoir pockets (``-45 / +135 deg``) so two\n  identical printed halves lock in exact tooth phase with zero glue\n  squeeze-out.\n\nGeometry is built lazily on first access to ``.solid`` so instantiation\nimports zero CAD kernels.\n\nParameters\n----------\nteeth:\n    Number of pulley teeth (``>= 8``). Default 16.\npitch:\n    Timing belt pitch in mm. Default 4.0 mm (FDM HTD-4M).\ntotal_width:\n    Assembled two-half pulley width in mm. Default 7.60 mm (2 x 3.80 mm).\nbore:\n    Central through-bore: a plain diameter ``float`` (equivalent to\n    ``RoundBore(diameter)``), a composable :class:`Bore` instance\n    (``RoundBore``, ``HexBore``, ``DBore``, ``KeyedBore``), or ``None``\n    for a solid hub. ``DBore`` and ``KeyedBore`` are automatically\n    oriented along ``+X`` so identical flipped halves stay aligned;\n    custom :class:`Bore` subclasses should be symmetric across ``Y = 0``.\nbelt_backing_thickness:\n    Matching belt backing thickness in mm (sets pitch-line offset).\n    Default 1.35 mm for TPU 95A.\nmating_pins:\n    Whether to add two opposite-diagonal tapered alignment pins and two\n    deeper glue-reservoir pockets on the mid-plane seam face. Default\n    ``True``.\nprofile:\n    Manufacturing tolerance profile (used for press-fit mating pin\n    pocket clearance and subclass bore clearances). Defaults to the\n    active global profile.\nspec:\n    Optional explicit :class:`BeltProfileSpec`. When provided, overrides\n    ``pitch``, ``total_width``, and ``belt_backing_thickness``.",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "teeth",
+              "type": "int",
+              "required": false,
+              "default": "16",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "pitch",
+              "type": "float",
+              "required": false,
+              "default": "4.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "total_width",
+              "type": "float",
+              "required": false,
+              "default": "7.6",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "bore",
+              "type": "float | Bore | None",
+              "required": false,
+              "default": "None",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "belt_backing_thickness",
+              "type": "float",
+              "required": false,
+              "default": "1.35",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "mating_pins",
+              "type": "bool",
+              "required": false,
+              "default": "True",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "spec",
+              "type": "BeltProfileSpec | None",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ],
+      "design": null
+    },
+    {
+      "module": "vibe_cading.mechanical.belts.spec",
+      "name": "BeltProfileSpec",
+      "fqn": "vibe_cading.mechanical.belts.spec.BeltProfileSpec",
+      "doc": "Geometric parameters for an FDM timing belt and symmetric 2-half pulley.\n\nDefaults target a 4.0 mm curvilinear (HTD-4M) high-torque tooth profile:\n- Deep 1.25 mm rounded teeth with 22 deg belt flanks and 32 deg\n  involute-relieved pulley mouths resist ratcheting while eliminating\n  entry/exit clipping down to small pulleys (12T+).\n- Symmetric 2-half pulley (two identical 3.80 mm halves = 7.60 mm\n  assembled, exact 19 x 0.20 mm layers per half) gives crisp 90 deg\n  flanges on both sides, zero overhangs, zero bridges, and a wide 5.60 mm\n  TPU 95A belt.",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "pitch",
+              "type": "float",
+              "required": false,
+              "default": "4.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "total_width",
+              "type": "float",
+              "required": false,
+              "default": "7.6",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "flange_height",
+              "type": "float",
+              "required": false,
+              "default": "0.8",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "flange_radial_overhang",
+              "type": "float",
+              "required": false,
+              "default": "1.0",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "axial_clearance",
+              "type": "float",
+              "required": false,
+              "default": "0.4",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "belt_backing_thickness",
+              "type": "float",
+              "required": false,
+              "default": "1.35",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "belt_flank_angle_deg",
+              "type": "float",
+              "required": false,
+              "default": "22.0",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "pulley_flank_angle_deg",
+              "type": "float",
+              "required": false,
+              "default": "32.0",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "tip_radial_clearance",
+              "type": "float",
+              "required": false,
+              "default": "0.12",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "root_radial_clearance",
+              "type": "float",
+              "required": false,
+              "default": "0.25",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "flank_clearance",
+              "type": "float",
+              "required": false,
+              "default": "0.26",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "tooth_height_ratio",
+              "type": "float",
+              "required": false,
+              "default": "0.3125",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "belt_tip_radius_ratio",
+              "type": "float",
+              "required": false,
+              "default": "0.13",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "belt_root_fillet_ratio",
+              "type": "float",
+              "required": false,
+              "default": "0.07",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "pulley_mouth_fillet_ratio",
+              "type": "float",
+              "required": false,
+              "default": "0.11",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": null,
+      "capabilities": [],
+      "design": null
+    },
+    {
+      "module": "vibe_cading.mechanical.belts.spec",
+      "name": "DriveLayout",
+      "fqn": "vibe_cading.mechanical.belts.spec.DriveLayout",
+      "doc": "Solved geometry for a two-pulley timed belt drive (all lengths in mm).",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "teeth_a",
+              "type": "int",
+              "required": true,
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "teeth_b",
+              "type": "int",
+              "required": true,
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "center_distance_mm",
+              "type": "float",
+              "required": true,
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "spec",
+              "type": "BeltProfileSpec",
+              "required": true,
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "pretension",
+              "type": "float",
+              "required": true,
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "radius_a",
+              "type": "float",
+              "required": true,
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "radius_b",
+              "type": "float",
+              "required": true,
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "wrap_angle_a_rad",
+              "type": "float",
+              "required": true,
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "wrap_angle_b_rad",
+              "type": "float",
+              "required": true,
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "engaged_teeth_a",
+              "type": "float",
+              "required": true,
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "engaged_teeth_b",
+              "type": "float",
+              "required": true,
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "span_length_mm",
+              "type": "float",
+              "required": true,
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "geometric_pitch_length_mm",
+              "type": "float",
+              "required": true,
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "belt_teeth",
+              "type": "int",
+              "required": true,
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "printed_pitch_length_mm",
+              "type": "float",
+              "required": true,
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "loaded_pitch_mm",
+              "type": "float",
+              "required": true,
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "pitch_error_per_tooth_mm",
+              "type": "float",
+              "required": true,
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "max_wrap_pitch_error_mm",
+              "type": "float",
+              "required": true,
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "estimated_tpu95a_tension_n",
+              "type": "float",
+              "required": true,
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": null,
+      "capabilities": [],
       "design": null
     },
     {

@@ -192,9 +192,17 @@ _GROUP_H: dict[tuple[str, str, str], list[str]] = {
     ("WheelCore", "__init__", "web_style"): ["spoked", "solid"],
 }
 
+# Group I — Lego Technic timing pulley/drive bore modes (closed Literal set)
+_TECHNIC_BELT_BORES = ["axle", "pin_free", "pin_slip"]
+_GROUP_I: dict[tuple[str, str, str], list[str]] = {
+    ("TechnicTimingPulley", "__init__", "bore"): _TECHNIC_BELT_BORES,
+    ("TechnicBeltDrive", "create", "bore_a"): _TECHNIC_BELT_BORES,
+    ("TechnicBeltDrive", "create", "bore_b"): _TECHNIC_BELT_BORES,
+}
+
 _ALL_EMITTED = {
     **_GROUP_A, **_GROUP_B, **_GROUP_C, **_GROUP_D, **_GROUP_E,
-    **_GROUP_F, **_GROUP_G, **_GROUP_H,
+    **_GROUP_F, **_GROUP_G, **_GROUP_H, **_GROUP_I,
 }
 
 
@@ -536,6 +544,19 @@ def test_drift_group_g_bridge_mode_equality(site, artifact):
     )
 
 
+# --- Group I: _VALID_TECHNIC_BORES authority → EQUALITY ---
+
+
+@pytest.mark.parametrize("site", sorted(_GROUP_I))
+def test_drift_group_i_technic_belt_bore_equality(site, artifact):
+    """Group I: declared Technic belt bore Literal == _VALID_TECHNIC_BORES."""
+    from vibe_cading.lego.belts.pulley import _VALID_TECHNIC_BORES
+    declared = set(_emitted_params(artifact)[site]["allowed_values"])
+    assert declared == _VALID_TECHNIC_BORES, (
+        f"{site}: Literal {sorted(declared)} != valid bores {sorted(_VALID_TECHNIC_BORES)}"
+    )
+
+
 # --- Cross-check: the declared Literal AST matches the emitted artifact ---
 
 
@@ -555,7 +576,7 @@ def test_artifact_matches_source_literal(site, artifact):
 def test_emitted_site_count(artifact):
     """The artifact emits exactly the Coverage-list emitted-site set.
 
-    50 emitted sites = Coverage Groups A(15)+B(7)+C(9)+D(2)+E(6)+F(8)+G(1)+H(2);
+    53 emitted sites = Coverage Groups A(15)+B(7)+C(9)+D(2)+E(6)+F(8)+G(1)+H(2)+I(3);
     the keyword-only TechnicPinHole.standard.fit is NOT emitted.
     """
     emitted = {
@@ -567,7 +588,7 @@ def test_emitted_site_count(artifact):
         f"missing: {set(_ALL_EMITTED) - emitted}; "
         f"extra: {emitted - set(_ALL_EMITTED)}"
     )
-    assert len(emitted) == 50
+    assert len(emitted) == 53
 
 
 def test_standard_fit_kwonly_not_emitted(artifact):
