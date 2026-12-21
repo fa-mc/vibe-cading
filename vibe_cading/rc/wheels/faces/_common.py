@@ -10,8 +10,7 @@ cuts reused by :class:`~vibe_cading.rc.wheels.faces.mesh.MeshFaceplate` and
 
 from __future__ import annotations
 
-import cadquery as cq
-
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.print_settings import ToleranceProfile
 from vibe_cading.rc.wheels.hub_interfaces import (
@@ -100,13 +99,14 @@ def build_closed_center_cap(
     faceplate_thickness: float,
     recess_bolts: bool,
     tol: ToleranceProfile,
-) -> tuple[cq.Workplane, cq.Workplane]:
+) -> tuple[Solid, Solid]:
     """Build ``(dome_solid, cavity_cutter)`` for a closed center hubcap (``center_hole=False``).
 
     The internal cavity uses a cylindrical lower bore + 45° conical vault ending
     in a ``Ø 4.80 mm`` flat apex so the faceplate prints 100% support-free flat
     on ``Z = 0`` while clearing a standard M4 flanged wheel locknut and stub axle.
     """
+    bd = require_build123d("build_closed_center_cap")
     r_bolt = hub_interface.bolt_circle_diameter / 2.0
     head_dia, head_depth = hub_interface.bolt_head_dims(tol)
     r_head = head_dia / 2.0
@@ -203,11 +203,9 @@ def build_closed_center_cap(
             (r_dome_outer, z_top),
             (0.0, z_top),
         ]
-    dome_solid = (
-        cq.Workplane("XZ")
-        .polyline(dome_pts)
-        .close()
-        .revolve(360, (0, 0, 0), (0, 1, 0))
+    dome_wire = bd.Wire.make_polygon([(r, 0.0, z) for r, z in dome_pts], close=True)
+    dome_solid = Solid.from_native(
+        bd.revolve(bd.Face(dome_wire), axis=bd.Axis.Z, revolution_arc=360.0)
     )
 
     # Internal support-free cavity cutter (entry overcut below Z=0; exact terminal apex;
@@ -228,33 +226,36 @@ def build_closed_center_cap(
     if z_cav_top > z_apex_cone + 1e-6:
         cav_pts.append((_CAP_APEX_RADIUS, z_cav_top))
     cav_pts.append((0.0, z_cav_top))
-    cavity_cutter = (
-        cq.Workplane("XZ")
-        .polyline(cav_pts)
-        .close()
-        .revolve(360, (0, 0, 0), (0, 1, 0))
+    cav_wire = bd.Wire.make_polygon([(r, 0.0, z) for r, z in cav_pts], close=True)
+    cavity_cutter = Solid.from_native(
+        bd.revolve(bd.Face(cav_wire), axis=bd.Axis.Z, revolution_arc=360.0)
     )
     return dome_solid, cavity_cutter
 
 
 def apply_center_feature(
-    part: cq.Workplane,
+    part: Solid,
     spec: WheelSpec,
     hub_interface: HubInterface,
     faceplate_thickness: float,
     center_hole: bool,
     recess_bolts: bool,
     tol: ToleranceProfile,
-) -> cq.Workplane:
+) -> Solid:
     """Cut open center wrench bore (``center_hole=True``) or build closed dome cap."""
     if center_hole:
+        bd = require_build123d("apply_center_feature")
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         r_bore = hub_interface.center_bore_diameter / 2.0 + tol.free.radial
         if recess_bolts:
             validate_open_bore_recessed_bolts(hub_interface, tol)
-        bore_cutter = (
-            cq.Workplane("XY", origin=(0.0, 0.0, -_ENTRY_OVERCUT))
-            .circle(r_bore)
-            .extrude(faceplate_thickness + 2.0 * _ENTRY_OVERCUT)
+        bore_cutter = Solid.from_native(
+            bd.Pos(0.0, 0.0, -_ENTRY_OVERCUT)
+            * bd.Cylinder(
+                radius=r_bore,
+                height=faceplate_thickness + 2.0 * _ENTRY_OVERCUT,
+                align=align_min,
+            )
         )
         return part.cut(bore_cutter)
 
@@ -269,24 +270,23 @@ def apply_center_feature(
 
 
 def cut_faceplate_bolts(
-    part: cq.Workplane,
+    part: Solid,
     hub_interface: HubInterface,
     faceplate_thickness: float,
     recess_bolts: bool,
     tol: ToleranceProfile,
 ) -> Solid:
     """Cut the ``N`` front-entry bolt clearance or counterbored holes."""
-    solid = Solid.from_native(part)
     if recess_bolts:
         return cut_bolt_counterbore_circle(
-            solid,
+            part,
             hub_interface,
             entry_z=faceplate_thickness,
             shaft_depth=faceplate_thickness,
             profile=tol,
         )
     return cut_bolt_clearance_circle(
-        solid,
+        part,
         hub_interface,
         depth=faceplate_thickness,
         profile=tol,

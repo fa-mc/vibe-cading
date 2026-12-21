@@ -23,6 +23,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.print_settings import ProfileSpec
 from vibe_cading.protocols import AssemblyPiece
@@ -126,6 +127,7 @@ class RcWheel:
         self._solid = self._build_compound()
 
     def _build_compound(self) -> Solid:
+        require_build123d("RcWheel")
         hub_z = -self.exploded
         return Solid.compound((
             self.rim.solid,

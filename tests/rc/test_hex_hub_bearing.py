@@ -10,14 +10,20 @@ from __future__ import annotations
 
 import math
 
-import cadquery as cq
 import pytest
+from OCP.BRepPrimAPI import BRepPrimAPI_MakeCylinder
+from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
 
 from vibe_cading.geometry import Solid
 from vibe_cading.print_settings import get_profile
 from vibe_cading.rc.hex_hub_bearing.bearing_hex_housing import BearingHexHousing
 from vibe_cading.rc.hex_hub_bearing.hex_hub_nut import HexHubNut
 from vibe_cading.rc.hex_hub_bearing.hex_hub_with_bearing import HexHubWithBearing
+
+
+def _cylinder(radius: float, height: float, z0: float = 0.0) -> Solid:
+    ax = gp_Ax2(gp_Pnt(0.0, 0.0, z0), gp_Dir(0.0, 0.0, 1.0))
+    return Solid(BRepPrimAPI_MakeCylinder(ax, radius, height).Shape())
 
 
 # ── Test 1 / 2 — HexHubNut single-solid topology + bounding box ───────────
@@ -79,12 +85,7 @@ def test_hex_hub_nut_bearing_pocket_admits_nominal_bearing() -> None:
     achievable depth, must NOT interfere with the printed pocket cavity --
     proving the printed pocket is larger than nominal, not merely equal."""
     nut = HexHubNut()
-    probe = Solid.from_native(
-        cq.Workplane("XY")
-        .workplane(offset=nut.thickness - nut._pocket_depth)
-        .circle(8.000 / 2.0)
-        .extrude(nut._pocket_depth)
-    )
+    probe = _cylinder(8.000 / 2.0, nut._pocket_depth, z0=nut.thickness - nut._pocket_depth)
     inter = nut.solid.intersect(probe)
     vol = sum(s.volume for s in inter.solids())
     assert vol == pytest.approx(0.0, abs=1e-6)
@@ -94,12 +95,7 @@ def test_hex_hub_nut_bearing_pocket_rejects_oversized_probe() -> None:
     """Positive control for the above: an oversized (8.40 mm) cylinder MUST
     show interference, proving the probe can actually detect a collision."""
     nut = HexHubNut()
-    probe = Solid.from_native(
-        cq.Workplane("XY")
-        .workplane(offset=nut.thickness - nut._pocket_depth)
-        .circle(8.40 / 2.0)
-        .extrude(nut._pocket_depth)
-    )
+    probe = _cylinder(8.40 / 2.0, nut._pocket_depth, z0=nut.thickness - nut._pocket_depth)
     inter = nut.solid.intersect(probe)
     vol = sum(s.volume for s in inter.solids())
     assert vol > 0.0
@@ -156,7 +152,7 @@ def test_bearing_hex_housing_pocket_admits_nominal_bearing() -> None:
     the printed pocket cavity -- proving the printed bore is larger than
     nominal, not merely equal to it."""
     housing = BearingHexHousing().solid
-    nominal = Solid.from_native(cq.Workplane("XY").circle(8.000 / 2.0).extrude(2.5))
+    nominal = _cylinder(8.000 / 2.0, 2.5)
     inter = housing.intersect(nominal)
     vol = sum(s.volume for s in inter.solids())
     assert vol == pytest.approx(0.0, abs=1e-6)
@@ -169,7 +165,7 @@ def test_bearing_hex_housing_pocket_rejects_oversized_probe() -> None:
     looser than the prior ``press`` grade's 8.08 mm -- so the oversized probe
     must clear that wider printed diameter too.)"""
     housing = BearingHexHousing().solid
-    oversized = Solid.from_native(cq.Workplane("XY").circle(8.40 / 2.0).extrude(2.5))
+    oversized = _cylinder(8.40 / 2.0, 2.5)
     inter = housing.intersect(oversized)
     vol = sum(s.volume for s in inter.solids())
     assert vol > 0.0
@@ -232,9 +228,7 @@ def test_hex_hub_with_bearing_fused_pocket_admits_bearing_at_achievable_depth() 
     fused = HexHubWithBearing()
     achievable_depth = fused.housing.bearing_width - fused.overlap_eps
     z0 = -achievable_depth
-    probe = Solid.from_native(
-        cq.Workplane("XY").workplane(offset=z0).circle(8.000 / 2.0).extrude(achievable_depth)
-    )
+    probe = _cylinder(8.000 / 2.0, achievable_depth, z0=z0)
     inter = fused.solid.intersect(probe)
     vol = sum(s.volume for s in inter.solids())
     assert vol == pytest.approx(0.0, abs=1e-6)
@@ -253,9 +247,7 @@ def test_hex_hub_with_bearing_fused_pocket_nominal_width_bearing_is_bounded_prou
     bearing_width = fused.housing.bearing_width
     achievable_depth = bearing_width - fused.overlap_eps
     z0 = -achievable_depth
-    probe = Solid.from_native(
-        cq.Workplane("XY").workplane(offset=z0).circle(8.000 / 2.0).extrude(bearing_width)
-    )
+    probe = _cylinder(8.000 / 2.0, bearing_width, z0=z0)
     inter = fused.solid.intersect(probe)
     vol = sum(s.volume for s in inter.solids())
     assert vol > 0.0, (

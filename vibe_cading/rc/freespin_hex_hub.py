@@ -45,8 +45,7 @@ from __future__ import annotations
 import math
 import warnings
 
-import cadquery as cq
-
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.mechanical.bearings import MR85_OD, MR85_W, Bearing
 from vibe_cading.print_settings import ProfileSpec, resolve_profile
@@ -169,63 +168,82 @@ class FreespinHexHub:
     # ── Build ──────────────────────────────────────────────────────────────
 
     def _build(self) -> Solid:
+        bd = require_build123d("FreespinHexHub")
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
+
         # ── 1. Hexagonal prism (Z = 0 → height) ───────────────────────────
-        part = (
-            cq.Workplane("XY")
-            .polygon(6, self._hex_circumdia)
-            .extrude(self.height)
+        hex_wire = bd.RegularPolygon(
+            radius=self._hex_circumdia / 2.0, side_count=6, rotation=0.0
+        ).wire()
+        part = Solid.from_native(
+            bd.extrude(bd.Face(hex_wire), amount=self.height, dir=(0.0, 0.0, 1.0))
         )
 
         # ── 2. Centre bore (through) ───────────────────────────────────────
         # The bore must be strictly wider than the shaft so it spins freely;
         # bore_diameter defaults to 6 mm for a 5 mm shaft (0.5 mm radial clearance).
-        part = (
-            part
-            .faces("<Z")       # Z = 0, outward normal → −Z
-            .workplane()
-            .circle(self.bore_diameter / 2.0)
-            .cutThruAll()
+        bore = Solid.from_native(
+            bd.Pos(0.0, 0.0, -1.0)
+            * bd.Cylinder(
+                radius=self.bore_diameter / 2.0,
+                height=self.height + 2.0,
+                align=align_min,
+            )
         )
+        part = part.cut(bore)
 
         # ── 3. Bearing pocket – bottom (Z = 0, cuts in +Z direction) ──────
-        # cutBlind with a negative distance cuts against the workplane normal
-        # (inward), so the pocket opens at the bottom face and terminates
-        # _pocket_depth mm into the body.
-        part = (
-            part
-            .faces("<Z")
-            .workplane()
-            .circle(self._pocket_dia / 2.0)
-            .cutBlind(-self._pocket_depth)
+        bot_pocket = Solid.from_native(
+            bd.Pos(0.0, 0.0, -1.0)
+            * bd.Cylinder(
+                radius=self._pocket_dia / 2.0,
+                height=self._pocket_depth + 1.0,
+                align=align_min,
+            )
         )
+        part = part.cut(bot_pocket)
 
         # ── 4. Bearing pocket – top (Z = height, cuts in −Z direction) ────
-        part = (
-            part
-            .faces(">Z")       # Z = height, outward normal → +Z
-            .workplane()
-            .circle(self._pocket_dia / 2.0)
-            .cutBlind(-self._pocket_depth)
+        top_pocket = Solid.from_native(
+            bd.Pos(0.0, 0.0, self.height - self._pocket_depth)
+            * bd.Cylinder(
+                radius=self._pocket_dia / 2.0,
+                height=self._pocket_depth + 1.0,
+                align=align_min,
+            )
         )
+        part = part.cut(top_pocket)
 
         # ── 5. Chamfer all sharp hex edges ────────────────────────────────
-        # |Z  → the 6 vertical corner edges along the prism length.
-        # <Z and >Z ring → the 12 perimeter edges on the bottom/top faces
-        #   (6 per face), excluding the inner bore circles which are already
-        #   smooth cylinders.
+        # Vertical (|Z) edges first, then bottom (<Z) and top (>Z) perimeter
+        # edges (matching CadQuery's edges("|Z") -> edges("<Z") -> edges(">Z")
+        # sequence, including the bearing-pocket entry openings).
         if self.hex_chamfer > 0:
-            part = part.edges("|Z").chamfer(self.hex_chamfer)
-            part = (
-                part
-                .edges("<Z").chamfer(self.hex_chamfer)
-                .edges(">Z").chamfer(self.hex_chamfer)
+            b_solid = bd.Solid(part.to_ocp())
+            b_solid = b_solid.chamfer(
+                self.hex_chamfer, None, b_solid.edges().filter_by(bd.Axis.Z)
             )
+            bot_edges = [
+                e
+                for e in b_solid.edges()
+                if abs(e.bounding_box().min.Z) < 1e-5
+                and abs(e.bounding_box().max.Z) < 1e-5
+            ]
+            b_solid = b_solid.chamfer(self.hex_chamfer, None, bot_edges)
+            top_edges = [
+                e
+                for e in b_solid.edges()
+                if e.bounding_box().min.Z > self.height - 1e-5
+                and e.bounding_box().max.Z > self.height - 1e-5
+            ]
+            b_solid = b_solid.chamfer(self.hex_chamfer, None, top_edges)
+            part = Solid.from_native(b_solid)
 
-        assert len(part.solids().vals()) == 1, (
+        assert part.solid_count == 1, (
             "FreespinHexHub: expected a single contiguous solid — check pocket "
             "depth vs. total height."
         )
-        return Solid.from_native(part)
+        return part
 
     @property
     def solid(self) -> Solid:

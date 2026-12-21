@@ -50,12 +50,12 @@ _LEGACY_TARGETS: tuple[tuple[str, dict[str, Any], str], ...] = (
     (
         "vibe_cading.rc.hex_hub_bearing.hex_hub_with_bearing.HexHubWithBearing",
         {},
-        "cadquery",
+        "build123d",
     ),
     (
         "vibe_cading.rc.arrma_223s_esc_mount.Arrma223sEscMount",
         {"base_thickness": 7.0, "accessory_thickness": 5.0, "material": "petg"},
-        "cadquery",
+        "build123d",
     ),
     (
         "parts.arrma_vorteks_223s.motor_mount_plate.MotorMountPlate",
@@ -66,7 +66,7 @@ _LEGACY_TARGETS: tuple[tuple[str, dict[str, Any], str], ...] = (
             "motor_boss_clearance_diameter": 9.0,
             "material": "PETG",
         },
-        "cadquery",
+        "build123d",
     ),
     (
         "experiments.slipper_gear.directional.steep.SlipperGearSteep",

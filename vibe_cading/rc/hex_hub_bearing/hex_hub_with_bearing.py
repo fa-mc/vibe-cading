@@ -44,6 +44,7 @@ fused body seats two user-replaceable bearings the same way at each end.
 
 from __future__ import annotations
 
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.print_settings import ProfileSpec
 from vibe_cading.rc.hex_hub_bearing.bearing_hex_housing import BearingHexHousing
@@ -134,25 +135,27 @@ class HexHubWithBearing:
     # ── Build ───────────────────────────────────────────────────────────
 
     def _build(self) -> Solid:
+        require_build123d("HexHubWithBearing")
+
         # HexHubNut needs no translation -- its own local Z = 0 (bottom
         # face) already sits at the assembly's Z = 0.
-        nut = self.hex_nut.solid.to_cadquery()
+        nut = self.hex_nut.solid
 
         # BearingHexHousing is translated so its top face lands overlap_eps
         # past global Z = 0, rather than exactly coincident with it (design
         # brief Assembly Datum / D2a).
-        housing_positioned = self.housing.solid.to_cadquery().translate(
-            (0, 0, -self.housing.bearing_width + self.overlap_eps)
+        housing_positioned = self.housing.solid.translate(
+            (0.0, 0.0, -self.housing.bearing_width + self.overlap_eps)
         )
 
         fused = nut.union(housing_positioned)
 
-        assert len(fused.solids().vals()) == 1, (
+        assert fused.solid_count == 1, (
             "HexHubWithBearing: expected a single fused solid -- the "
             ".union() between HexHubNut and BearingHexHousing did not "
             "produce a single contiguous body. Check overlap_eps."
         )
-        return Solid.from_native(fused)
+        return fused
 
     @property
     def solid(self) -> Solid:

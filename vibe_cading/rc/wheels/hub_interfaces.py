@@ -31,7 +31,7 @@ Coordinate convention
 Backend isolation
 -----------------
 Importing this module loads zero CAD kernels (no ``cadquery``, ``build123d``,
-or ``OCP``). Concrete geometry builders lazily import ``cadquery`` inside their
+or ``OCP``). Concrete geometry builders lazily import ``build123d`` inside their
 method bodies and return backend-neutral :class:`~vibe_cading.geometry.Solid`.
 """
 
@@ -67,27 +67,29 @@ def _build_n_lobe_prism(
     radial_offset: float = 0.0,
 ) -> Solid:
     """Build a 3D scalloped ``n_lobes``-lobe prism spanning ``[z0, z0 + height]``."""
-    import cadquery as cq
-
+    from vibe_cading._b123d_utils import require_build123d
     from vibe_cading.geometry.solid import Solid
+
+    bd = require_build123d("_build_n_lobe_prism")
+    align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
 
     r_bolt = bcd / 2.0
     r_val = valley_radius + radial_offset
     r_lob = lobe_radius + radial_offset
     step_deg = 360.0 / n_lobes
 
-    solid = cq.Workplane("XY", origin=(0, 0, z0)).circle(r_val).extrude(height)
+    solid = Solid.from_native(
+        bd.Pos(0.0, 0.0, z0) * bd.Cylinder(radius=r_val, height=height, align=align_min)
+    )
     for i in range(n_lobes):
         ang = math.radians(angle_offset_deg + i * step_deg)
         cx = r_bolt * math.cos(ang)
         cy = r_bolt * math.sin(ang)
-        lobe = (
-            cq.Workplane("XY", origin=(cx, cy, z0))
-            .circle(r_lob)
-            .extrude(height)
+        lobe = Solid.from_native(
+            bd.Pos(cx, cy, z0) * bd.Cylinder(radius=r_lob, height=height, align=align_min)
         )
         solid = solid.union(lobe)
-    return Solid.from_native(solid)
+    return solid
 
 
 def _min_distance_point_to_hex(px: float, py: float, hex_flat_r: float) -> float:
@@ -453,41 +455,49 @@ class SlwInterface:
         return self.nominal_bolt_tap_diameter + 2.0 * tol.press.radial
 
     def build_hub_body(self, thickness: float) -> Solid:
-        import cadquery as cq
-
+        from vibe_cading._b123d_utils import require_build123d
         from vibe_cading.geometry.solid import Solid
 
+        bd = require_build123d("SlwInterface")
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         return Solid.from_native(
-            cq.Workplane("XY", origin=(0, 0, -thickness))
-            .circle(self.flange_radius)
-            .extrude(thickness)
+            bd.Pos(0.0, 0.0, -thickness)
+            * bd.Cylinder(radius=self.flange_radius, height=thickness, align=align_min)
         )
 
     def build_hub_interlock(self, overlap: float = 0.5) -> Solid:
-        import cadquery as cq
-
+        from vibe_cading._b123d_utils import require_build123d
         from vibe_cading.geometry.solid import Solid
 
+        bd = require_build123d("SlwInterface")
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         return Solid.from_native(
-            cq.Workplane("XY", origin=(0, 0, -overlap))
-            .circle(self.pilot_diameter / 2.0)
-            .extrude(self.interlock_depth + overlap)
+            bd.Pos(0.0, 0.0, -overlap)
+            * bd.Cylinder(
+                radius=self.pilot_diameter / 2.0,
+                height=self.interlock_depth + overlap,
+                align=align_min,
+            )
         )
 
     def build_barrel_pocket_cutter(
         self, profile: ProfileSpec = None
     ) -> Solid:
-        import cadquery as cq
-
+        from vibe_cading._b123d_utils import require_build123d
         from vibe_cading.geometry.solid import Solid
 
+        bd = require_build123d("SlwInterface")
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         tol = resolve_profile(profile)
         depth = self.interlock_depth + tol.slip.axial
         r = self.pilot_diameter / 2.0 + tol.slip.radial
         return Solid.from_native(
-            cq.Workplane("XY", origin=(0, 0, -_POCKET_ENTRY_OVERCUT))
-            .circle(r)
-            .extrude(depth + _POCKET_ENTRY_OVERCUT)
+            bd.Pos(0.0, 0.0, -_POCKET_ENTRY_OVERCUT)
+            * bd.Cylinder(
+                radius=r,
+                height=depth + _POCKET_ENTRY_OVERCUT,
+                align=align_min,
+            )
         )
 
     def build_barrel_boss_ring(
@@ -495,15 +505,18 @@ class SlwInterface:
         web_thickness: float,
         profile: ProfileSpec = None,
     ) -> Solid:
-        import cadquery as cq
-
+        from vibe_cading._b123d_utils import require_build123d
         from vibe_cading.geometry.solid import Solid
 
+        bd = require_build123d("SlwInterface")
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         tol = resolve_profile(profile)
         return Solid.from_native(
-            cq.Workplane("XY", origin=(0, 0, 0))
-            .circle(self.barrel_boss_radius + tol.slip.radial)
-            .extrude(web_thickness)
+            bd.Cylinder(
+                radius=self.barrel_boss_radius + tol.slip.radial,
+                height=web_thickness,
+                align=align_min,
+            )
         )
 
     def check_hex_clearance(

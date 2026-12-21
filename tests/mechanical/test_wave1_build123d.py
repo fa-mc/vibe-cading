@@ -271,17 +271,17 @@ def test_design_build_infers_cadquery_for_mixed_model_calling_wave1():
     """Unmigrated CadQuery models calling Wave 1 helpers remain tagged 'cadquery'."""
     pytest.importorskip("cadquery")
     pytest.importorskip("build123d")
-    from vibe_cading.rc.hex_hub_bearing.bearing_hex_housing import BearingHexHousing
+    from vibe_cading.lego_adapters.axle_hex_hub.hex_insert_hub import HexInsertHub
     from vibe_cading.tools.design_build import _infer_legacy_backend
 
-    # Trigger lazy build123d load via Bearing.outer_pocket() inside BearingHexHousing.
-    BearingHexHousing()
+    # Trigger lazy build123d load via HeatSetInsert.to_cutter() inside HexInsertHub.
+    HexInsertHub()
     assert (
-        _infer_legacy_backend(BearingHexHousing, before_cq=False, before_b123d=False)
+        _infer_legacy_backend(HexInsertHub, before_cq=False, before_b123d=False)
         == "cadquery"
     )
     assert (
-        _infer_legacy_backend(BearingHexHousing, before_cq=True, before_b123d=False)
+        _infer_legacy_backend(HexInsertHub, before_cq=True, before_b123d=False)
         == "cadquery"
     )
 

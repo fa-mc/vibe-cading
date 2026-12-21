@@ -67,11 +67,22 @@ Total height = 23.7 + 4.2 + 2.5 = 30.4 mm.
 
 from __future__ import annotations
 
-import cadquery as cq
-
-from vibe_cading.cq_utils import rounded_box, cylinder
+from vibe_cading._b123d_utils import require_build123d, rounded_box_b123d
 from vibe_cading.geometry import Solid
 from vibe_cading.print_settings import ProfileSpec
+
+
+def _cyl(
+    bd,
+    radius: float,
+    height: float,
+    center: tuple[float, float, float] = (0.0, 0.0, 0.0),
+) -> Solid:
+    """Cylinder extruded upward from *center* along +Z."""
+    align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
+    return Solid.from_native(
+        bd.Pos(*center) * bd.Cylinder(radius=radius, height=height, align=align_min)
+    )
 
 
 class Sg90Servo:
@@ -245,40 +256,40 @@ class Sg90Servo:
     # ── build pipeline ───────────────────────────────────────────────────────
 
     def _build(self) -> Solid:
+        bd = require_build123d("Sg90Servo")
         part = self._main_body()
-        part = self._add_tabs(part)
-        part = self._add_collar(part)
-        part = self._add_gear_boss(part)
-        part = self._add_shaft(part)
-        part = self._cut_shaft_bore(part)
-        part = self._cut_shaft_countersink(part)
-        part = self._cut_connector_chamfer(part)
-        part = self._cut_connector_pocket(part)
-        part = self._cut_corner_bores(part)
-        return Solid.from_native(part)
+        part = self._add_tabs(part, bd)
+        part = self._add_collar(part, bd)
+        part = self._add_gear_boss(part, bd)
+        part = self._add_shaft(part, bd)
+        part = self._cut_shaft_bore(part, bd)
+        part = self._cut_shaft_countersink(part, bd)
+        part = self._cut_connector_chamfer(part, bd)
+        part = self._cut_connector_pocket(part, bd)
+        part = self._cut_corner_bores(part, bd)
+        return part
 
     # ── 1. Main body ─────────────────────────────────────────────────────────
 
-    def _main_body(self) -> cq.Workplane:
+    def _main_body(self) -> Solid:
         """Rounded-corner box offset in Y so shaft axis is at Y=0."""
-        return rounded_box(
+        return rounded_box_b123d(
             self.body_depth,        # X  (12.6 mm)
             self.body_width,        # Y  (22.6 mm)
             self.body_height,       # Z  (23.7 mm)
             self.corner_r,
-            center=(0, self._body_y_centre, 0),
+            center=(0.0, self._body_y_centre, 0.0),
         )
 
     # ── 2. Mounting tabs ─────────────────────────────────────────────────────
 
-    def _add_tabs(self, part: cq.Workplane) -> cq.Workplane:
+    def _add_tabs(self, part: Solid, bd) -> Solid:
         """Two flat rectangular tabs extending ±Y beyond the body."""
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         tab_y_total = self.body_width + 2 * self.tab_protrusion   # 32.4 mm
-        tab = (
-            cq.Workplane("XY")
-            .transformed(offset=cq.Vector(0, self._body_y_centre, self.tab_z_bottom))
-            .rect(self.tab_depth, tab_y_total)
-            .extrude(self.tab_thickness)
+        tab = Solid.from_native(
+            bd.Pos(0.0, self._body_y_centre, self.tab_z_bottom)
+            * bd.Box(self.tab_depth, tab_y_total, self.tab_thickness, align=align_min)
         )
         part = part.union(tab)
 
@@ -291,10 +302,11 @@ class Sg90Servo:
             body_y_max + self.tab_hole_y_offset,
         ]
         for y_centre in hole_y_positions:
-            bore = cylinder(
+            bore = _cyl(
+                bd,
                 self.tab_hole_r,
                 self.tab_thickness + 0.2,
-                center=(0, y_centre, self.tab_z_bottom - 0.1),
+                center=(0.0, y_centre, self.tab_z_bottom - 0.1),
             )
             part = part.cut(bore)
 
@@ -302,65 +314,72 @@ class Sg90Servo:
 
     # ── 3. Shaft collar / boss ────────────────────────────────────────────────
 
-    def _add_collar(self, part: cq.Workplane) -> cq.Workplane:
+    def _add_collar(self, part: Solid, bd) -> Solid:
         """Cylindrical boss centred at (0, 0), rising above the body top."""
-        collar = cylinder(
+        collar = _cyl(
+            bd,
             self.collar_r,
             self.collar_height,
-            center=(0, 0, self.body_height),
+            center=(0.0, 0.0, self.body_height),
         )
         return part.union(collar)
 
     # ── 4. Secondary gear boss ─────────────────────────────────────────────────
 
-    def _add_gear_boss(self, part: cq.Workplane) -> cq.Workplane:
+    def _add_gear_boss(self, part: Solid, bd) -> Solid:
         """Cylindrical boss for the last-stage gear shaft, offset in +Y.
 
         Rises from the body top alongside the main collar.  Radius 2.5 mm,
         height 3.9 mm, axis at (X=0, Y=+5.7) — partially embedded in the
         R=6.3 collar and protruding 1.9 mm beyond it on the far side.
         """
-        boss = cylinder(
+        boss = _cyl(
+            bd,
             self._GEAR_BOSS_R,
             self._GEAR_BOSS_HEIGHT,
-            center=(0, self._GEAR_BOSS_Y, self.body_height),
+            center=(0.0, self._GEAR_BOSS_Y, self.body_height),
         )
         return part.union(boss)
 
     # ── 5. Shaft stub ────────────────────────────────────────────────────────
 
-    def _add_shaft(self, part: cq.Workplane) -> cq.Workplane:
+    def _add_shaft(self, part: Solid, bd) -> Solid:
         """Thin shaft stub (spline profile approximated as cylinder) above collar.
 
         The outer top edge is chamfered (45°, 0.3 mm) to match the reference:
         the shaft tip outer radius tapers from R=2.3 to R=2.0 over 0.3 mm.
         """
-        shaft = cylinder(
-            self.shaft_r,
-            self.shaft_height,
-            center=(0, 0, self.body_height + self.collar_height),
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
+        shaft = (
+            bd.Pos(0.0, 0.0, self.body_height + self.collar_height)
+            * bd.Cylinder(radius=self.shaft_r, height=self.shaft_height, align=align_min)
         )
-        shaft = shaft.faces(">Z").chamfer(self._SHAFT_TIP_CHAMFER)
-        return part.union(shaft)
+        shaft = shaft.chamfer(
+            self._SHAFT_TIP_CHAMFER,
+            None,
+            shaft.faces().sort_by(bd.Axis.Z)[-1].edges(),
+        )
+        return part.union(Solid.from_native(shaft))
 
     # ── 6. Central shaft bore ─────────────────────────────────────────────────
 
-    def _cut_shaft_bore(self, part: cq.Workplane) -> cq.Workplane:
+    def _cut_shaft_bore(self, part: Solid, bd) -> Solid:
         """Ø 1.8 mm central bore through the collar and shaft stub.
 
         Starts at the collar base (Z = body_height) and runs 6.4 mm deep,
         stopping 0.3 mm below the top of the shaft stub.
         """
-        bore = cylinder(
+        bore = _cyl(
+            bd,
             self._SHAFT_BORE_R,
             self._SHAFT_BORE_DEPTH + 0.1,   # oversize for clean cut
-            center=(0, 0, self.body_height - 0.1),
+            center=(0.0, 0.0, self.body_height - 0.1),
         )
         return part.cut(bore)
 
     # ── 6b. Shaft bore countersink ──────────────────────────────────────────────
 
-    def _cut_shaft_countersink(self, part: cq.Workplane) -> cq.Workplane:
+    def _cut_shaft_countersink(self, part: Solid, bd) -> Solid:
         """Conical countersink at the top of the shaft bore.
 
         The bore entry at the shaft tip flares from R=0.9 mm (at
@@ -368,6 +387,7 @@ class Sg90Servo:
         R=1.2 mm at the shaft top face.  This creates the visible Ø 2.4 mm
         hole when the servo is viewed from above.
         """
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         shaft_top_z = self.body_height + self.collar_height + self.shaft_height
         cs_start_z = shaft_top_z - self._SHAFT_BORE_COUNTERSINK_DEPTH  # Z=30.1
         # Overshoot by 0.1 mm in both height AND radius (preserving 45° slope)
@@ -375,20 +395,20 @@ class Sg90Servo:
         # cs_start_z) is exactly _SHAFT_BORE_COUNTERSINK_R = 1.2 mm.
         _h = self._SHAFT_BORE_COUNTERSINK_DEPTH + 0.1
         _r2 = self._SHAFT_BORE_COUNTERSINK_R + 0.1
-        countersink = cq.Workplane().add(
-            cq.Solid.makeCone(
-                self._SHAFT_BORE_R,  # R at bottom = 0.9
-                _r2,                 # R at top = 1.3 (45° extended above shaft top)
-                _h,                  # height = 0.4
-                cq.Vector(0, 0, cs_start_z),
-                cq.Vector(0, 0, 1),
+        countersink = Solid.from_native(
+            bd.Pos(0.0, 0.0, cs_start_z)
+            * bd.Cone(
+                bottom_radius=self._SHAFT_BORE_R,  # R at bottom = 0.9
+                top_radius=_r2,                    # R at top = 1.3 (45° extended above shaft top)
+                height=_h,                         # height = 0.4
+                align=align_min,
             )
         )
         return part.cut(countersink)
 
     # ── 7. Connector chamfer ──────────────────────────────────────────────────
 
-    def _cut_connector_chamfer(self, part: cq.Workplane) -> cq.Workplane:
+    def _cut_connector_chamfer(self, part: Solid, bd) -> Solid:
         """Chamfer the bottom edge of the near face.
 
         The SG90 body narrows on the near (connector) side at the bottom:
@@ -399,37 +419,39 @@ class Sg90Servo:
         ch_w = self._CHAMFER_WIDTH                         # 3.0 mm in Y
         ch_h = self._CHAMFER_HEIGHT                        # 2.0 mm in Z
         half_d = self._half_depth + 0.5                    # oversize for clean cut
-        chamfer = (
-            cq.Workplane("YZ")
-            .workplane(offset=-half_d)
-            .moveTo(near_y, 0)
-            .lineTo(near_y + ch_w, 0)
-            .lineTo(near_y, ch_h)
-            .close()
-            .extrude(2 * half_d)
+        wire = bd.Wire.make_polygon(
+            [
+                (-half_d, near_y, 0.0),
+                (-half_d, near_y + ch_w, 0.0),
+                (-half_d, near_y, ch_h),
+            ],
+            close=True,
+        )
+        chamfer = Solid.from_native(
+            bd.extrude(bd.Face(wire), amount=2.0 * half_d, dir=(1.0, 0.0, 0.0))
         )
         return part.cut(chamfer)
 
     # ── 8. Connector pocket ───────────────────────────────────────────────────
 
-    def _cut_connector_pocket(self, part: cq.Workplane) -> cq.Workplane:
+    def _cut_connector_pocket(self, part: Solid, bd) -> Solid:
         """Small rectangular notch on the near face for the cable connector."""
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         near_y = self._body_y_centre - self._half_width   # −6.1
-        pocket = (
-            cq.Workplane("XY")
-            .transformed(offset=cq.Vector(
-                0,
-                near_y + self._POCKET_Y_DEPTH / 2,
-                self._POCKET_Z,
-            ))
-            .rect(self._POCKET_WIDTH, self._POCKET_Y_DEPTH)
-            .extrude(self._POCKET_HEIGHT)
+        pocket = Solid.from_native(
+            bd.Pos(0.0, near_y + self._POCKET_Y_DEPTH / 2.0, self._POCKET_Z)
+            * bd.Box(
+                self._POCKET_WIDTH,
+                self._POCKET_Y_DEPTH,
+                self._POCKET_HEIGHT,
+                align=align_min,
+            )
         )
         return part.cut(pocket)
 
     # ── 9. Bottom corner bores ───────────────────────────────────────────────
 
-    def _cut_corner_bores(self, part: cq.Workplane) -> cq.Workplane:
+    def _cut_corner_bores(self, part: Solid, bd) -> Solid:
         """Four cylindrical draft cuts at the bottom corners of the body.
 
         Two near-face bores (Ø 4.5 mm) sit at Z = 0.5–2.0 mm, centred on the
@@ -440,13 +462,15 @@ class Sg90Servo:
         near_y = self._body_y_centre - self._half_width   # −6.1
         far_y  = self._body_y_centre + self._half_width   # +16.5
         for x_pos in (self._half_depth, -self._half_depth):
-            near_bore = cylinder(
+            near_bore = _cyl(
+                bd,
                 self._CNRBORE_R,
                 self._CNRBORE_NEAR_H + 0.1,
                 center=(x_pos, near_y, self._CNRBORE_NEAR_Z),
             )
             part = part.cut(near_bore)
-            far_bore = cylinder(
+            far_bore = _cyl(
+                bd,
                 self._CNRBORE_R,
                 self._CNRBORE_FAR_H + 0.1,
                 center=(x_pos, far_y, self._CNRBORE_FAR_Z - 0.1),
@@ -471,6 +495,7 @@ class Sg90Servo:
             ``cutter_clearance`` / ``extend_shaft_up`` constructor
             arguments.  Accepted to satisfy ``CutterProtocol``.
         """
+        bd = require_build123d("Sg90Servo")
         clearance = self.cutter_clearance
         extend_shaft_up = self.extend_shaft_up
 
@@ -479,7 +504,7 @@ class Sg90Servo:
         # and to ensure Y_min fully engulfs the collar overhang (-6.5).
         body_clearance = clearance + 0.3
         bw = self.body_width + 2 * body_clearance
-        bd = self.body_depth + 2 * body_clearance
+        body_d = self.body_depth + 2 * body_clearance
         bh = self.body_height + clearance  # Keep Z the same to preserve the shelf depth
 
         # We start the body way down (Z = -20) so it cleanly cuts open bottoms
@@ -487,18 +512,19 @@ class Sg90Servo:
         body_h = bh - z_min
 
         # Base body
-        part = rounded_box(
-            bd, bw, body_h,
+        part = rounded_box_b123d(
+            body_d, bw, body_h,
             corner_r=self.corner_r + body_clearance,
-            center=(0, self._body_y_centre, z_min),
+            center=(0.0, self._body_y_centre, z_min),
         )
 
         # Collar
         collar_h = self.collar_height + clearance + 0.1
-        collar = cylinder(
+        collar = _cyl(
+            bd,
             self.collar_r + clearance,
             collar_h,
-            center=(0, 0, self.body_height - 0.1),
+            center=(0.0, 0.0, self.body_height - 0.1),
         )
         part = part.union(collar)
 
@@ -506,20 +532,22 @@ class Sg90Servo:
         # The boss is physically 0.3mm shorter (3.9 vs 4.2), but preserving
         # that gap as a negative cavity would leave an unprintable 0.3mm
         # stair-step crescent on the ceiling of the host mount.
-        gear_boss = cylinder(
+        gear_boss = _cyl(
+            bd,
             self._GEAR_BOSS_R + clearance,
             collar_h,  # Override to match collar_h (eliminates micro-ceiling step)
-            center=(0, self._GEAR_BOSS_Y, self.body_height - 0.1),
+            center=(0.0, self._GEAR_BOSS_Y, self.body_height - 0.1),
         )
         part = part.union(gear_boss)
 
         # Shaft stub (extended upwards to guarantee union with arbitrary downward bores)
         shaft_h = self.shaft_height + clearance + 0.1 + extend_shaft_up
-        shaft_stub = cylinder(
+        shaft_stub = _cyl(
+            bd,
             self.shaft_r + clearance,
             shaft_h,
-            center=(0, 0, self.body_height + self.collar_height - 0.1),
+            center=(0.0, 0.0, self.body_height + self.collar_height - 0.1),
         )
         part = part.union(shaft_stub)
 
-        return Solid.from_native(part)
+        return part

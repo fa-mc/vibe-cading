@@ -22,6 +22,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.print_settings import ProfileSpec, resolve_profile
 from vibe_cading.rc.wheels._barrel_shell import (
@@ -127,24 +128,23 @@ class WheelRim:
         return self._face
 
     def _build(self) -> Solid:
-        gusset_wp = build_rear_gusset(self._spec, self._hub, max_radial_leg=None)
-        gusset = None if gusset_wp is None else Solid.from_native(gusset_wp)
+        require_build123d("WheelRim")
+        gusset = build_rear_gusset(self._spec, self._hub, max_radial_leg=None)
         web = self._face.build_web_solid(
             outer_overlap=WEB_SHELL_OVERLAP, rear_gusset=gusset
         )
-        part = build_barrel_shell(self._spec).union(web.to_cadquery())
+        solid = build_barrel_shell(self._spec).union(web)
 
         # Rear HubInterface mating pocket (N-lobe torque clutch or SLW pilot)
-        part = part.cut(
-            self._hub.build_barrel_pocket_cutter(profile=self._prof).to_cadquery()
+        solid = solid.cut(
+            self._hub.build_barrel_pocket_cutter(profile=self._prof)
         )
 
         # Optional radial air vent holes through center drum (bounded inboard
         # so extreme custom positive-dish specs never drill the central hub boss)
         if self.vented:
-            part = cut_radial_vents(part, self._spec)
+            solid = cut_radial_vents(solid, self._spec)
 
-        solid = Solid.from_native(part)
         assert solid.solid_count == 1, (
             f"WheelRim: expected single contiguous solid, got "
             f"{solid.solid_count} pieces"

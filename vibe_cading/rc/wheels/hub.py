@@ -31,8 +31,7 @@ from __future__ import annotations
 import math
 from typing import Any, Literal
 
-import cadquery as cq
-
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.print_settings import ProfileSpec, resolve_profile
 from vibe_cading.protocols import AssemblyPiece
@@ -230,11 +229,13 @@ class WheelHub:
         return self._nut_seat_z
 
     def _build(self) -> Solid:
+        bd = require_build123d("WheelHub")
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         tol = self._prof
-        body = self._hub.build_hub_body(self._hub_thickness).to_cadquery()
+        body = self._hub.build_hub_body(self._hub_thickness)
         interlock = self._hub.build_hub_interlock(
             overlap=_INTERLOCK_UNION_OVERLAP
-        ).to_cadquery()
+        )
         part = body.union(interlock)
 
         # Keep an invariant 3.2 mm M4 axle-nut clamping floor above the hex roof:
@@ -243,19 +244,17 @@ class WheelHub:
         if self._nut_seat_z > self._hub.interlock_depth + _NUT_SEAT_STEP_DEADBAND:
             boss_r = self._hub.center_bore_diameter / 2.0 - _NUT_BOSS_RADIAL_CLEARANCE
             boss_z0 = self._hub.interlock_depth - _INTERLOCK_UNION_OVERLAP
-            nut_boss = (
-                cq.Workplane("XY", origin=(0, 0, boss_z0))
-                .circle(boss_r)
-                .extrude(self._nut_seat_z - boss_z0)
+            nut_boss = Solid.from_native(
+                bd.Pos(0.0, 0.0, boss_z0)
+                * bd.Cylinder(radius=boss_r, height=self._nut_seat_z - boss_z0, align=align_min)
             )
             part = part.union(nut_boss)
         elif self._nut_seat_z < self._hub.interlock_depth - _NUT_SEAT_STEP_DEADBAND:
             well_r = self._hub.hub_nut_well_diameter / 2.0 + tol.free.radial
             well_h = self._hub.interlock_depth + _CUT_OVERCUT - self._nut_seat_z
-            nut_well = (
-                cq.Workplane("XY", origin=(0, 0, self._nut_seat_z))
-                .circle(well_r)
-                .extrude(well_h)
+            nut_well = Solid.from_native(
+                bd.Pos(0.0, 0.0, self._nut_seat_z)
+                * bd.Cylinder(radius=well_r, height=well_h, align=align_min)
             )
             part = part.cut(nut_well)
 
@@ -267,10 +266,9 @@ class WheelHub:
         if not self._fits_coplanar:
             collar_r = hex_corner_r + 2.0
             collar_h = self._hub_thickness + self._hex_roof_z + _STEPPED_BOLT_TO_HEX_GAP
-            collar = (
-                cq.Workplane("XY", origin=(0, 0, -self._hub_thickness))
-                .circle(collar_r)
-                .extrude(collar_h)
+            collar = Solid.from_native(
+                bd.Pos(0.0, 0.0, -self._hub_thickness)
+                * bd.Cylinder(radius=collar_r, height=collar_h, align=align_min)
             )
             part = part.union(collar)
 
@@ -278,17 +276,28 @@ class WheelHub:
         axle_r = self.axle_bore_diameter / 2.0 + tol.free.radial
         top_z = max(self._hub.interlock_depth, self._nut_seat_z)
         part = part.cut(
-            cq.Workplane("XY", origin=(0, 0, -self._hub_thickness - _CUT_OVERCUT))
-            .circle(axle_r)
-            .extrude(self._hub_thickness + top_z + 2.0 * _CUT_OVERCUT)
+            Solid.from_native(
+                bd.Pos(0.0, 0.0, -self._hub_thickness - _CUT_OVERCUT)
+                * bd.Cylinder(
+                    radius=axle_r,
+                    height=self._hub_thickness + top_z + 2.0 * _CUT_OVERCUT,
+                    align=align_min,
+                )
+            )
         )
 
-        # 2. Rear axle hex socket (CadQuery polygon(6) vertices at 0/60/... deg
+        # 2. Rear axle hex socket (RegularPolygon rotation=0.0 vertices at 0/60/... deg
         # automatically clock the hex flats at 30/90/... opposite the 6 bolts!)
-        hex_cutter = (
-            cq.Workplane("XY", origin=(0, 0, -self._hub_thickness - _CUT_OVERCUT))
-            .polygon(6, hex_circumdia)
-            .extrude(self.hex_depth + tol.free.axial + _CUT_OVERCUT)
+        hex_face = bd.Face(
+            bd.RegularPolygon(radius=hex_corner_r, side_count=6, rotation=0.0).wire()
+        )
+        hex_cutter = Solid.from_native(
+            bd.Pos(0.0, 0.0, -self._hub_thickness - _CUT_OVERCUT)
+            * bd.extrude(
+                hex_face,
+                amount=self.hex_depth + tol.free.axial + _CUT_OVERCUT,
+                dir=(0.0, 0.0, 1.0),
+            )
         )
         part = part.cut(hex_cutter)
 
@@ -307,16 +316,17 @@ class WheelHub:
         hole_len = (self._hub.bolt_entry_z - z_hole_bottom) + _CUT_OVERCUT
         for cx, cy in self._hub.bolt_positions():
             part = part.cut(
-                cq.Workplane("XY", origin=(cx, cy, z_hole_bottom))
-                .circle(tap_r)
-                .extrude(hole_len)
+                Solid.from_native(
+                    bd.Pos(cx, cy, z_hole_bottom)
+                    * bd.Cylinder(radius=tap_r, height=hole_len, align=align_min)
+                )
             )
 
-        assert len(part.solids().vals()) == 1, (
+        assert part.solid_count == 1, (
             f"WheelHub: expected single contiguous solid, got "
-            f"{len(part.solids().vals())} pieces"
+            f"{part.solid_count} pieces"
         )
-        return Solid.from_native(part)
+        return part
 
     @property
     def solid(self) -> Solid:
