@@ -34,8 +34,7 @@ from __future__ import annotations
 
 import math
 
-import cadquery as cq
-
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.mechanical.bearings import MR85_OD, MR85_W, Bearing
 from vibe_cading.print_settings import ProfileSpec, resolve_profile
@@ -167,67 +166,71 @@ class HexHubNut:
                 "break through the bottom (union-seam) face."
             )
 
+        bd = require_build123d("HexHubNut")
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
+
         # ── 1. Hexagonal prism (Z = 0 -> thickness) ────────────────────
-        part = (
-            cq.Workplane("XY")
-            .polygon(6, self._hex_circumdia)
-            .extrude(self.thickness)
+        hex_wire = bd.RegularPolygon(
+            radius=self._hex_circumdia / 2.0, side_count=6, rotation=0.0
+        ).wire()
+        part = Solid.from_native(
+            bd.extrude(bd.Face(hex_wire), amount=self.thickness, dir=(0.0, 0.0, 1.0))
         )
 
         # ── 2. Through-bore, free-fit clearance ─────────────────────────
-        part = (
-            part
-            .faces("<Z")
-            .workplane()
-            .circle(self._bore_dia / 2.0)
-            .cutThruAll()
+        bore = Solid.from_native(
+            bd.Pos(0.0, 0.0, -1.0)
+            * bd.Cylinder(
+                radius=self._bore_dia / 2.0,
+                height=self.thickness + 2.0,
+                align=align_min,
+            )
         )
+        part = part.cut(bore)
 
         # ── 3. Hex-side bearing pocket, blind, free-fit clearance ────────
         # Cut *after* the through-bore (narrower) so the pocket (wider)
         # swallows the bore's top opening, leaving the bore's end as a
-        # smaller-diameter step centred in the pocket floor — the same
-        # sequencing `FreespinHexHub` relies on for its two blind pockets.
-        # `cutBlind` with a negative distance cuts against the workplane
-        # normal (inward from Z = thickness, downward), so the pocket
-        # opens at the top face and terminates `_pocket_depth` mm into the
-        # body, well clear of the bottom union-seam face (asserted above).
-        part = (
-            part
-            .faces(">Z")
-            .workplane()
-            .circle(self._pocket_dia / 2.0)
-            .cutBlind(-self._pocket_depth)
+        # smaller-diameter step centred in the pocket floor.
+        pocket = Solid.from_native(
+            bd.Pos(0.0, 0.0, self.thickness - self._pocket_depth)
+            * bd.Cylinder(
+                radius=self._pocket_dia / 2.0,
+                height=self._pocket_depth + 1.0,
+                align=align_min,
+            )
         )
+        part = part.cut(pocket)
 
         # ── 4. Chamfer all sharp hex edges ──────────────────────────────
-        # `.edges("<Z")` / `.edges(">Z")` select every edge lying entirely
-        # in the bottom / top plane -- this includes the 6 hex perimeter
-        # edges on both faces, the bore's bottom circular entry edge
-        # (`<Z`, still a through-cut end), and now the bearing pocket's
-        # circular entry edge (`>Z`) rather than the bore's -- the bore's
-        # own top edge no longer lies in the Z = thickness plane, since
-        # step 3 swallowed it into the pocket floor.  This mirrors
-        # `vibe_cading.rc.freespin_hex_hub.FreespinHexHub`'s identical
-        # chamfer pattern, and is a deliberate, print-friendly side effect,
-        # not an oversight: it adds a small lead-in chamfer to both the
-        # bore's bottom opening and the bearing pocket's top opening.  It
-        # only touches the outermost 0.5 mm of depth on each end -- the
-        # bulk mid-thickness bore diameter (what Test 3 measures) is
-        # unaffected, since it's governed by the through-cut radius, not
-        # the chamfer.
+        # Selects every edge lying entirely in the bottom / top plane --
+        # the 6 hex perimeter edges on both faces, the bore's bottom entry
+        # edge (<Z), and the bearing pocket's top entry edge (>Z).
         if self.hex_chamfer > 0:
-            part = part.edges("|Z").chamfer(self.hex_chamfer)
-            part = (
-                part
-                .edges("<Z").chamfer(self.hex_chamfer)
-                .edges(">Z").chamfer(self.hex_chamfer)
+            b_solid = bd.Solid(part.to_ocp())
+            b_solid = b_solid.chamfer(
+                self.hex_chamfer, None, b_solid.edges().filter_by(bd.Axis.Z)
             )
+            bot_edges = [
+                e
+                for e in b_solid.edges()
+                if abs(e.bounding_box().min.Z) < 1e-5
+                and abs(e.bounding_box().max.Z) < 1e-5
+            ]
+            b_solid = b_solid.chamfer(self.hex_chamfer, None, bot_edges)
+            top_edges = [
+                e
+                for e in b_solid.edges()
+                if e.bounding_box().min.Z > self.thickness - 1e-5
+                and e.bounding_box().max.Z > self.thickness - 1e-5
+            ]
+            b_solid = b_solid.chamfer(self.hex_chamfer, None, top_edges)
+            part = Solid.from_native(b_solid)
 
-        assert len(part.solids().vals()) == 1, (
+        assert part.solid_count == 1, (
             "HexHubNut: expected a single contiguous solid."
         )
-        return Solid.from_native(part)
+        return part
 
     @property
     def solid(self) -> Solid:

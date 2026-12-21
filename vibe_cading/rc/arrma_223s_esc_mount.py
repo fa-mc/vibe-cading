@@ -138,9 +138,7 @@ fixed chassis-mating datum regardless of either parameter's value.
 
 from __future__ import annotations
 
-import cadquery as cq
-
-from vibe_cading.cq_utils import cylinder
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.mechanical.holes import CounterboreHole
 from vibe_cading.mechanical.screws.metric import METRIC_SIZES, MetricMachineScrew
@@ -265,22 +263,19 @@ _OVERCUT: float = 100.0  # through-cut overcut past body faces, mm
 
 
 def _edges_near_xy(
-    solid: cq.Workplane, x: float, y: float, tol: float = 0.6
-) -> cq.Workplane:
+    solid_bd, bd, x: float, y: float, tol: float = 0.6
+) -> list:
     """Select the vertical (|Z) edge(s) whose XY midpoint is near (x, y).
 
-    CadQuery has no built-in "nearest in XY, ignore Z" selector, so this
-    filters ``|Z`` edges by hand — the standard pattern for picking a
+    Filters ``Axis.Z`` edges by hand — the standard pattern for picking a
     single named corner out of a multi-corner solid (used here to fillet
     exactly one concave edge without disturbing the others).
     """
-    candidates = solid.edges("|Z").vals()
-    picked = [
+    return [
         e
-        for e in candidates
-        if abs(e.Center().x - x) < tol and abs(e.Center().y - y) < tol
+        for e in solid_bd.edges().filter_by(bd.Axis.Z)
+        if abs(e.center().X - x) < tol and abs(e.center().Y - y) < tol
     ]
-    return solid.newObject(picked)
 
 
 class Arrma223sEscMount:
@@ -364,7 +359,7 @@ class Arrma223sEscMount:
 
     # ── Main body ────────────────────────────────────────────────────────
 
-    def _main_body(self) -> cq.Workplane:
+    def _main_body(self, bd) -> Solid:
         """Rounded-rect main body slab, Z=0 -> body_thickness.
 
         Fillets 3 of 4 corners with BODY_CORNER_R; the 4th (top-right, at
@@ -372,11 +367,10 @@ class Arrma223sEscMount:
         fillets are explicitly unchanged by the 2026-09-01 resize (the
         arm-root transition still blends over it, now one Z band up).
         """
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         body = (
-            cq.Workplane("XY")
-            .moveTo(0, -BODY_LENGTH / 2.0)
-            .rect(BODY_WIDTH, BODY_LENGTH)
-            .extrude(self.body_thickness)
+            bd.Pos(0.0, -BODY_LENGTH / 2.0, 0.0)
+            * bd.Box(BODY_WIDTH, BODY_LENGTH, self.body_thickness, align=align_min)
         )
         corners = [
             (-BODY_WIDTH / 2.0, -BODY_LENGTH),
@@ -384,30 +378,31 @@ class Arrma223sEscMount:
             (-BODY_WIDTH / 2.0, 0.0),
         ]
         for cx, cy in corners:
-            body = _edges_near_xy(body, cx, cy).fillet(BODY_CORNER_R)
-        return body
+            picked = _edges_near_xy(body, bd, cx, cy)
+            body = body.fillet(BODY_CORNER_R, picked)
+        return Solid.from_native(body)
 
-    def _back_recess_cutter(self) -> cq.Workplane:
+    def _back_recess_cutter(self, bd) -> Solid:
         """12.1x18.0x2.0 mm pocket, flush with the body's right edge,
         inset RECESS_TOP_INSET from the top (Y=0) edge, cut from Z=0
         upward. No corner radius was reported for this feature in the
         design brief's measurements, so it is modelled as a plain
         rectangle rather than inventing an unmeasured fillet value.
         """
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         x_hi = BODY_WIDTH / 2.0
         x_lo = x_hi - RECESS_WIDTH
         y_hi = -RECESS_TOP_INSET
         y_lo = y_hi - RECESS_LENGTH
         cx, cy = (x_lo + x_hi) / 2.0, (y_lo + y_hi) / 2.0
-        return (
-            cq.Workplane("XY", origin=(cx, cy, -0.01))  # small entry overcut
-            .rect(x_hi - x_lo, y_hi - y_lo)
-            .extrude(RECESS_DEPTH + 0.01)
+        return Solid.from_native(
+            bd.Pos(cx, cy, -0.01)  # small entry overcut
+            * bd.Box(x_hi - x_lo, y_hi - y_lo, RECESS_DEPTH + 0.01, align=align_min)
         )
 
     # ── Hole 1 (former north-ear fastener, now in the plate body) ─────────
 
-    def _hole1_counterbore_cutter(self) -> cq.Workplane:
+    def _hole1_counterbore_cutter(self) -> Solid:
         """M2.5 round-head COUNTERBORE cutter at HOLE1_CENTER, cut into
         the main plate body (user-specified 2026-09-02; supersedes the
         countersink of 2026-09-01, module note item 2).
@@ -458,21 +453,24 @@ class Arrma223sEscMount:
         # allowance pins the shoulder at exactly ``base_thickness`` on every
         # profile, so the clamped band is exactly ``accessory_thickness``.
         head_depth = max(self.base_thickness - self._profile.free.axial, 0.0)
-        cutter = CounterboreHole(
-            shaft_diameter=m2_5["clearance"],
-            shaft_depth=self.body_thickness,
-            head_diameter=m2_5["pan_head_dia"],
-            head_depth=head_depth,
-            head_type="cylinder",
-            profile=self._profile,
-        ).to_cutter(profile=self._profile).to_cadquery()
-        cutter = cutter.rotate((0, 0, 0), (1, 0, 0), 180)
+        cutter = (
+            CounterboreHole(
+                shaft_diameter=m2_5["clearance"],
+                shaft_depth=self.body_thickness,
+                head_diameter=m2_5["pan_head_dia"],
+                head_depth=head_depth,
+                head_type="cylinder",
+                profile=self._profile,
+            )
+            .to_cutter(profile=self._profile)
+            .rotate("X", 180.0)
+        )
         cx, cy = HOLE1_CENTER
         return cutter.translate((cx, cy, 0.0))
 
     # ── South ear ────────────────────────────────────────────────────────
 
-    def _south_ear(self) -> cq.Workplane:
+    def _south_ear(self, bd) -> Solid:
         """"Stadium"/slot lug: a rectangle unioned with a tangent circle
         of the same radius centered on the rectangle's far short edge,
         accessory_thickness tall, occupying the plate's own top band
@@ -485,25 +483,22 @@ class Arrma223sEscMount:
         a real 2D area (ear width x accessory_thickness) rather than a
         zero-area edge line.
         """
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         near_edge_y = -BODY_LENGTH + EAR_UNION_OVERLAP_EPS  # onto the plate's own side wall
         arc_center_y = SOUTH_EAR_HOLE_Y  # -43.0
         radius = EAR_BOTTOM_ARC_R
         y_lo, y_hi = sorted((near_edge_y, arc_center_y))
-        rect = (
-            cq.Workplane(
-                "XY", origin=(MOTOR_HOLE_X, (y_lo + y_hi) / 2.0, self.base_thickness)
-            )
-            .rect(2.0 * radius, y_hi - y_lo)
-            .extrude(self.accessory_thickness)
+        rect = Solid.from_native(
+            bd.Pos(MOTOR_HOLE_X, (y_lo + y_hi) / 2.0, self.base_thickness)
+            * bd.Box(2.0 * radius, y_hi - y_lo, self.accessory_thickness, align=align_min)
         )
-        cap = cylinder(
-            radius,
-            self.accessory_thickness,
-            center=(MOTOR_HOLE_X, arc_center_y, self.base_thickness),
+        cap = Solid.from_native(
+            bd.Pos(MOTOR_HOLE_X, arc_center_y, self.base_thickness)
+            * bd.Cylinder(radius=radius, height=self.accessory_thickness, align=align_min)
         )
         return rect.union(cap)
 
-    def _south_ear_clearance_cutter(self) -> cq.Workplane:
+    def _south_ear_clearance_cutter(self, bd) -> Solid:
         """Plain M2.5 clearance through-hole for the south ear — NO
         countersink, counterbore, or recess of any kind (user-specified
         2026-09-01, module note item 3; previously a pan-head recess).
@@ -513,17 +508,17 @@ class Arrma223sEscMount:
         positive; the semicircular cap has more clearance everywhere
         else.
         """
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         r = EAR_HOLE_CLEARANCE_D / 2.0 + self._profile.free.radial
         cx, cy = SOUTH_EAR_CENTER
-        return (
-            cq.Workplane("XY", origin=(cx, cy, -_OVERCUT))
-            .circle(r)
-            .extrude(self.body_thickness + 2 * _OVERCUT)
+        return Solid.from_native(
+            bd.Pos(cx, cy, -_OVERCUT)
+            * bd.Cylinder(radius=r, height=self.body_thickness + 2 * _OVERCUT, align=align_min)
         )
 
     # ── Arm ─────────────────────────────────────────────────────────────
 
-    def _arm_root_fillet(self) -> cq.Workplane:
+    def _arm_root_fillet(self, bd) -> Solid:
         """Concave R=ARM_ROOT_BLEND_R wedge blending the arm's own left
         wall into the main body's flat top (Y=0, local) edge —
         accessory_thickness tall, occupying the plate's own top band
@@ -544,20 +539,29 @@ class Arrma223sEscMount:
         p_horiz = (arm_left_x - ARM_ROOT_BLEND_R, 0.0)
         p_vert = (arm_left_x, ARM_ROOT_BLEND_R)
         x_margin = 1.0  # mm past arm_left_x — anti-coincident-face margin (X direction)
+        z0 = self.base_thickness
 
-        return (
-            cq.Workplane("XY", origin=(0, 0, self.base_thickness))
-            .moveTo(p_horiz[0] - x_margin, _ROOT_COLLAR_Y_LO)
-            .lineTo(p_horiz[0] - x_margin, 0.0)
-            .lineTo(*p_horiz)
-            .radiusArc(p_vert, -ARM_ROOT_BLEND_R)
-            .lineTo(arm_left_x + x_margin, p_vert[1])
-            .lineTo(arm_left_x + x_margin, _ROOT_COLLAR_Y_LO)
-            .close()
-            .extrude(self.accessory_thickness)
+        wire = bd.Wire([
+            bd.Line((p_horiz[0] - x_margin, _ROOT_COLLAR_Y_LO, z0), (p_horiz[0] - x_margin, 0.0, z0)),
+            bd.Line((p_horiz[0] - x_margin, 0.0, z0), (p_horiz[0], p_horiz[1], z0)),
+            bd.CenterArc(
+                center=(arm_left_x - ARM_ROOT_BLEND_R, ARM_ROOT_BLEND_R, z0),
+                radius=ARM_ROOT_BLEND_R,
+                start_angle=-90.0,
+                arc_size=90.0,
+            ),
+            bd.Line((p_vert[0], p_vert[1], z0), (arm_left_x + x_margin, p_vert[1], z0)),
+            bd.Line((arm_left_x + x_margin, p_vert[1], z0), (arm_left_x + x_margin, _ROOT_COLLAR_Y_LO, z0)),
+            bd.Line(
+                (arm_left_x + x_margin, _ROOT_COLLAR_Y_LO, z0),
+                (p_horiz[0] - x_margin, _ROOT_COLLAR_Y_LO, z0),
+            ),
+        ])
+        return Solid.from_native(
+            bd.extrude(bd.Face(wire), amount=self.accessory_thickness, dir=(0.0, 0.0, 1.0))
         )
 
-    def _arm(self) -> cq.Workplane:
+    def _arm(self, bd) -> Solid:
         """12.0 mm wide shaft + flush R=ARM_WIDTH/2 tip cap + R9.06 root
         blend into the main body's flat top edge, accessory_thickness
         tall, occupying the plate's own top band (Z ∈ [base_thickness,
@@ -581,23 +585,20 @@ class Arrma223sEscMount:
         the wire geometry directly, with a genuine area overlap against
         its neighbours, sidesteps that failure mode entirely.
         """
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         y_lo = -ARM_UNION_OVERLAP_EPS
-        shaft = (
-            cq.Workplane(
-                "XY",
-                origin=(ARM_X_CENTER, (y_lo + ARM_TIP_CENTER_Y) / 2.0, self.base_thickness),
-            )
-            .rect(ARM_WIDTH, ARM_TIP_CENTER_Y - y_lo)
-            .extrude(self.accessory_thickness)
+        shaft = Solid.from_native(
+            bd.Pos(ARM_X_CENTER, (y_lo + ARM_TIP_CENTER_Y) / 2.0, self.base_thickness)
+            * bd.Box(ARM_WIDTH, ARM_TIP_CENTER_Y - y_lo, self.accessory_thickness, align=align_min)
         )
-        tip = cylinder(
-            ARM_TIP_R,
-            self.accessory_thickness,
-            center=(ARM_X_CENTER, ARM_TIP_CENTER_Y, self.base_thickness),
+        tip = Solid.from_native(
+            bd.Pos(ARM_X_CENTER, ARM_TIP_CENTER_Y, self.base_thickness)
+            * bd.Cylinder(radius=ARM_TIP_R, height=self.accessory_thickness, align=align_min)
         )
-        return self._arm_root_fillet().union(shaft).union(tip)
+        return self._arm_root_fillet(bd).union(shaft).union(tip)
 
-    def _arm_hole_cutters(self) -> list[cq.Workplane]:
+    def _arm_hole_cutters(self, bd) -> list[Solid]:
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         holes = []
         for (cx, cy), d in (
             (ARM_HOLE1_CENTER, ARM_HOLE1_D),
@@ -605,15 +606,20 @@ class Arrma223sEscMount:
         ):
             r = d / 2.0 + self._profile.free.radial
             holes.append(
-                cq.Workplane("XY", origin=(cx, cy, -_OVERCUT))
-                .circle(r)
-                .extrude(self.body_thickness + 2 * _OVERCUT)
+                Solid.from_native(
+                    bd.Pos(cx, cy, -_OVERCUT)
+                    * bd.Cylinder(
+                        radius=r,
+                        height=self.body_thickness + 2 * _OVERCUT,
+                        align=align_min,
+                    )
+                )
             )
         return holes
 
     # ── Motor-mount holes (main body) ───────────────────────────────────
 
-    def _chassis_mount_cutter(self, center: tuple[float, float]) -> cq.Workplane:
+    def _chassis_mount_cutter(self, center: tuple[float, float]) -> Solid:
         """Standard M3 pan-head clearance cutter (bore + top-face recess)
         for one motor-mount hole, cut from the top (Z=body_thickness)
         face.
@@ -625,11 +631,11 @@ class Arrma223sEscMount:
         """
         cutter = MetricMachineScrew.from_size(
             "M3", length=self.body_thickness, head_type="pan"
-        ).to_cutter(profile=self._profile, fit="clearance").to_cadquery()
+        ).to_cutter(profile=self._profile, fit="clearance")
         cx, cy = center
         return cutter.translate((cx, cy, self.body_thickness))
 
-    def _chassis_left_bottom_relief_cutter(self) -> cq.Workplane:
+    def _chassis_left_bottom_relief_cutter(self, bd) -> Solid:
         """As-measured mesh material-relief pocket on the LEFT motor-mount
         hole's bottom (Z=0) face: 7.0 mm OD x 2.0 mm deep, a plain
         cylindrical pocket.
@@ -642,35 +648,36 @@ class Arrma223sEscMount:
         pocket (§2), so a separate relief pocket there would be
         redundant.
         """
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         cx, cy = CHASSIS_LEFT_CENTER
         r = CHASSIS_LEFT_RELIEF_OD / 2.0 + self._profile.free.radial
-        return (
-            cq.Workplane("XY", origin=(cx, cy, -0.01))
-            .circle(r)
-            .extrude(CHASSIS_LEFT_RELIEF_DEPTH + 0.01)
+        return Solid.from_native(
+            bd.Pos(cx, cy, -0.01)
+            * bd.Cylinder(radius=r, height=CHASSIS_LEFT_RELIEF_DEPTH + 0.01, align=align_min)
         )
 
     # ── Build ────────────────────────────────────────────────────────────
 
     def _build(self) -> Solid:
-        part = self._main_body()
-        part = part.union(self._south_ear())
-        part = part.union(self._arm())
+        bd = require_build123d("Arrma223sEscMount")
+        part = self._main_body(bd)
+        part = part.union(self._south_ear(bd))
+        part = part.union(self._arm(bd))
 
-        part = part.cut(self._back_recess_cutter())
+        part = part.cut(self._back_recess_cutter(bd))
         part = part.cut(self._hole1_counterbore_cutter())
-        part = part.cut(self._south_ear_clearance_cutter())
-        for hole in self._arm_hole_cutters():
+        part = part.cut(self._south_ear_clearance_cutter(bd))
+        for hole in self._arm_hole_cutters(bd):
             part = part.cut(hole)
         part = part.cut(self._chassis_mount_cutter(CHASSIS_LEFT_CENTER))
         part = part.cut(self._chassis_mount_cutter(CHASSIS_RIGHT_CENTER))
-        part = part.cut(self._chassis_left_bottom_relief_cutter())
+        part = part.cut(self._chassis_left_bottom_relief_cutter(bd))
 
-        assert len(part.solids().vals()) == 1, (
+        assert part.solid_count == 1, (
             "Arrma223sEscMount: expected a single contiguous solid — check "
             "ear/arm overlap with the main body and hole/recess depths."
         )
-        return Solid.from_native(part)
+        return part
 
     @property
     def solid(self) -> Solid:

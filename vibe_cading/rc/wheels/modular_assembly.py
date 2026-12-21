@@ -25,6 +25,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.print_settings import ProfileSpec
 from vibe_cading.protocols import AssemblyPiece
@@ -152,6 +153,7 @@ class ModularRcWheel:
         self._solid = self._build_compound()
 
     def _build_compound(self) -> Solid:
+        require_build123d("ModularRcWheel")
         parts: list[Solid] = [self.core.solid]
         if self.faceplate is not None:
             face_z = self._spec.web_thickness + self.exploded

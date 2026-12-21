@@ -6,8 +6,10 @@ from __future__ import annotations
 
 import math
 
-import cadquery as cq
 import pytest
+from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon
+from OCP.BRepPrimAPI import BRepPrimAPI_MakeCylinder, BRepPrimAPI_MakePrism
+from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt, gp_Vec
 
 from vibe_cading.geometry import Solid
 from vibe_cading.print_settings import get_profile
@@ -36,21 +38,51 @@ from vibe_cading.rc.wheels import (
 )
 
 
-def _intersect_volume(a: Solid, b: Solid | cq.Workplane) -> float:
-    inter = a.intersect(Solid.from_native(b))
+def _cyl(radius: float, height: float, origin: tuple[float, float, float] = (0.0, 0.0, 0.0)) -> Solid:
+    ax = gp_Ax2(gp_Pnt(*origin), gp_Dir(0.0, 0.0, 1.0))
+    return Solid(BRepPrimAPI_MakeCylinder(ax, radius, height).Shape())
+
+
+def _ring(
+    r_outer: float,
+    r_inner: float,
+    height: float,
+    origin: tuple[float, float, float] = (0.0, 0.0, 0.0),
+) -> Solid:
+    return _cyl(r_outer, height, origin).cut(_cyl(r_inner, height + 2.0, (origin[0], origin[1], origin[2] - 1.0)))
+
+
+def _hex_prism(across_flats: float, height: float, z0: float = 0.0) -> Solid:
+    corner_r = (across_flats / 2.0) / math.cos(math.radians(30.0))
+    poly = BRepBuilderAPI_MakePolygon()
+    for i in range(6):
+        ang = math.radians(i * 60.0)
+        poly.Add(gp_Pnt(corner_r * math.cos(ang), corner_r * math.sin(ang), z0))
+    poly.Close()
+    face = BRepBuilderAPI_MakeFace(poly.Wire()).Face()
+    return Solid(BRepPrimAPI_MakePrism(face, gp_Vec(0.0, 0.0, height)).Shape())
+
+
+def _radial_cyl_x(
+    radius: float,
+    length: float,
+    origin: tuple[float, float, float],
+) -> Solid:
+    ax = gp_Ax2(gp_Pnt(*origin), gp_Dir(1.0, 0.0, 0.0))
+    return Solid(BRepPrimAPI_MakeCylinder(ax, radius, length).Shape())
+
+
+def _intersect_volume(a: Solid, b: Solid) -> float:
+    inter = a.intersect(b)
     return sum(s.volume for s in inter.solids())
 
 
 def _dummy_m4_locknut(nut_seat_z: float) -> Solid:
     """Simulated M4 flanged wheel locknut (Ø10x1.2 flange + 7mm hex x 5.0 + Ø4x2.0 axle tip)."""
-    flange = cq.Workplane("XY", origin=(0.0, 0.0, nut_seat_z)).circle(5.0).extrude(1.2)
-    hex_body = (
-        cq.Workplane("XY", origin=(0.0, 0.0, nut_seat_z))
-        .polygon(6, 7.0 / math.cos(math.radians(30.0)))
-        .extrude(5.0)
-    )
-    axle_tip = cq.Workplane("XY", origin=(0.0, 0.0, nut_seat_z + 5.0)).circle(2.0).extrude(2.0)
-    return Solid.from_native(flange.union(hex_body).union(axle_tip))
+    flange = _cyl(5.0, 1.2, (0.0, 0.0, nut_seat_z))
+    hex_body = _hex_prism(7.0, 5.0, z0=nut_seat_z)
+    axle_tip = _cyl(2.0, 2.0, (0.0, 0.0, nut_seat_z + 5.0))
+    return flange.union(hex_body).union(axle_tip)
 
 
 def _dummy_bolt_shanks(
@@ -62,11 +94,7 @@ def _dummy_bolt_shanks(
     """Simulated central hub bolt shanks spanning ``[z_bottom, z_top]``."""
     height = z_top - z_bottom
     return [
-        Solid.from_native(
-            cq.Workplane("XY", origin=(bx, by, z_bottom))
-            .circle(radius)
-            .extrude(height)
-        )
+        _cyl(radius, height, (bx, by, z_bottom))
         for bx, by in hub_interface.bolt_positions()
     ]
 
@@ -239,22 +267,19 @@ def test_basher_monster_beetle_features_and_guardrails(
     assert abs(bb_rim.zmin - (-29.0)) < 1e-3
 
     # Outer half-circle cutout (30 deg) & inner round hole (0 deg) + rear 45-deg gusset
-    half_void = (
-        cq.Workplane(
-            "XY",
-            origin=(22.0 * math.cos(math.radians(30.0)), 22.0 * math.sin(math.radians(30.0)), 0.5),
-        )
-        .circle(1.0)
-        .extrude(5.0)
+    half_void = _cyl(
+        1.0,
+        5.0,
+        (22.0 * math.cos(math.radians(30.0)), 22.0 * math.sin(math.radians(30.0)), 0.5),
     )
-    inner_void = cq.Workplane("XY", origin=(15.803, 0.0, 0.5)).circle(2.0).extrude(5.0)
-    gusset_solid = cq.Workplane("XY", origin=(22.0, 0.0, -1.6)).circle(0.6).extrude(1.2)
+    inner_void = _cyl(2.0, 5.0, (15.803, 0.0, 0.5))
+    gusset_solid = _cyl(0.6, 1.2, (22.0, 0.0, -1.6))
     assert _intersect_volume(rim, half_void) < 1e-3
     assert _intersect_volume(rim, inner_void) < 1e-3
     assert _intersect_volume(rim, gusset_solid) > 1.0
 
     # Vented option cuts radial vents cleanly
-    vent_probe = cq.Workplane("YZ", origin=(24.5, 0.0, -5.0)).circle(0.9).extrude(2.4)
+    vent_probe = _radial_cyl_x(0.9, 2.4, (24.5, 0.0, -5.0))
     assert default_basher_rim.vented is False
     assert _intersect_volume(default_basher_rim.solid, vent_probe) > 5.0
     rim_vented = WheelRim(preset="2.2_mt", vented=True, profile="fdm_standard")
@@ -491,10 +516,10 @@ def test_closed_center_cap_m4_locknut_clearance_and_always_open_core(
 
     # Core ALWAYS keeps its center wrench bore open regardless of faceplate center_hole
     bore_probe_r = 5.4 if hub_if == "slw" else 5.9
-    core_bore_void = (
-        cq.Workplane("XY", origin=(0.0, 0.0, 0.4))
-        .circle(bore_probe_r)
-        .extrude(wheel.core.spec.web_thickness - 0.8)
+    core_bore_void = _cyl(
+        bore_probe_r,
+        wheel.core.spec.web_thickness - 0.8,
+        (0.0, 0.0, 0.4),
     )
     assert _intersect_volume(wheel.core.solid, core_bore_void) < 1e-3
 
@@ -536,11 +561,7 @@ def test_5lug_14mm_hex_wall_and_faceplate_dfam_guardrails() -> None:
     dist = math.hypot(dx, dy)
     ux, uy = dx / dist, dy / dist
     mid_d = (dist - 1.34) / 2.0
-    wall_probe = (
-        cq.Workplane("XY", origin=(hx + ux * mid_d, hy + uy * mid_d, -3.5))
-        .circle(0.55)
-        .extrude(3.0)
-    )
+    wall_probe = _cyl(0.55, 3.0, (hx + ux * mid_d, hy + uy * mid_d, -3.5))
     assert _intersect_volume(hub5.solid, wall_probe) > 2.5
 
     # Custom thin-web SLW with center_hole=False must fail dome-wall guardrail loudly
@@ -672,12 +693,7 @@ def test_pin_free_flat_core_clean_outer_ring_and_spoked_windows(
     assert abs(bb_fp.zmax - 3.2) < 1e-3
 
     # 1. Pin-free flat Core front seating ring at Z = +web_thickness (zero bulges above +6.2 mm)
-    core_top_ring_void = (
-        cq.Workplane("XY", origin=(0.0, 0.0, 6.2))
-        .circle(23.8)
-        .circle(16.0)
-        .extrude(2.5)
-    )
+    core_top_ring_void = _ring(23.8, 16.0, 2.5, (0.0, 0.0, 6.2))
     assert _intersect_volume(core, core_top_ring_void) < 1e-3
     core5_top_ring_void = core_top_ring_void
     assert _intersect_volume(default_modular_basher5.core.solid, core5_top_ring_void) < 1e-3
@@ -689,23 +705,18 @@ def test_pin_free_flat_core_clean_outer_ring_and_spoked_windows(
     # 2. Clean unbroken MeshFaceplate outer ring (no inward pin bosses at R = 19.0..21.85 mm)
     for ang_deg in (0.0, 60.0, 120.0, 180.0, 240.0, 300.0):
         rad = math.radians(ang_deg)
-        boss_absent_probe = (
-            cq.Workplane("XY", origin=(20.4 * math.cos(rad), 20.4 * math.sin(rad), 0.3))
-            .circle(0.6)
-            .extrude(2.6)
+        boss_absent_probe = _cyl(
+            0.6, 2.6, (20.4 * math.cos(rad), 20.4 * math.sin(rad), 0.3)
         )
         assert _intersect_volume(fp, boss_absent_probe) < 1e-3
 
     # 3. Spoked Core lightening window (6-lug at 0 deg, 5-lug at -18 deg) vs solid Core
     #    Also checks Z in [-4.2, 0] to confirm rear gusset does NOT project into windows.
-    win_probe_6 = cq.Workplane("XY", origin=(16.5, 0.0, -3.5)).circle(1.0).extrude(9.0)
-    spoke_ctrl_6 = (
-        cq.Workplane(
-            "XY",
-            origin=(17.0 * math.cos(math.radians(30.0)), 17.0 * math.sin(math.radians(30.0)), 0.5),
-        )
-        .circle(1.2)
-        .extrude(5.0)
+    win_probe_6 = _cyl(1.0, 9.0, (16.5, 0.0, -3.5))
+    spoke_ctrl_6 = _cyl(
+        1.2,
+        5.0,
+        (17.0 * math.cos(math.radians(30.0)), 17.0 * math.sin(math.radians(30.0)), 0.5),
     )
     assert _intersect_volume(core, win_probe_6) < 1e-3
     assert _intersect_volume(core, spoke_ctrl_6) > 5.0
@@ -714,57 +725,40 @@ def test_pin_free_flat_core_clean_outer_ring_and_spoked_windows(
     assert _intersect_volume(solid_core.solid, win_probe_6) > 5.0
 
     core5 = default_modular_basher5.core.solid
-    win_probe_5 = (
-        cq.Workplane(
-            "XY",
-            origin=(16.5 * math.cos(math.radians(-18.0)), 16.5 * math.sin(math.radians(-18.0)), -3.5),
-        )
-        .circle(1.0)
-        .extrude(9.0)
+    win_probe_5 = _cyl(
+        1.0,
+        9.0,
+        (16.5 * math.cos(math.radians(-18.0)), 16.5 * math.sin(math.radians(-18.0)), -3.5),
     )
-    spoke_ctrl_5 = (
-        cq.Workplane(
-            "XY",
-            origin=(17.0 * math.cos(math.radians(18.0)), 17.0 * math.sin(math.radians(18.0)), 0.5),
-        )
-        .circle(1.2)
-        .extrude(5.0)
+    spoke_ctrl_5 = _cyl(
+        1.2,
+        5.0,
+        (17.0 * math.cos(math.radians(18.0)), 17.0 * math.sin(math.radians(18.0)), 0.5),
     )
     assert _intersect_volume(core5, win_probe_5) < 1e-3
     assert _intersect_volume(core5, spoke_ctrl_5) > 5.0
 
     # 4. Rear 45-deg gusset solidly backs the continuous outer perimeter ring
-    gusset_probe = cq.Workplane("XY", origin=(22.5, 0.0, -1.5)).circle(0.5).extrude(1.0)
+    gusset_probe = _cyl(0.5, 1.0, (22.5, 0.0, -1.5))
     assert _intersect_volume(core, gusset_probe) > 0.5
 
     # 5. Hub M4 direct nut boss at Z = +3.90 mm
     assert abs(wheel.hub.nut_seat_z - 3.90) < 1e-3
-    hub_boss_solid = (
-        cq.Workplane("XY", origin=(0.0, 0.0, 3.0))
-        .circle(5.6)
-        .circle(3.2)
-        .extrude(0.85)
-    )
+    hub_boss_solid = _ring(5.6, 3.2, 0.85, (0.0, 0.0, 3.0))
     assert _intersect_volume(hub, hub_boss_solid) > 5.0
 
     # 6. MonsterBeetleFaceplate outer half-circle (30 deg) & inner round hole (0 deg)
     mb = default_mb_6lug.solid
-    half_void = (
-        cq.Workplane(
-            "XY",
-            origin=(22.0 * math.cos(math.radians(30.0)), 22.0 * math.sin(math.radians(30.0)), 0.4),
-        )
-        .circle(1.0)
-        .extrude(2.4)
+    half_void = _cyl(
+        1.0,
+        2.4,
+        (22.0 * math.cos(math.radians(30.0)), 22.0 * math.sin(math.radians(30.0)), 0.4),
     )
-    inner_void = cq.Workplane("XY", origin=(15.803, 0.0, 0.4)).circle(1.8).extrude(2.4)
-    land_ctrl = (
-        cq.Workplane(
-            "XY",
-            origin=(15.9 * math.cos(math.radians(30.0)), 15.9 * math.sin(math.radians(30.0)), 0.4),
-        )
-        .circle(1.0)
-        .extrude(2.4)
+    inner_void = _cyl(1.8, 2.4, (15.803, 0.0, 0.4))
+    land_ctrl = _cyl(
+        1.0,
+        2.4,
+        (15.9 * math.cos(math.radians(30.0)), 15.9 * math.sin(math.radians(30.0)), 0.4),
     )
     assert _intersect_volume(mb, half_void) < 1e-3
     assert _intersect_volume(mb, inner_void) < 1e-3
@@ -794,18 +788,8 @@ def test_wheel_offset_sweep_and_guardrails(default_core_basher6: WheelCore) -> N
             hub_off8 = hub
 
     assert hub_off8 is not None
-    well_void_probe = (
-        cq.Workplane("XY", origin=(0, 0, -3.9))
-        .circle(5.8)
-        .circle(3.2)
-        .extrude(6.5)
-    )
-    floor_solid_probe = (
-        cq.Workplane("XY", origin=(0, 0, -7.1))
-        .circle(5.8)
-        .circle(3.2)
-        .extrude(2.8)
-    )
+    well_void_probe = _ring(5.8, 3.2, 6.5, (0.0, 0.0, -3.9))
+    floor_solid_probe = _ring(5.8, 3.2, 2.8, (0.0, 0.0, -7.1))
     assert _intersect_volume(hub_off8.solid, well_void_probe) < 1e-3
     assert _intersect_volume(hub_off8.solid, floor_solid_probe) > 5.0
 
@@ -1047,8 +1031,8 @@ def test_optional_core_vent_holes(
     default_core_basher6: WheelCore,
     default_mesh_6lug: MeshFaceplate,
 ) -> None:
-    vent_probe = cq.Workplane("YZ", origin=(24.5, 0.0, -5.0)).circle(0.9).extrude(2.4)
-    wall_ctrl = vent_probe.rotate((0, 0, 0), (0, 0, 1), 90.0)
+    vent_probe = _radial_cyl_x(0.9, 2.4, (24.5, 0.0, -5.0))
+    wall_ctrl = vent_probe.rotate("Z", 90.0)
 
     assert default_core_basher6.vented is False
     assert _intersect_volume(default_core_basher6.solid, vent_probe) > 5.0

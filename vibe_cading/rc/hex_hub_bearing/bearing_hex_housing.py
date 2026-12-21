@@ -30,8 +30,7 @@ Assemblies rule.
 
 from __future__ import annotations
 
-import cadquery as cq
-
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.mechanical.bearings import MR85_ID, MR85_OD, MR85_W, Bearing
 from vibe_cading.print_settings import ProfileSpec, resolve_profile
@@ -85,13 +84,17 @@ class BearingHexHousing:
     # ── Build ───────────────────────────────────────────────────────────
 
     def _build(self) -> Solid:
+        bd = require_build123d("BearingHexHousing")
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         bearing = Bearing(self.bearing_id, self.bearing_od, self.bearing_width)
 
         # ── 1. Plain cylinder (Z = 0 -> bearing_width) ──────────────────
-        housing = (
-            cq.Workplane("XY")
-            .circle(self.housing_od / 2.0)
-            .extrude(self.bearing_width)
+        housing = Solid.from_native(
+            bd.Cylinder(
+                radius=self.housing_od / 2.0,
+                height=self.bearing_width,
+                align=align_min,
+            )
         )
 
         # ── 2. Bearing pocket, free-fit clearance, through-cut ───────────
@@ -106,17 +109,15 @@ class BearingHexHousing:
         # overcut symmetrically across both faces by translating the
         # cutter down by half the axial allowance before cutting
         # (design brief D4).
-        pocket = (
-            bearing.outer_pocket(profile=self._prof, fit="free")
-            .to_cadquery()
-            .translate((0, 0, -self._prof.free.axial / 2.0))
+        pocket = bearing.outer_pocket(profile=self._prof, fit="free").translate(
+            (0.0, 0.0, -self._prof.free.axial / 2.0)
         )
         housing = housing.cut(pocket)
 
-        assert len(housing.solids().vals()) == 1, (
+        assert housing.solid_count == 1, (
             "BearingHexHousing: expected a single contiguous solid."
         )
-        return Solid.from_native(housing)
+        return housing
 
     @property
     def solid(self) -> Solid:

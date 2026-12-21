@@ -83,6 +83,30 @@ def axle_cross_section_b123d(
     return bd.Solid(cyl.intersect(arm_h.union(arm_v)).to_ocp())
 
 
+def rounded_box_b123d(
+    width: float,
+    depth: float,
+    height: float,
+    corner_r: float,
+    center: tuple[float, float, float] = (0.0, 0.0, 0.0),
+) -> Any:
+    """Return a backend-neutral ``vibe_cading.geometry.Solid`` axis-aligned box
+    with vertical corner fillets.
+
+    Footprint is centred on ``(center[0], center[1])`` and spans
+    ``Z ∈ [center[2], center[2] + height]``.
+    """
+    from vibe_cading.geometry import Solid
+
+    bd = require_build123d("rounded_box_b123d")
+    cx, cy, cz = center
+    align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
+    box = bd.Pos(cx, cy, cz) * bd.Box(width, depth, height, align=align_min)
+    if corner_r > 0:
+        box = box.fillet(corner_r, box.edges().filter_by(bd.Axis.Z))
+    return Solid.from_native(box)
+
+
 def engraved_labels_b123d(
     specs: Sequence[tuple[str, tuple[float, float, float]]],
     *,
