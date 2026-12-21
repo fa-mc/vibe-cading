@@ -42,16 +42,14 @@ equivalent to the rotation path.
 
 from __future__ import annotations
 
-import cadquery as cq
 import pytest
 
-from vibe_cading.cq_utils import rounded_box
 from vibe_cading.geometry import Solid
 from vibe_cading.lego_adapters.poweredup_hub.cover import PoweredUpHubCover
 from vibe_cading.lego_adapters.poweredup_hub.housing import PoweredUpHubHousing
 from vibe_cading.lego_adapters.poweredup_hub.latch_geometry import get_latch_geometry
 from vibe_cading.print_settings import get_profile
-from tests._geom_probe import SolidProbe
+from tests._geom_probe import SolidProbe, box_solid
 from tests.lego_adapters._poweredup_hub_datum import xfail_cross_datum
 
 
@@ -63,10 +61,10 @@ def _intersect_volume(a: Solid, b: Solid) -> float:
 # Half-space used to isolate the latch end. Deliberately enormous in X and Z:
 # it is a CLIP, and its only meaningful face is the +Y one at _LATCH_CLIP_Y.
 _LATCH_CLIP_Y = -29.0
-_LATCH_CLIP = Solid.from_native(
-    cq.Workplane("XY")
-    .box(400.0, 400.0, 400.0, centered=(True, False, True))
-    .translate((0.0, _LATCH_CLIP_Y - 400.0, 0.0))
+_LATCH_CLIP = box_solid(
+    400.0, 400.0, 400.0,
+    center=(0.0, _LATCH_CLIP_Y - 400.0, 0.0),
+    centered=(True, False, True),
 )
 
 
@@ -325,18 +323,20 @@ def test_thumb_pads_exist_at_their_corrected_footprint(poweredup_cover):
     cover = poweredup_cover
     for side in (1, -1):
         x_center = side * 12.4  # hook_pitch/2 + hook_width/2, the leg's own centre
-        probe = Solid.from_native(
-            cq.Workplane("XY")
-            .transformed(offset=cq.Vector(x_center, -33.7, 1.0))
-            .box(1, 1, 1, centered=True)
+        probe = box_solid(
+            1.0, 1.0, 1.0,
+            center=(x_center, -33.7, 1.0),
+            centered=(True, True, True),
         )
         assert _intersect_volume(probe, cover.solid) > 0.0, (
             f"expected Cover material (the thumb pad) at its own corrected footprint, side={side}"
         )
 
 
-_LATCH_BAND = Solid.from_native(
-    cq.Workplane("XY").box(60.0, 8.0, 16.0).translate((0.0, -32.0, 8.0))
+_LATCH_BAND = box_solid(
+    60.0, 8.0, 16.0,
+    center=(0.0, -32.0, 8.0),
+    centered=(True, True, True),
 )
 
 
@@ -416,9 +416,9 @@ class _RiblessHousing(PoweredUpHubHousing):
     the baseline differs from the real part in exactly one respect.
     """
 
-    def _build_tongue_ribs(self) -> cq.Workplane:
-        return rounded_box(
-            width=0.1, depth=0.1, height=0.1, corner_r=0.0,
+    def _build_tongue_ribs(self) -> Solid:
+        return box_solid(
+            width=0.1, depth=0.1, height=0.1,
             center=(0.0, self.TONGUE_Y - 0.5, 0.5),
         )
 

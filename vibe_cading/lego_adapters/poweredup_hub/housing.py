@@ -42,9 +42,7 @@ from __future__ import annotations
 
 import math
 
-import cadquery as cq
-
-from vibe_cading.cq_utils import cylinder, rounded_box
+from vibe_cading._b123d_utils import require_build123d, rounded_box_b123d
 from vibe_cading.geometry import Solid
 from vibe_cading.lego.constants import STUD_PITCH
 from vibe_cading.lego.cutters.technic_pin_hole import TechnicPinHole
@@ -2020,7 +2018,7 @@ class PoweredUpHubHousing:
         # square the wall off at 0.100 severed the shell into multiple
         # solids.  The wall currently ends at Z = 0.000.
 
-        assert len(body.solids().vals()) == 1, "Expected single solid, got multiple pieces"
+        assert body.solid_count == 1, "Expected single solid, got multiple pieces"
 
         # ROUND 74 -- the one place SHELL_Y_OFFSET is actually applied: a
         # single rigid-body translate of the fully assembled shell, re-
@@ -2029,14 +2027,13 @@ class PoweredUpHubHousing:
         # rather than an edit to HALF_Y (or the constants derived from it),
         # and for which OTHER constants had to be back-compensated because
         # they anchor to a cross-part ground-truth Y position directly.
-        body = body.translate((0.0, self.SHELL_Y_OFFSET, 0.0))
-        return Solid.from_native(body)
+        return body.translate((0.0, self.SHELL_Y_OFFSET, 0.0))
 
     # ------------------------------------------------------------------
     # Side walls (X-direction, stepped)
     # ------------------------------------------------------------------
 
-    def _build_side_wall(self, x_sign: int) -> cq.Workplane:
+    def _build_side_wall(self, x_sign: int) -> Solid:
         """One side wall, with the trapezoid mating socket in its outer face.
 
         ROUND 73b restructure (item 2 decision) -- TWO pieces now, not
@@ -2095,7 +2092,7 @@ class PoweredUpHubHousing:
             .cut(self._build_wall_socket(x_sign))
         )
 
-    def _build_inner_patch(self, x_sign: int) -> cq.Workplane:
+    def _build_inner_patch(self, x_sign: int) -> Solid:
         """The two inboard thickening patches on one long (+-X) side wall.
 
         ROUND 81b, from the owner's careful re-measure of the real part: the
@@ -2139,13 +2136,14 @@ class PoweredUpHubHousing:
         Tray's outer wall for now -- a corresponding cut in the Tray's long
         wall is a separate, already-specified task.
         """
+        bd = require_build123d("PoweredUpHubHousing")
         oc = 0.050   # union overlap, never a coincident face
         x_lo = min(x_sign * self.PATCH_X_INNER,
                    x_sign * (self.CAVITY_X_HALF_LOWER + oc))
         x_hi = max(x_sign * self.PATCH_X_INNER,
                    x_sign * (self.CAVITY_X_HALF_LOWER + oc))
 
-        universal = rounded_box(
+        universal = rounded_box_b123d(
             width=x_hi - x_lo,
             depth=2 * self.HALF_Y,
             height=self.DECK_Z - self.UNIVERSAL_PATCH_Z_LO,
@@ -2160,17 +2158,21 @@ class PoweredUpHubHousing:
         yc = self.SOCKET_Y_CENTER
         y_lo, y_hi = self.SOCKET_Y_HALF_LO, self.SOCKET_Y_HALF_HI
         z_lo, z_flare = self.TRAPEZOID_PATCH_Z_LO, self.SOCKET_Z_HI
-        trapezoid = (
-            cq.Workplane("YZ")
-            .transformed(offset=cq.Vector(0.0, 0.0, x_sign * self.PATCH_X_INNER))
-            .moveTo(yc - y_lo, z_lo)
-            .lineTo(yc + y_lo, z_lo)
-            .lineTo(yc + y_hi, z_flare)
-            .lineTo(yc - y_hi, z_flare)
-            .close()
-            # The YZ workplane's normal is +X whatever the sign, so the
-            # extrusion must be signed or the -X patch lands outside the part.
-            .extrude(x_sign * (self.PATCH_THICKNESS + oc))
+        x0 = x_sign * self.PATCH_X_INNER
+        pts = [
+            (x0, yc - y_lo, z_lo),
+            (x0, yc + y_lo, z_lo),
+            (x0, yc + y_hi, z_flare),
+            (x0, yc - y_hi, z_flare),
+        ]
+        # Explicit signed extrusion direction along +/-X so the -X patch
+        # cannot land outside the part regardless of wire winding.
+        trapezoid = Solid.from_native(
+            bd.extrude(
+                bd.Face(bd.Wire(bd.Polyline(pts, close=True))),
+                amount=self.PATCH_THICKNESS + oc,
+                dir=(float(x_sign), 0.0, 0.0),
+            )
         )
         return universal.union(trapezoid)
 
@@ -2192,7 +2194,7 @@ class PoweredUpHubHousing:
     # SOCKET_BACKING today. Deleting the orphan removes a duplicate,
     # broken statement of a job another method already does.
 
-    def _build_wall_socket(self, x_sign: int) -> cq.Workplane:
+    def _build_wall_socket(self, x_sign: int) -> Solid:
         """The trapezoidal recess in one side wall's outer face.
 
         Geometry and provenance: :attr:`SOCKET_Z_LO`. Cut inward from the
@@ -2228,17 +2230,16 @@ class PoweredUpHubHousing:
         # where the overcut direction stayed the same and the thing it
         # pointed at changed underneath it. The socket is a blind recess in
         # both Z directions now, which is also what the reference has.
-        profile = (
-            cq.Workplane("YZ")
-            .transformed(offset=cq.Vector(0.0, 0.0, x_sign * self.SOCKET_FLOOR_X))
-            .moveTo(yc - y_lo, z_lo)
-            .lineTo(yc + y_lo, z_lo)
-            .lineTo(yc + y_hi, z_hi)
-            .lineTo(yc - y_hi, z_hi)
-            .close()
-        )
-        # The YZ workplane's normal is +X whatever the sign, so the extrusion
-        # must be signed or the -X socket is cut out of thin air inboard.
+        bd = require_build123d("PoweredUpHubHousing")
+        x0 = x_sign * self.SOCKET_FLOOR_X
+        pts = [
+            (x0, yc - y_lo, z_lo),
+            (x0, yc + y_lo, z_lo),
+            (x0, yc + y_hi, z_hi),
+            (x0, yc - y_hi, z_hi),
+        ]
+        # Explicit signed extrusion direction along +/-X so the -X socket
+        # is never cut out of thin air inboard.
         #
         # ROUND 73d: depth is now SOCKET_DEPTH, its own constant, NOT
         # UPPER_INSET. The socket floor and the upper wall are consequently
@@ -2265,9 +2266,15 @@ class PoweredUpHubHousing:
             "extruded section and the compartment opens into the recess"
         )
         depth = self.SOCKET_DEPTH + oc
-        return profile.extrude(x_sign * depth)
+        return Solid.from_native(
+            bd.extrude(
+                bd.Face(bd.Wire(bd.Polyline(pts, close=True))),
+                amount=depth,
+                dir=(float(x_sign), 0.0, 0.0),
+            )
+        )
 
-    def _build_end_wall_socket(self, y_sign: int) -> cq.Workplane:
+    def _build_end_wall_socket(self, y_sign: int) -> Solid:
         """The trapezoidal recess in one END wall's outer face.
 
         Geometry and provenance: :attr:`END_SOCKET_Z_LO`. Same construction
@@ -2290,28 +2297,29 @@ class PoweredUpHubHousing:
         mouth STRAIGHT up rather than continuing the 45-degree flanks, so
         it cannot widen the socket past ``END_SOCKET_X_HALF_HI``.
         """
+        bd = require_build123d("PoweredUpHubHousing")
         oc = 1.0
         x_lo, x_hi = self.END_SOCKET_X_HALF_LO, self.END_SOCKET_X_HALF_HI
         z_lo, z_hi = self.END_SOCKET_Z_LO, self.SOCKET_Z_HI
         floor = y_sign * (self.HALF_Y - self.END_SOCKET_DEPTH)
 
-        profile = (
-            cq.Workplane("XZ")
-            .transformed(offset=cq.Vector(0.0, 0.0, -floor))
-            .moveTo(-x_lo, z_lo)
-            .lineTo(x_lo, z_lo)
-            .lineTo(x_hi, z_hi)
-            .lineTo(-x_hi, z_hi)
-            .close()
+        pts = [
+            (-x_lo, floor, z_lo),
+            (x_lo, floor, z_lo),
+            (x_hi, floor, z_hi),
+            (-x_hi, floor, z_hi),
+        ]
+        return Solid.from_native(
+            bd.extrude(
+                bd.Face(bd.Wire(bd.Polyline(pts, close=True))),
+                amount=self.END_SOCKET_DEPTH + oc,
+                dir=(0.0, float(y_sign), 0.0),
+            )
         )
-        # The XZ workplane's normal is -Y whatever the sign, hence the
-        # negated offset above and the negated extrusion here; without both
-        # the +Y socket is cut out of thin air outside the part.
-        return profile.extrude(-y_sign * (self.END_SOCKET_DEPTH + oc))
 
     def _x_slab(
         self, x_sign: int, x_outer: float, thickness: float, z_lo: float, z_hi: float
-    ) -> cq.Workplane:
+    ) -> Solid:
         """A wall slab on one X side, outer face at ``x_sign * x_outer``,
         ``thickness`` mm thick, spanning the full Y envelope and
         ``[z_lo, z_hi]``.
@@ -2319,7 +2327,7 @@ class PoweredUpHubHousing:
         x_inner = x_outer - thickness
         x_lo = min(x_sign * x_outer, x_sign * x_inner)
         x_hi = max(x_sign * x_outer, x_sign * x_inner)
-        return rounded_box(
+        return rounded_box_b123d(
             width=x_hi - x_lo,
             depth=2 * self.HALF_Y,
             height=z_hi - z_lo,
@@ -2327,7 +2335,7 @@ class PoweredUpHubHousing:
             center=((x_lo + x_hi) / 2.0, 0.0, z_lo),
         )
 
-    def _build_latch_plate_relief(self) -> cq.Workplane:
+    def _build_latch_plate_relief(self) -> Solid:
         """Owner-specified running gap between the Cover's plate edge and the
         LATCH end wall, over the plate's own Z band only.
 
@@ -2395,20 +2403,20 @@ class PoweredUpHubHousing:
         # outboard of it is the side wall itself, which round 77 already
         # punched a through-slot in once.
         x_half = self.CAVITY_X_HALF_LOWER
-        return rounded_box(
+        return rounded_box_b123d(
             width=2 * x_half,
             depth=y_hi - y_lo,
             height=z_hi + oc,
             corner_r=0.0,
-            # rounded_box's center.z is the BASE, not the centroid
-            # (cq_utils.rounded_box docstring) -- start it below the part so
-            # the cut covers the plate's full Z band down to Z = 0.  A first
-            # version passed a centroid here and began the cut at Z 0.575,
-            # leaving the bottom 0.5 mm of the plate edge still interfering.
+            # rounded_box_b123d's center.z is the BASE, not the centroid --
+            # start it below the part so the cut covers the plate's full Z band
+            # down to Z = 0.  A first version passed a centroid here and began
+            # the cut at Z 0.575, leaving the bottom 0.5 mm of the plate edge
+            # still interfering.
             center=(0.0, (y_lo + y_hi) / 2.0, -oc),
         )
 
-    def _build_plate_edge_relief(self) -> cq.Workplane:
+    def _build_plate_edge_relief(self) -> Solid:
         """**RETIRED round 78 -- built but no longer cut into the body.**
 
         Two owner observations killed it, and they turned out to be one
@@ -2497,7 +2505,7 @@ class PoweredUpHubHousing:
             near, far = wall_inner - self._RELIEF_X_OVERCUT, wall_inner + clr
             x_lo = min(x_sign * near, x_sign * far)
             x_hi = max(x_sign * near, x_sign * far)
-            cut = rounded_box(
+            cut = rounded_box_b123d(
                 width=x_hi - x_lo,
                 depth=y_hi - y_lo,
                 height=z_hi + self._RELIEF_X_OVERCUT,
@@ -2508,7 +2516,7 @@ class PoweredUpHubHousing:
             relief = cut if relief is None else relief.union(cut)
         return relief
 
-    def _build_cord_port(self) -> cq.Workplane:
+    def _build_cord_port(self) -> Solid:
         """The deck opening the battery lead passes through -- see
         :attr:`CORD_PORT_WIDTH` for the sizing and why the orientation is
         forced by the pack rather than chosen.
@@ -2651,7 +2659,7 @@ class PoweredUpHubHousing:
         # into the only wall between the port and the outside of the part.
         y_cut_lo = y_lo
         y_cut_hi = y_hi + 2 * m
-        return rounded_box(
+        return rounded_box_b123d(
             width=x_cut_hi - x_cut_lo,
             depth=y_cut_hi - y_cut_lo,
             height=z_hi - z_lo,
@@ -2660,7 +2668,7 @@ class PoweredUpHubHousing:
                     (y_cut_lo + y_cut_hi) / 2.0, z_lo),
         )
 
-    def _build_upper_step_in(self) -> cq.Workplane:
+    def _build_upper_step_in(self) -> Solid:
         """Everything above :attr:`WALL_INNER_STEP_Z` that lies outside the
         upper-section footprint (round 55b; re-derived round 73b).
 
@@ -2708,11 +2716,11 @@ class PoweredUpHubHousing:
         z_hi = self.DECK_Z + oc
         envelope = 40.0   # comfortably past the arms' own |X| = 36.000
 
-        outer = rounded_box(
+        outer = rounded_box_b123d(
             width=2 * envelope, depth=2 * envelope, height=z_hi - z_lo,
             corner_r=0.0, center=(0.0, 0.0, z_lo),
         )
-        keep = rounded_box(
+        keep = rounded_box_b123d(
             width=2 * self.UPPER_X_OUTER,
             depth=self.UPPER_Y_HI - self.UPPER_Y_LO,
             height=(z_hi - z_lo) + 2 * oc,
@@ -2725,7 +2733,7 @@ class PoweredUpHubHousing:
         )
         return outer.cut(keep)
 
-    def _build_tongue_end_floor_trim(self) -> cq.Workplane:
+    def _build_tongue_end_floor_trim(self) -> Solid:
         """Square the tongue-end wall off at ``BOTTOM_ROUND_Z_FLOOR_TONGUE``.
 
         Round 75, owner: *"The end should sit flush with the cover bottom
@@ -2778,7 +2786,7 @@ class PoweredUpHubHousing:
         oc = 10.0
         y_in = self.BOTTOM_ROUND_CY          # arc centre plane, local frame
         y_out = self.HALF_Y + oc
-        return rounded_box(
+        return rounded_box_b123d(
             width=2 * (self.ARM_X_OUTER + oc),
             depth=y_out - y_in,
             height=floor + oc,
@@ -2786,7 +2794,7 @@ class PoweredUpHubHousing:
             center=(0.0, (y_in + y_out) / 2.0, floor - (floor + oc) / 2.0),
         )
 
-    def _build_bottom_end_round(self, y_sign: int) -> cq.Workplane:
+    def _build_bottom_end_round(self, y_sign: int) -> Solid:
         """The bottom edge round where the shell meets one end plane
         (round 55f). Geometry and provenance: :attr:`BOTTOM_ROUND_R`.
 
@@ -2827,26 +2835,25 @@ class PoweredUpHubHousing:
             "of square bottom edge between them, the exact residual round 83 "
             "removed"
         )
+        bd = require_build123d("PoweredUpHubHousing")
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         oc = 1.0
         y_out = y_sign * (self.HALF_Y + oc)
 
         cutter = None
         for x_lo, x_hi, cz in bands:
-            corner = rounded_box(
+            corner = rounded_box_b123d(
                 width=x_hi - x_lo,
                 depth=abs(y_out - cy),
                 height=cz + oc,
                 corner_r=0.0,
                 center=((x_lo + x_hi) / 2.0, (cy + y_out) / 2.0, -oc),
             )
-            # The arc, as a cylinder along X. Its YZ workplane has xDir = +Y
-            # and yDir = +Z, so .center() takes (Y, Z) directly.
-            arc = (
-                cq.Workplane("YZ")
-                .transformed(offset=cq.Vector(0.0, 0.0, x_lo - oc))
-                .center(cy, cz)
-                .circle(R)
-                .extrude((x_hi - x_lo) + 2 * oc)
+            # The arc, as a cylinder along +X starting at x_lo - oc.
+            arc = Solid.from_native(
+                bd.Pos(x_lo - oc, cy, cz)
+                * bd.Rot(0.0, 90.0, 0.0)
+                * bd.Cylinder(radius=R, height=(x_hi - x_lo) + 2.0 * oc, align=align_min)
             )
             band = corner.cut(arc)
             # ROUND 75 -- the tongue end's round is FLOORED, so the wall
@@ -2878,7 +2885,7 @@ class PoweredUpHubHousing:
                 # left at Y 35..37).  A square trim, if wanted, belongs as a
                 # single bounded cut on the finished body, not inside this
                 # per-band arc cutter.
-                below = rounded_box(
+                below = rounded_box_b123d(
                     width=(x_hi - x_lo) + 2 * oc,
                     depth=abs(y_out - cy) + 2 * oc,
                     height=100.0,
@@ -2898,7 +2905,7 @@ class PoweredUpHubHousing:
         )
         return cutter
 
-    def _build_side_window(self, x_sign: int) -> cq.Workplane:
+    def _build_side_window(self, x_sign: int) -> Solid:
         """Tab-access cutout through one side wall (SS7.2).
 
         Round 41 -- **the window is the tab's own outline, offset outward
@@ -2971,25 +2978,33 @@ class PoweredUpHubHousing:
         # constant directly -- this cut runs in the shell's LOCAL frame and
         # must still land on the Tray's tab centreline after the shell-wide
         # translate.
+        bd = require_build123d("PoweredUpHubHousing")
         yc = self.WINDOW_Y_CENTER
         d = r * math.sqrt(0.5)
-        sketch = (
-            cq.Workplane("YZ")
-            .transformed(offset=cq.Vector(0.0, 0.0, min(x_lo, x_hi)))
-            .moveTo(yc - half, 0.0)
-            .lineTo(yc - half, cz)
-            .threePointArc((yc - ly - d, cz + d), (yc - ly, zhi))
-            .lineTo(yc + ly, zhi)
-            .threePointArc((yc + ly + d, cz + d), (yc + half, cz))
-            .lineTo(yc + half, 0.0)
+        x0 = min(x_lo, x_hi)
+        p0 = (x0, yc - half, 0.0)
+        p1 = (x0, yc - half, cz)
+        p2 = (x0, yc - ly, zhi)
+        p3 = (x0, yc + ly, zhi)
+        p4 = (x0, yc + half, cz)
+        p5 = (x0, yc + half, 0.0)
+        edges = [
+            bd.Line(p0, p1),
+            bd.ThreePointArc(p1, (x0, yc - ly - d, cz + d), p2),
+            bd.Line(p2, p3),
+            bd.ThreePointArc(p3, (x0, yc + ly + d, cz + d), p4),
+            bd.Line(p4, p5),
+            bd.Line(p5, p0),
+        ]
+        return Solid.from_native(
+            bd.extrude(bd.Face(bd.Wire(edges)), amount=width, dir=(1, 0, 0))
         )
-        return sketch.close().extrude(width)
 
     # ------------------------------------------------------------------
     # Top deck
     # ------------------------------------------------------------------
 
-    def _build_top_deck(self) -> cq.Workplane:
+    def _build_top_deck(self) -> Solid:
         """Solid cap closing the top -- see class docstring's *Known
         simplifications* for why this is solid rather than a hollow shell.
 
@@ -3025,7 +3040,7 @@ class PoweredUpHubHousing:
         already span the full ``+-HALF_Y`` depth at this Z range.
         """
         y_span = self.DECK_Y_HI - self.DECK_Y_LO
-        return rounded_box(
+        return rounded_box_b123d(
             width=2 * self.WALL_X_OUTER_UPPER,
             depth=y_span,
             height=self.DECK_THICKNESS,
@@ -3037,7 +3052,7 @@ class PoweredUpHubHousing:
     # Arms (composed from PerpendicularHolesLiftarm, per the TL round)
     # ------------------------------------------------------------------
 
-    def _build_arm_and_bore_local(self) -> tuple[cq.Workplane, cq.Workplane]:
+    def _build_arm_and_bore_local(self) -> tuple[Solid, Solid]:
         """Build the (+X, +Y)-quadrant arm and its middle-hole bore cutter,
         both still in the class's own **local** frame (X = length,
         Y = width, Z = thickness) -- i.e. *before* the diagonal-mirror
@@ -3070,23 +3085,29 @@ class PoweredUpHubHousing:
         content actually lives. What is dropped is a *body* whose three
         governing dimensions all had to be overridden.
         """
+        bd = require_build123d("PoweredUpHubHousing")
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         half_w = self.ARM_CAP_R
         hole_xs = [half_w + i * STUD_PITCH for i in range(3)]   # 3.6, 11.6, 19.6
 
         # Stadium: caps centred ON the outer holes, radius = half-width.
-        arm = (
-            cq.Workplane("XY")
-            .sketch()
-            .push([(self.ARM_LENGTH / 2.0, 0.0)])
-            .rect(self.ARM_LENGTH - 2 * half_w, self.ARM_WIDTH)
-            .reset()
-            .push([(hole_xs[0], 0.0), (hole_xs[-1], 0.0)])
-            .circle(half_w)
-            .clean()
-            .finalize()
-            .extrude(self.ARM_THICKNESS)
+        arm_rect = rounded_box_b123d(
+            width=self.ARM_LENGTH - 2.0 * half_w,
+            depth=self.ARM_WIDTH,
+            height=self.ARM_THICKNESS,
+            corner_r=0.0,
+            center=(self.ARM_LENGTH / 2.0, 0.0, 0.0),
         )
-        assert abs(arm.val().BoundingBox().xlen - self.ARM_LENGTH) < 1e-9, (
+        cap_lo = Solid.from_native(
+            bd.Pos(hole_xs[0], 0.0, 0.0)
+            * bd.Cylinder(radius=half_w, height=self.ARM_THICKNESS, align=align_min)
+        )
+        cap_hi = Solid.from_native(
+            bd.Pos(hole_xs[-1], 0.0, 0.0)
+            * bd.Cylinder(radius=half_w, height=self.ARM_THICKNESS, align=align_min)
+        )
+        arm = arm_rect.union(cap_lo).union(cap_hi)
+        assert abs(arm.bounding_box().xlen - self.ARM_LENGTH) < 1e-9, (
             "the stadium's own length must equal ARM_LENGTH -- if the caps "
             "and the rect disagree the envelope stops being tangent"
         )
@@ -3108,7 +3129,7 @@ class PoweredUpHubHousing:
         # |X| <= HOLE_X and Y in [ARM_Y_LO, HALF_Y], which the cap already
         # bounded.
         arm = arm.union(
-            rounded_box(
+            rounded_box_b123d(
                 width=self.ARM_LENGTH,
                 depth=half_w,
                 height=self.ARM_THICKNESS,
@@ -3122,7 +3143,7 @@ class PoweredUpHubHousing:
         through = TechnicPinHole.standard(
             depth=self.ARM_THICKNESS + 2 * TechnicPinHole._ENTRY_OVERCUT,
             profile=self._profile,
-        ).to_cutter().to_cadquery()
+        ).to_cutter()
         for x in (hole_xs[0], hole_xs[-1]):
             arm = arm.cut(through.translate((x, 0.0, -TechnicPinHole._ENTRY_OVERCUT)))
 
@@ -3188,7 +3209,7 @@ class PoweredUpHubHousing:
         # duplicated at every Z -- the original single-band bridge never
         # required that either.
         SEAM_MARGIN = 0.100
-        beam_half_width_pre = arm.val().BoundingBox().ymax  # BEAM_WIDTH / 2
+        beam_half_width_pre = arm.bounding_box().ymax  # BEAM_WIDTH / 2
         # Local X span matches the trim bounds exactly (0.400..23.600) so
         # the bridge cannot reintroduce the material the envelope trim
         # just removed at either end.
@@ -3272,7 +3293,7 @@ class PoweredUpHubHousing:
         # Band B (below) deliberately DOES now reach the wall again (round
         # 20, H4) -- but only by SEAM_MARGIN, not Band A's full depth; the
         # assert after Band B's own construction guards that relationship.
-        root = rounded_box(
+        root = rounded_box_b123d(
             width=self.ARM_LENGTH,
             depth=root_outer_local_y - root_inner_local_y,
             height=self.ROOT_BAND_A_Z_HI - self.ROOT_BAND_A_Z_LO,
@@ -3324,7 +3345,7 @@ class PoweredUpHubHousing:
             self.WALL_X_OUTER_LOWER - self.WALL_THICKNESS_LOWER + SEAM_MARGIN
             - self.HOLE_X
         )
-        root_b = rounded_box(
+        root_b = rounded_box_b123d(
             width=self.ARM_LENGTH,
             depth=root_outer_local_y - root_b_inner_local_y,
             height=self.ROOT_BAND_A_Z_LO,  # local Z [0, ROOT_BAND_A_Z_LO], i.e. Band B
@@ -3355,11 +3376,14 @@ class PoweredUpHubHousing:
         hole_x_local = hole_xs[1]
 
         boss_overlap = 0.5  # clean union overlap into the arm's own edge
-        boss = cylinder(
-            self.BOSS_DIAMETER / 2.0,
-            self.BOSS_PROUD + boss_overlap,
-            center=(hole_x_local, -mid_z, half_w - boss_overlap),
-        ).rotate((0, 0, 0), (1, 0, 0), -90)
+        boss = Solid.from_native(
+            bd.Pos(hole_x_local, -mid_z, half_w - boss_overlap)
+            * bd.Cylinder(
+                radius=self.BOSS_DIAMETER / 2.0,
+                height=self.BOSS_PROUD + boss_overlap,
+                align=align_min,
+            )
+        ).rotate("X", -90.0)
         arm = arm.union(boss)
 
         # The horizontal hole: BLIND, counterbored at the entry rim only --
@@ -3431,17 +3455,16 @@ class PoweredUpHubHousing:
                 counterbore_ends="entry",
             )
             .to_cutter()
-            .to_cadquery()
-            .rotate((0, 0, 0), (1, 0, 0), 90)
+            .rotate("X", 90.0)
             .translate((hole_x_local, boss_tip, mid_z))
         )
 
-        assert len(arm.solids().vals()) == 1, "Expected single solid, got multiple pieces"
+        assert arm.solid_count == 1, "Expected single solid, got multiple pieces"
         return arm, bore
 
     def _place_arm(
-        self, arm_local: cq.Workplane, bore_local: cq.Workplane, x_sign: int, y_sign: int
-    ) -> tuple[cq.Workplane, cq.Workplane]:
+        self, arm_local: Solid, bore_local: Solid, x_sign: int, y_sign: int
+    ) -> tuple[Solid, Solid]:
         """Map the (+X, +Y)-quadrant arm/bore into one of the four housing
         quadrants.
 
@@ -3449,8 +3472,8 @@ class PoweredUpHubHousing:
         the arm's *length* runs along housing Y while its *width* runs
         along housing X, per ``docs/design_plans/2026-08-19-poweredup-hub-battery-box_ldraw-housing-geometry.md`` SS3.0) --
         an axis swap is a reflection (determinant -1), not achievable by
-        any pure rotation, so it is done via ``mirror(mirrorPlane=(1,-1,0))``
-        (reflection through the Y = X plane, confirmed empirically to map
+        any pure rotation, so it is done via mirroring through the Y = X
+        plane (normal ``(1, -1, 0)``, confirmed empirically to map
         ``(x, y, z) -> (y, x, z)``), followed by the ``(+32, +12, +16)``
         translation that centres hole positions on ``X = 32`` and the
         ``["main", "none", "main"]`` local hole line (X = 4/12/20) on
@@ -3459,14 +3482,17 @@ class PoweredUpHubHousing:
         geometry has no handedness -- ``docs/design_plans/2026-08-19-poweredup-hub-battery-box_ldraw-housing-geometry.md``
         SS2.2: "there is no handedness anywhere in the arms").
         """
-        def _transform(wp: cq.Workplane) -> cq.Workplane:
-            out = wp.mirror(mirrorPlane=(1, -1, 0), basePointVector=(0, 0, 0))
-            out = out.translate((self.HOLE_X, self._ARM_Y_OFFSET, self.ARM_Z_LO))
+        bd = require_build123d("PoweredUpHubHousing")
+        diag_plane = bd.Plane(origin=(0.0, 0.0, 0.0), z_dir=(1.0, -1.0, 0.0))
+
+        def _transform(s: Solid) -> Solid:
+            out = bd.mirror(bd.Solid(s.to_ocp()), about=diag_plane)
+            out = bd.Pos(self.HOLE_X, self._ARM_Y_OFFSET, self.ARM_Z_LO) * out
             if y_sign < 0:
-                out = out.mirror(mirrorPlane="XZ", basePointVector=(0, 0, 0))
+                out = bd.mirror(out, about=bd.Plane.XZ)
             if x_sign < 0:
-                out = out.mirror(mirrorPlane="YZ", basePointVector=(0, 0, 0))
-            return out
+                out = bd.mirror(out, about=bd.Plane.YZ)
+            return Solid.from_native(out)
 
         return _transform(arm_local), _transform(bore_local)
 
@@ -3474,7 +3500,7 @@ class PoweredUpHubHousing:
     # Latch-end wall (-Y) -- single wall, locally thickened catches
     # ------------------------------------------------------------------
 
-    def _build_latch_wall(self) -> cq.Workplane:
+    def _build_latch_wall(self) -> Solid:
         # Round 21 (finding RH1): capped at END_WALL_Z_HI (24.000 mm), not
         # DECK_Z -- which round 22 made the same number; above it the
         # shell narrows to the (unaffected) X-direction side walls' own
@@ -3504,10 +3530,10 @@ class PoweredUpHubHousing:
         # The retention land stands proud of the skin, so it is unioned last.
         base = base.union(self._build_latch_land())
 
-        assert len(base.solids().vals()) == 1, "Expected single solid, got multiple pieces"
+        assert base.solid_count == 1, "Expected single solid, got multiple pieces"
         return base
 
-    def _build_latch_land(self) -> cq.Workplane:
+    def _build_latch_land(self) -> Solid:
         """Retention land: a rail on the latch wall's inner face that the
         cover's release-leg bead snaps over (round 30).
 
@@ -3536,8 +3562,8 @@ class PoweredUpHubHousing:
 
         lg: LatchGeometry = self._latch
         half_w = lg.hook_width / 2.0
-        y_wall = self.LATCH_Y + self.LATCH_SKIN_THICKNESS      # -34.400
-        depth = y_wall - self.LATCH_LAND_Y
+        y_wall = self.LATCH_Y + self.LATCH_SKIN_THICKNESS      # -34.425
+        depth = self.LATCH_LAND_Y - y_wall                     # +0.425 (y_wall -> LATCH_LAND_Y)
         height = self.LATCH_LAND_Z_HI - self.LATCH_LAND_Z_LO
         assert self.LATCH_LAND_Z_HI < PoweredUpHubCover.BEAD_Z_LO, (
             "the land must sit BELOW the bead's seated band, else the lid "
@@ -3546,17 +3572,17 @@ class PoweredUpHubHousing:
         land = None
         for side in (+1, -1):
             x_center = side * (lg.hook_pitch / 2.0 + half_w)
-            rail = rounded_box(
+            rail = rounded_box_b123d(
                 width=lg.hook_width,
                 depth=depth,
                 height=height,
                 corner_r=0.0,
-                center=(x_center, self.LATCH_LAND_Y + depth / 2.0, self.LATCH_LAND_Z_LO),
+                center=(x_center, (y_wall + self.LATCH_LAND_Y) / 2.0, self.LATCH_LAND_Z_LO),
             )
             land = rail if land is None else land.union(rail)
         return land
 
-    def _build_latch_clearance(self) -> cq.Workplane:
+    def _build_latch_clearance(self) -> Solid:
         """Cut the round-22 thickened latch wall back to its original
         :attr:`LATCH_SKIN_THICKNESS` skin across the band the cover's latch
         U occupies -- see :attr:`LATCH_WALL_THICKNESS` for why this exists.
@@ -3608,7 +3634,7 @@ class PoweredUpHubHousing:
         channels = None
         for side in (+1, -1):
             x_center = side * (lg.hook_pitch / 2.0 + lg.hook_width / 2.0)
-            channel = rounded_box(
+            channel = rounded_box_b123d(
                 width=lg.hook_width + 2 * clearance,
                 depth=(y_inner + overcut) - y_outer,
                 height=lg.hook_depth + clearance,
@@ -3618,7 +3644,7 @@ class PoweredUpHubHousing:
             channels = channel if channels is None else channels.union(channel)
         return channels
 
-    def _build_latch_peg_relief(self) -> cq.Workplane:
+    def _build_latch_peg_relief(self) -> Solid:
         """Deepen the latch skin locally so the Cover's retention peg and its
         stiffening arms clear it (round 86).
 
@@ -3712,7 +3738,7 @@ class PoweredUpHubHousing:
         reliefs = None
         for sign in (-1.0, 1.0):
             lo, hi = sorted((sign * x_lo, sign * x_hi))
-            block = rounded_box(
+            block = rounded_box_b123d(
                 width=hi - lo,
                 depth=y_hi - y_lo,
                 height=z_hi - z_lo,
@@ -3722,7 +3748,7 @@ class PoweredUpHubHousing:
             reliefs = block if reliefs is None else reliefs.union(block)
         return reliefs
 
-    def _build_finger_windows(self) -> cq.Workplane:
+    def _build_finger_windows(self) -> Solid:
         """The through-slot the cover's thumb pad passes into.
 
         Round 40 -- the cut is now ``hook_width`` plus a running clearance
@@ -3757,7 +3783,7 @@ class PoweredUpHubHousing:
         windows = None
         for side in (+1, -1):
             x_center = side * nominal
-            win = rounded_box(
+            win = rounded_box_b123d(
                 width=lg.hook_width + 2 * clearance,
                 depth=y_hi - y_lo,
                 height=self.LATCH_WINDOW_Z_HI,
@@ -3771,7 +3797,7 @@ class PoweredUpHubHousing:
     # Tongue-end wall (+Y) -- single wall, rebate step only
     # ------------------------------------------------------------------
 
-    def _build_tongue_wall(self) -> cq.Workplane:
+    def _build_tongue_wall(self) -> Solid:
         """Four Z bands, plus the round-46 locating ribs
         (:meth:`_build_tongue_ribs`) that stand in the cavity in front of
         them.
@@ -3943,7 +3969,7 @@ class PoweredUpHubHousing:
         rib_half = cls.TONGUE_RIB_CENTRE_X_HALF + cover_fit - clr
         return PoweredUpHubCover.TONGUE_GAP_X_INNER - rib_half
 
-    def _build_tongue_ribs(self) -> cq.Workplane:
+    def _build_tongue_ribs(self) -> Solid:
         """The three mirrored rib pairs that enter the Cover's tongue slots.
 
         Geometry and provenance: see :attr:`TONGUE_RIB_X_BANDS`.  This
@@ -4141,7 +4167,7 @@ class PoweredUpHubHousing:
                 f"of that or it bottoms on the blades' shared root"
             )
             y_lo = y_lo_flush
-            rib = rounded_box(
+            rib = rounded_box_b123d(
                 width=x_hi - x_lo,
                 depth=y_hi - y_lo,
                 height=z_hi - z_lo,
@@ -4153,7 +4179,7 @@ class PoweredUpHubHousing:
 
     def _y_slab(
         self, y_outer: float, thickness: float, z_lo: float, z_hi: float, *, inward: bool
-    ) -> cq.Workplane:
+    ) -> Solid:
         """A wall slab facing +/-Y, outer face at ``y_outer``, ``thickness``
         mm thick (toward the interior), spanning the nominal X width and
         ``[z_lo, z_hi]``.  ``inward`` is unused directionally (kept for
@@ -4164,7 +4190,7 @@ class PoweredUpHubHousing:
         y_inner = y_outer - thickness if y_outer > 0 else y_outer + thickness
         y_lo = min(y_outer, y_inner)
         y_hi = max(y_outer, y_inner)
-        return rounded_box(
+        return rounded_box_b123d(
             width=2 * self.WALL_X_OUTER_LOWER,  # simplified constant X extent, see docstring
             depth=y_hi - y_lo,
             height=z_hi - z_lo,

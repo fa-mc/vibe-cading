@@ -168,7 +168,16 @@ jobs:
             tests/mechanical/test_wave2_build123d.py \
             tests/test_wave3_build123d.py \
             tests/test_wave4_build123d.py \
+            tests/test_wave5_build123d.py \
+            tests/test_protocols.py \
             tests/test_smoke.py \
+            tests/lego_adapters/test_axle_hex_hub_adapter.py \
+            tests/lego_adapters/test_technic_pin_hole_bushing.py \
+            tests/lego_adapters/test_poweredup_hub_battery_tray_cap.py \
+            tests/lego_adapters/test_poweredup_hub_battery_tray.py \
+            tests/lego_adapters/test_poweredup_hub_cover.py \
+            tests/lego_adapters/test_poweredup_hub_housing.py \
+            tests/lego_adapters/test_poweredup_hub_kinematic.py \
             tests/mechanical/test_bearings.py \
             tests/rc/test_arrma_granite_wing_spacer.py \
             tests/rc/test_hex_hub_bearing.py \

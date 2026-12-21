@@ -5,15 +5,13 @@ from __future__ import annotations
 import warnings
 from typing import Literal
 
-import cadquery as cq
-
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.lego.constants import BEAM_THICKNESS, PIN_HOLE_DIAMETER
 from vibe_cading.lego.cutters.technic_pin_hole import (
     TECHNIC_PIN_CB_DEPTH,
     TECHNIC_PIN_CB_DIAMETER,
 )
-from vibe_cading.cq_utils import cylinder
 
 # Default flange OD sits on the shoulder between the through-hole and the
 # standard Technic pin-hole counterbore (TECHNIC_PIN_CB_DIAMETER = 6.2 mm,
@@ -346,13 +344,21 @@ class TechnicPinHoleBushing:
 
     def _build(self) -> Solid:
         """Construct the barrel (+ optional flange) and cut the through-bore."""
-        part = cylinder(self.od / 2, self.barrel_length, center=(0, 0, 0))
+        bd = require_build123d("TechnicPinHoleBushing")
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
+
+        part = Solid.from_native(
+            bd.Cylinder(radius=self.od / 2.0, height=self.barrel_length, align=align_min)
+        )
 
         if self.flange:
-            flange_disc = cylinder(
-                self.flange_od / 2,
-                self.flange_thickness,
-                center=(0, 0, -self.flange_thickness),
+            flange_disc = Solid.from_native(
+                bd.Pos(0.0, 0.0, -self.flange_thickness)
+                * bd.Cylinder(
+                    radius=self.flange_od / 2.0,
+                    height=self.flange_thickness,
+                    align=align_min,
+                )
             )
             part = part.union(flange_disc)
 
@@ -364,15 +370,18 @@ class TechnicPinHoleBushing:
         # without needing a translation.
         bore_radius = self.bore_nominal / 2.0 + getattr(self._profile, self.bore_fit).radial
         overcut = _THROUGH_OVERCUT
-        bore_cutter = (
-            cq.Workplane("XY", origin=(0, 0, -(self.total_height + overcut)))
-            .circle(bore_radius)
-            .extrude(self.total_height + 2 * overcut)
+        bore_cutter = Solid.from_native(
+            bd.Pos(0.0, 0.0, -(self.total_height + overcut))
+            * bd.Cylinder(
+                radius=bore_radius,
+                height=self.total_height + 2.0 * overcut,
+                align=align_min,
+            )
         )
         part = part.cut(bore_cutter)
 
-        assert len(part.solids().vals()) == 1, "Expected single solid, got multiple pieces"
-        return Solid.from_native(part)
+        assert part.solid_count == 1, "Expected single solid, got multiple pieces"
+        return part
 
     @property
     def solid(self) -> Solid:

@@ -7,9 +7,6 @@ docs/design_plans/2026-08-19-poweredup-hub-battery-box_design.md,
 
 import math
 
-import cadquery as cq
-
-from vibe_cading.cq_utils import rounded_box
 from vibe_cading.geometry import Solid
 from vibe_cading.lego.cutters.technic_pin_hole import TechnicPinHole
 from vibe_cading.lego_adapters.poweredup_hub.battery_tray import (
@@ -18,13 +15,13 @@ from vibe_cading.lego_adapters.poweredup_hub.battery_tray import (
 from vibe_cading.lego_adapters.poweredup_hub.cover import PoweredUpHubCover
 from vibe_cading.lego_adapters.poweredup_hub.housing import PoweredUpHubHousing
 from vibe_cading.print_settings import get_profile
-from tests._geom_probe import SolidProbe
+from tests._geom_probe import SolidProbe, box_solid, is_valid_solid, section_wire_bboxes
 from tests.lego_adapters._poweredup_hub_datum import xfail_cross_datum
 
 
 def test_single_solid(poweredup_housing):
     assert poweredup_housing.solid.solid_count == 1
-    assert poweredup_housing.solid.to_cadquery().val().isValid()
+    assert is_valid_solid(poweredup_housing.solid)
 
 
 def test_envelope_matches_25560(poweredup_housing):
@@ -73,9 +70,7 @@ def test_bottom_face_is_z_zero_and_open(poweredup_housing):
     # A slice right at the bottom face should show only the thin wall /
     # arm perimeter, not a filled disc -- probe the housing's own centre,
     # which must be empty (open cavity, no floor).
-    section = h.solid.to_cadquery().section(height=0.5)
-    for w in section.wires().vals():
-        bb = w.BoundingBox()
+    for bb in section_wire_bboxes(h.solid, 0.5):
         assert not (bb.xmin < 0 < bb.xmax and bb.ymin < 0 < bb.ymax), (
             "unexpected material spanning the housing's own centre near Z=0 "
             "-- the bottom must stay open (the lid is the floor)"
@@ -87,10 +82,10 @@ def _probe_material(solid, x, y, z, size=2.0):
     "is there material here" probe, more robust for this geometry than
     Workplane.section().wires() (which does not reliably surface small
     interior bore wires against this compound multi-feature body)."""
-    box = Solid.from_native(
-        cq.Workplane("XY").transformed(offset=cq.Vector(x, y, z - size / 2)).box(
-            size, size, size, centered=(True, True, False)
-        )
+    box = box_solid(
+        size, size, size,
+        center=(x, y, z - size / 2),
+        centered=(True, True, False),
     )
     inter = solid.intersect(box)
     return sum(s.volume for s in inter.solids())
@@ -145,8 +140,8 @@ def test_arm_meets_the_body_on_a_flat_face(poweredup_housing):
     for y_end, inward in ((h.HALF_Y, -1.0), (h.ARM_Y_LO, +1.0)):
         for x in (h.HOLE_X - h.ARM_CAP_R + 0.3, h.HOLE_X - 1.0, h.HOLE_X - 0.2):
             y = y_end + inward * 0.2 + dy     # just inside the end face
-            p = Solid.from_native(
-                cq.Workplane("XY").box(0.04, 0.04, 0.04).translate((x, y, z))
+            p = box_solid(
+                0.04, 0.04, 0.04, center=(x, y, z), centered=(True, True, True)
             )
             assert solid.intersect(p).solids(), (
                 f"no material at (X={x:.2f}, Y={y:.2f}) -- the arm still meets "
@@ -154,8 +149,8 @@ def test_arm_meets_the_body_on_a_flat_face(poweredup_housing):
             )
         # ...and the outboard corner must still be relieved (the round).
         y = y_end + inward * 0.2 + dy
-        p = Solid.from_native(
-            cq.Workplane("XY").box(0.04, 0.04, 0.04).translate((h.HOLE_X + 3.4, y, z))
+        p = box_solid(
+            0.04, 0.04, 0.04, center=(h.HOLE_X + 3.4, y, z), centered=(True, True, True)
         )
         assert not solid.intersect(p).solids(), (
             "positive control failed: material found where the outboard round "
@@ -349,9 +344,8 @@ def test_tongue_rebate_matches_cover_tongue():
 def test_finger_windows_expose_thumb_pads(poweredup_housing):
     """The two 13.6 x 3.6 mm finger-access windows must actually be open
     (no housing material) over their own footprint."""
-    section = poweredup_housing.solid.to_cadquery().section(height=1.8)  # mid-height of the window band
-    for w in section.wires().vals():
-        bb = w.BoundingBox()
+    # mid-height of the window band
+    for bb in section_wire_bboxes(poweredup_housing.solid, 1.8):
         for side in (+1, -1):
             x_lo = side * PoweredUpHubHousing.LATCH_WINDOW_X_LO
             x_hi = side * PoweredUpHubHousing.LATCH_WINDOW_X_HI
@@ -405,11 +399,11 @@ def test_side_window_is_the_tab_outline_across_the_whole_round_over(
     worst = None
     for i in range(41):
         z = cz_world + i * (zhi_world + 0.2 - cz_world) / 40.0
-        sl = cq.Workplane("XY").box(4.0, 40.0, 0.04).translate((27.6, 0.0, z))
+        sl = box_solid(4.0, 40.0, 0.04, center=(27.6, 0.0, z), centered=(True, True, True))
         w, tt = window.intersect(sl), tab.intersect(sl)
-        if not w.solids().vals() or not tt.solids().vals():
+        if not w.solids() or not tt.solids():
             continue
-        gap = w.val().BoundingBox().ymax - tt.val().BoundingBox().ymax
+        gap = w.bounding_box().ymax - tt.bounding_box().ymax
         if worst is None or gap < worst[1]:
             worst = (z, gap)
 
@@ -439,7 +433,7 @@ def test_side_tab_is_built_at_reference_size(poweredup_tray):
     clearance); only which artifact is authoritative has moved.
     """
     T = PoweredUpHubBatteryTray
-    bb = poweredup_tray._build_extraction_tab(+1).val().BoundingBox()
+    bb = poweredup_tray._build_extraction_tab(+1).bounding_box()
     assert abs(bb.ymax - (T.TAB_Y_CENTER + T.TAB_PAD_Y_HALF)) < 1e-6
     assert abs(bb.ymin - (T.TAB_Y_CENTER - T.TAB_PAD_Y_HALF)) < 1e-6
     assert abs(bb.zmax - T.TAB_PAD_Z_HI) < 1e-6
@@ -473,11 +467,11 @@ def test_thumb_pad_has_running_clearance_in_its_window(
     clearance = h._profile.free.radial
 
     pad = c._build_thumb_pad(+1).union(c._build_pad_end_walls(+1))
-    pb = pad.val().BoundingBox()
+    pb = pad.bounding_box()
     win = h._build_finger_windows().intersect(
-        cq.Workplane("XY").box(60.0, 40.0, 40.0).translate((30.0, -33.0, 5.0))
+        box_solid(60.0, 40.0, 40.0, center=(30.0, -33.0, 5.0), centered=(True, True, True))
     )
-    wb = win.val().BoundingBox()
+    wb = win.bounding_box()
 
     for name, gap in (("-X", pb.xmin - wb.xmin), ("+X", wb.xmax - pb.xmax)):
         assert gap >= clearance - 1e-9, (
@@ -507,17 +501,17 @@ def test_latch_u_crown_has_headroom_under_the_wall(
     clearance = h._profile.free.radial
     lg = c._latch
 
-    u_top = c._build_latch_u(+1).val().BoundingBox().zmax
+    u_top = c._build_latch_u(+1).bounding_box().zmax
     x_center = lg.hook_pitch / 2.0 + lg.hook_width / 2.0
     solid = h.solid
 
     # Only material ABOVE the crown can be the ceiling. Without this bound
     # the column also catches the retention land (z 3.700..4.500), which
     # sits below the crown and reports a spurious -9.300 mm "headroom".
-    above = Solid.from_native(
-        cq.Workplane("XY").box(0.10, 0.10, 40.0).translate(
-            (x_center, 0.0, u_top + 20.0)
-        )
+    above = box_solid(
+        0.10, 0.10, 40.0,
+        center=(x_center, 0.0, u_top + 20.0),
+        centered=(True, True, True),
     )
 
     worst = None
@@ -638,10 +632,10 @@ def _x_bands(shape: Solid, y_lo: float, y_hi: float,
     reference (SS12.2 T1/T2/T3) describes it in: alternating slots and
     ribs across X.
     """
-    slab = Solid.from_native(
-        cq.Workplane("XY").box(
-            200.0, y_hi - y_lo, z_hi - z_lo, centered=(True, False, False),
-        ).translate((0.0, y_lo, z_lo))
+    slab = box_solid(
+        200.0, y_hi - y_lo, z_hi - z_lo,
+        center=(0.0, y_lo, z_lo),
+        centered=(True, False, False),
     )
     try:
         lumps = shape.intersect(slab).solids()
@@ -764,10 +758,10 @@ def test_interior_clears_the_target_battery(
     floor = PoweredUpHubCover.PLATE_THICKNESS
 
     def clashes(height: float, width: float = PACK_W, length: float = PACK_L) -> float:
-        pack = Solid.from_native(
-            cq.Workplane("XY").box(
-                width, length, height, centered=(True, True, False),
-            ).translate((0.0, 0.6, floor))
+        pack = box_solid(
+            width, length, height,
+            center=(0.0, 0.6, floor),
+            centered=(True, True, False),
         )
         total = 0.0
         for part in (housing, cover):
@@ -807,9 +801,9 @@ class _NoPlateEdgeRelief(PoweredUpHubHousing):
     the baseline differs in exactly one respect.
     """
 
-    def _build_plate_edge_relief(self) -> cq.Workplane:
-        return rounded_box(
-            width=0.1, depth=0.1, height=0.1, corner_r=0.0,
+    def _build_plate_edge_relief(self) -> Solid:
+        return box_solid(
+            width=0.1, depth=0.1, height=0.1,
             center=(0.0, 0.0, self.DECK_Z - 0.5),
         )
 
@@ -912,9 +906,9 @@ def test_cord_port_is_a_clear_opening_into_the_battery_bay(
     C = PoweredUpHubCover
     housing = poweredup_housing_fdm.solid
     cover = poweredup_cover_fdm.solid
-    pack = Solid.from_native(
-        rounded_box(width=32.0, depth=58.0, height=PACK_H, corner_r=0.0,
-                    center=(0.0, 0.6, C.PLATE_THICKNESS))
+    pack = box_solid(
+        width=32.0, depth=58.0, height=PACK_H,
+        center=(0.0, 0.6, C.PLATE_THICKNESS),
     )
 
     # Round 55e: the port's outboard edge is flush with the UPPER section's
@@ -935,9 +929,9 @@ def test_cord_port_is_a_clear_opening_into_the_battery_bay(
     z_mid = H.DECK_Z - H.DECK_THICKNESS / 2.0
 
     def deck_solid(x, y):
-        b = Solid.from_native(
-            rounded_box(width=0.3, depth=0.3, height=0.3, corner_r=0.0,
-                        center=(x, y, z_mid - 0.15))
+        b = box_solid(
+            width=0.3, depth=0.3, height=0.3,
+            center=(x, y, z_mid - 0.15),
         )
         try:
             return bool(housing.intersect(b).solids())
@@ -955,9 +949,9 @@ def test_cord_port_is_a_clear_opening_into_the_battery_bay(
         )
 
     def sweep(w, l, z_lo, parts=None):
-        blk = Solid.from_native(
-            rounded_box(width=w, depth=l, height=H.DECK_Z - z_lo,
-                        corner_r=0.0, center=(x_c, y_c, z_lo))
+        blk = box_solid(
+            width=w, depth=l, height=H.DECK_Z - z_lo,
+            center=(x_c, y_c, z_lo),
         )
         total = 0.0
         for part in (parts if parts is not None else (housing, cover, pack)):
@@ -1057,9 +1051,9 @@ def test_side_wall_carries_the_trapezoid_mating_socket(poweredup_housing_fdm):
         """Outermost X carrying material at (y, z), searching the wall band."""
         x = H.WALL_X_OUTER_LOWER + 0.2
         while x > H.UPPER_X_INNER - 0.2:
-            b = Solid.from_native(
-                rounded_box(width=0.08, depth=0.2, height=0.4, corner_r=0.0,
-                            center=(x - 0.04, y, z - 0.2))
+            b = box_solid(
+                width=0.08, depth=0.2, height=0.4,
+                center=(x - 0.04, y, z - 0.2),
             )
             try:
                 if housing.intersect(b).solids():
@@ -1160,9 +1154,9 @@ def test_end_walls_carry_the_trapezoid_mating_socket(poweredup_housing_fdm):
         """
         y = H.HALF_Y + 0.2
         while y > floor - 0.6:
-            b = Solid.from_native(
-                rounded_box(width=0.2, depth=0.08, height=0.4, corner_r=0.0,
-                            center=(x, y_sign * (y - 0.04) + H.SHELL_Y_OFFSET, z - 0.2))
+            b = box_solid(
+                width=0.2, depth=0.08, height=0.4,
+                center=(x, y_sign * (y - 0.04) + H.SHELL_Y_OFFSET, z - 0.2),
             )
             try:
                 if housing.intersect(b).solids():
@@ -1224,13 +1218,11 @@ def test_end_walls_carry_the_trapezoid_mating_socket(poweredup_housing_fdm):
         # the thinnest place is the top, where only the deck is behind it.
         for x in (0.0, 8.0, 13.0):
             for z in (H.END_SOCKET_Z_LO + 0.3, z_mid, H.SOCKET_Z_HI - 0.3):
-                probe = Solid.from_native(
-                    rounded_box(
-                        width=0.4, depth=0.3, height=0.2, corner_r=0.0,
-                        # ROUND 74: `+ H.SHELL_Y_OFFSET`, same reasoning as
-                        # outer_face above.
-                        center=(x, y_sign * (floor - 0.3) + H.SHELL_Y_OFFSET, z - 0.1),
-                    )
+                probe = box_solid(
+                    width=0.4, depth=0.3, height=0.2,
+                    # ROUND 74: `+ H.SHELL_Y_OFFSET`, same reasoning as
+                    # outer_face above.
+                    center=(x, y_sign * (floor - 0.3) + H.SHELL_Y_OFFSET, z - 0.1),
                 )
                 assert housing.intersect(probe).solids(), (
                     f"{end}: the socket is a HOLE at X={x}, Z={z} -- nothing "
@@ -1331,13 +1323,11 @@ def test_wall_sockets_stop_at_the_reference_step_not_at_the_deck(
     # probes the ACTUAL BUILT (translated) solid.
     yc = H.SOCKET_Y_CENTER + H.SHELL_Y_OFFSET
     band = housing.intersect(
-        Solid.from_native(
-            rounded_box(
-                width=H.SOCKET_DEPTH,
-                depth=4 * H.SOCKET_Y_HALF_HI, height=0.05, corner_r=0.0,
-                center=((H.SOCKET_FLOOR_X + H.WALL_X_OUTER_LOWER) / 2.0,
-                        yc, z),
-            )
+        box_solid(
+            width=H.SOCKET_DEPTH,
+            depth=4 * H.SOCKET_Y_HALF_HI, height=0.05,
+            center=((H.SOCKET_FLOOR_X + H.WALL_X_OUTER_LOWER) / 2.0,
+                    yc, z),
         )
     )
     pieces = sorted(
@@ -1405,11 +1395,9 @@ def test_interior_clears_the_battery_above_the_tray_floor(
     # Deck underside, measured rather than derived: the highest Z at which
     # a probe on the axis still finds no housing material.
     deck_underside = PoweredUpHubHousing.DECK_Z - PoweredUpHubHousing.DECK_THICKNESS
-    on_axis = Solid.from_native(
-        rounded_box(
-            width=4.0, depth=4.0, height=0.2, corner_r=0.0,
-            center=(0.0, 0.0, deck_underside - 0.3),
-        )
+    on_axis = box_solid(
+        width=4.0, depth=4.0, height=0.2,
+        center=(0.0, 0.0, deck_underside - 0.3),
     )
     assert not housing.intersect(on_axis).solids(), (
         "positive control failed: the interior is already blocked below "
@@ -1517,9 +1505,9 @@ def test_upper_section_x_faces_are_the_cover_budget_not_the_reference(
     z = (H.WALL_INNER_STEP_Z + H.DECK_Z - H.DECK_THICKNESS) / 2.0
 
     section = housing.intersect(
-        Solid.from_native(
-            rounded_box(width=4.0, depth=1.0, height=0.2, corner_r=0.0,
-                        center=(H.UPPER_X_OUTER - 0.4, 0.0, z))
+        box_solid(
+            width=4.0, depth=1.0, height=0.2,
+            center=(H.UPPER_X_OUTER - 0.4, 0.0, z),
         )
     )
     solids = section.solids()

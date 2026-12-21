@@ -5,13 +5,10 @@ docs/design_plans/2026-08-19-poweredup-hub-battery-box_design.md,
 *Multi-part structure -> Cover* and *Success Criteria*.
 """
 
-from vibe_cading.cq_utils import rounded_box
-from vibe_cading.geometry import Solid
-
 from vibe_cading.lego_adapters.poweredup_hub.cover import PoweredUpHubCover
 from vibe_cading.lego_adapters.poweredup_hub.latch_geometry import get_latch_geometry
 from vibe_cading.print_settings import get_profile
-from tests._geom_probe import SolidProbe
+from tests._geom_probe import SolidProbe, box_solid, is_valid_solid, section_wire_bboxes
 # ROUND 88 -- the xfail_cross_datum import is gone with the last marker in
 # this module. Both of its uses started XPASSing once the Housing's re-datum
 # (round 74) made the marker's premise false, so they were removed per the
@@ -20,7 +17,7 @@ from tests._geom_probe import SolidProbe
 
 def test_single_solid(poweredup_cover):
     assert poweredup_cover.solid.solid_count == 1
-    assert poweredup_cover.solid.to_cadquery().val().isValid()
+    assert is_valid_solid(poweredup_cover.solid)
 
 
 def test_plate_envelope(poweredup_cover):
@@ -58,12 +55,9 @@ def test_plate_envelope(poweredup_cover):
 
     # The plate itself, sampled above the sill's own Z extent.
     above_sill = c.solid.intersect(
-        Solid.from_native(
-            rounded_box(
-                width=4 * PoweredUpHubCover.PLATE_WIDTH, depth=2.0, height=0.2,
-                corner_r=0.0,
-                center=(0.0, 0.0, PoweredUpHubCover.PLATE_THICKNESS + 0.1),
-            )
+        box_solid(
+            width=4 * PoweredUpHubCover.PLATE_WIDTH, depth=2.0, height=0.2,
+            center=(0.0, 0.0, PoweredUpHubCover.PLATE_THICKNESS + 0.1),
         )
     )
     assert not above_sill.solids(), (
@@ -71,11 +65,9 @@ def test_plate_envelope(poweredup_cover):
         "so this probe cannot distinguish plate from sill"
     )
     plate_only = c.solid.intersect(
-        Solid.from_native(
-            rounded_box(
-                width=4 * PoweredUpHubCover.PLATE_WIDTH, depth=2.0, height=0.2,
-                corner_r=0.0, center=(0.0, 20.0, PoweredUpHubCover.PLATE_THICKNESS / 2.0),
-            )
+        box_solid(
+            width=4 * PoweredUpHubCover.PLATE_WIDTH, depth=2.0, height=0.2,
+            center=(0.0, 20.0, PoweredUpHubCover.PLATE_THICKNESS / 2.0),
         )
     )
     bb_p = plate_only.bounding_box()
@@ -122,13 +114,10 @@ def test_no_third_rib_survives(poweredup_cover):
     guard: the plate's own cross-section at Z = 1.2 + 1.0 (comfortably
     inside the old 3.6 mm-tall rib zone) must be empty over the plate's
     general span, away from the latch/tongue end features."""
-    section = poweredup_cover.solid.to_cadquery().section(height=2.2)
-    wires = section.wires().vals()
     # Any wire found here would be rib material at a height only a rib
     # (or the removed rib's gussets) would occupy over the plate's flat span.
     plate_half = PoweredUpHubCover.PLATE_WIDTH / 2.0
-    for w in wires:
-        bb = w.BoundingBox()
+    for bb in section_wire_bboxes(poweredup_cover.solid, 2.2):
         # Ribs sat at Y in [-23.6, 22.8] (SS1.3) -- exclude the latch/tongue
         # end features which legitimately have material at this height.
         if not -23.0 < (bb.ymin + bb.ymax) / 2 < 22.0:
@@ -150,22 +139,21 @@ def test_latch_hooks_present_and_mirrored(poweredup_cover):
     lg = get_latch_geometry(get_profile())
     # Slice through the barb's own engagement band -- both hooks must show
     # material there, symmetric about X = 0.
-    section = poweredup_cover.solid.to_cadquery().section(height=lg.barb_axis_z)
-    wires = section.wires().vals()
-    assert len(wires) >= 2, "expected at least two disjoint hook cross-sections"
-    x_centers = sorted((w.BoundingBox().xmin + w.BoundingBox().xmax) / 2 for w in wires)
+    bbs = section_wire_bboxes(poweredup_cover.solid, lg.barb_axis_z)
+    assert len(bbs) >= 2, "expected at least two disjoint hook cross-sections"
+    x_centers = sorted((bb.xmin + bb.xmax) / 2 for bb in bbs)
     assert abs(x_centers[0] + x_centers[-1]) < 1e-6, "hooks are not mirrored about X=0"
 
 
 def test_tongue_present_at_insertion_end(poweredup_cover):
     """The tongue tip (0.926 mm thick, recessed from the outer face) exists
     at the +Y insertion end, per K2."""
-    section = poweredup_cover.solid.to_cadquery().section(
-        height=(PoweredUpHubCover.TIP_Z_LO + PoweredUpHubCover.RISER_Z_HI) / 2
+    bbs = section_wire_bboxes(
+        poweredup_cover.solid,
+        (PoweredUpHubCover.TIP_Z_LO + PoweredUpHubCover.RISER_Z_HI) / 2,
     )
-    wires = section.wires().vals()
     assert any(
-        w.BoundingBox().ymax > PoweredUpHubCover.TONGUE_STEP_Y for w in wires
+        bb.ymax > PoweredUpHubCover.TONGUE_STEP_Y for bb in bbs
     ), "expected the tongue tip to extend beyond the riser step"
 
 
@@ -320,11 +308,9 @@ def test_window_sill_fills_the_bottom_of_the_side_window(
     def occupied_anywhere(z):
         x = x_in
         while x <= x_out:
-            probe = Solid.from_native(
-                rounded_box(
-                    width=0.05, depth=1.0, height=0.1, corner_r=0.0,
-                    center=(x, y_mid, z),
-                )
+            probe = box_solid(
+                width=0.05, depth=1.0, height=0.1,
+                center=(x, y_mid, z),
             )
             if any(part.intersect(probe).solids()
                    for part in (housing, cover, tray)):
@@ -384,17 +370,15 @@ def test_window_sill_clears_the_window_and_its_neighbours(
     # Daylight in Y between the sill's edge and the window's edge.
     x_mid = 28.000 - PoweredUpHubHousing.WALL_THICKNESS / 2.0
     z_mid = PoweredUpHubCover.PLATE_THICKNESS / 2.0
-    gap = Solid.from_native(
-        rounded_box(
-            width=0.4, depth=0.05, height=0.4, corner_r=0.0,
-            center=(
-                x_mid,
-                PoweredUpHubCover.WINDOW_SILL_Y_CENTER
-                + PoweredUpHubCover.WINDOW_SILL_WIDTH / 2.0
-                + 0.05,
-                z_mid,
-            ),
-        )
+    gap = box_solid(
+        width=0.4, depth=0.05, height=0.4,
+        center=(
+            x_mid,
+            PoweredUpHubCover.WINDOW_SILL_Y_CENTER
+            + PoweredUpHubCover.WINDOW_SILL_WIDTH / 2.0
+            + 0.05,
+            z_mid,
+        ),
     )
     assert not cover.intersect(gap).solids()
     assert not neighbours["Housing"].intersect(gap).solids(), (

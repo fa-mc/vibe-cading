@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import pytest
 
-from vibe_cading.cq_utils import axle_cross_section
+from vibe_cading._b123d_utils import axle_cross_section_b123d
 from vibe_cading.geometry import Solid
 from vibe_cading.lego.constants import AXLE_HOLE_ARM_WIDTH, AXLE_HOLE_TIP_TO_TIP
 from vibe_cading.lego_adapters.axle_hex_hub.axle_hex_hub_adapter import AxleHexHubAdapter
@@ -138,7 +138,7 @@ def test_axle_compression_collet_bore_admits_nominal_axle() -> None:
     larger than nominal, not merely equal to it."""
     collet = AxleCompressionCollet().solid
     axle = Solid.from_native(
-        axle_cross_section(
+        axle_cross_section_b123d(
             AXLE_HOLE_TIP_TO_TIP, AXLE_HOLE_ARM_WIDTH, collet.bounding_box().zlen
         )
     )
@@ -153,7 +153,7 @@ def test_axle_compression_collet_bore_rejects_oversized_probe() -> None:
     probe can actually detect a collision."""
     collet = AxleCompressionCollet().solid
     oversized = Solid.from_native(
-        axle_cross_section(
+        axle_cross_section_b123d(
             AXLE_HOLE_TIP_TO_TIP + 1.0,
             AXLE_HOLE_ARM_WIDTH + 1.0,
             collet.bounding_box().zlen,

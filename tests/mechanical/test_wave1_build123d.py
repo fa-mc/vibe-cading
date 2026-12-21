@@ -267,23 +267,49 @@ def test_design_build_infers_build123d_backend_when_already_loaded():
     )
 
 
-def test_design_build_infers_cadquery_for_mixed_model_calling_wave1():
-    """Unmigrated CadQuery models calling Wave 1 helpers remain tagged 'cadquery'."""
+def test_design_build_infers_cadquery_for_mixed_model_calling_wave1(monkeypatch, tmp_path):
+    """CadQuery consumer models calling Wave 1 build123d helpers remain tagged 'cadquery'."""
     pytest.importorskip("cadquery")
     pytest.importorskip("build123d")
-    from vibe_cading.lego_adapters.axle_hex_hub.hex_insert_hub import HexInsertHub
-    from vibe_cading.tools.design_build import _infer_legacy_backend
+    import importlib
 
-    # Trigger lazy build123d load via HeatSetInsert.to_cutter() inside HexInsertHub.
-    HexInsertHub()
-    assert (
-        _infer_legacy_backend(HexInsertHub, before_cq=False, before_b123d=False)
-        == "cadquery"
+    mod_dir = tmp_path / "cq_mixed_mods"
+    mod_dir.mkdir()
+    mod_name = "_test_cq_mixed_wave1_mod"
+    (mod_dir / f"{mod_name}.py").write_text(
+        "import cadquery as cq\n"
+        "from vibe_cading.geometry import Solid\n"
+        "from vibe_cading.mechanical.inserts import HeatSetInsert\n\n"
+        "class MixedCqModel:\n"
+        "    def __init__(self):\n"
+        "        body = Solid.from_native(cq.Workplane('XY').box(12.0, 12.0, 8.0))\n"
+        "        cutter = HeatSetInsert.voron('M3').to_cutter()\n"
+        "        self._solid = body.cut(cutter)\n"
+        "    @property\n"
+        "    def solid(self) -> Solid:\n"
+        "        return self._solid\n",
+        encoding="utf-8",
     )
-    assert (
-        _infer_legacy_backend(HexInsertHub, before_cq=True, before_b123d=False)
-        == "cadquery"
-    )
+    monkeypatch.syspath_prepend(str(mod_dir))
+    sys.modules.pop(mod_name, None)
+    try:
+        mod = importlib.import_module(mod_name)
+        MixedCqModel = mod.MixedCqModel
+
+        from vibe_cading.tools.design_build import _infer_legacy_backend
+
+        # Trigger lazy build123d load via HeatSetInsert.to_cutter() inside MixedCqModel.
+        MixedCqModel()
+        assert (
+            _infer_legacy_backend(MixedCqModel, before_cq=False, before_b123d=False)
+            == "cadquery"
+        )
+        assert (
+            _infer_legacy_backend(MixedCqModel, before_cq=True, before_b123d=False)
+            == "cadquery"
+        )
+    finally:
+        sys.modules.pop(mod_name, None)
 
 
 def test_require_build123d_install_hints(monkeypatch):

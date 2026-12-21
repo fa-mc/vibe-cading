@@ -13,8 +13,7 @@ the cap.
 
 import pytest
 
-from vibe_cading.cq_utils import rounded_box
-from vibe_cading.geometry import Solid
+from tests._geom_probe import box_solid, is_valid_solid
 from vibe_cading.lego_adapters.poweredup_hub.battery_tray import (
     PoweredUpHubBatteryTray,
 )
@@ -28,7 +27,7 @@ from vibe_cading.print_settings import get_profile
 def test_single_solid(poweredup_tray_cap):
     solids = poweredup_tray_cap.solid.solids()
     assert len(solids) == 1
-    assert solids[0].to_cadquery().val().isValid()
+    assert is_valid_solid(solids[0])
 
 
 def _seated(profile="fdm_standard", *, cap=None):
@@ -253,20 +252,16 @@ def test_it_roofs_the_corridor(poweredup_tray_cap_fdm):
     cap = _seated(cap=poweredup_tray_cap_fdm)
 
     for x in (0.0, T.STRAP_HOLDER_X - 3.0, -(T.STRAP_HOLDER_X - 3.0)):
-        roof = Solid.from_native(
-            rounded_box(
-                width=1.0, depth=T.STRAP_WIDTH - 1.0, height=0.1, corner_r=0.0,
-                center=(x, 0.0, T.STRAP_CAP_Z + T.STRAP_CAP_THICKNESS / 2.0),
-            )
+        roof = box_solid(
+            width=1.0, depth=T.STRAP_WIDTH - 1.0, height=0.1,
+            center=(x, 0.0, T.STRAP_CAP_Z + T.STRAP_CAP_THICKNESS / 2.0),
         )
         assert cap.intersect(roof).solids(), (
             f"the corridor has no roof at x={x}"
         )
-        channel = Solid.from_native(
-            rounded_box(
-                width=1.0, depth=T.STRAP_WIDTH - 1.0, height=0.1, corner_r=0.0,
-                center=(x, 0.0, T.STRAP_CAP_Z / 2.0),
-            )
+        channel = box_solid(
+            width=1.0, depth=T.STRAP_WIDTH - 1.0, height=0.1,
+            center=(x, 0.0, T.STRAP_CAP_Z / 2.0),
         )
         assert not cap.intersect(channel).solids(), (
             f"the cap hangs down into the channel at x={x} -- no room for the strap"
@@ -296,12 +291,9 @@ def test_the_channel_under_the_cap_is_tall_enough_for_the_strap(
     # it refused to report a clear height from a probe that was not in the
     # channel, rather than returning a confident wrong number. Same root
     # cause as the `_seated()` bug this round fixed.
-    corridor = Solid.from_native(
-        rounded_box(
-            width=1.0, depth=T.STRAP_WIDTH - 1.0, height=4 * T.FLOOR_THICKNESS,
-            corner_r=0.0,
-            center=(0.0, T.STRAP_Y_CENTER, -T.FLOOR_THICKNESS),
-        )
+    corridor = box_solid(
+        width=1.0, depth=T.STRAP_WIDTH - 1.0, height=4 * T.FLOOR_THICKNESS,
+        center=(0.0, T.STRAP_Y_CENTER, -T.FLOOR_THICKNESS),
     )
     assert not tray.intersect(corridor).solids(), (
         "positive control failed: the tray blocks the corridor, so the "

@@ -21,9 +21,7 @@ modelled), per the design's round-13 user decision.
 
 from __future__ import annotations
 
-import cadquery as cq
-
-from vibe_cading.cq_utils import rounded_box
+from vibe_cading._b123d_utils import require_build123d, rounded_box_b123d
 from vibe_cading.geometry import Solid
 from vibe_cading.lego_adapters.poweredup_hub.latch_geometry import (
     LatchGeometry,
@@ -898,7 +896,7 @@ class PoweredUpHubCover:
         x_center = side * (lg.hook_pitch / 2.0 + lg.hook_width / 2.0)
         return x_center, self._hook_width_printed / 2.0
 
-    def _latch_frame(self, wp: cq.Workplane) -> cq.Workplane:
+    def _latch_frame(self, wp: Solid) -> Solid:
         """Move a latch-frame solid onto the plate edge as currently datumed.
 
         Every latch builder works in the frame its reference measurements were
@@ -929,10 +927,10 @@ class PoweredUpHubCover:
             part = part.union(self._build_window_sill(+1))
             part = part.union(self._build_window_sill(-1))
 
-        assert len(part.solids().vals()) == 1, "Expected single solid, got multiple pieces"
-        return Solid.from_native(part)
+        assert part.solid_count == 1, "Expected single solid, got multiple pieces"
+        return part
 
-    def _build_window_sill(self, x_sign: int) -> cq.Workplane:
+    def _build_window_sill(self, x_sign: int) -> Solid:
         """Fill the bottom ``PLATE_THICKNESS`` of the housing's side window
         (round 55) -- the user's "stripe".
 
@@ -985,7 +983,7 @@ class PoweredUpHubCover:
         x_lo = min(x_sign * x_inner, x_sign * x_outer)
         x_hi = max(x_sign * x_inner, x_sign * x_outer)
 
-        return rounded_box(
+        return rounded_box_b123d(
             width=x_hi - x_lo,
             depth=self.WINDOW_SILL_WIDTH,
             height=self.PLATE_THICKNESS,
@@ -993,9 +991,9 @@ class PoweredUpHubCover:
             center=((x_lo + x_hi) / 2.0, self.WINDOW_SILL_Y_CENTER, 0.0),
         )
 
-    def _build_plate(self) -> cq.Workplane:
+    def _build_plate(self) -> Solid:
         y_span = self.PLATE_Y_HI - self._plate_y_lo
-        plate = rounded_box(
+        plate = rounded_box_b123d(
             width=self._plate_width,
             depth=y_span,
             height=self.PLATE_THICKNESS,
@@ -1008,7 +1006,7 @@ class PoweredUpHubCover:
         # the fingers it exists to support and the lid would still build,
         # still be one solid, and still seat at zero interference.
         band_span = self.LATCH_BAND_Y_HI - self.LATCH_BAND_Y_LO
-        band = rounded_box(
+        band = rounded_box_b123d(
             width=self._plate_width,
             depth=band_span,
             height=self.LATCH_BAND_THICKNESS - self.PLATE_THICKNESS,
@@ -1038,7 +1036,7 @@ class PoweredUpHubCover:
                 return v0 + t * (v1 - v0)
         return profile[-1][1]  # pragma: no cover -- unreachable, profile covers [0, last]
 
-    def _build_thumb_pad(self, side: int) -> cq.Workplane:
+    def _build_thumb_pad(self, side: int) -> Solid:
         """The scalloped thumb pad (SS1.4) -- see :attr:`PAD_SCALLOP`.
 
         A plan-view polygon (scalloped outer edge, straight inner edge at
@@ -1047,6 +1045,7 @@ class PoweredUpHubCover:
         changes nothing; where the reference stands proud of it, this
         supplies the missing material.
         """
+        bd = require_build123d("PoweredUpHubCover")
         # The scallop's X values span the NOMINAL hook footprint (see
         # self._pad_scallop in __init__). Scale them about the footprint's own
         # centre by the printed/nominal ratio so the pad takes the same
@@ -1060,15 +1059,20 @@ class PoweredUpHubCover:
         def sx(x: float) -> float:
             return side * (nominal_c + (x - nominal_c) * k)
 
-        pts = [(sx(x), y) for x, y in self._pad_scallop]
-        pts += [(sx(self._pad_scallop[-1][0]), self._pad_inner_y),
-                (sx(self._pad_scallop[0][0]), self._pad_inner_y)]
-        wp = cq.Workplane("XY").moveTo(*pts[0])
-        for q in pts[1:]:
-            wp = wp.lineTo(*q)
-        return wp.close().extrude(self.PAD_TOP_Z)
+        pts = [(sx(x), y, 0.0) for x, y in self._pad_scallop]
+        pts += [
+            (sx(self._pad_scallop[-1][0]), self._pad_inner_y, 0.0),
+            (sx(self._pad_scallop[0][0]), self._pad_inner_y, 0.0),
+        ]
+        return Solid.from_native(
+            bd.extrude(
+                bd.Face(bd.Wire(bd.Polyline(pts, close=True))),
+                amount=self.PAD_TOP_Z,
+                dir=(0, 0, 1),
+            )
+        )
 
-    def _build_pad_end_walls(self, side: int) -> cq.Workplane:
+    def _build_pad_end_walls(self, side: int) -> Solid:
         """The two tall walls flanking the thumb pad (round 36).
 
         See :attr:`PAD_END_WALL_X`. Inboard bound is :attr:`PAD_INNER_Y`,
@@ -1083,7 +1087,7 @@ class PoweredUpHubCover:
         for edge in (-1, +1):
             x_edge = x_center + edge * half_w
             x_mid = x_edge - edge * self.PAD_END_WALL_X / 2.0
-            block = rounded_box(
+            block = rounded_box_b123d(
                 width=self.PAD_END_WALL_X,
                 depth=depth,
                 height=self.PAD_END_WALL_Z_HI,
@@ -1134,7 +1138,7 @@ class PoweredUpHubCover:
         """Z at which the leg's vertical outer wall starts sloping to the tip."""
         return self._latch.hook_depth * self.LEG_SLOPE_Z_FRAC
 
-    def _build_latch_u(self, side: int) -> cq.Workplane:
+    def _build_latch_u(self, side: int) -> Solid:
         """The latch: a converging **V**, not the hairpin U of rounds 38-61.
 
         Round 62, from plotting the reference's own section rather than
@@ -1150,6 +1154,7 @@ class PoweredUpHubCover:
         PARALLEL and then argued about where to put them; that is why the
         shape kept being wrong while each individual dimension looked right.
         """
+        bd = require_build123d("PoweredUpHubCover")
         lg: LatchGeometry = self._latch
         x_center, half_w = self._hook_span(side)
 
@@ -1185,22 +1190,26 @@ class PoweredUpHubCover:
         # the finger's inner face -- which stays vertical the whole height --
         # across the foot, up the finger's aperture face to the apex, and back
         # down the leg's sloped inner face.
-        wp = (
-            cq.Workplane("YZ")
-            .transformed(offset=cq.Vector(0.0, 0.0, x_center - half_w))
-            .moveTo(self.LEG_OUT_Y, 0.0)
-            .lineTo(self.LEG_OUT_Y, z_slope)
-            .lineTo(crown_out, lg.hook_depth)
-            .lineTo(finger_in, lg.hook_depth)
-            .lineTo(finger_in, 0.0)
-            .lineTo(finger_out, 0.0)
-            .lineTo(finger_out, z_apex)
-            .lineTo(base_in, 0.0)
+        x0 = x_center - half_w
+        pts = [
+            (x0, self.LEG_OUT_Y, 0.0),
+            (x0, self.LEG_OUT_Y, z_slope),
+            (x0, crown_out, lg.hook_depth),
+            (x0, finger_in, lg.hook_depth),
+            (x0, finger_in, 0.0),
+            (x0, finger_out, 0.0),
+            (x0, finger_out, z_apex),
+            (x0, base_in, 0.0),
+        ]
+        return Solid.from_native(
+            bd.extrude(
+                bd.Face(bd.Wire(bd.Polyline(pts, close=True))),
+                amount=self._hook_width_printed,
+                dir=(1, 0, 0),
+            )
         )
-        return wp.close().extrude(self._hook_width_printed)
 
-
-    def _build_leg_bead(self, side: int) -> cq.Workplane:
+    def _build_leg_bead(self, side: int) -> Solid:
         """The **peg** -- the tongue that engages the housing.
 
         Round 62. Measured on the real cover: tip 5.000 mm outboard of the
@@ -1237,7 +1246,7 @@ class PoweredUpHubCover:
             f"grows from ({root:.3f}) -- it would be a notch, not a peg"
         )
 
-        return rounded_box(
+        return rounded_box_b123d(
             width=self._hook_width_printed,
             depth=(root + seam) - tip_y,
             height=self.BEAD_Z_HI - self.BEAD_Z_LO,
@@ -1249,7 +1258,7 @@ class PoweredUpHubCover:
             ),
         )
 
-    def _build_peg_arms(self, side: int) -> cq.Workplane:
+    def _build_peg_arms(self, side: int) -> Solid:
         """The two stiffening arms sitting on top of the peg (round 63).
 
         One at each X extreme of the hook, exactly the trick
@@ -1262,6 +1271,7 @@ class PoweredUpHubCover:
         where the section is stiffest in torsion; a single central rib would
         also sit exactly where the leg needs to flex to release.
         """
+        bd = require_build123d("PoweredUpHubCover")
         x_center, half_w = self._hook_span(side)
         root, _ = self._leg_faces(self.BEAD_Z_HI)
         y_outer = root - self.ARM_OUT
@@ -1291,28 +1301,31 @@ class PoweredUpHubCover:
         # Up the outboard face, round the top-outboard corner, across the top
         # to the leg, and down the leg face. Arc centre is (y_outer + r,
         # z_hi - r), so the midpoint is that centre offset by r at 135 deg.
-        arc_mid = (
-            y_outer + r - r * 0.7071067811865476,
-            z_hi - r + r * 0.7071067811865476,
-        )
+        arc_mid_y = y_outer + r - r * 0.7071067811865476
+        arc_mid_z = z_hi - r + r * 0.7071067811865476
         arms = None
         for edge in (-1, +1):
             x_edge = x_center + edge * half_w
             x_start = min(x_edge, x_edge - edge * self.ARM_X)
-            wp = (
-                cq.Workplane("YZ")
-                .transformed(offset=cq.Vector(0.0, 0.0, x_start))
-                .moveTo(y_root, z_lo)
-                .lineTo(y_outer, z_lo)
-                .lineTo(y_outer, z_hi - r)
-                .threePointArc(arc_mid, (y_outer + r, z_hi))
-                .lineTo(y_root, z_hi)
+            p0 = (x_start, y_root, z_lo)
+            p1 = (x_start, y_outer, z_lo)
+            p2 = (x_start, y_outer, z_hi - r)
+            p3 = (x_start, y_outer + r, z_hi)
+            p4 = (x_start, y_root, z_hi)
+            edges = [
+                bd.Line(p0, p1),
+                bd.Line(p1, p2),
+                bd.ThreePointArc(p2, (x_start, arc_mid_y, arc_mid_z), p3),
+                bd.Line(p3, p4),
+                bd.Line(p4, p0),
+            ]
+            block = Solid.from_native(
+                bd.extrude(bd.Face(bd.Wire(edges)), amount=self.ARM_X, dir=(1, 0, 0))
             )
-            block = wp.close().extrude(self.ARM_X)
             arms = block if arms is None else arms.union(block)
         return arms
 
-    def _build_tongue(self) -> cq.Workplane:
+    def _build_tongue(self) -> Solid:
         """Slide-in tongue + ledge -- a riser (fused to the plate, full
         thickness) plus a thin distal tip (the actual 0.926 mm rebate
         blade), per the class docstring's *Known simplifications*.
@@ -1342,21 +1355,21 @@ class PoweredUpHubCover:
         # the teeth removed, keeping the setback would leave a step of plain
         # plate with nothing on it.
         ledge_depth = self._tongue_step_y - self.LEDGE_Y_LO
-        riser_inner = rounded_box(
+        riser_inner = rounded_box_b123d(
             width=2 * self._tongue_x_half,
             depth=ledge_depth,
             height=self.RISER_Z_HI,
             corner_r=0.0,
             center=(0.0, (self.LEDGE_Y_LO + self._tongue_step_y) / 2.0, 0.0),
         )
-        riser_outer = rounded_box(
+        riser_outer = rounded_box_b123d(
             width=2 * self._riser_x_half,
             depth=riser_depth,
             height=self.PLATE_THICKNESS,
             corner_r=0.0,
             center=(0.0, riser_y_center, 0.0),
         )
-        tip = rounded_box(
+        tip = rounded_box_b123d(
             width=2 * self._tongue_x_half,
             depth=self._tongue_y_hi - self._tongue_step_y,
             height=self.RISER_Z_HI - self.TIP_Z_LO,
@@ -1399,7 +1412,7 @@ class PoweredUpHubCover:
             gap_bands.append((lo, hi))
         for x_lo, x_hi in gap_bands:
             tongue = tongue.cut(
-                rounded_box(
+                rounded_box_b123d(
                     width=x_hi - x_lo,
                     depth=gap_y_hi - gap_y_lo,
                     height=(self.RISER_Z_HI + oc) - gap_z_lo,
@@ -1433,7 +1446,7 @@ class PoweredUpHubCover:
             lo, hi = sorted((sign * self.RISER_X_HALF,
                              sign * self.PLATE_WIDTH / 2.0))
             tongue = tongue.union(
-                rounded_box(
+                rounded_box_b123d(
                     width=hi - lo,
                     depth=self.TONGUE_GAP_Y_INSET,
                     height=self.RISER_Z_HI,
@@ -1445,7 +1458,7 @@ class PoweredUpHubCover:
             )
         return tongue
 
-    def _build_locating_groove(self) -> cq.Workplane:
+    def _build_locating_groove(self) -> Solid:
         """The full-width locating land over ``[GROOVE_Y_LO, GROOVE_Y_HI]``
         (SS1.5) -- see :attr:`GROOVE_THICKNESS` for why this is a
         lid-to-housing feature and not the tray interface it was previously
@@ -1455,7 +1468,7 @@ class PoweredUpHubCover:
         ``GROOVE_THICKNESS``), not a recess -- round 18's own S1 correction,
         which still holds.
         """
-        return rounded_box(
+        return rounded_box_b123d(
             width=self._plate_width,
             depth=self.GROOVE_Y_HI - self.GROOVE_Y_LO,
             height=self.GROOVE_THICKNESS - self.PLATE_THICKNESS,

@@ -1044,109 +1044,128 @@ def test_subprocess_no_user_profiles_ignores_planted_dotenv_and_local_json(tmp_p
 
 
 # ---------------------------------------------------------------------------
-# Backend-gated real model E2E tests (CadQuery ShaftCrown & build123d CableClip)
+# Backend-gated model E2E tests (CadQuery legacy module & build123d CableClip)
 # ---------------------------------------------------------------------------
 
 
-def test_cadquery_shaft_crown_end_to_end_and_error_modes(tmp_path):
+def test_cadquery_legacy_model_end_to_end_and_error_modes(monkeypatch, tmp_path):
     pytest.importorskip("cadquery")
 
-    params_file = tmp_path / "crown_params.json"
-    params_file.write_text(
-        json.dumps({}),
+    mod_dir = tmp_path / "cq_legacy_mods"
+    mod_dir.mkdir()
+    mod_name = "_test_cq_legacy_box_mod"
+    (mod_dir / f"{mod_name}.py").write_text(
+        "import cadquery as cq\n"
+        "from vibe_cading.geometry import Solid\n\n"
+        "class LegacyCqBox:\n"
+        "    def __init__(self, size: float = 10.0):\n"
+        "        self._solid = Solid.from_native(cq.Workplane('XY').box(size, size, size))\n"
+        "    @property\n"
+        "    def solid(self) -> Solid:\n"
+        "        return self._solid\n",
         encoding="utf-8",
     )
-    out_dir = tmp_path / "crown_out"
+    monkeypatch.syspath_prepend(str(mod_dir))
+    sys.modules.pop(mod_name, None)
+    try:
+        params_file = tmp_path / "cq_params.json"
+        params_file.write_text(
+            json.dumps({"size": 12.0}),
+            encoding="utf-8",
+        )
+        out_dir = tmp_path / "cq_out"
 
-    rc = DB.main(
-        [
-            "--design",
-            "vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown",
-            "--allow-legacy",
-            "--params",
-            f"@{params_file}",
-            "--profile",
-            "fdm_standard",
-            "--strict-profile",
-            "--no-user-profiles",
-            "--formats",
-            "stl,glb,step",
-            "--out",
-            str(out_dir),
-        ]
-    )
-    assert rc == 0
-    manifest = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
-    assert manifest["manifest_version"] == "1.0"
-    assert manifest["status"] == "ok"
-    assert manifest["coordinate_frame"] == "cad_z_up_mm"
-    assert manifest["parts"] is None
-    assert manifest["design"]["backend"] == "cadquery"
-    assert manifest["profile"]["applied"] is False
-    assert manifest["profile"]["grades"] is None
-    assert manifest["cache_key_inputs"]["profile_sha256"] is None
-    assert manifest["cache_key_inputs"]["assets_sha256"] is None
-    assert "cadquery" in manifest["cache_key_inputs"]["kernel_versions"]
-    assert any(
-        k in manifest["cache_key_inputs"]["kernel_versions"]
-        for k in ("cadquery-ocp", "cadquery-ocp-novtk")
-    )
-    assert manifest["geometry"]["is_watertight"] is True
-    assert manifest["geometry"]["solid_count"] >= 1
-    assert manifest["geometry"]["volume_mm3"] > 0.0
-    assert manifest["geometry"]["triangle_count"] > 0
-
-    for fmt in ("stl", "glb", "step"):
-        art = manifest["artifacts"][fmt]
-        assert art["path"] == f"shaft-crown.{fmt}"
-        assert not Path(art["path"]).is_absolute()
-        art_path = out_dir / art["path"]
-        assert art_path.is_file()
-        assert art["bytes"] == art_path.stat().st_size
-        assert art["sha256"] == _sha256_file(art_path)
-
-    # --formats 3mf returns FORMAT_UNSUPPORTED and exits non-zero.
-    out_3mf = tmp_path / "crown_3mf"
-    rc_3mf = DB.main(
-        [
-            "--design",
-            "vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown",
-            "--allow-legacy",
-            "--params",
-            f"@{params_file}",
-            "--formats",
-            "3mf",
-            "--out",
-            str(out_3mf),
-        ]
-    )
-    assert rc_3mf == 1
-    m_3mf = json.loads((out_3mf / "manifest.json").read_text(encoding="utf-8"))
-    assert m_3mf["status"] == "error"
-    assert m_3mf["errors"][0]["code"] == "FORMAT_UNSUPPORTED"
-
-    # --strict-profile rejects unknown name, empty string, and malformed @profile.json.
-    bad_prof = tmp_path / "bad_profile.json"
-    bad_prof.write_text('{"name": "broken", "free": {"radial": 0.1}}', encoding="utf-8")
-    for prof_arg in ("does_not_exist", "", f"@{bad_prof}"):
-        out_prof = tmp_path / f"prof_err_{abs(hash(prof_arg))}"
-        rc_p = DB.main(
+        rc = DB.main(
             [
                 "--design",
-                "vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown",
+                f"{mod_name}.LegacyCqBox",
                 "--allow-legacy",
                 "--params",
                 f"@{params_file}",
                 "--profile",
-                prof_arg,
+                "fdm_standard",
                 "--strict-profile",
+                "--no-user-profiles",
+                "--formats",
+                "stl,glb,step",
                 "--out",
-                str(out_prof),
+                str(out_dir),
             ]
         )
-        assert rc_p == 1
-        m_p = json.loads((out_prof / "manifest.json").read_text(encoding="utf-8"))
-        assert m_p["errors"][0]["code"] == "UNKNOWN_PROFILE"
+        assert rc == 0
+        manifest = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
+        assert manifest["manifest_version"] == "1.0"
+        assert manifest["status"] == "ok"
+        assert manifest["coordinate_frame"] == "cad_z_up_mm"
+        assert manifest["parts"] is None
+        assert manifest["design"]["backend"] == "cadquery"
+        assert manifest["profile"]["applied"] is False
+        assert manifest["profile"]["grades"] is None
+        assert manifest["cache_key_inputs"]["profile_sha256"] is None
+        assert manifest["cache_key_inputs"]["assets_sha256"] is None
+        assert "cadquery" in manifest["cache_key_inputs"]["kernel_versions"]
+        assert any(
+            k in manifest["cache_key_inputs"]["kernel_versions"]
+            for k in ("cadquery-ocp", "cadquery-ocp-novtk")
+        )
+        assert manifest["geometry"]["is_watertight"] is True
+        assert manifest["geometry"]["solid_count"] >= 1
+        assert manifest["geometry"]["volume_mm3"] > 0.0
+        assert manifest["geometry"]["triangle_count"] > 0
+
+        for fmt in ("stl", "glb", "step"):
+            art = manifest["artifacts"][fmt]
+            assert art["path"] == f"legacy-cq-box.{fmt}"
+            assert not Path(art["path"]).is_absolute()
+            art_path = out_dir / art["path"]
+            assert art_path.is_file()
+            assert art["bytes"] == art_path.stat().st_size
+            assert art["sha256"] == _sha256_file(art_path)
+
+        # --formats 3mf returns FORMAT_UNSUPPORTED and exits non-zero.
+        out_3mf = tmp_path / "cq_3mf"
+        rc_3mf = DB.main(
+            [
+                "--design",
+                f"{mod_name}.LegacyCqBox",
+                "--allow-legacy",
+                "--params",
+                f"@{params_file}",
+                "--formats",
+                "3mf",
+                "--out",
+                str(out_3mf),
+            ]
+        )
+        assert rc_3mf == 1
+        m_3mf = json.loads((out_3mf / "manifest.json").read_text(encoding="utf-8"))
+        assert m_3mf["status"] == "error"
+        assert m_3mf["errors"][0]["code"] == "FORMAT_UNSUPPORTED"
+
+        # --strict-profile rejects unknown name, empty string, and malformed @profile.json.
+        bad_prof = tmp_path / "bad_profile.json"
+        bad_prof.write_text('{"name": "broken", "free": {"radial": 0.1}}', encoding="utf-8")
+        for prof_arg in ("does_not_exist", "", f"@{bad_prof}"):
+            out_prof = tmp_path / f"prof_err_{abs(hash(prof_arg))}"
+            rc_p = DB.main(
+                [
+                    "--design",
+                    f"{mod_name}.LegacyCqBox",
+                    "--allow-legacy",
+                    "--params",
+                    f"@{params_file}",
+                    "--profile",
+                    prof_arg,
+                    "--strict-profile",
+                    "--out",
+                    str(out_prof),
+                ]
+            )
+            assert rc_p == 1
+            m_p = json.loads((out_prof / "manifest.json").read_text(encoding="utf-8"))
+            assert m_p["errors"][0]["code"] == "UNKNOWN_PROFILE"
+    finally:
+        sys.modules.pop(mod_name, None)
 
 
 def test_build123d_cable_clip_end_to_end(tmp_path):

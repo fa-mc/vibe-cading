@@ -16,8 +16,7 @@ Preview via::
 
 from __future__ import annotations
 
-import cadquery as cq
-
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.lego_adapters.servos.cam_utils import (  # noqa: F401 — re-exported
     cut_sinusoidal_cam,
@@ -139,22 +138,26 @@ class ShaftCrown:
         part = self._restore_inner_disk(part)
         part = self._cut_spline_socket(part)
         part = self._cut_shaft_bore(part)
-        return Solid.from_native(part)
+        return part
 
     # ── 1. Full cylinder ───────────────────────────────────────────────────────
 
-    def _full_body(self) -> cq.Workplane:
+    def _full_body(self) -> Solid:
         """Solid cylinder from Z = 0 to cam peak height."""
+        bd = require_build123d("ShaftCrown")
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         # Only extrude up to the top of the cam. The inner disk is added later.
-        return (
-            cq.Workplane("XY")
-            .circle(self.disc_r)
-            .extrude(self.disc_height + self.cam_lift)
+        return Solid.from_native(
+            bd.Cylinder(
+                radius=self.disc_r,
+                height=self.disc_height + self.cam_lift,
+                align=align_min,
+            )
         )
 
     # ── 2. Sinusoidal cam ramp (carved from top) ──────────────────────────────
 
-    def _cut_cam_ramp(self, part: cq.Workplane) -> cq.Workplane:
+    def _cut_cam_ramp(self, part: Solid) -> Solid:
         """Carve the sinusoidal ramp from the cylinder top face.
 
         Removes material **above** the sinusoidal surface (cut_upward=True),
@@ -174,16 +177,20 @@ class ShaftCrown:
 
     # ── 3. Inner bore above inner_disk_height ──────────────────────────────────
 
-    def _restore_inner_disk(self, part: cq.Workplane) -> cq.Workplane:
+    def _restore_inner_disk(self, part: Solid) -> Solid:
         """Restore the inner disk area that may have been overcut by the cam ramp."""
-        inner_core = (
-            cq.Workplane("XY")
-            .circle(2.9)  # Small enough to fit inside the ShaftBody shaft
-            .extrude(self.inner_disk_height)
+        bd = require_build123d("ShaftCrown")
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
+        inner_core = Solid.from_native(
+            bd.Cylinder(
+                radius=2.9,  # Small enough to fit inside the ShaftBody shaft
+                height=self.inner_disk_height,
+                align=align_min,
+            )
         )
         return part.union(inner_core)
 
-    def _cut_cam_bore(self, part: cq.Workplane) -> cq.Workplane:
+    def _cut_cam_bore(self, part: Solid) -> Solid:
         """Remove centre material above disc_height (r < cam_r_inner).
 
         This carves away the solid center down to the disc_height, leaving only the
@@ -192,35 +199,48 @@ class ShaftCrown:
         # First, remove EVERYTHING inside cam_r_inner down to disc_height
         cut_depth = (self.disc_height + self.cam_lift) - self.disc_height
         if cut_depth > 0:
-            bore = (
-                cq.Workplane("XY")
-                .transformed(offset=cq.Vector(0, 0, self.disc_height))
-                .circle(self.cam_r_inner)
-                .extrude(cut_depth + 1.0)
+            bd = require_build123d("ShaftCrown")
+            align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
+            bore = Solid.from_native(
+                bd.Pos(0.0, 0.0, self.disc_height)
+                * bd.Cylinder(
+                    radius=self.cam_r_inner,
+                    height=cut_depth + 1.0,
+                    align=align_min,
+                )
             )
             part = part.cut(bore)
 
         return part
-    def _cut_spline_socket(self, part: cq.Workplane) -> cq.Workplane:
+
+    def _cut_spline_socket(self, part: Solid) -> Solid:
         """Cylindrical press-fit bore from the bottom face (Z=0)."""
-        socket = (
-            cq.Workplane("XY")
-            .transformed(offset=cq.Vector(0, 0, -0.1))
-            .circle(self.spline_bore_r)
-            .extrude(self.spline_socket_depth + 0.1)
+        bd = require_build123d("ShaftCrown")
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
+        socket = Solid.from_native(
+            bd.Pos(0.0, 0.0, -0.1)
+            * bd.Cylinder(
+                radius=self.spline_bore_r,
+                height=self.spline_socket_depth + 0.1,
+                align=align_min,
+            )
         )
         return part.cut(socket)
 
     # ── 5. Central through-bore ────────────────────────────────────────────────
 
-    def _cut_shaft_bore(self, part: cq.Workplane) -> cq.Workplane:
+    def _cut_shaft_bore(self, part: Solid) -> Solid:
         """Thin central through-bore through the full height of the crown."""
+        bd = require_build123d("ShaftCrown")
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         max_h = max(self.disc_height + self.cam_lift, self.inner_disk_height)
-        bore = (
-            cq.Workplane("XY")
-            .transformed(offset=cq.Vector(0, 0, -0.1))
-            .circle(self.shaft_bore_r)
-            .extrude(max_h + 0.2)
+        bore = Solid.from_native(
+            bd.Pos(0.0, 0.0, -0.1)
+            * bd.Cylinder(
+                radius=self.shaft_bore_r,
+                height=max_h + 0.2,
+                align=align_min,
+            )
         )
         return part.cut(bore)
 
