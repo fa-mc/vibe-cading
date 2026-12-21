@@ -182,6 +182,9 @@ jobs:
             tests/mechanical/test_profile_calibration_gauge.py \
             tests/mechanical/test_helical_gear.py \
             tests/mechanical/test_bevel_gear.py \
+            tests/mechanical/test_belts.py \
+            tests/test_technic_belt_drive.py \
+            tests/test_diff_pulley_42124.py \
             tests/mechanical/test_metric_nut.py \
             tests/test_hinge.py \
             tests/test_topology.py \
