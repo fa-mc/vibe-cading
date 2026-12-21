@@ -167,6 +167,12 @@ jobs:
             tests/mechanical/test_wave1_build123d.py \
             tests/mechanical/test_wave2_build123d.py \
             tests/test_wave3_build123d.py \
+            tests/test_wave4_build123d.py \
+            tests/test_smoke.py \
+            tests/mechanical/test_bearings.py \
+            tests/rc/test_arrma_granite_wing_spacer.py \
+            tests/rc/test_hex_hub_bearing.py \
+            tests/test_rc_wheels.py \
             tests/test_lego_block.py \
             tests/test_technic_axle_hole.py \
             tests/test_technic_beam.py \

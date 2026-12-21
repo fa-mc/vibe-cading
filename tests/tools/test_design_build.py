@@ -1044,24 +1044,24 @@ def test_subprocess_no_user_profiles_ignores_planted_dotenv_and_local_json(tmp_p
 
 
 # ---------------------------------------------------------------------------
-# Backend-gated real model E2E tests (CadQuery Sg90Servo & build123d CableClip)
+# Backend-gated real model E2E tests (CadQuery ShaftCrown & build123d CableClip)
 # ---------------------------------------------------------------------------
 
 
-def test_cadquery_sg90_servo_end_to_end_and_error_modes(tmp_path):
+def test_cadquery_shaft_crown_end_to_end_and_error_modes(tmp_path):
     pytest.importorskip("cadquery")
 
-    params_file = tmp_path / "servo_params.json"
+    params_file = tmp_path / "crown_params.json"
     params_file.write_text(
         json.dumps({}),
         encoding="utf-8",
     )
-    out_dir = tmp_path / "servo_out"
+    out_dir = tmp_path / "crown_out"
 
     rc = DB.main(
         [
             "--design",
-            "vibe_cading.rc.servo.sg90.Sg90Servo",
+            "vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown",
             "--allow-legacy",
             "--params",
             f"@{params_file}",
@@ -1098,7 +1098,7 @@ def test_cadquery_sg90_servo_end_to_end_and_error_modes(tmp_path):
 
     for fmt in ("stl", "glb", "step"):
         art = manifest["artifacts"][fmt]
-        assert art["path"] == f"sg90-servo.{fmt}"
+        assert art["path"] == f"shaft-crown.{fmt}"
         assert not Path(art["path"]).is_absolute()
         art_path = out_dir / art["path"]
         assert art_path.is_file()
@@ -1106,11 +1106,11 @@ def test_cadquery_sg90_servo_end_to_end_and_error_modes(tmp_path):
         assert art["sha256"] == _sha256_file(art_path)
 
     # --formats 3mf returns FORMAT_UNSUPPORTED and exits non-zero.
-    out_3mf = tmp_path / "servo_3mf"
+    out_3mf = tmp_path / "crown_3mf"
     rc_3mf = DB.main(
         [
             "--design",
-            "vibe_cading.rc.servo.sg90.Sg90Servo",
+            "vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown",
             "--allow-legacy",
             "--params",
             f"@{params_file}",
@@ -1133,7 +1133,7 @@ def test_cadquery_sg90_servo_end_to_end_and_error_modes(tmp_path):
         rc_p = DB.main(
             [
                 "--design",
-                "vibe_cading.rc.servo.sg90.Sg90Servo",
+                "vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown",
                 "--allow-legacy",
                 "--params",
                 f"@{params_file}",

@@ -8,8 +8,8 @@ and the modular scale load-bearing :class:`~vibe_cading.rc.wheels.core.WheelCore
 
 from __future__ import annotations
 
-import cadquery as cq
-
+from vibe_cading._b123d_utils import require_build123d
+from vibe_cading.geometry import Solid
 from vibe_cading.rc.wheels.hub_interfaces import HubInterface
 from vibe_cading.rc.wheels.specs import WheelSpec
 
@@ -17,8 +17,9 @@ from vibe_cading.rc.wheels.specs import WheelSpec
 WEB_SHELL_OVERLAP: float = 0.6
 
 
-def build_barrel_shell(spec: WheelSpec) -> cq.Workplane:
+def build_barrel_shell(spec: WheelSpec) -> Solid:
     """Build the revolved 2-step glue-bead outer barrel shell (supports stepped SCT)."""
+    bd = require_build123d("build_barrel_shell")
     s = spec
     r_out_bead = s.outer_bead_radius()
     r_out_flange = r_out_bead + s.flange_height
@@ -95,11 +96,9 @@ def build_barrel_shell(spec: WheelSpec) -> cq.Workplane:
             (r_in_in, z_back_drum),
         ])
 
-    return (
-        cq.Workplane("XZ")
-        .polyline(pts)
-        .close()
-        .revolve(360, (0, 0, 0), (0, 1, 0))
+    wire = bd.Wire.make_polygon([(r, 0.0, z) for r, z in pts], close=True)
+    return Solid.from_native(
+        bd.revolve(bd.Face(wire), axis=bd.Axis.Z, revolution_arc=360.0)
     )
 
 
@@ -107,7 +106,7 @@ def build_rear_gusset(
     spec: WheelSpec,
     hub_interface: HubInterface,
     max_radial_leg: float | None = None,
-) -> cq.Workplane | None:
+) -> Solid | None:
     """Build a 45° rear web-to-barrel gusset ring below ``Z = 0``."""
     s = spec
     if s.rear_gusset_size <= 0.0:
@@ -151,16 +150,17 @@ def build_rear_gusset(
         (r_wall_at_g + WEB_SHELL_OVERLAP, -g),
         (r_wall_at_g, -g),
     ]
-    return (
-        cq.Workplane("XZ")
-        .polyline(pts)
-        .close()
-        .revolve(360, (0, 0, 0), (0, 1, 0))
+    bd = require_build123d("build_rear_gusset")
+    wire = bd.Wire.make_polygon([(r, 0.0, z) for r, z in pts], close=True)
+    return Solid.from_native(
+        bd.revolve(bd.Face(wire), axis=bd.Axis.Z, revolution_arc=360.0)
     )
 
 
-def cut_radial_vents(part: cq.Workplane, spec: WheelSpec) -> cq.Workplane:
+def cut_radial_vents(part: Solid, spec: WheelSpec) -> Solid:
     """Cut optional radial air-vent holes through the center drum."""
+    bd = require_build123d("cut_radial_vents")
+    align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
     s = spec
     z_vent = s.z_mid()
     r_inboard = max(1.0, min(s.outer_inner_radius(), s.inner_inner_radius()) - 2.0)
@@ -169,11 +169,10 @@ def cut_radial_vents(part: cq.Workplane, spec: WheelSpec) -> cq.Workplane:
     vent_r = s.vent_hole_diameter / 2.0
     for i in range(s.vent_holes):
         ang_deg = i * (360.0 / s.vent_holes)
-        vent = (
-            cq.Workplane("YZ", origin=(r_inboard, 0.0, z_vent))
-            .circle(vent_r)
-            .extrude(vent_len)
-            .rotate((0, 0, 0), (0, 0, 1), ang_deg)
-        )
+        vent = Solid.from_native(
+            bd.Pos(r_inboard, 0.0, z_vent)
+            * bd.Rot(0.0, 90.0, 0.0)
+            * bd.Cylinder(radius=vent_r, height=vent_len, align=align_min)
+        ).rotate("Z", ang_deg)
         part = part.cut(vent)
     return part

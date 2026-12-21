@@ -28,8 +28,7 @@ from __future__ import annotations
 import math
 from typing import Literal
 
-import cadquery as cq
-
+from vibe_cading._b123d_utils import require_build123d, rounded_box_b123d
 from vibe_cading.geometry import Solid
 from vibe_cading.mechanical.screws.metric import METRIC_SIZES
 from vibe_cading.print_settings import ProfileSpec, ToleranceProfile, resolve_profile
@@ -662,18 +661,17 @@ class ArrmaGraniteWingSpacer:
                     f"does not fit arm bay (u_hw_avail={u_hw_avail:.3f}, bay_h={bay_h:.3f} mm)"
                 )
 
-    def _build_end_column(self, center_x: float) -> cq.Workplane:
+    def _build_end_column(self, center_x: float) -> Solid:
         """Build one full-thickness rounded-rectangle mounting column at ``center_x``."""
-        sketch = cq.Sketch().rect(self.end_column_width, self.height)
-        if self.end_corner_radius > 0.0:
-            sketch = sketch.vertices().fillet(self.end_corner_radius)
-        return (
-            cq.Workplane("XY", origin=(center_x, 0.0, 0.0))
-            .placeSketch(sketch)
-            .extrude(self.thickness)
+        return rounded_box_b123d(
+            self.end_column_width,
+            self.height,
+            self.thickness,
+            self.end_corner_radius,
+            center=(center_x, 0.0, 0.0),
         )
 
-    def _build_center_groove_cutter(self) -> cq.Workplane:
+    def _build_center_groove_cutter(self, bd) -> Solid:
         """Build the XZ-extruded full-Y cutter for the ``+Z`` center indexing groove."""
         hgw = self.center_groove_width / 2.0
         z_floor = self.thickness - self.center_groove_depth
@@ -682,21 +680,25 @@ class ArrmaGraniteWingSpacer:
         y_span = self.height + 2.0 * _THROUGH_OVERCUT
         gc = self.groove_chamfer
 
-        wp = cq.Workplane("XZ").moveTo(-hgw, z_floor).lineTo(hgw, z_floor)
+        pts_xz: list[tuple[float, float]] = [(-hgw, z_floor), (hgw, z_floor)]
         if gc > 0.0:
-            wp = (
-                wp.lineTo(hgw, z_top - gc)
-                .lineTo(hgw + gc, z_top)
-                .lineTo(hgw + gc, z_over)
-                .lineTo(-hgw - gc, z_over)
-                .lineTo(-hgw - gc, z_top)
-                .lineTo(-hgw, z_top - gc)
-            )
+            pts_xz.extend([
+                (hgw, z_top - gc),
+                (hgw + gc, z_top),
+                (hgw + gc, z_over),
+                (-hgw - gc, z_over),
+                (-hgw - gc, z_top),
+                (-hgw, z_top - gc),
+            ])
         else:
-            wp = wp.lineTo(hgw, z_over).lineTo(-hgw, z_over)
-        return wp.close().extrude(y_span / 2.0, both=True)
+            pts_xz.extend([(hgw, z_over), (-hgw, z_over)])
 
-    def _build_end_column_honeycomb_cutter(self) -> cq.Workplane:
+        wire = bd.Wire.make_polygon([(px, 0.0, pz) for px, pz in pts_xz], close=True)
+        return Solid.from_native(
+            bd.extrude(bd.Face(wire), amount=y_span / 2.0, dir=(0.0, 1.0, 0.0), both=True)
+        )
+
+    def _build_end_column_honeycomb_cutter(self, bd) -> Solid:
         """Build the recessed regular flat-top hexagon cutter for all 4 end-column lobes."""
         y_lo, y_hi, h_cell, py, z_outer, z_inner = self._honeycomb_bay()
         yc = 0.5 * (y_lo + y_hi)
@@ -712,52 +714,54 @@ class ArrmaGraniteWingSpacer:
         x_inner_web = x_end_inner + self.honeycomb_web_thickness
         pocket_depth = self.end_column_width - self.honeycomb_web_thickness + _THROUGH_OVERCUT
 
-        parts: list[cq.Workplane] = []
+        parts = []
         for sx in (-1.0, 1.0):
-            depth = sx * pocket_depth
+            x0 = sx * x_inner_web
             for sy in (-1.0, 1.0):
                 for cy_off, cz in cell_coords:
                     pts = self._flat_hex_pts(sy * cy_off, cz, h_cell)
-                    wp = cq.Workplane("YZ", origin=(sx * x_inner_web, 0.0, 0.0)).moveTo(*pts[0])
-                    for px, pz_pt in pts[1:]:
-                        wp = wp.lineTo(px, pz_pt)
-                    parts.append(wp.close().extrude(depth))
+                    wire = bd.Wire.make_polygon([(x0, px, pz_pt) for px, pz_pt in pts], close=True)
+                    parts.append(
+                        bd.extrude(bd.Face(wire), amount=pocket_depth, dir=(sx, 0.0, 0.0))
+                    )
 
-        cutter = parts[0]
-        for extra in parts[1:]:
-            cutter = cutter.union(extra)
-        return cutter
+        return Solid.from_native(bd.Compound(children=parts))
 
-    def _build_arm_honeycomb_cutter(self) -> cq.Workplane:
+    def _build_arm_honeycomb_cutter(self, bd) -> Solid:
         """Build the stacked regular flat-top hexagon cutter across all 4 diagonal arm spans."""
         theta_rad, _ = self._arm_geometry()
         u_c, _, h_arm, z_centers = self._arm_honeycomb_geometry()
         half_extrude = self.arm_width / 2.0 + 0.35 * max(self.arm_fillet, self.window_fillet) + 0.40
 
-        parts: list[cq.Workplane] = []
+        parts = []
         for arm_sign in (-1.0, 1.0):
             alpha = arm_sign * theta_rad
-            arm_plane = cq.Plane(
-                origin=(0.0, 0.0, 0.0),
-                xDir=cq.Vector(math.cos(alpha), math.sin(alpha), 0.0),
-                normal=cq.Vector(math.sin(alpha), -math.cos(alpha), 0.0),
-            )
+            ca = math.cos(alpha)
+            sa = math.sin(alpha)
+            nx = sa
+            ny = -ca
             for end_sign in (-1.0, 1.0):
                 uc = end_sign * u_c
                 for zc_h in z_centers:
                     pts = self._flat_hex_pts(uc, zc_h, h_arm)
-                    wp = cq.Workplane(arm_plane).moveTo(*pts[0])
-                    for pu, pz_pt in pts[1:]:
-                        wp = wp.lineTo(pu, pz_pt)
-                    parts.append(wp.close().extrude(half_extrude, both=True))
+                    wire = bd.Wire.make_polygon(
+                        [(pu * ca, pu * sa, pz_pt) for pu, pz_pt in pts],
+                        close=True,
+                    )
+                    parts.append(
+                        bd.extrude(
+                            bd.Face(wire),
+                            amount=half_extrude,
+                            dir=(nx, ny, 0.0),
+                            both=True,
+                        )
+                    )
 
-        cutter = parts[0]
-        for extra in parts[1:]:
-            cutter = cutter.union(extra)
-        return cutter
+        return Solid.from_native(bd.Compound(children=parts))
 
-    def _build_hole_cutter(self, hx: float, hy: float) -> cq.Workplane:
+    def _build_hole_cutter(self, bd, hx: float, hy: float) -> Solid:
         """Build the composite cutter for one counterbored, OH5-bridged through-hole."""
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         r_bore = self.bore_diameter / 2.0
         r_cb = self.counterbore_diameter / 2.0
         z_cb = self.counterbore_depth
@@ -766,10 +770,11 @@ class ArrmaGraniteWingSpacer:
 
         # 1. Counterbore cylinder: extends past Z = 0 to clear the bed face cleanly.
         cb_height = z_cb + _THROUGH_OVERCUT
-        parts: list[cq.Workplane] = [
-            cq.Workplane("XY", origin=(hx, hy, -_THROUGH_OVERCUT))
-            .circle(r_cb)
-            .extrude(cb_height)
+        parts: list[Solid] = [
+            Solid.from_native(
+                bd.Pos(hx, hy, -_THROUGH_OVERCUT)
+                * bd.Cylinder(radius=r_cb, height=cb_height, align=align_min)
+            )
         ]
 
         # 2. 45-degree elephant's-foot / entry chamfer around the counterbore mouth.
@@ -778,40 +783,52 @@ class ArrmaGraniteWingSpacer:
             r_top_cone = r_cb + self.bed_chamfer - z_top_cone
             r_bot_cone = r_cb + self.bed_chamfer + _THROUGH_OVERCUT
             if r_top_cone > 0.01:
-                cone = cq.Solid.makeCone(
-                    r_bot_cone,
-                    r_top_cone,
-                    z_top_cone + _THROUGH_OVERCUT,
-                    pnt=cq.Vector(hx, hy, -_THROUGH_OVERCUT),
-                    dir=cq.Vector(0, 0, 1),
+                parts.append(
+                    Solid.from_native(
+                        bd.Pos(hx, hy, -_THROUGH_OVERCUT)
+                        * bd.Cone(
+                            bottom_radius=r_bot_cone,
+                            top_radius=r_top_cone,
+                            height=z_top_cone + _THROUGH_OVERCUT,
+                            align=align_min,
+                        )
+                    )
                 )
-                parts.append(cq.Workplane("XY").add(cone))
 
         # 3. OH5 counterbore roof strategy and through-bore extrusion.
         if self.counterbore_bridge == "stepped":
             # Layer 1 (Z ∈ [z_cb, z_cb + h]): narrow to Y-strip slot inside Ø counterbore.
             # Two symmetric D-segments bridge cleanly along X with span 2*sqrt(r_cb^2 - r_bore^2).
             dx = math.sqrt(r_cb * r_cb - r_bore * r_bore)
-            slot = (
-                cq.Workplane("XY", origin=(hx, hy, z_cb - eps))
-                .moveTo(-dx, -r_bore)
-                .lineTo(dx, -r_bore)
-                .threePointArc((r_cb, 0.0), (dx, r_bore))
-                .lineTo(-dx, r_bore)
-                .threePointArc((-r_cb, 0.0), (-dx, -r_bore))
-                .close()
-                .extrude(h + eps)
+            z_s = z_cb - eps
+            slot_wire = bd.Wire([
+                bd.Line((hx - dx, hy - r_bore, z_s), (hx + dx, hy - r_bore, z_s)),
+                bd.ThreePointArc(
+                    (hx + dx, hy - r_bore, z_s),
+                    (hx + r_cb, hy, z_s),
+                    (hx + dx, hy + r_bore, z_s),
+                ),
+                bd.Line((hx + dx, hy + r_bore, z_s), (hx - dx, hy + r_bore, z_s)),
+                bd.ThreePointArc(
+                    (hx - dx, hy + r_bore, z_s),
+                    (hx - r_cb, hy, z_s),
+                    (hx - dx, hy - r_bore, z_s),
+                ),
+            ])
+            parts.append(
+                Solid.from_native(
+                    bd.extrude(bd.Face(slot_wire), amount=h + eps, dir=(0.0, 0.0, 1.0))
+                )
             )
-            parts.append(slot)
 
             # Layer 2 (Z ∈ [z_cb + h, z_cb + 2h]): narrow to D_bore x D_bore square.
             # Left/right end caps bridge cleanly along Y across span D_bore.
-            square = (
-                cq.Workplane("XY", origin=(hx, hy, z_cb + h - eps))
-                .rect(self.bore_diameter, self.bore_diameter)
-                .extrude(h + eps)
+            parts.append(
+                Solid.from_native(
+                    bd.Pos(hx, hy, z_cb + h - eps)
+                    * bd.Box(self.bore_diameter, self.bore_diameter, h + eps, align=align_min)
+                )
             )
-            parts.append(square)
             z_bore_start = z_cb + 2.0 * h - eps
         elif self.counterbore_bridge == "membrane":
             # OH5(a): skip 1 layer (h) above z_cb to leave a solid sacrificial plug.
@@ -821,9 +838,10 @@ class ArrmaGraniteWingSpacer:
 
         z_bore_top = self.total_height_z + _THROUGH_OVERCUT
         parts.append(
-            cq.Workplane("XY", origin=(hx, hy, z_bore_start))
-            .circle(r_bore)
-            .extrude(z_bore_top - z_bore_start)
+            Solid.from_native(
+                bd.Pos(hx, hy, z_bore_start)
+                * bd.Cylinder(radius=r_bore, height=z_bore_top - z_bore_start, align=align_min)
+            )
         )
 
         # 4. 45-degree top chamfer at the +Z bore mouth on top of the locating boss.
@@ -831,14 +849,17 @@ class ArrmaGraniteWingSpacer:
             z_cone_bot = self.total_height_z - self.bore_chamfer - eps
             r_cone_bot = max(0.01, r_bore - eps)
             r_cone_top = r_bore + self.bore_chamfer + _THROUGH_OVERCUT
-            top_cone = cq.Solid.makeCone(
-                r_cone_bot,
-                r_cone_top,
-                self.total_height_z + _THROUGH_OVERCUT - z_cone_bot,
-                pnt=cq.Vector(hx, hy, z_cone_bot),
-                dir=cq.Vector(0, 0, 1),
+            parts.append(
+                Solid.from_native(
+                    bd.Pos(hx, hy, z_cone_bot)
+                    * bd.Cone(
+                        bottom_radius=r_cone_bot,
+                        top_radius=r_cone_top,
+                        height=self.total_height_z + _THROUGH_OVERCUT - z_cone_bot,
+                        align=align_min,
+                    )
+                )
             )
-            parts.append(cq.Workplane("XY").add(top_cone))
 
         cutter = parts[0]
         for extra in parts[1:]:
@@ -846,8 +867,8 @@ class ArrmaGraniteWingSpacer:
         return cutter
 
     def _select_vertical_junctions(
-        self, body: cq.Workplane
-    ) -> tuple[list[cq.Edge], list[cq.Edge], list[cq.Edge]]:
+        self, bd, body_bd
+    ) -> tuple[list, list, list]:
         """Partition Open-X vertical ``|Z`` junction edges into window, spine, and cap groups."""
         x_end_inner = self.hole_spacing / 2.0 - self.end_column_width / 2.0
         y_end_straight = self.height / 2.0 - self.end_corner_radius
@@ -855,14 +876,14 @@ class ArrmaGraniteWingSpacer:
         theta_rad, _ = self._arm_geometry()
         y_win_outer = x_end_inner * math.tan(theta_rad) - (self.arm_width / 2.0) / math.cos(theta_rad)
 
-        window_edges: list[cq.Edge] = []
-        spine_arm_edges: list[cq.Edge] = []
-        arm_cap_edges: list[cq.Edge] = []
+        window_edges: list = []
+        spine_arm_edges: list = []
+        arm_cap_edges: list = []
 
-        for edge in body.edges("|Z").vals():
-            c = edge.Center()
-            ax = abs(c.x)
-            ay = abs(c.y)
+        for edge in body_bd.edges().filter_by(bd.Axis.Z):
+            c = edge.center()
+            ax = abs(c.X)
+            ay = abs(c.Y)
             if half_spine + 0.2 < ax < x_end_inner + 0.3 and ay < y_win_outer + 0.5:
                 window_edges.append(edge)
             elif abs(ax - half_spine) < 0.3 and 1.0 < ay < self.center_spine_length / 2.0 - 1.0:
@@ -874,22 +895,24 @@ class ArrmaGraniteWingSpacer:
 
     def _build(self) -> Solid:
         """Construct the Open-X spacer solid with compact center spine and ``+Z`` Y-groove."""
+        bd = require_build123d("ArrmaGraniteWingSpacer")
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         theta_rad, half_len = self._arm_geometry()
         theta_deg = math.degrees(theta_rad)
 
         # 1. Build compact center spine and both diagonal X-brace arms extruded 0 -> thickness.
-        spine = (
-            cq.Workplane("XY")
-            .rect(self.center_spine_width, self.center_spine_length)
-            .extrude(self.thickness)
+        body = Solid.from_native(
+            bd.Box(
+                self.center_spine_width,
+                self.center_spine_length,
+                self.thickness,
+                align=align_min,
+            )
         )
-        body = spine
         for arm_sign in (1.0, -1.0):
-            arm = (
-                cq.Workplane("XY")
-                .transformed(rotate=(0.0, 0.0, arm_sign * theta_deg))
-                .rect(2.0 * half_len, self.arm_width)
-                .extrude(self.thickness)
+            arm = Solid.from_native(
+                bd.Rot(0.0, 0.0, arm_sign * theta_deg)
+                * bd.Box(2.0 * half_len, self.arm_width, self.thickness, align=align_min)
             )
             body = body.union(arm)
 
@@ -899,7 +922,8 @@ class ArrmaGraniteWingSpacer:
 
         # 3. Blend vertical |Z junction corners inside the side windows and at outer arm roots
         #    before chamfering <Z and >Z horizontal rims.
-        window_edges, spine_arm_edges, arm_cap_edges = self._select_vertical_junctions(body)
+        b_body = bd.Solid(body.to_ocp())
+        window_edges, spine_arm_edges, arm_cap_edges = self._select_vertical_junctions(bd, b_body)
         assert len(window_edges) == 6, f"Expected 6 side-window vertical edges, got {len(window_edges)}"
         assert len(spine_arm_edges) == 4, (
             f"Expected 4 spine-to-arm vertical edges, got {len(spine_arm_edges)}"
@@ -909,51 +933,71 @@ class ArrmaGraniteWingSpacer:
         )
 
         if self.window_fillet > 0.0:
-            body = body.newObject(window_edges).fillet(self.window_fillet)
+            b_body = b_body.fillet(self.window_fillet, window_edges)
         if self.arm_fillet > 0.0:
             # Re-query after window fillet because OCCT rebuilds underlying B-rep edge identity.
-            _, spine_arm_edges, arm_cap_edges = self._select_vertical_junctions(body)
+            _, spine_arm_edges, arm_cap_edges = self._select_vertical_junctions(bd, b_body)
             assert len(spine_arm_edges) == 4, (
                 f"Expected 4 spine-to-arm edges post-window fillet, got {len(spine_arm_edges)}"
             )
             assert len(arm_cap_edges) == 4, (
                 f"Expected 4 arm-to-cap edges post-window fillet, got {len(arm_cap_edges)}"
             )
-            body = body.newObject(spine_arm_edges + arm_cap_edges).fillet(self.arm_fillet)
+            b_body = b_body.fillet(self.arm_fillet, spine_arm_edges + arm_cap_edges)
 
         # 4. Chamfer bottom (elephant's foot) and top body rims before boss union and groove cut
         #    so raised boss roots remain square and groove walls stay straight up to their bevel.
         if self.bed_chamfer > 0.0:
-            body = body.edges("<Z").chamfer(self.bed_chamfer)
+            bot_edges = [
+                e
+                for e in b_body.edges()
+                if abs(e.bounding_box().min.Z) < 1e-5
+                and abs(e.bounding_box().max.Z) < 1e-5
+            ]
+            b_body = b_body.chamfer(self.bed_chamfer, None, bot_edges)
         if self.top_chamfer > 0.0:
-            body = body.edges(">Z").chamfer(self.top_chamfer)
+            top_edges = [
+                e
+                for e in b_body.edges()
+                if e.bounding_box().min.Z > self.thickness - 1e-5
+                and e.bounding_box().max.Z > self.thickness - 1e-5
+            ]
+            b_body = b_body.chamfer(self.top_chamfer, None, top_edges)
+
+        body = Solid.from_native(b_body)
 
         # 5. Union pre-chamfered circular locating bosses on +Z.
         r_boss = self.boss_diameter / 2.0
         for hx, hy in self.hole_centers:
             boss = (
-                cq.Workplane("XY", origin=(hx, hy, self.thickness - _BOSS_ROOT_EMBED))
-                .circle(r_boss)
-                .extrude(self.boss_height + _BOSS_ROOT_EMBED)
+                bd.Pos(hx, hy, self.thickness - _BOSS_ROOT_EMBED)
+                * bd.Cylinder(
+                    radius=r_boss,
+                    height=self.boss_height + _BOSS_ROOT_EMBED,
+                    align=align_min,
+                )
             )
             if self.boss_chamfer > 0.0:
-                boss = boss.edges(">Z").chamfer(self.boss_chamfer)
-            body = body.union(boss)
+                boss = boss.chamfer(
+                    self.boss_chamfer,
+                    None,
+                    boss.faces().sort_by(bd.Axis.Z)[-1].edges(),
+                )
+            body = body.union(Solid.from_native(boss))
 
         # 6. Cut the full-Y +Z center indexing groove (2.5 x 4.5 mm with 0.3 mm entry bevel).
         if self.center_groove_depth > 0.0:
-            body = body.cut(self._build_center_groove_cutter())
+            body = body.cut(self._build_center_groove_cutter(bd))
 
         # 7. Cut counterbored, chamfered, OH5-bridged mounting holes.
         for hx, hy in self.hole_centers:
-            body = body.cut(self._build_hole_cutter(hx, hy))
+            body = body.cut(self._build_hole_cutter(bd, hx, hy))
 
         # 8. Open vertical Z-walls with regular flat-top hexagon honeycomb lattice.
         if self.enable_honeycomb:
-            body = body.cut(self._build_end_column_honeycomb_cutter())
-            body = body.cut(self._build_arm_honeycomb_cutter())
+            body = body.cut(self._build_end_column_honeycomb_cutter(bd))
+            body = body.cut(self._build_arm_honeycomb_cutter(bd))
 
-        solids = body.solids().vals()
-        assert len(solids) == 1, f"Expected single solid, got {len(solids)}"
-        assert body.val().isValid(), "Constructed ArrmaGraniteWingSpacer solid is invalid"
-        return Solid.from_native(body)
+        assert body.solid_count == 1, f"Expected single solid, got {body.solid_count}"
+        assert bd.Solid(body.to_ocp()).is_valid, "Constructed ArrmaGraniteWingSpacer solid is invalid"
+        return body

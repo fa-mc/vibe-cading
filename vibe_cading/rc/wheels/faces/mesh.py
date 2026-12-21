@@ -28,8 +28,7 @@ from __future__ import annotations
 import math
 from typing import Any, Literal
 
-import cadquery as cq
-
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.print_settings import ProfileSpec, resolve_profile
 from vibe_cading.protocols import AssemblyPiece
@@ -59,11 +58,12 @@ _HUB_RING_RECESSED_HEAD_MARGIN: float = 1.40
 
 
 def _build_spoke_capsule(
+    bd,
     p0: tuple[float, float],
     p1: tuple[float, float],
     width: float,
     height: float,
-) -> cq.Workplane:
+) -> Solid:
     """Build a vertical stadium/capsule bar from ``p0`` to ``p1`` spanning ``Z ∈ [0, height]``."""
     dx = p1[0] - p0[0]
     dy = p1[1] - p0[1]
@@ -71,13 +71,11 @@ def _build_spoke_capsule(
     ang_deg = math.degrees(math.atan2(dy, dx))
     mx = 0.5 * (p0[0] + p1[0])
     my = 0.5 * (p0[1] + p1[1])
-    # slot2D total length = length + width (round end caps centered at p0 and p1)
-    return (
-        cq.Workplane("XY")
-        .center(mx, my)
-        .transformed(rotate=(0.0, 0.0, ang_deg))
-        .slot2D(length + width, width)
-        .extrude(height)
+    # SlotOverall total length = length + width (round end caps centered at p0 and p1)
+    return Solid.from_native(
+        bd.Pos(mx, my, 0.0)
+        * bd.Rot(0.0, 0.0, ang_deg)
+        * bd.extrude(bd.SlotOverall(length + width, width).face(), amount=height, dir=(0.0, 0.0, 1.0))
     )
 
 
@@ -195,6 +193,8 @@ class MeshFaceplate:
         return self._center_hole
 
     def _build(self) -> Solid:
+        bd = require_build123d("MeshFaceplate")
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         s = self._spec
         tol = self._prof
         t = self._faceplate_thickness
@@ -225,22 +225,24 @@ class MeshFaceplate:
             (r_outer - chamfer, t),
             (0.0, t),
         ]
-        beveled_envelope = (
-            cq.Workplane("XZ")
-            .polyline(env_pts)
-            .close()
-            .revolve(360, (0, 0, 0), (0, 1, 0))
+        env_wire = bd.Wire.make_polygon([(r, 0.0, z) for r, z in env_pts], close=True)
+        beveled_envelope = Solid.from_native(
+            bd.revolve(bd.Face(env_wire), axis=bd.Axis.Z, revolution_arc=360.0)
         )
-        outer_ring = (
-            cq.Workplane("XY")
-            .circle(r_outer)
-            .circle(r_ring_in)
-            .extrude(t)
+        outer_ring = Solid.from_native(
+            bd.Cylinder(radius=r_outer, height=t, align=align_min)
+        ).cut(
+            Solid.from_native(
+                bd.Pos(0.0, 0.0, -1.0)
+                * bd.Cylinder(radius=r_ring_in, height=t + 2.0, align=align_min)
+            )
         )
         part = outer_ring.intersect(beveled_envelope)
 
         # 2. Solid central bolt hub ring (full thickness for bolt clamping bearing)
-        hub_ring = cq.Workplane("XY").circle(r_hub_ring).extrude(t)
+        hub_ring = Solid.from_native(
+            bd.Cylinder(radius=r_hub_ring, height=t, align=align_min)
+        )
         part = part.union(hub_ring)
 
         # 3. Split Y-spoke branches radiating from the bolt axes to the outer ring
@@ -257,7 +259,7 @@ class MeshFaceplate:
                 a1 = math.radians(base_deg + sign * outer_half_deg)
                 p0 = (r_start * math.cos(a0), r_start * math.sin(a0))
                 p1 = (r_end * math.cos(a1), r_end * math.sin(a1))
-                spoke = _build_spoke_capsule(p0, p1, self.spoke_width, t)
+                spoke = _build_spoke_capsule(bd, p0, p1, self.spoke_width, t)
                 part = part.union(spoke)
 
         # Clip whole plate to beveled outer envelope in case spoke tips near compact rims

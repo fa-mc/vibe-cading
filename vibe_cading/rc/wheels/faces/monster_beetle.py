@@ -17,8 +17,7 @@ from __future__ import annotations
 import math
 from typing import Any, Literal
 
-import cadquery as cq
-
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.print_settings import ProfileSpec, resolve_profile
 from vibe_cading.rc.wheels.faces._common import (
@@ -210,15 +209,15 @@ class MonsterBeetleFace:
                 (r_center_bore, t),
             ]
 
-        part = (
-            cq.Workplane("XZ")
-            .polyline(pts)
-            .close()
-            .revolve(360, (0, 0, 0), (0, 1, 0))
+        bd = require_build123d("MonsterBeetleFace")
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
+        web_wire = bd.Wire.make_polygon([(r, 0.0, z) for r, z in pts], close=True)
+        part = Solid.from_native(
+            bd.revolve(bd.Face(web_wire), axis=bd.Axis.Z, revolution_arc=360.0)
         )
 
         if rear_gusset is not None:
-            part = part.union(rear_gusset.to_cadquery())
+            part = part.union(rear_gusset)
 
         # Dual Monster Beetle cutout rings cut BEFORE barrel shell union so
         # outer half-circles terminate flush against the unbroken inner barrel wall.
@@ -268,9 +267,10 @@ class MonsterBeetleFace:
                     )
                 for ox, oy in outer_centers:
                     part = part.cut(
-                        cq.Workplane("XY", origin=(ox, oy, cut_z0))
-                        .circle(outer_dia / 2.0)
-                        .extrude(cut_h)
+                        Solid.from_native(
+                            bd.Pos(ox, oy, cut_z0)
+                            * bd.Cylinder(radius=outer_dia / 2.0, height=cut_h, align=align_min)
+                        )
                     )
 
             if self.inner_hole_diameter is None or self.inner_hole_diameter > 0:
@@ -339,20 +339,20 @@ class MonsterBeetleFace:
                     )
                 for ix, iy in inner_centers:
                     part = part.cut(
-                        cq.Workplane("XY", origin=(ix, iy, cut_z0))
-                        .circle(inner_dia / 2.0)
-                        .extrude(cut_h)
+                        Solid.from_native(
+                            bd.Pos(ix, iy, cut_z0)
+                            * bd.Cylinder(radius=inner_dia / 2.0, height=cut_h, align=align_min)
+                        )
                     )
 
         # Functional front-entry lug-bolt bores (proud heads by default, or counterbored)
         entry_z = t + h_col
-        solid = Solid.from_native(part)
         if self.recess_bolts:
             return cut_bolt_counterbore_circle(
-                solid, self._hub, entry_z=entry_z, shaft_depth=entry_z, profile=tol
+                part, self._hub, entry_z=entry_z, shaft_depth=entry_z, profile=tol
             )
         return cut_bolt_clearance_circle(
-            solid, self._hub, depth=entry_z, profile=tol
+            part, self._hub, depth=entry_z, profile=tol
         )
 
     @property
@@ -496,7 +496,11 @@ class MonsterBeetleFaceplate:
         bolt_outer_r = r_bolt + r_cbore
 
         # Base solid faceplate disc spanning Z ∈ [0, faceplate_thickness]
-        part = cq.Workplane("XY").circle(r_face_outer).extrude(t)
+        bd = require_build123d("MonsterBeetleFaceplate")
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
+        part = Solid.from_native(
+            bd.Cylinder(radius=r_face_outer, height=t, align=align_min)
+        )
 
         # Dual Monster Beetle cutout rings
         if self.hole_count > 0:
@@ -541,9 +545,10 @@ class MonsterBeetleFaceplate:
                     )
                 for ox, oy in outer_centers:
                     part = part.cut(
-                        cq.Workplane("XY", origin=(ox, oy, cut_z0))
-                        .circle(outer_dia / 2.0)
-                        .extrude(cut_h)
+                        Solid.from_native(
+                            bd.Pos(ox, oy, cut_z0)
+                            * bd.Cylinder(radius=outer_dia / 2.0, height=cut_h, align=align_min)
+                        )
                     )
                 # Round the sharp perimeter tips where outer half-circles meet r_face_outer
                 # (eliminates thin razor corners for FDM printability / DfAM C3).
@@ -557,13 +562,14 @@ class MonsterBeetleFaceplate:
                     )
                     r_tip_fillet = min(1.2, outer_dia * 0.15, 0.4 * chord_gap)
                     if r_tip_fillet >= 0.1:
+                        b_solid = bd.Solid(part.to_ocp())
                         tip_edges = [
                             e
-                            for e in part.edges("|Z").vals()
-                            if abs(math.hypot(e.Center().x, e.Center().y) - r_face_outer) < 0.15
+                            for e in b_solid.edges().filter_by(bd.Axis.Z)
+                            if abs(math.hypot(e.center().X, e.center().Y) - r_face_outer) < 0.15
                         ]
                         if len(tip_edges) >= 2:
-                            part = part.newObject(tip_edges).fillet(r_tip_fillet)
+                            part = Solid.from_native(b_solid.fillet(r_tip_fillet, tip_edges))
 
             if self.inner_hole_diameter is None or self.inner_hole_diameter > 0:
                 inner_r_pitch = round(r_in * 0.653, 3)
@@ -628,9 +634,10 @@ class MonsterBeetleFaceplate:
                     )
                 for ix, iy in inner_centers:
                     part = part.cut(
-                        cq.Workplane("XY", origin=(ix, iy, cut_z0))
-                        .circle(inner_dia / 2.0)
-                        .extrude(cut_h)
+                        Solid.from_native(
+                            bd.Pos(ix, iy, cut_z0)
+                            * bd.Cylinder(radius=inner_dia / 2.0, height=cut_h, align=align_min)
+                        )
                     )
 
         # Open center wrench bore (center_hole=True) or closed 45-deg vaulted dome

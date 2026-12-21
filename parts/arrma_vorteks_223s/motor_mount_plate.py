@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-import cadquery as cq
-
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.mechanical.holes import ClearanceHole
 from vibe_cading.mechanical.screws import MetricMachineScrew
@@ -54,8 +53,13 @@ class MotorMountPlate:
         return self._solid
 
     def _build(self) -> Solid:
+        bd = require_build123d("MotorMountPlate")
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
+
         # 1. Base plate on XY plane extruded along +Z
-        plate = cq.Workplane("XY").rect(self.width, self.height).extrude(self.thickness)
+        plate = Solid.from_native(
+            bd.Box(self.width, self.height, self.thickness, align=align_min)
+        )
 
         # 2. Corner holes (Mounts plate down to gear box)
         # Flathead screws facing down, flat on the top surface
@@ -65,7 +69,7 @@ class MotorMountPlate:
             head_type="flat",
             drive_type="hex",
         )
-        gb_cutter = gb_screw.to_cutter(profile=self.profile, fit="clearance").to_cadquery()
+        gb_cutter = gb_screw.to_cutter(profile=self.profile, fit="clearance")
 
         for pt in self.corner_hole_centers:
             # Shift cutting tool to the top face (Z = thickness)
@@ -82,8 +86,7 @@ class MotorMountPlate:
         )
         motor_cutter = (
             motor_screw.to_cutter(profile=self.profile, fit="clearance")
-            .to_cadquery()
-            .rotate((0, 0, 0), (1, 0, 0), 180)
+            .rotate("X", 180.0)
         )
 
         motor_pts = [
@@ -93,7 +96,7 @@ class MotorMountPlate:
 
         for pt in motor_pts:
             # Bottom face is at Z = 0
-            cutter_shifted = motor_cutter.translate((pt[0], pt[1], 0))
+            cutter_shifted = motor_cutter.translate((pt[0], pt[1], 0.0))
             plate = plate.cut(cutter_shifted)
 
         # 4. Central bore hole for the motor front boss
@@ -108,7 +111,7 @@ class MotorMountPlate:
         boss_hole = ClearanceHole(self.motor_boss_clearance_diameter, self.thickness, prof)
         # Position at top surface Z=thickness, going down
         # ClearanceHole bakes its own through-hole overcut (100 mm) per class.
-        cutter = boss_hole.to_cutter().to_cadquery().translate((0, 0, self.thickness))
+        cutter = boss_hole.to_cutter().translate((0.0, 0.0, self.thickness))
         plate = plate.cut(cutter)
 
-        return Solid.from_native(plate)
+        return plate

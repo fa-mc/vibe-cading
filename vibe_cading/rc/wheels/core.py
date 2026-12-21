@@ -25,8 +25,7 @@ from __future__ import annotations
 import math
 from typing import Any, Literal
 
-import cadquery as cq
-
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.print_settings import ProfileSpec, resolve_profile
 from vibe_cading.rc.wheels._barrel_shell import (
@@ -142,13 +141,14 @@ class WheelCore:
 
     def _build_window_cutter(
         self,
+        bd,
         r_inner: float,
         r_outer: float,
         half_sector_rad: float,
         half_spoke_width: float,
         z_bottom: float,
         height: float,
-    ) -> cq.Workplane | None:
+    ) -> Solid | None:
         """Build one 2D-filleted sector lightening-window cutter centered on ``+X``."""
         a = half_sector_rad
         if r_inner <= half_spoke_width + 0.5 or r_outer <= r_inner + 1.0:
@@ -173,31 +173,33 @@ class WheelCore:
             return None
 
         r_fillet = min(1.5, 0.35 * radial_span, 0.35 * inner_chord)
-        sk = (
-            cq.Sketch()
-            .polygon([
-                (p_in[0], -p_in[1]),
-                (p_out[0], -p_out[1]),
-                (p_out[0], p_out[1]),
-                (p_in[0], p_in[1]),
-            ])
-            .vertices()
-            .fillet(r_fillet)
+        pts = [
+            (p_in[0], -p_in[1], z_bottom),
+            (p_out[0], -p_out[1], z_bottom),
+            (p_out[0], p_out[1], z_bottom),
+            (p_in[0], p_in[1], z_bottom),
+        ]
+        face = bd.Face(bd.Wire.make_polygon(pts, close=True))
+        face = bd.fillet(face.vertices(), radius=r_fillet)
+        return Solid.from_native(
+            bd.extrude(face, amount=height, dir=(0.0, 0.0, 1.0))
         )
-        return cq.Workplane("XY", origin=(0.0, 0.0, z_bottom)).placeSketch(sk).extrude(height)
 
-    def _build_web(self) -> tuple[cq.Workplane, bool]:
+    def _build_web(self, bd) -> tuple[Solid, bool]:
         """Build the flat structural web spanning ``Z ∈ [0, web_thickness]``.
 
         Returns ``(web_solid, has_spoked_windows)``.
         """
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         s = self._spec
         tol = self._prof
         t = s.web_thickness
         r_in = s.outer_inner_radius()
         r_disc = r_in + WEB_SHELL_OVERLAP
 
-        disc = cq.Workplane("XY").circle(r_disc).extrude(t)
+        disc = Solid.from_native(
+            bd.Cylinder(radius=r_disc, height=t, align=align_min)
+        )
         if self._web_style == "solid":
             return disc, False
 
@@ -231,6 +233,7 @@ class WheelCore:
             return disc, False
 
         win_cutter = self._build_window_cutter(
+            bd=bd,
             r_inner=r_win_in,
             r_outer=r_outer_ring_in,
             half_sector_rad=half_sector_rad,
@@ -246,21 +249,23 @@ class WheelCore:
         web = disc
         for i in range(n):
             ang = window_ang_offset + i * pitch_deg
-            web = web.cut(win_cutter.rotate((0, 0, 0), (0, 0, 1), ang))
+            web = web.cut(win_cutter.rotate("Z", ang))
 
         # Union the canonical HubInterface central boss ring so the torque-pocket
         # lobes always retain full barrel_boss_wall regardless of window curvature.
-        boss_ring = self._hub.build_barrel_boss_ring(t, profile=tol).to_cadquery()
+        boss_ring = self._hub.build_barrel_boss_ring(t, profile=tol)
         web = web.union(boss_ring)
         return web, True
 
     def _build(self) -> Solid:
+        bd = require_build123d("WheelCore")
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         s = self._spec
         tol = self._prof
         t = s.web_thickness
 
-        web, has_windows = self._build_web()
-        part = build_barrel_shell(s).union(web)
+        web, has_windows = self._build_web(bd)
+        solid = build_barrel_shell(s).union(web)
 
         gusset = build_rear_gusset(
             s,
@@ -268,30 +273,29 @@ class WheelCore:
             max_radial_leg=CORE_OUTER_RING_WIDTH if has_windows else None,
         )
         if gusset is not None:
-            part = part.union(gusset)
+            solid = solid.union(gusset)
 
         # Always-open center wrench bore (M4 locknut clamps directly to Hub)
         r_center_bore = self._hub.center_bore_diameter / 2.0 + tol.free.radial
-        center_cutter = (
-            cq.Workplane("XY", origin=(0.0, 0.0, -_CUT_OVERCUT))
-            .circle(r_center_bore)
-            .extrude(t + 2.0 * _CUT_OVERCUT)
+        center_cutter = Solid.from_native(
+            bd.Pos(0.0, 0.0, -_CUT_OVERCUT)
+            * bd.Cylinder(radius=r_center_bore, height=t + 2.0 * _CUT_OVERCUT, align=align_min)
         )
-        part = part.cut(center_cutter)
+        solid = solid.cut(center_cutter)
 
         # Rear HubInterface mating pocket (N-lobe torque clutch or SLW pilot)
-        part = part.cut(
-            self._hub.build_barrel_pocket_cutter(profile=tol).to_cadquery()
+        solid = solid.cut(
+            self._hub.build_barrel_pocket_cutter(profile=tol)
         )
 
         # Optional radial air vent holes through center drum (bounded inboard
         # so extreme custom positive-dish specs never drill the central hub boss)
         if self.vented:
-            part = cut_radial_vents(part, s)
+            solid = cut_radial_vents(solid, s)
 
         # Through-bolt clearance bores on the N-bolt hub circle
         solid = cut_bolt_clearance_circle(
-            Solid.from_native(part), self._hub, depth=t, profile=tol
+            solid, self._hub, depth=t, profile=tol
         )
 
         assert solid.solid_count == 1, (
