@@ -40,12 +40,12 @@ _LEGACY_TARGETS: tuple[tuple[str, dict[str, Any], str], ...] = (
     (
         "vibe_cading.lego_adapters.technic_axle_to_bearing_sleeve.TechnicAxleToBearingSleeve",
         {"bearing_id": 5.0, "length": 2.5, "flange_od": 7.0, "flange_thickness": 0.8},
-        "cadquery",
+        "build123d",
     ),
     (
         "vibe_cading.lego_adapters.technic_axle_to_bearing_sleeve.TechnicAxleToBearingSleeve",
         {"bearing_id": 8.0, "length": 3.0, "flange_od": 10.5, "flange_thickness": 1.0},
-        "cadquery",
+        "build123d",
     ),
     (
         "vibe_cading.rc.hex_hub_bearing.hex_hub_with_bearing.HexHubWithBearing",
@@ -76,52 +76,52 @@ _LEGACY_TARGETS: tuple[tuple[str, dict[str, Any], str], ...] = (
     (
         "vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown",
         {"servo_profile": "SG90"},
-        "cadquery",
+        "build123d",
     ),
     (
         "vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown",
         {"servo_profile": "SPMSA370"},
-        "cadquery",
+        "build123d",
     ),
     (
         "vibe_cading.lego_adapters.servos.shaft_body.ShaftBody",
         {},
-        "cadquery",
+        "build123d",
     ),
     (
         "vibe_cading.lego_adapters.servos.shaft.Shaft",
         {},
-        "cadquery",
+        "build123d",
     ),
     (
         "vibe_cading.lego_adapters.servos.sg90.servo_mount_half.ServoCase",
         {},
-        "cadquery",
+        "build123d",
     ),
     (
         "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountAssembly",
         {},
-        "cadquery",
+        "build123d",
     ),
     (
         "vibe_cading.lego_adapters.axle_to_pin_bore_adapter.AxleToPinBoreAdapter",
         {},
-        "cadquery",
+        "build123d",
     ),
     (
         "vibe_cading.lego_adapters.technic_pin_hole_bushing.TechnicPinHoleBushing",
         {"bore_nominal_diameter": 2.2, "length": 3.6, "profile": "bambu_p1s__petg"},
-        "cadquery",
+        "build123d",
     ),
     (
         "vibe_cading.lego_adapters.technic_pin_hole_bushing.TechnicPinHoleBushing",
         {"bore_nominal_diameter": 2.7, "length": 3.6, "profile": "bambu_p1s__petg"},
-        "cadquery",
+        "build123d",
     ),
     (
         "vibe_cading.lego_adapters.technic_pin_hole_bushing.TechnicPinHoleBushing",
         {"length": 3.6, "profile": "bambu_p1s__petg"},
-        "cadquery",
+        "build123d",
     ),
     (
         "vibe_cading.lego.technic_beam.LegoTechnicBeam",

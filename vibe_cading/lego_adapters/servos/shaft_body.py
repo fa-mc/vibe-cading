@@ -20,8 +20,7 @@ Preview via::
 
 from __future__ import annotations
 
-import cadquery as cq
-
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.lego_adapters.servos.cam_utils import (
     cut_sinusoidal_cam,
@@ -125,35 +124,33 @@ class ShaftBody:
         part = self._cut_cam_valleys(part)
         part = self._cut_clearance_bore(part)
         part = self._cut_axle_hole(part)
-        return Solid.from_native(part)
+        return part
 
     # ── 1. Main body (cam base + shaft) ──────────────────────────────────────
 
-    def _main_body(self) -> cq.Workplane:
+    def _main_body(self) -> Solid:
         """Build the body as stacked cylinders unioned together.
 
         The cam base disc (r = cam_r_outer, h = cam_lift + cam_base_thickness) doubles as the
         spring-seat flange.  The sinusoidal valleys are carved from it in
         the next step.
         """
+        bd = require_build123d("ShaftBody")
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         # Cam base disc (also the spring seat)
-        body = (
-            cq.Workplane("XY")
-            .circle(self.cam_r_outer)
-            .extrude(self._shaft_base_z)
+        body = Solid.from_native(
+            bd.Cylinder(radius=self.cam_r_outer, height=self._shaft_base_z, align=align_min)
         )
         # Thin shaft (spring wraps around this)
-        shaft = (
-            cq.Workplane("XY")
-            .transformed(offset=cq.Vector(0, 0, self._shaft_base_z))
-            .circle(self.shaft_r)
-            .extrude(self.shaft_height)
+        shaft = Solid.from_native(
+            bd.Pos(0.0, 0.0, self._shaft_base_z)
+            * bd.Cylinder(radius=self.shaft_r, height=self.shaft_height, align=align_min)
         )
         return body.union(shaft)
 
     # ── 2. Sinusoidal cam valleys (bottom face) ───────────────────────────────
 
-    def _cut_cam_valleys(self, part: cq.Workplane) -> cq.Workplane:
+    def _cut_cam_valleys(self, part: Solid) -> Solid:
         """Carve sinusoidal valleys into the cam base disc.
 
         Uses ``phase=0`` (same as the crown) so the valley profile is the
@@ -175,24 +172,24 @@ class ShaftBody:
 
     # ── 3. Clearance bore for Crown inner disk ───────────────────────────
 
-    def _cut_clearance_bore(self, part: cq.Workplane) -> cq.Workplane:
+    def _cut_clearance_bore(self, part: Solid) -> Solid:
         """Remove the central cylinder to avoid collision with Crown's inner disk.
 
         The ShaftCrown now has an inner disk up to Z=4.05 mm (in its coords).
         Given the base offset of 2.0 mm, this sticks up 2.05 mm into the body.
         The bore has radius 3.0 (sufficient for Crown's r=2.9 disk) and reaches a bit above Z=2.05.
         """
-        bore = (
-            cq.Workplane("XY")
-            .transformed(offset=cq.Vector(0, 0, -0.1))
-            .circle(3.0)
-            .extrude(2.05 + 0.2)
+        bd = require_build123d("ShaftBody")
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
+        bore = Solid.from_native(
+            bd.Pos(0.0, 0.0, -0.1)
+            * bd.Cylinder(radius=3.0, height=2.05 + 0.2, align=align_min)
         )
         return part.cut(bore)
 
     # ── 4. Lego Technic axle cross-hole ───────────────────────────────────────
 
-    def _cut_axle_hole(self, part: cq.Workplane) -> cq.Workplane:
+    def _cut_axle_hole(self, part: Solid) -> Solid:
         """Bore a Lego Technic cross-axle hole along −Z from the top face.
 
         The Lego axle inserts from the top face of the shaft downward. The hole
@@ -207,9 +204,9 @@ class ShaftBody:
         axle_hole = TechnicAxleHole(depth=hole_depth)
         # 45° rotation → arms at 45°/135°/225°/315°, clear of cam valleys at 90°/270°
         cutter = (
-            axle_hole.solid.to_cadquery()
-            .rotate((0, 0, 0), (0, 0, 1), 45)
-            .translate((0, 0, top_z - hole_depth))
+            axle_hole.solid
+            .rotate("Z", 45.0)
+            .translate((0.0, 0.0, top_z - hole_depth))
         )
         return part.cut(cutter)
 

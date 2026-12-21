@@ -54,15 +54,17 @@ from __future__ import annotations
 
 import math
 
-import cadquery as cq
-
+from vibe_cading._b123d_utils import require_build123d, rounded_box_b123d
 from vibe_cading.geometry import Solid
 from vibe_cading.lego.constants import PIN_HOLE_DIAMETER, STUD_PITCH
 from vibe_cading.lego.cutters.technic_axle_hole import TechnicAxleHole
-from vibe_cading.lego.cutters.technic_pin_hole import TechnicPinHole
+from vibe_cading.lego.cutters.technic_pin_hole import (
+    TECHNIC_PIN_CB_DEPTH,
+    TECHNIC_PIN_CB_DIAMETER,
+    TechnicPinHole,
+)
 from vibe_cading.lego_adapters.servos.shaft import Shaft
 from vibe_cading.rc.servo.sg90 import Sg90Servo
-from vibe_cading.cq_utils import cut_at_positions, cylinder
 from vibe_cading.lego_adapters._wall_helpers import orient_to_neg_x, orient_to_pos_x
 from vibe_cading.mechanical.holes import CounterboreHole
 from vibe_cading.print_settings import ToleranceProfile, FitGrade
@@ -90,7 +92,7 @@ def _build_countersunk_screw_cutter(
     cs_r: float,
     cs_depth: float,
     center: tuple[float, float, float],
-) -> cq.Workplane:
+) -> Solid:
     """Build a +Z-oriented BLIND countersunk-screw cutter at *center*.
 
     Adapter that produces the same geometry the legacy
@@ -110,6 +112,7 @@ def _build_countersunk_screw_cutter(
     [center.z - 0.01, center.z + bore_depth] to preserve the legacy blind
     semantics exactly.
     """
+    bd = require_build123d("ServoMountBase")
     # Derive head_angle so cone_h == cs_depth (matches legacy footprint).
     desired_angle = 2.0 * math.degrees(math.atan((cs_r - bore_r) / cs_depth))
     raw_cutter = CounterboreHole(
@@ -120,10 +123,12 @@ def _build_countersunk_screw_cutter(
         head_type="cone",
         head_angle=desired_angle,
         profile=_ZERO_TOL,
-    ).to_cutter().to_cadquery()
+    ).to_cutter()
     # CounterboreHole.to_cutter() is anchored at Z = 0 extending −Z; mirror so
     # it extends +Z, then translate to the call-site origin.
-    cutter = raw_cutter.mirror("XY").translate(center)
+    cutter = Solid.from_native(
+        bd.mirror(bd.Solid(raw_cutter.to_ocp()), about=bd.Plane.XY)
+    ).translate(center)
 
     # Clip to preserve BLIND semantics: entrance gets a small overcut (0.01 mm
     # above Z = center.z) for clean entry, blind floor sits exactly at
@@ -132,10 +137,8 @@ def _build_countersunk_screw_cutter(
     box_side = max(cs_r, bore_r) * 4.0
     z_lo = cz - 0.01
     z_hi = cz + bore_depth
-    bound = (
-        cq.Workplane("XY", origin=(cx, cy, z_lo))
-        .rect(box_side, box_side)
-        .extrude(z_hi - z_lo)
+    bound = rounded_box_b123d(
+        box_side, box_side, z_hi - z_lo, 0.0, center=(cx, cy, z_lo)
     )
     return cutter.intersect(bound)
 
@@ -292,26 +295,26 @@ class ServoMountBase:
         part = self._cut_clamp_lock(part)
         part = self._cut_back_corners(part)
 
-        assert len(part.solids().vals()) == 1, "Expected single solid, got multiple pieces"
-        return Solid.from_native(part)
+        assert part.solid_count == 1, "Expected single solid, got multiple pieces"
+        return part
 
     # ── 1. Outer shell ───────────────────────────────────────────────────────
 
-    def _outer_shell(self) -> cq.Workplane:
+    def _outer_shell(self) -> Solid:
         """Box: 24 × 24 mm, closed top. Front (-Y) corners have R=4 mm, back (+Y) are flat."""
+        bd = require_build123d("ServoMountBase")
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         # By leaving the back (+Y) corners sharp/flat, the clamp's sharp step perfectly aligns.
-        box = cq.Workplane("XY").rect(self.outer_size, self.outer_size).extrude(self.total_height)
+        box = bd.Box(self.outer_size, self.outer_size, self.total_height, align=align_min)
 
         # Only fillet the two front corners (y < 0 in local rect coordinates)
-        def front_edges(e):
-            return e.Center().y < 0
-
-        box = box.edges("|Z").filter(front_edges).fillet(self.corner_r)
-        return box.translate((0, self.servo_center_y, 0))
+        front_edges = [e for e in box.edges().filter_by(bd.Axis.Z) if e.center().Y < 0]
+        box = box.fillet(self.corner_r, front_edges)
+        return Solid.from_native(box).translate((0.0, self.servo_center_y, 0.0))
 
     # ── 2. Open-bottom servo cavity ──────────────────────────────────────────
 
-    def _cut_servo_cavity(self, part: cq.Workplane) -> cq.Workplane:
+    def _cut_servo_cavity(self, part: Solid) -> Solid:
         """Use the SG90 reference model to precisely cut the main cavity.
 
         This inherently cuts the correct footprint, offset, and collar/gear boss voids.
@@ -325,19 +328,15 @@ class ServoMountBase:
         # Default ``Sg90Servo`` is constructed with ``cutter_clearance=0.2``
         # (the historical default); the new ``to_cutter(profile=None)``
         # signature reads that clearance off ``self.cutter_clearance``.
-        servo_cutter = (
-            servo_ref.to_cutter()
-            .to_cadquery()
-            .translate((0, self.servo_center_y, z_shift))
-        )
+        servo_cutter = servo_ref.to_cutter().translate((0.0, self.servo_center_y, z_shift))
         return part.cut(servo_cutter)
 
     # ── 3. LEGO-style pin and axle holes through X side walls ───────────────
 
-    def _cut_pin_holes(self, part: cq.Workplane) -> cq.Workplane:
+    def _cut_pin_holes(self, part: Solid) -> Solid:
         """Three standard Technic pin holes per X side, each 1 stud deep."""
-        from vibe_cading.cq_utils import cylinder
-        from vibe_cading.lego.cutters.technic_pin_hole import TECHNIC_PIN_CB_DIAMETER, TECHNIC_PIN_CB_DEPTH
+        bd = require_build123d("ServoMountBase")
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
 
         h = self._half   # 12.0
         hz = self.pin_hole_z
@@ -346,20 +345,27 @@ class ServoMountBase:
         # The standard TechnicPinHole has counterbores on both ends, which would pierce
         # and scar the inner servo cavity walls because it intersects the collar space.
         # Profile-awareness inherited from TechnicPinHole.__init__ default fit="slip".
-        base_bore = TechnicPinHole(depth=STUD_PITCH, counterbore_depth=0.0).solid.to_cadquery()
-        cb_bottom = cylinder(TECHNIC_PIN_CB_DIAMETER / 2, TECHNIC_PIN_CB_DEPTH, center=(0, 0, 0))
+        base_bore = TechnicPinHole(depth=STUD_PITCH, counterbore_depth=0.0).solid
+        cb_bottom = Solid.from_native(
+            bd.Cylinder(
+                radius=TECHNIC_PIN_CB_DIAMETER / 2.0,
+                height=TECHNIC_PIN_CB_DEPTH,
+                align=align_min,
+            )
+        )
         cutter = base_bore.union(cb_bottom)
 
-        positions = [(0, y) for y in self.pin_hole_ys]
-        for x, y in positions:
+        for y in self.pin_hole_ys:
             part = part.cut(orient_to_neg_x(cutter, -h, y, hz))
-            part = part.cut(orient_to_pos_x(cutter,  h, y, hz))
+            part = part.cut(orient_to_pos_x(cutter, h, y, hz))
         return part
 
     # ── 4. Shaft bore + boss clearance ───────────────────────────────────────────
 
-    def _cut_shaft_hole(self, part: cq.Workplane) -> cq.Workplane:
+    def _cut_shaft_hole(self, part: Solid) -> Solid:
         """Cut clearance void for the servo saver spring + shaft."""
+        bd = require_build123d("ServoMountBase")
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         cy = self.servo_center_y
 
         # The spring max compressed height reaches Z=20.5 absolute.
@@ -367,57 +373,72 @@ class ServoMountBase:
         spring_r = Shaft.OUTER_R + 0.15
 
         # We start the cut down inside the servo cavity (Z=8.0) and push up to the 20.5mm ceiling.
-        spring_clearance = cylinder(spring_r, 20.5 - 8.0, center=(0, cy, 8.0))
+        spring_clearance = Solid.from_native(
+            bd.Pos(0.0, cy, 8.0)
+            * bd.Cylinder(radius=spring_r, height=20.5 - 8.0, align=align_min)
+        )
         part = part.cut(spring_clearance)
 
         # Ceiling clearance bore for the rigid shaft / lego axle
         # to poke out through the top (Z = 20.4 to Z = 21.3)
         # Shaft top core radius is 3.4. Clearance 0.15 -> 3.55.
-        ceiling_clearance = cylinder(3.55, 21.3 - 20.4, center=(0, cy, 20.4))
+        ceiling_clearance = Solid.from_native(
+            bd.Pos(0.0, cy, 20.4)
+            * bd.Cylinder(radius=3.55, height=21.3 - 20.4, align=align_min)
+        )
         return part.cut(ceiling_clearance)
 
     # ── 5b. Bottom screw hole ─────────────────────────────────────────────────
 
-    def _cut_bottom_screw(self, part: cq.Workplane) -> cq.Workplane:
+    def _cut_bottom_screw(self, part: Solid) -> Solid:
         """Countersunk Ø 1.6 mm screw hole in the solid bottom face (≈ 46° head)."""
         cutter = _build_countersunk_screw_cutter(
             bore_r=self.BOTTOM_SCREW_R,
             bore_depth=self.BOTTOM_SCREW_DEPTH,
             cs_r=self.BOTTOM_SCREW_CS_R,
             cs_depth=self.BOTTOM_SCREW_CS_DEPTH,
-            center=(0, self.BOTTOM_SCREW_Y, 0),
+            center=(0.0, self.BOTTOM_SCREW_Y, 0.0),
         )
         return part.cut(cutter)
 
     # ── 6. Cut top plate Technic holes ───────────────────────────────────────
 
-    def _cut_top_holes(self, part: cq.Workplane) -> cq.Workplane:
+    def _cut_top_holes(self, part: Solid) -> Solid:
         """4 pin holes at LEGO-grid corners + 4 axle holes at mid-edges, top face."""
-        from vibe_cading.cq_utils import cylinder
-        from vibe_cading.lego.cutters.technic_pin_hole import TECHNIC_PIN_CB_DIAMETER
+        bd = require_build123d("ServoMountBase")
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
 
         z0 = self.top_plate_z
         depth = self.total_height - z0
 
         # We need an infinite cut to ensure cutters cleanly pierce Z=21.2 without coincident face artifacts
-        axle_cutter = TechnicAxleHole(depth=depth + 1.0).solid.to_cadquery()
+        axle_cutter = TechnicAxleHole(depth=depth + 1.0).solid
 
-        base_pin = TechnicPinHole.standard(depth=depth).solid.to_cadquery()
-        top_cb_overcut = cylinder(TECHNIC_PIN_CB_DIAMETER / 2, 2.0, center=(0, 0, depth))
+        base_pin = TechnicPinHole.standard(depth=depth).solid
+        top_cb_overcut = Solid.from_native(
+            bd.Pos(0.0, 0.0, depth)
+            * bd.Cylinder(
+                radius=TECHNIC_PIN_CB_DIAMETER / 2.0,
+                height=2.0,
+                align=align_min,
+            )
+        )
         pin_cutter = base_pin.union(top_cb_overcut)
 
         axle_positions = [
-            (0.0,  2.4), (0.0, -13.6),
+            (0.0, 2.4), (0.0, -13.6),
             (-8.0, -5.6), (8.0, -5.6),
         ]
 
-        part = cut_at_positions(part, pin_cutter,  self.top_pin_positions, z_offset=z0)
-        part = cut_at_positions(part, axle_cutter, axle_positions,              z_offset=z0)
+        for x, y in self.top_pin_positions:
+            part = part.cut(pin_cutter.translate((x, y, z0)))
+        for x, y in axle_positions:
+            part = part.cut(axle_cutter.translate((x, y, z0)))
         return part
 
     # ── 7. Holes for the Clamp ───────────────────────────────────────────────
 
-    def _cut_clamp_lock(self, part: cq.Workplane) -> cq.Workplane:
+    def _cut_clamp_lock(self, part: Solid) -> Solid:
         """Cut a vertical dovetail socket for the clamp to slide into from the top.
         This provides a secure lateral interlock without Y-axis bridging overhead.
         Designed to be secured permanently with super glue.
@@ -431,25 +452,17 @@ class ServoMountBase:
             tail_width=self.DOVETAIL_TAIL_HW * 2.0,
             depth=2.0,
             length=3.7,
-            clearance=0.05
+            clearance=0.05,
         )
 
         # DovetailJoint bakes a 1 mm entry overlap into ``to_cutter`` — the
         # host body's external face sits well past this, so volume parity holds.
-        socket_cutter = joint.to_cutter().to_cadquery()
+        socket_cutter = joint.to_cutter()
 
         # Extrude vertically just enough to house the half-height (3.0mm) clamp pin (plus 0.2mm Z clearance)
         # This leaves the upper half of the base's locking face intact.
-        socket_right = (
-            socket_cutter
-            .rotate((0,0,0), (0,0,1), 180)
-            .translate((center_x, 6.4, -0.5))
-        )
-        socket_left = (
-            socket_cutter
-            .rotate((0,0,0), (0,0,1), 180)
-            .translate((-center_x, 6.4, -0.5))
-        )
+        socket_right = socket_cutter.rotate("Z", 180.0).translate((center_x, 6.4, -0.5))
+        socket_left = socket_cutter.rotate("Z", 180.0).translate((-center_x, 6.4, -0.5))
 
         # Cut on both arms
         part = part.cut(socket_right)
@@ -458,10 +471,11 @@ class ServoMountBase:
 
     # ── 8. Round back corners below clamp arm ────────────────────────────────
 
-    def _cut_back_corners(self, part: cq.Workplane) -> cq.Workplane:
+    def _cut_back_corners(self, part: Solid) -> Solid:
         """Round the back (+Y) corners of the main body ONLY above the clamp arm (Z >= 6.0).
         This removes the sharp vertical edges perfectly flush with the 6mm thick arm.
         """
+        bd = require_build123d("ServoMountBase")
         r = self.corner_r
         cx = self._half - r
         cy = (self.servo_center_y + self._half) - r
@@ -472,25 +486,33 @@ class ServoMountBase:
         cut_h = (self.total_height - z_start) + 1.0
 
         # Build a negative fillet cutter tool using exact centers
-        tool = (
-            cq.Workplane("XY")
-            .center(cx, cy)
-            .rect(r + 1.0, r + 1.0, centered=False)
-            .extrude(cut_h)
+        tool = Solid.from_native(
+            bd.Pos(cx, cy, z_start)
+            * bd.Box(
+                r + 1.0,
+                r + 1.0,
+                cut_h,
+                align=(bd.Align.MIN, bd.Align.MIN, bd.Align.MIN),
+            )
         )
-        cyl = (
-            cq.Workplane("XY")
-            .center(cx, cy)
-            .circle(r)
-            .extrude(cut_h)
+        cyl = Solid.from_native(
+            bd.Pos(cx, cy, z_start)
+            * bd.Cylinder(
+                radius=r,
+                height=cut_h,
+                align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN),
+            )
         )
 
         # Determine the shape of the corner to remove, positioned at the correct Z
-        corner_tool = tool.cut(cyl).translate((0, 0, z_start))
+        corner_tool = tool.cut(cyl)
+        corner_tool_left = Solid.from_native(
+            bd.mirror(bd.Solid(corner_tool.to_ocp()), about=bd.Plane.YZ)
+        )
 
         # Cut right corner and mirror to the left
         part = part.cut(corner_tool)
-        part = part.cut(corner_tool.mirror("YZ"))
+        part = part.cut(corner_tool_left)
         return part
 
 
@@ -534,6 +556,7 @@ class ServoMountClamp:
         self._solid: Solid = self._build()
 
     def _build(self) -> Solid:
+        bd = require_build123d("ServoMountClamp")
         # Base dimensions (in assembly coordinates):
         # We start the clamp deep inside the base's locking steps.
         # Apply a 0.05 mm Y-axis clearance gap for the primary planar mating face
@@ -544,24 +567,27 @@ class ServoMountClamp:
 
         clamp_y_start = 6.4 + gap
 
-        clamp_profile = (
-            cq.Workplane("XY")
-            .moveTo(-w_in, clamp_y_start)
-            .lineTo(-w_out, clamp_y_start)
-            .lineTo(-w_out, 16.8)
-            .lineTo(w_out, 16.8)
-            .lineTo(w_out, clamp_y_start)
-            .lineTo(w_in, clamp_y_start)
-            .lineTo(w_in, 11.1)
-            .lineTo(-w_in, 11.1)
-            .close()
-            .extrude(6.0)
+        pts = [
+            (-w_in, clamp_y_start),
+            (-w_out, clamp_y_start),
+            (-w_out, 16.8),
+            (w_out, 16.8),
+            (w_out, clamp_y_start),
+            (w_in, clamp_y_start),
+            (w_in, 11.1),
+            (-w_in, 11.1),
+        ]
+        clamp_profile = bd.extrude(
+            bd.Face(bd.Wire(bd.Polyline(pts, close=True))),
+            amount=6.0,
+            dir=(0, 0, 1),
         )
 
         # Round the two outer back corners (near Y=16.8) to match the main base
-        def select_back_edges(e):
-            return e.Center().y > 16.0
-        clamp = clamp_profile.edges("|Z").filter(select_back_edges).fillet(4.0)
+        back_edges = [
+            e for e in clamp_profile.edges().filter_by(bd.Axis.Z) if e.center().Y > 16.0
+        ]
+        clamp = Solid.from_native(clamp_profile.fillet(4.0, back_edges))
 
         # Add the vertical dovetail pins
         from vibe_cading.mechanical.joints import DovetailJoint
@@ -575,21 +601,13 @@ class ServoMountClamp:
             tail_width=self.tail_hw * 2.0,
             depth=(pin_y_start - pin_y_end),
             length=3.0,
-            clearance=0.0
+            clearance=0.0,
         )
 
-        pin_tool = joint.male(overlap=1.0).to_cadquery()
-        
-        pin_right = (
-            pin_tool
-            .rotate((0,0,0), (0,0,1), 180)
-            .translate((center_x, pin_y_start, 0))
-        )
-        pin_left = (
-            pin_tool
-            .rotate((0,0,0), (0,0,1), 180)
-            .translate((-center_x, pin_y_start, 0))
-        )
+        pin_tool = joint.male(overlap=1.0)
+
+        pin_right = pin_tool.rotate("Z", 180.0).translate((center_x, pin_y_start, 0.0))
+        pin_left = pin_tool.rotate("Z", 180.0).translate((-center_x, pin_y_start, 0.0))
 
         clamp = clamp.union(pin_right)
         clamp = clamp.union(pin_left)
@@ -604,12 +622,12 @@ class ServoMountClamp:
             bore_depth=6.0,
             cs_r=1.43,
             cs_depth=0.5,
-            center=(0, 13.5, 0),
+            center=(0.0, 13.5, 0.0),
         )
         clamp = clamp.cut(tab_cutter)
 
-        assert len(clamp.solids().vals()) == 1, "Expected single solid, got multiple pieces"
-        return Solid.from_native(clamp)
+        assert clamp.solid_count == 1, "Expected single solid, got multiple pieces"
+        return clamp
 
     @property
     def solid(self) -> Solid:

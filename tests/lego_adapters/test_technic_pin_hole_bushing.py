@@ -10,6 +10,7 @@ pass if the OD formula's sign flipped *and* someone edited the constant.
 
 import pytest
 
+from tests._geom_probe import section_wire_bboxes
 from vibe_cading.geometry import Solid
 from vibe_cading.lego.constants import BEAM_THICKNESS, PIN_HOLE_DIAMETER
 from vibe_cading.lego.cutters.technic_pin_hole import (
@@ -42,8 +43,9 @@ def test_barrel_od_and_xy_centring(flange):
     else:
         # Flanged: the widest cross-section is the flange (Ø7.0), not the
         # barrel — verify the barrel's own cross-section directly instead.
-        section = b.solid.to_cadquery().section(height=b.length / 2)
-        barrel_width = max(w.BoundingBox().xlen for w in section.wires().vals())
+        barrel_width = max(
+            bb.xlen for bb in section_wire_bboxes(b.solid, b.length / 2)
+        )
         assert abs(barrel_width - expected_od) < 1e-6
 
     # X/Y-centring (R8) — the bore axis sits on (0, 0) regardless of flange.
@@ -113,9 +115,11 @@ def test_bore_diameter_matches_m3_clearance_convention():
     expected_as_cut_bore = m3_clearance + 2 * prof.slip.radial
 
     # Verified from the through-hole cross-section.
-    section = b.solid.to_cadquery().section(height=b.barrel_length / 2)
-    bore_wire = min(section.wires().vals(), key=lambda w: w.BoundingBox().xlen)
-    measured_bore = bore_wire.BoundingBox().xlen
+    bore_bb = min(
+        section_wire_bboxes(b.solid, b.barrel_length / 2),
+        key=lambda bb: bb.xlen,
+    )
+    measured_bore = bore_bb.xlen
     assert abs(measured_bore - expected_as_cut_bore) < 1e-6
     assert measured_bore < b.od
 
@@ -275,12 +279,13 @@ def test_total_span_invariant_under_flange_flag():
 
     # Cross-section near each barrel's own mid-span has the same outer
     # radius in both — the OD formula itself is unaffected by the flange.
-    section_flanged = b_flanged.solid.to_cadquery().section(
-        height=(length - flange_thickness) / 2
+    outer_flanged = max(
+        bb.xlen
+        for bb in section_wire_bboxes(b_flanged.solid, (length - flange_thickness) / 2)
     )
-    section_unflanged = b_unflanged.solid.to_cadquery().section(height=length / 2)
-    outer_flanged = max(w.BoundingBox().xlen for w in section_flanged.wires().vals())
-    outer_unflanged = max(w.BoundingBox().xlen for w in section_unflanged.wires().vals())
+    outer_unflanged = max(
+        bb.xlen for bb in section_wire_bboxes(b_unflanged.solid, length / 2)
+    )
     assert abs(outer_flanged - outer_unflanged) < 1e-6
 
 

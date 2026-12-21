@@ -16,15 +16,15 @@ if a second, non-SG90 caller materialises.
 
 from __future__ import annotations
 
-import cadquery as cq
+from vibe_cading.geometry import Solid
 
 
 def orient_to_neg_x(
-    solid: cq.Workplane,
+    solid: Solid,
     wall_x: float,
     at_y: float,
     at_z: float,
-) -> cq.Workplane:
+) -> Solid:
     """Orient a +Z-extruded cutter so it enters the part through the −X wall.
 
     The solid's Z = 0 face is placed flush with the outer wall at *wall_x*
@@ -39,15 +39,15 @@ def orient_to_neg_x(
     at_y, at_z:
         Y and Z position of the hole centre.
     """
-    return solid.rotate((0, 0, 0), (0, 1, 0), 90).translate((wall_x, at_y, at_z))
+    return solid.rotate("Y", 90.0).translate((wall_x, at_y, at_z))
 
 
 def orient_to_pos_x(
-    solid: cq.Workplane,
+    solid: Solid,
     wall_x: float,
     at_y: float,
     at_z: float,
-) -> cq.Workplane:
+) -> Solid:
     """Orient a +Z-extruded cutter so it enters the part through the +X wall.
 
     Parameters
@@ -59,4 +59,4 @@ def orient_to_pos_x(
     at_y, at_z:
         Y and Z position of the hole centre.
     """
-    return solid.rotate((0, 0, 0), (0, 1, 0), -90).translate((wall_x, at_y, at_z))
+    return solid.rotate("Y", -90.0).translate((wall_x, at_y, at_z))

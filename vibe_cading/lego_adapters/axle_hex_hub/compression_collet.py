@@ -45,8 +45,7 @@ from __future__ import annotations
 
 import dataclasses
 
-import cadquery as cq
-
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.lego.cutters.technic_axle_hole import TechnicAxleHole
 from vibe_cading.print_settings import ProfileSpec, resolve_profile
@@ -221,7 +220,7 @@ class AxleCompressionCollet:
 
     # ── Build ───────────────────────────────────────────────────────────
 
-    def _slot_cutter(self, angle_deg: float) -> cq.Workplane:
+    def _slot_cutter(self, angle_deg: float) -> Solid:
         """One collet-slot cutter: a radial slit through the wall, open at
         ``Z = 0`` and blind at ``Z = slot_depth``, capped with a round nose
         at its root.  Built along the local +/-X axis, spanning the full
@@ -236,6 +235,8 @@ class AxleCompressionCollet:
         :meth:`BearingHexHousing._build` guards against for its pocket
         cutter's entry face.
         """
+        bd = require_build123d("AxleCompressionCollet")
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         overcut = 1.0
         half_len = self._od_printed / 2.0 + overcut
         # The cap radius can't geometrically exceed half the slot width
@@ -245,39 +246,51 @@ class AxleCompressionCollet:
         flat_h = max(self.slot_depth - cap_radius, 0.0)
 
         entry_overcut = 0.1
-        box = cq.Workplane("XY").box(
-            2 * half_len, self.slot_width, flat_h + entry_overcut,
-            centered=(True, True, False),
-        ).translate((0, 0, -entry_overcut))
+        box = Solid.from_native(
+            bd.Pos(0.0, 0.0, -entry_overcut)
+            * bd.Box(
+                2.0 * half_len,
+                self.slot_width,
+                flat_h + entry_overcut,
+                align=align_min,
+            )
+        )
         if cap_radius > 0:
             # Half-cylinder cap swept along local X, tangent to the slot's
             # two side walls -- reproduces the round-end-mill profile a real
             # cut collet slot would carry.
-            cyl = (
-                cq.Workplane("YZ")
-                .circle(cap_radius)
-                .extrude(half_len, both=True)
-                .translate((0, 0, flat_h))
+            cyl = Solid.from_native(
+                bd.Pos(0.0, 0.0, flat_h)
+                * bd.Rot(0.0, 90.0, 0.0)
+                * bd.Cylinder(
+                    radius=cap_radius,
+                    height=2.0 * half_len,
+                    align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.CENTER),
+                )
             )
             cutter = box.union(cyl)
         else:
             cutter = box
-        return cutter.rotate((0, 0, 0), (0, 0, 1), angle_deg)
+        return cutter.rotate("Z", angle_deg)
 
-    def _stop_ring(self) -> cq.Workplane:
+    def _stop_ring(self) -> Solid:
         """Raised ring at ``[stop_ring_offset, stop_ring_offset +
         stop_ring_height]`` that mechanically limits how far a compression
         collar can be pushed onto the collet.  Printed at raw nominal
         diameter (no fit-grade shrink) -- it is a hard stop, not a mating
         surface."""
-        return (
-            cq.Workplane("XY")
-            .workplane(offset=self.stop_ring_offset)
-            .circle(self.stop_ring_od / 2.0)
-            .extrude(self.stop_ring_height)
+        bd = require_build123d("AxleCompressionCollet")
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
+        return Solid.from_native(
+            bd.Pos(0.0, 0.0, self.stop_ring_offset)
+            * bd.Cylinder(
+                radius=self.stop_ring_od / 2.0,
+                height=self.stop_ring_height,
+                align=align_min,
+            )
         )
 
-    def _dent_cutter(self, angle_deg: float) -> cq.Workplane:
+    def _dent_cutter(self, angle_deg: float) -> Solid:
         """One grub-screw locating dimple: a shallow cylindrical cut into
         the OD surface at ``dent_z``, radial depth ``dent_depth``.  Built
         along the local +X axis starting from inside the nominal surface
@@ -285,20 +298,29 @@ class AxleCompressionCollet:
         engulfs the boundary (Known Modelling Pitfalls: infinite-cutter
         overcut) regardless of the current ``_od_printed`` value, then
         rotated into place."""
+        bd = require_build123d("AxleCompressionCollet")
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         overcut = 1.0
         start_x = self._od_printed / 2.0 - self.dent_depth
-        cutter = (
-            cq.Workplane("YZ")
-            .workplane(offset=start_x)
-            .circle(self.dent_diameter / 2.0)
-            .extrude(self.dent_depth + overcut)
-            .translate((0, 0, self.dent_z))
+        cutter = Solid.from_native(
+            bd.Pos(start_x, 0.0, self.dent_z)
+            * bd.Rot(0.0, 90.0, 0.0)
+            * bd.Cylinder(
+                radius=self.dent_diameter / 2.0,
+                height=self.dent_depth + overcut,
+                align=align_min,
+            )
         )
-        return cutter.rotate((0, 0, 0), (0, 0, 1), angle_deg)
+        return cutter.rotate("Z", angle_deg)
 
     def _build(self) -> Solid:
+        bd = require_build123d("AxleCompressionCollet")
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
+
         # ── 1. Plain cylinder (Z = 0 -> height) ─────────────────────────
-        part = cq.Workplane("XY").circle(self._od_printed / 2.0).extrude(self.height)
+        part = Solid.from_native(
+            bd.Cylinder(radius=self._od_printed / 2.0, height=self.height, align=align_min)
+        )
 
         # ── 2. Stop ring (Round 4) -- unioned before the bore/slot cuts so
         # it inherits the same slotting at the slot angles as the rest of
@@ -311,7 +333,7 @@ class AxleCompressionCollet:
         # raw `_prof`, so this bore alone gets the Round 5 clearance bump.
         bore = TechnicAxleHole(
             depth=self.height, fit="free", profile=self._bore_profile
-        ).to_cutter().to_cadquery()
+        ).to_cutter()
         part = part.cut(bore)
 
         # ── 4. Collet slots, aligned with the bore's arm-tip axis (D4) ──
@@ -322,11 +344,11 @@ class AxleCompressionCollet:
         for angle in self.dent_angles:
             part = part.cut(self._dent_cutter(angle))
 
-        assert len(part.solids().vals()) == 1, (
+        assert part.solid_count == 1, (
             "AxleCompressionCollet: expected a single contiguous solid "
             "after the bore, slot, and dimple cuts."
         )
-        return Solid.from_native(part)
+        return part
 
     @property
     def solid(self) -> Solid:

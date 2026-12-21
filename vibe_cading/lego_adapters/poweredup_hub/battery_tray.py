@@ -62,9 +62,7 @@ assert the pack clears above this tray's floor.
 
 from __future__ import annotations
 
-import cadquery as cq
-
-from vibe_cading.cq_utils import rounded_box
+from vibe_cading._b123d_utils import require_build123d, rounded_box_b123d
 from vibe_cading.geometry import Solid
 from vibe_cading.lego_adapters.poweredup_hub.cover import PoweredUpHubCover
 from vibe_cading.lego_adapters.poweredup_hub.latch_geometry import (
@@ -624,12 +622,12 @@ class PoweredUpHubBatteryTray:
         # One piece again as of round 55: the floor is what joins the two
         # otherwise-disconnected side walls, so this assertion is also the
         # regression net for the floor's own seam overlaps.
-        assert len(part.solids().vals()) == 1, (
+        assert part.solid_count == 1, (
             "Expected single solid, got multiple pieces"
         )
-        return Solid.from_native(part)
+        return part
 
-    def _build_side_wall(self, x_sign: int) -> cq.Workplane:
+    def _build_side_wall(self, x_sign: int) -> Solid:
         """One side wall: a single full-thickness slab spanning the tray's
         full (open-ended) Y reach -- see class docstring's *U shape*.
 
@@ -655,7 +653,7 @@ class PoweredUpHubBatteryTray:
             0.0, self.WALL_Z_HI,
         ).cut(self._build_wall_trapezoid_relief(x_sign))
 
-    def _build_wall_trapezoid_relief(self, x_sign: int) -> cq.Workplane:
+    def _build_wall_trapezoid_relief(self, x_sign: int) -> Solid:
         """Trapezoidal OPENING cut clean through one long wall, clearing the
         Housing's inner trapezoid patch.
 
@@ -778,23 +776,27 @@ class PoweredUpHubBatteryTray:
                 f"{clr:.3f} mm running clearance -- the patch would not pass"
             )
 
+        bd = require_build123d("PoweredUpHubBatteryTray")
         floor = x_sign * (self.WALL_INNER_X - oc)
-        return (
-            cq.Workplane("YZ")
-            .transformed(offset=cq.Vector(0.0, 0.0, floor))
-            .moveTo(yc - y_lo, z_lo)
-            .lineTo(yc + y_lo, z_lo)
-            .lineTo(yc + y_top, z_top)
-            .lineTo(yc - y_top, z_top)
-            .close()
-            # The YZ workplane's normal is +X whatever the sign, so the
-            # extrusion must be signed or the -X relief is cut in free air.
-            .extrude(x_sign * (depth + oc))
+        pts = [
+            (floor, yc - y_lo, z_lo),
+            (floor, yc + y_lo, z_lo),
+            (floor, yc + y_top, z_top),
+            (floor, yc - y_top, z_top),
+        ]
+        # Explicit signed extrusion direction along +/-X so the -X relief is
+        # not cut in free air regardless of wire winding.
+        return Solid.from_native(
+            bd.extrude(
+                bd.Face(bd.Wire(bd.Polyline(pts, close=True))),
+                amount=depth + oc,
+                dir=(float(x_sign), 0.0, 0.0),
+            )
         )
 
     def _x_slab(
         self, x_sign: int, x_outer: float, thickness: float, z_lo: float, z_hi: float
-    ) -> cq.Workplane:
+    ) -> Solid:
         """A wall slab on one X side, outer face at ``x_sign * x_outer``,
         ``thickness`` mm thick, spanning the tray's full Y reach and
         ``[z_lo, z_hi]``.
@@ -802,7 +804,7 @@ class PoweredUpHubBatteryTray:
         x_inner = x_outer - thickness
         x_lo = min(x_sign * x_outer, x_sign * x_inner)
         x_hi = max(x_sign * x_outer, x_sign * x_inner)
-        return rounded_box(
+        return rounded_box_b123d(
             width=x_hi - x_lo,
             depth=self.WALL_Y_HI - self.WALL_Y_LO,
             height=z_hi - z_lo,
@@ -810,7 +812,7 @@ class PoweredUpHubBatteryTray:
             center=((x_lo + x_hi) / 2.0, (self.WALL_Y_LO + self.WALL_Y_HI) / 2.0, z_lo),
         )
 
-    def _build_floor(self) -> cq.Workplane:
+    def _build_floor(self) -> Solid:
         """Floor slab, underside flush with this class's own ``Z = 0``
         bottom rim (no standoff -- see the class docstring), spanning the
         same Y reach as the walls (nothing bounds Y at either end -- see
@@ -822,7 +824,7 @@ class PoweredUpHubBatteryTray:
         are what it overlaps (occupied space we own), not Housing's.
         """
         seam_overlap = 0.050
-        return rounded_box(
+        return rounded_box_b123d(
             width=2 * (self.WALL_INNER_X + seam_overlap),
             depth=self.WALL_Y_HI - self.WALL_Y_LO,
             height=self.FLOOR_THICKNESS,
@@ -830,7 +832,7 @@ class PoweredUpHubBatteryTray:
             center=(0.0, (self.WALL_Y_LO + self.WALL_Y_HI) / 2.0, 0.0),
         )
 
-    def _build_line_reliefs(self) -> cq.Workplane:
+    def _build_line_reliefs(self) -> Solid:
         """Underside pockets clearing the Cover's two raised locating lines
         (round 70).
 
@@ -925,7 +927,7 @@ class PoweredUpHubBatteryTray:
             outboard = y_lo < 0.0
             p_lo = (y_lo - overcut) if outboard else (y_lo - c)
             p_hi = (y_hi + c) if outboard else (y_hi + overcut)
-            pocket = rounded_box(
+            pocket = rounded_box_b123d(
                 width=4 * self.WALL_OUTER_X,      # clear across, waste in X
                 depth=p_hi - p_lo,
                 height=depth + overcut,
@@ -937,7 +939,7 @@ class PoweredUpHubBatteryTray:
         assert pockets is not None, "no line reliefs built"
         return pockets
 
-    def _build_hook_notches(self) -> cq.Workplane:
+    def _build_hook_notches(self) -> Solid:
         """Clear the Cover's two latch fingers where they stand proud of the
         plate edge (round 70).
 
@@ -1012,7 +1014,7 @@ class PoweredUpHubBatteryTray:
         for y_lo, y_hi_end in ends:
             for sign in (-1.0, 1.0):
                 lo, hi = sorted((sign * x_lo, sign * x_hi))
-                notch = rounded_box(
+                notch = rounded_box_b123d(
                     width=hi - lo,
                     depth=y_hi_end - y_lo,
                     height=self.WALL_Z_HI + 2 * overcut,
@@ -1022,7 +1024,7 @@ class PoweredUpHubBatteryTray:
                 notches = notch if notches is None else notches.union(notch)
         return notches
 
-    def _build_strap_channel(self) -> cq.Workplane:
+    def _build_strap_channel(self) -> Solid:
         """The strap corridor: ONE opening cut clear through the floor,
         ``STRAP_WIDTH`` wide in Y and running in X from one strap slot to
         the other (the sketch's centre band -- "completely cut ... so the
@@ -1041,7 +1043,7 @@ class PoweredUpHubBatteryTray:
         Both Z faces are therefore waste-side and take an overcut.
         """
         overcut = 1.0
-        return rounded_box(
+        return rounded_box_b123d(
             width=2 * (self.STRAP_HOLDER_X + self._strap_slot_x / 2.0),
             depth=self.STRAP_WIDTH,
             height=self.FLOOR_THICKNESS + 2 * overcut,
@@ -1049,7 +1051,7 @@ class PoweredUpHubBatteryTray:
             center=(0.0, self.STRAP_Y_CENTER, -overcut),
         )
 
-    def _build_cap_rebate(self) -> cq.Workplane:
+    def _build_cap_rebate(self) -> Solid:
         """The shallow underside rebate the cap plate glues into (the
         sketch's hatched flanks -- "make the blue shadowed area thinner").
 
@@ -1081,7 +1083,7 @@ class PoweredUpHubBatteryTray:
           ``test_cap_rebate_stays_clear_of_the_side_walls``.
         """
         overcut = 1.0
-        return rounded_box(
+        return rounded_box_b123d(
             width=2 * self._cap_x_half,
             depth=2 * self.STRAP_CAP_Y_HALF,
             height=self.STRAP_CAP_THICKNESS + overcut,
@@ -1089,7 +1091,7 @@ class PoweredUpHubBatteryTray:
             center=(0.0, self.STRAP_Y_CENTER, self.STRAP_CAP_Z),
         )
 
-    def _build_extraction_tab(self, side: int) -> cq.Workplane:
+    def _build_extraction_tab(self, side: int) -> Solid:
         """One side extraction tab: pad + raised 3-edge border + two grip
         ribs -- ported from
         :meth:`~vibe_cading.lego_adapters.poweredup_hub.cover.PoweredUpHubCover._build_side_handle`,
@@ -1098,6 +1100,7 @@ class PoweredUpHubBatteryTray:
         builder directly, since Cover's version is expressed in world Z
         and this class's own frame differs by the fixed seat offset.
         """
+        bd = require_build123d("PoweredUpHubBatteryTray")
         cz, ly = self.TAB_ROUND_CZ, self.TAB_LEDGE_Y_HALF
         yc = self.TAB_Y_CENTER
 
@@ -1123,40 +1126,52 @@ class PoweredUpHubBatteryTray:
                 "the arc is some other circle and the tab silently changes size"
             )
 
-        def _outline(x_at: float, inset: float) -> cq.Workplane:
+        def _extrude_outline(x_at: float, inset: float, dist: float) -> Solid:
             yh = self.TAB_PAD_Y_HALF - inset
             r = self.TAB_ROUND_R - inset
             zhi = self.TAB_PAD_Z_HI - inset
             d = r * 0.7071
-            return (
-                cq.Workplane("YZ")
-                .transformed(offset=cq.Vector(0.0, 0.0, side * x_at))
-                .moveTo(yc - yh, 0.0)
-                .lineTo(yc - yh, cz)
-                .threePointArc((yc - ly - d, cz + d), (yc - ly, zhi))
-                .lineTo(yc + ly, zhi)
-                .threePointArc((yc + ly + d, cz + d), (yc + yh, cz))
-                .lineTo(yc + yh, 0.0)
-                .close()
+            x0 = side * x_at
+            p0 = (x0, yc - yh, 0.0)
+            p1 = (x0, yc - yh, cz)
+            p2 = (x0, yc - ly, zhi)
+            p3 = (x0, yc + ly, zhi)
+            p4 = (x0, yc + yh, cz)
+            p5 = (x0, yc + yh, 0.0)
+            edges = [
+                bd.Line(p0, p1),
+                bd.ThreePointArc(p1, (x0, yc - ly - d, cz + d), p2),
+                bd.Line(p2, p3),
+                bd.ThreePointArc(p3, (x0, yc + ly + d, cz + d), p4),
+                bd.Line(p4, p5),
+                bd.Line(p5, p0),
+            ]
+            return Solid.from_native(
+                bd.extrude(
+                    bd.Face(bd.Wire(edges)),
+                    amount=dist,
+                    dir=(float(side), 0.0, 0.0),
+                )
             )
 
-        pad = _outline(self.TAB_ROOT_X, 0.0).extrude(
-            side * (self.TAB_PAD_X - self.TAB_ROOT_X)
-        )
+        pad = _extrude_outline(self.TAB_ROOT_X, 0.0, self.TAB_PAD_X - self.TAB_ROOT_X)
 
         oc = 1.0
         frame_depth = self.TAB_LEDGE_X - self.TAB_PAD_X
-        frame = _outline(self.TAB_PAD_X, 0.0).extrude(side * frame_depth)
+        frame = _extrude_outline(self.TAB_PAD_X, 0.0, frame_depth)
         frame = frame.cut(
-            _outline(self.TAB_PAD_X - oc, self.TAB_FRAME_WIDTH)
-            .extrude(side * (frame_depth + 2 * oc))
+            _extrude_outline(
+                self.TAB_PAD_X - oc,
+                self.TAB_FRAME_WIDTH,
+                frame_depth + 2 * oc,
+            )
         )
         tab = pad.union(frame)
 
         def _band(x_face, y_half, z_lo, z_hi):
             x_lo = min(side * self.TAB_PAD_X, side * x_face)
             x_hi = max(side * self.TAB_PAD_X, side * x_face)
-            return rounded_box(
+            return rounded_box_b123d(
                 width=x_hi - x_lo,
                 depth=2 * y_half,
                 height=z_hi - z_lo,

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import math
 
-import cadquery as cq
+from vibe_cading.geometry import Solid
 
 
 # ── Spring constants ──────────────────────────────────────────────────────────
@@ -36,7 +36,7 @@ CAM_STEPS: int     = 72     # wedge count for ramp approximation (5° each)
 # ── Sinusoidal cam helper ─────────────────────────────────────────────────────
 
 def cut_sinusoidal_cam(
-    part: cq.Workplane,
+    part: Solid,
     face_z: float,
     r_inner: float,
     r_outer: float,
@@ -45,7 +45,7 @@ def cut_sinusoidal_cam(
     phase: float = 0.0,
     cut_upward: bool = True,
     profile: str = "sinusoidal",
-) -> cq.Workplane:
+) -> Solid:
     """Carve a two-peak sinusoidal annular ramp into *part*.
 
     The ramp surface height at angle θ is::
@@ -68,7 +68,7 @@ def cut_sinusoidal_cam(
     Algorithm
     ---------
     A BSpline surface is fit through a 2-D grid of (r, θ) → (x, y, z)
-    points using ``cq.Face.makeSplineApprox``.  The surface is then
+    points using OCCT ``GeomAPI_PointsToBSplineSurface``.  The surface is then
     extruded into a solid prism via ``BRepPrimAPI_MakePrism`` and
     boolean-cut from the part.  This yields a mathematically smooth (C2)
     cam surface with a single boolean operation — no stair-stepping or
@@ -76,7 +76,7 @@ def cut_sinusoidal_cam(
 
     Parameters
     ----------
-    part : cq.Workplane
+    part : Solid
         The target solid to cut.
     face_z : float
         Z height of the flat reference face (top of cylinder for crown,
@@ -96,8 +96,12 @@ def cut_sinusoidal_cam(
     profile : str
         "sinusoidal" (default) or "v-shape" (sharp peaks/troughs triangle wave).
     """
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace
     from OCP.BRepPrimAPI import BRepPrimAPI_MakePrism
-    from OCP.gp import gp_Vec
+    from OCP.GeomAPI import GeomAPI_PointsToBSplineSurface
+    from OCP.Precision import Precision
+    from OCP.TColgp import TColgp_Array2OfPnt
+    from OCP.gp import gp_Pnt, gp_Vec
 
     overcut = 0.3   # extend BSpline past cylinder walls (mm)
     n_r = 5         # radial point rows (sufficient for flat annular zone)
@@ -107,9 +111,8 @@ def cut_sinusoidal_cam(
     r_ext_outer = r_outer + overcut
 
     # Build 2-D point grid for the sinusoidal surface
-    pts: list[list[cq.Vector]] = []
+    pts_arr = TColgp_Array2OfPnt(1, n_r, 1, n_theta)
     for i_r in range(n_r):
-        row: list[cq.Vector] = []
         r = r_ext_inner + (r_ext_outer - r_ext_inner) * i_r / (n_r - 1)
         for i_theta in range(n_theta):
             theta = 2.0 * math.pi * i_theta / (n_theta - 1)
@@ -118,7 +121,7 @@ def cut_sinusoidal_cam(
                 # Fourier series approximation of a triangle wave (first 3 terms)
                 # Gives straight steep sides but smooth C2 transitions at peaks/troughs
                 # preventing OCCT BSpline overshoots/ringing and Z-fighting artifacts.
-                val = math.cos(x) + (1.0/9.0)*math.cos(3*x) + (1.0/25.0)*math.cos(5*x)
+                val = math.cos(x) + (1.0 / 9.0) * math.cos(3 * x) + (1.0 / 25.0) * math.cos(5 * x)
                 peak = 1.15111
                 val = val / peak
                 # shift to [0, 1] and scale by cam_lift
@@ -139,27 +142,32 @@ def cut_sinusoidal_cam(
                 else:
                     f = 0.5 - (t - 0.5) / (1.0 - b)
                 depth = cam_lift * f
-            else: # sinusoidal
+            else:  # sinusoidal
                 depth = (cam_lift / 2.0) * (1.0 + math.cos(x))
             z = face_z - depth
-            row.append(cq.Vector(
-                r * math.cos(theta),
-                r * math.sin(theta),
-                z,
-            ))
-        pts.append(row)
+            pts_arr.SetValue(
+                i_r + 1,
+                i_theta + 1,
+                gp_Pnt(r * math.cos(theta), r * math.sin(theta), z),
+            )
 
-    sin_face = cq.Face.makeSplineApprox(pts, tol=0.001)
+    spline_builder = GeomAPI_PointsToBSplineSurface(
+        pts_arr, DegMin=1, DegMax=3, Tol3D=0.001
+    )
+    if not spline_builder.IsDone():
+        raise ValueError("B-spline approximation failed")
+    sin_face = BRepBuilderAPI_MakeFace(
+        spline_builder.Surface(), Precision.Confusion_s()
+    ).Face()
 
     # Extrude the BSpline face into a solid prism (the boolean cutter).
     # Direction: +Z removes material above the surface (crown),
     #            −Z removes material below the surface (body valleys).
     extrude_h = cam_lift + 1.0  # extend well past the body
     direction = gp_Vec(0, 0, extrude_h if cut_upward else -extrude_h)
-    prism = BRepPrimAPI_MakePrism(sin_face.wrapped, direction)
+    prism = BRepPrimAPI_MakePrism(sin_face, direction)
     prism.Build()
     if not prism.IsDone():
         raise RuntimeError("BRepPrimAPI_MakePrism failed for sinusoidal cam cutter")
 
-    cutter = cq.Solid(prism.Shape())
-    return part.cut(cq.Workplane("XY").add(cutter))
+    return part.cut(Solid(prism.Shape()))

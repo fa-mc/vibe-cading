@@ -28,8 +28,7 @@ from __future__ import annotations
 
 import math
 
-import cadquery as cq
-
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.mechanical.inserts import HeatSetInsert
 from vibe_cading.print_settings import ProfileSpec, resolve_profile
@@ -131,11 +130,14 @@ class HexInsertHub:
     # ── Build ───────────────────────────────────────────────────────────
 
     def _build(self) -> Solid:
+        bd = require_build123d("HexInsertHub")
+
         # ── 1. Hexagonal prism (Z = 0 -> thickness) ─────────────────────
-        part = (
-            cq.Workplane("XY")
-            .polygon(6, self._hex_circumdia)
-            .extrude(self.thickness)
+        hex_wire = bd.RegularPolygon(
+            radius=self._hex_circumdia / 2.0, side_count=6, rotation=0.0
+        ).wire()
+        part = Solid.from_native(
+            bd.extrude(bd.Face(hex_wire), amount=self.thickness, dir=(0, 0, 1))
         )
 
         # ── 2. Heat-set-insert pocket, opening at the top (outward) face ─
@@ -148,8 +150,7 @@ class HexInsertHub:
             top_diameter=self.insert_diameter,
             bot_diameter=self.insert_diameter,
             depth=self.insert_length,
-        ).to_cutter().to_cadquery()
-        pocket = pocket.translate((0, 0, self.thickness))
+        ).to_cutter().translate((0.0, 0.0, self.thickness))
         part = part.cut(pocket)
 
         # ── 3. Chamfer all sharp hex edges ──────────────────────────────
@@ -158,17 +159,32 @@ class HexInsertHub:
         # collet's OD footprint (~4.85 mm radius) once fused, so the bottom
         # chamfer does not interact with the internal join.
         if self.hex_chamfer > 0:
-            part = part.edges("|Z").chamfer(self.hex_chamfer)
-            part = (
-                part
-                .edges("<Z").chamfer(self.hex_chamfer)
-                .edges(">Z").chamfer(self.hex_chamfer)
-            )
+            s = bd.Solid(part.to_ocp())
+            vert_edges = s.edges().filter_by(bd.Axis.Z)
+            if vert_edges:
+                s = s.chamfer(self.hex_chamfer, None, vert_edges)
+            z_lo = s.bounding_box().min.Z
+            bot_edges = [
+                e for e in s.edges()
+                if abs(e.bounding_box().min.Z - z_lo) < 1e-5
+                and abs(e.bounding_box().max.Z - z_lo) < 1e-5
+            ]
+            if bot_edges:
+                s = s.chamfer(self.hex_chamfer, None, bot_edges)
+            z_hi = s.bounding_box().max.Z
+            top_edges = [
+                e for e in s.edges()
+                if abs(e.bounding_box().min.Z - z_hi) < 1e-5
+                and abs(e.bounding_box().max.Z - z_hi) < 1e-5
+            ]
+            if top_edges:
+                s = s.chamfer(self.hex_chamfer, None, top_edges)
+            part = Solid.from_native(s)
 
-        assert len(part.solids().vals()) == 1, (
+        assert part.solid_count == 1, (
             "HexInsertHub: expected a single contiguous solid."
         )
-        return Solid.from_native(part)
+        return part
 
     @property
     def solid(self) -> Solid:

@@ -23,7 +23,7 @@ first one was reverted:
 
 from __future__ import annotations
 
-from vibe_cading.cq_utils import rounded_box
+from vibe_cading._b123d_utils import rounded_box_b123d
 from vibe_cading.geometry import Solid
 from vibe_cading.lego_adapters.poweredup_hub.battery_tray import (
     PoweredUpHubBatteryTray,
@@ -158,17 +158,17 @@ class PoweredUpHubBatteryTrayCap:
         return self._thickness
 
     def _build(self) -> Solid:
-        part = rounded_box(
+        part = rounded_box_b123d(
             width=2 * self._x_half,
             depth=2 * self._y_half,
             height=self._thickness,
             corner_r=0.0,
             center=(0.0, 0.0, 0.0),
         )
-        assert len(part.solids().vals()) == 1, (
+        assert part.solid_count == 1, (
             "Expected single solid, got multiple pieces"
         )
-        return Solid.from_native(part)
+        return part
 
     @property
     def solid(self) -> Solid:

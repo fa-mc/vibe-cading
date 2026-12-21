@@ -54,15 +54,17 @@ from __future__ import annotations
 
 import math
 
-import cadquery as cq
-
+from vibe_cading._b123d_utils import require_build123d, rounded_box_b123d
 from vibe_cading.geometry import Solid
 from vibe_cading.lego.constants import PIN_HOLE_DIAMETER, STUD_PITCH
 from vibe_cading.lego.cutters.technic_axle_hole import TechnicAxleHole
-from vibe_cading.lego.cutters.technic_pin_hole import TechnicPinHole
+from vibe_cading.lego.cutters.technic_pin_hole import (
+    TECHNIC_PIN_CB_DEPTH,
+    TECHNIC_PIN_CB_DIAMETER,
+    TechnicPinHole,
+)
 from vibe_cading.lego_adapters.servos.shaft import Shaft
 from vibe_cading.rc.servo.sg90 import Sg90Servo
-from vibe_cading.cq_utils import rounded_box, cut_at_positions, cylinder
 from vibe_cading.lego_adapters._wall_helpers import orient_to_neg_x, orient_to_pos_x
 from vibe_cading.mechanical.holes import CounterboreHole
 from vibe_cading.print_settings import ToleranceProfile, FitGrade
@@ -87,7 +89,7 @@ def _build_countersunk_screw_cutter(
     cs_r: float,
     cs_depth: float,
     center: tuple[float, float, float],
-) -> cq.Workplane:
+) -> Solid:
     """Build a +Z-oriented BLIND countersunk-screw cutter at *center*.
 
     Adapter producing the same geometry the legacy
@@ -96,6 +98,7 @@ def _build_countersunk_screw_cutter(
     overshoot past the blind end).  See the matching adapter in
     ``servo_mount.py`` for the full rationale on the bounding-box clip.
     """
+    bd = require_build123d("ServoCase")
     desired_angle = 2.0 * math.degrees(math.atan((cs_r - bore_r) / cs_depth))
     raw_cutter = CounterboreHole(
         shaft_diameter=bore_r * 2.0,
@@ -105,17 +108,17 @@ def _build_countersunk_screw_cutter(
         head_type="cone",
         head_angle=desired_angle,
         profile=_ZERO_TOL,
-    ).to_cutter().to_cadquery()
-    cutter = raw_cutter.mirror("XY").translate(center)
+    ).to_cutter()
+    cutter = Solid.from_native(
+        bd.mirror(bd.Solid(raw_cutter.to_ocp()), about=bd.Plane.XY)
+    ).translate(center)
 
     cx, cy, cz = center
     box_side = max(cs_r, bore_r) * 4.0
     z_lo = cz - 0.01
     z_hi = cz + bore_depth
-    bound = (
-        cq.Workplane("XY", origin=(cx, cy, z_lo))
-        .rect(box_side, box_side)
-        .extrude(z_hi - z_lo)
+    bound = rounded_box_b123d(
+        box_side, box_side, z_hi - z_lo, 0.0, center=(cx, cy, z_lo)
     )
     return cutter.intersect(bound)
 
@@ -263,20 +266,23 @@ class ServoCase:
         part = self._cut_pin_holes(part)
         part = self._cut_bottom_screw(part)
         part = self._cut_top_holes(part)
-        return Solid.from_native(part)
+        return part
 
     # ── 1. Outer shell ───────────────────────────────────────────────────────
 
-    def _outer_shell(self) -> cq.Workplane:
+    def _outer_shell(self) -> Solid:
         """Rounded-corner box: 24 × 24 mm, corner R = 4 mm, closed top."""
-        return rounded_box(
-            self.outer_size, self.outer_size, self.total_height,
-            self.corner_r, center=(0, self.servo_center_y, 0),
+        return rounded_box_b123d(
+            self.outer_size,
+            self.outer_size,
+            self.total_height,
+            self.corner_r,
+            center=(0.0, self.servo_center_y, 0.0),
         )
 
     # ── 2. Open-bottom servo cavity ──────────────────────────────────────────
 
-    def _cut_servo_cavity(self, part: cq.Workplane) -> cq.Workplane:
+    def _cut_servo_cavity(self, part: Solid) -> Solid:
         """Use the SG90 reference model to precisely cut the main cavity.
 
         This inherently cuts the correct footprint, offset, and collar/gear boss voids.
@@ -290,19 +296,15 @@ class ServoCase:
         # Default ``Sg90Servo`` is constructed with ``cutter_clearance=0.2``
         # (the historical default); the new ``to_cutter(profile=None)``
         # signature reads that clearance off ``self.cutter_clearance``.
-        servo_cutter = (
-            servo_ref.to_cutter()
-            .to_cadquery()
-            .translate((0, self.servo_center_y, z_shift))
-        )
+        servo_cutter = servo_ref.to_cutter().translate((0.0, self.servo_center_y, z_shift))
         return part.cut(servo_cutter)
 
     # ── 3. LEGO-style pin and axle holes through X side walls ───────────────
 
-    def _cut_pin_holes(self, part: cq.Workplane) -> cq.Workplane:
+    def _cut_pin_holes(self, part: Solid) -> Solid:
         """Three standard Technic pin holes per X side, each 1 stud deep."""
-        from vibe_cading.cq_utils import cylinder
-        from vibe_cading.lego.cutters.technic_pin_hole import TECHNIC_PIN_CB_DIAMETER, TECHNIC_PIN_CB_DEPTH
+        bd = require_build123d("ServoCase")
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
 
         h = self._half   # 12.0
         hz = self.pin_hole_z
@@ -311,20 +313,27 @@ class ServoCase:
         # The standard TechnicPinHole has counterbores on both ends, which would pierce
         # and scar the inner servo cavity walls because it intersects the collar space.
         # Profile-awareness inherited from TechnicPinHole.__init__ default fit="slip".
-        base_bore = TechnicPinHole(depth=STUD_PITCH, counterbore_depth=0.0).solid.to_cadquery()
-        cb_bottom = cylinder(TECHNIC_PIN_CB_DIAMETER / 2, TECHNIC_PIN_CB_DEPTH, center=(0, 0, 0))
+        base_bore = TechnicPinHole(depth=STUD_PITCH, counterbore_depth=0.0).solid
+        cb_bottom = Solid.from_native(
+            bd.Cylinder(
+                radius=TECHNIC_PIN_CB_DIAMETER / 2.0,
+                height=TECHNIC_PIN_CB_DEPTH,
+                align=align_min,
+            )
+        )
         cutter = base_bore.union(cb_bottom)
 
-        positions = [(0, y) for y in self.pin_hole_ys]
-        for x, y in positions:
+        for y in self.pin_hole_ys:
             part = part.cut(orient_to_neg_x(cutter, -h, y, hz))
-            part = part.cut(orient_to_pos_x(cutter,  h, y, hz))
+            part = part.cut(orient_to_pos_x(cutter, h, y, hz))
         return part
 
     # ── 4. Shaft bore + boss clearance ───────────────────────────────────────────
 
-    def _cut_shaft_hole(self, part: cq.Workplane) -> cq.Workplane:
+    def _cut_shaft_hole(self, part: Solid) -> Solid:
         """Cut clearance void for the servo saver spring + shaft."""
+        bd = require_build123d("ServoCase")
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         cy = self.servo_center_y
 
         # The spring max compressed height reaches Z=20.5 absolute.
@@ -332,45 +341,53 @@ class ServoCase:
         spring_r = Shaft.OUTER_R + 0.15
 
         # We start the cut down inside the servo cavity (Z=8.0) and push up to the 20.5mm ceiling.
-        spring_clearance = cylinder(spring_r, 20.5 - 8.0, center=(0, cy, 8.0))
+        spring_clearance = Solid.from_native(
+            bd.Pos(0.0, cy, 8.0)
+            * bd.Cylinder(radius=spring_r, height=20.5 - 8.0, align=align_min)
+        )
         part = part.cut(spring_clearance)
 
         # Ceiling clearance bore for the rigid shaft / lego axle
         # to poke out through the top (Z = 20.4 to Z = 21.3)
         # Shaft top core radius is 3.4. Clearance 0.15 -> 3.55.
-        ceiling_clearance = cylinder(3.55, 21.3 - 20.4, center=(0, cy, 20.4))
+        ceiling_clearance = Solid.from_native(
+            bd.Pos(0.0, cy, 20.4)
+            * bd.Cylinder(radius=3.55, height=21.3 - 20.4, align=align_min)
+        )
         return part.cut(ceiling_clearance)
 
     # ── 5b. Bottom screw hole ─────────────────────────────────────────────────
 
-    def _cut_bottom_screw(self, part: cq.Workplane) -> cq.Workplane:
+    def _cut_bottom_screw(self, part: Solid) -> Solid:
         """Countersunk Ø 1.6 mm screw hole in the solid bottom face (≈ 46° head)."""
         cutter = _build_countersunk_screw_cutter(
             bore_r=self.BOTTOM_SCREW_R,
             bore_depth=self.BOTTOM_SCREW_DEPTH,
             cs_r=self.BOTTOM_SCREW_CS_R,
             cs_depth=self.BOTTOM_SCREW_CS_DEPTH,
-            center=(0, self.BOTTOM_SCREW_Y, 0),
+            center=(0.0, self.BOTTOM_SCREW_Y, 0.0),
         )
         return part.cut(cutter)
 
     # ── 6. Cut top plate Technic holes ───────────────────────────────────────
 
-    def _cut_top_holes(self, part: cq.Workplane) -> cq.Workplane:
+    def _cut_top_holes(self, part: Solid) -> Solid:
         """4 pin holes at LEGO-grid corners + 4 axle holes at mid-edges, top face."""
         z0 = self.top_plate_z
         depth = self.total_height - z0
 
-        pin_cutter = TechnicPinHole.standard(depth=depth).solid.to_cadquery()
-        axle_cutter = TechnicAxleHole(depth=depth).solid.to_cadquery()
+        pin_cutter = TechnicPinHole.standard(depth=depth).solid
+        axle_cutter = TechnicAxleHole(depth=depth).solid
 
         axle_positions = [
-            (0.0,  2.4), (0.0, -13.6),
+            (0.0, 2.4), (0.0, -13.6),
             (-8.0, -5.6), (8.0, -5.6),
         ]
 
-        part = cut_at_positions(part, pin_cutter,  self.top_pin_positions, z_offset=z0)
-        part = cut_at_positions(part, axle_cutter, axle_positions,              z_offset=z0)
+        for x, y in self.top_pin_positions:
+            part = part.cut(pin_cutter.translate((x, y, z0)))
+        for x, y in axle_positions:
+            part = part.cut(axle_cutter.translate((x, y, z0)))
         return part
 
     @property

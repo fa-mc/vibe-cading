@@ -23,12 +23,8 @@ in ``test_poweredup_hub_housing.py`` remains the one source of truth for
 that question, unmodified.
 """
 
-import cadquery as cq
-
-from vibe_cading.cq_utils import rounded_box
-from vibe_cading.geometry import Solid
 from vibe_cading.print_settings import get_profile
-from tests._geom_probe import SolidProbe
+from tests._geom_probe import SolidProbe, box_solid, is_valid_solid
 from vibe_cading.lego_adapters.poweredup_hub.battery_tray import (
     PoweredUpHubBatteryTray,
 )
@@ -44,7 +40,7 @@ def test_single_solid(poweredup_tray):
     """
     solids = poweredup_tray.solid.solids()
     assert len(solids) == 1, f"expected one contiguous tray, got {len(solids)}"
-    assert solids[0].to_cadquery().val().isValid()
+    assert is_valid_solid(solids[0])
 
 
 def test_strap_corridor_is_cut_clear_through_the_floor(poweredup_tray_fdm):
@@ -61,11 +57,9 @@ def test_strap_corridor_is_cut_clear_through_the_floor(poweredup_tray_fdm):
     tray = poweredup_tray_fdm.solid
     z_mid = (T.STRAP_CAP_THICKNESS + T.FLOOR_THICKNESS) / 2.0
 
-    control = Solid.from_native(
-        rounded_box(
-            width=2.0, depth=2.0, height=0.4, corner_r=0.0,
-            center=(0.0, T.STRAP_CAP_Y_HALF + 3.0, z_mid),
-        )
+    control = box_solid(
+        width=2.0, depth=2.0, height=0.4,
+        center=(0.0, T.STRAP_CAP_Y_HALF + 3.0, z_mid),
     )
     assert tray.intersect(control).solids(), (
         "positive control failed: no floor material outboard of the corridor"
@@ -75,11 +69,9 @@ def test_strap_corridor_is_cut_clear_through_the_floor(poweredup_tray_fdm):
     # channel height and the full floor height (it is cut CLEAR through).
     for x in (0.0, T.STRAP_HOLDER_X - 2.0, -(T.STRAP_HOLDER_X - 2.0)):
         for z in (z_mid, T.FLOOR_THICKNESS - 0.2):
-            probe = Solid.from_native(
-                rounded_box(
-                    width=1.0, depth=T.STRAP_WIDTH - 1.0, height=0.1, corner_r=0.0,
-                    center=(x, 0.0, z),
-                )
+            probe = box_solid(
+                width=1.0, depth=T.STRAP_WIDTH - 1.0, height=0.1,
+                center=(x, 0.0, z),
             )
             assert not tray.intersect(probe).solids(), (
                 f"corridor is blocked at x={x}, z={z}"
@@ -100,12 +92,10 @@ def test_strap_corridor_ends_outboard_of_the_pack(poweredup_tray_fdm):
     pack_x_half = 32.0 / 2.0
 
     bb = tray.intersect(
-        Solid.from_native(
-            rounded_box(
-                width=2 * T.WALL_INNER_X, depth=T.STRAP_WIDTH - 1.0,
-                height=0.2, corner_r=0.0,
-                center=(0.0, 0.0, T.FLOOR_THICKNESS - 0.2),
-            )
+        box_solid(
+            width=2 * T.WALL_INNER_X, depth=T.STRAP_WIDTH - 1.0,
+            height=0.2,
+            center=(0.0, 0.0, T.FLOOR_THICKNESS - 0.2),
         )
     )
     # Slicing the floor along the corridor's own Y band leaves only the
@@ -132,11 +122,9 @@ def test_floor_is_flush_with_the_bottom_rim(poweredup_tray_fdm):
     tray = poweredup_tray_fdm.solid
     y_outboard = T.STRAP_CAP_Y_HALF + 3.0
 
-    at_the_rim = Solid.from_native(
-        rounded_box(
-            width=2.0, depth=2.0, height=0.1, corner_r=0.0,
-            center=(0.0, y_outboard, 0.0),
-        )
+    at_the_rim = box_solid(
+        width=2.0, depth=2.0, height=0.1,
+        center=(0.0, y_outboard, 0.0),
     )
     assert tray.intersect(at_the_rim).solids(), (
         "the floor does not reach the Z = 0 bottom rim -- a standoff is back"
@@ -156,20 +144,16 @@ def test_cap_rebate_thins_the_floor_flanks_without_holing_them(poweredup_tray_fd
     tray = poweredup_tray_fdm.solid
     y_flank = (T.STRAP_WIDTH / 2.0 + T.STRAP_CAP_Y_HALF) / 2.0
 
-    above = Solid.from_native(
-        rounded_box(
-            width=2.0, depth=2.0, height=0.1, corner_r=0.0,
-            center=(0.0, y_flank, (T.STRAP_CAP_Z + T.FLOOR_THICKNESS) / 2.0),
-        )
+    above = box_solid(
+        width=2.0, depth=2.0, height=0.1,
+        center=(0.0, y_flank, (T.STRAP_CAP_Z + T.FLOOR_THICKNESS) / 2.0),
     )
     assert not tray.intersect(above).solids(), (
         "the cap rebate is missing -- the cap would stand proud of the floor"
     )
-    below = Solid.from_native(
-        rounded_box(
-            width=2.0, depth=2.0, height=0.1, corner_r=0.0,
-            center=(0.0, y_flank, T.STRAP_CAP_Z / 2.0),
-        )
+    below = box_solid(
+        width=2.0, depth=2.0, height=0.1,
+        center=(0.0, y_flank, T.STRAP_CAP_Z / 2.0),
     )
     assert tray.intersect(below).solids(), (
         "the rebate cut clear through the flank -- it is a blind pocket, and "
@@ -195,11 +179,9 @@ def test_the_rebate_opens_upward_so_nothing_bridges(poweredup_tray_fdm):
     tray = poweredup_tray_fdm.solid
     y_flank = (T.STRAP_WIDTH / 2.0 + T.STRAP_CAP_Y_HALF) / 2.0
 
-    column = Solid.from_native(
-        rounded_box(
-            width=1.0, depth=1.0, height=T.STRAP_CAP_Z, corner_r=0.0,
-            center=(0.0, y_flank, 0.0),
-        )
+    column = box_solid(
+        width=1.0, depth=1.0, height=T.STRAP_CAP_Z,
+        center=(0.0, y_flank, 0.0),
     )
     solids = tray.intersect(column).solids()
     assert solids, "positive control failed: nothing under the rebate at all"
@@ -228,11 +210,9 @@ def test_cap_rebate_stays_clear_of_the_side_walls(poweredup_tray_fdm):
 
     tray = poweredup_tray_fdm.solid
     section = tray.intersect(
-        Solid.from_native(
-            rounded_box(
-                width=2 * T.WALL_OUTER_X, depth=2.0, height=0.1, corner_r=0.0,
-                center=(0.0, y_half - 1.0, T.STRAP_CAP_Z + T.STRAP_CAP_THICKNESS / 2.0),
-            )
+        box_solid(
+            width=2 * T.WALL_OUTER_X, depth=2.0, height=0.1,
+            center=(0.0, y_half - 1.0, T.STRAP_CAP_Z + T.STRAP_CAP_THICKNESS / 2.0),
         )
     )
     widths = [
@@ -254,11 +234,9 @@ def test_open_at_both_ends(poweredup_tray):
     """
     T = PoweredUpHubBatteryTray
     tray = poweredup_tray.solid
-    probe = Solid.from_native(
-        rounded_box(
-            width=2 * T.WALL_OUTER_X + 4.0, depth=0.5, height=30.0,
-            corner_r=0.0, center=(-T.WALL_OUTER_X - 2.0, 0.0, -1.0),
-        )
+    probe = box_solid(
+        width=2 * T.WALL_OUTER_X + 4.0, depth=0.5, height=30.0,
+        center=(-T.WALL_OUTER_X - 2.0, 0.0, -1.0),
     )
     for y_sign, label in ((-1, "latch (-Y)"), (1, "tongue (+Y)")):
         beyond = probe.translate((0.0, y_sign * (abs(T.WALL_Y_HI) + 1.0), 0.0))
@@ -275,10 +253,10 @@ def test_side_walls_span_the_open_length_and_carry_the_tab(poweredup_tray):
     tray = poweredup_tray.solid
     z = T.WALL_Z_HI / 2.0
     for x_sign in (1, -1):
-        slab = Solid.from_native(
-            cq.Workplane("XY").box(0.4, 0.4, 0.4).translate(
-                (x_sign * (T.WALL_OUTER_X - 0.4), T.WALL_Y_LO + 0.5, z)
-            )
+        slab = box_solid(
+            0.4, 0.4, 0.4,
+            center=(x_sign * (T.WALL_OUTER_X - 0.4), T.WALL_Y_LO + 0.5, z),
+            centered=(True, True, True),
         )
         assert tray.intersect(slab).solids(), (
             f"no wall material near Y = WALL_Y_LO on the {'X+' if x_sign > 0 else 'X-'} side"
@@ -295,7 +273,7 @@ def test_side_tab_is_built_at_reference_size(poweredup_tray):
     to the reference's measured figures so a future clearance change cannot
     quietly start shrinking the part again.
     """
-    bb = poweredup_tray._build_extraction_tab(+1).val().BoundingBox()
+    bb = poweredup_tray._build_extraction_tab(+1).bounding_box()
     # Round 71: the tab is no longer centred on Y = 0. Its length and its
     # centre both derive from the Cover's window sill (the Cover is ground
     # truth), so these are stated about TAB_Y_CENTER rather than about zero.
@@ -494,12 +472,12 @@ def test_the_floating_region_check_can_actually_see_one():
     must see the break. If this fails, the other test proves nothing.
     """
     T = PoweredUpHubBatteryTray
-    floor = rounded_box(
+    floor = box_solid(
         width=2 * T.WALL_INNER_X, depth=10.0, height=T.FLOOR_THICKNESS,
-        corner_r=0.0, center=(0.0, 0.0, 0.0),
+        center=(0.0, 0.0, 0.0),
     )
-    wall = rounded_box(
-        width=T.WALL_THICKNESS, depth=10.0, height=T.WALL_Z_HI, corner_r=0.0,
+    wall = box_solid(
+        width=T.WALL_THICKNESS, depth=10.0, height=T.WALL_Z_HI,
         center=(T.WALL_OUTER_X - T.WALL_THICKNESS / 2.0, 0.0, 0.0),
     )
     # ROUND 72 -- both probe X's were literals (25.575 and 26.8) keyed to the
@@ -522,11 +500,11 @@ def test_the_floating_region_check_can_actually_see_one():
         "the supported-wall probe must sit inside the wall's own section"
     )
 
-    band = rounded_box(                           # round 55's upper band
-        width=band_w, depth=10.0, height=6.0, corner_r=0.0,
+    band = box_solid(                             # round 55's upper band
+        width=band_w, depth=10.0, height=6.0,
         center=(band_x, 0.0, T.WALL_Z_HI),
     )
-    defect = Solid.from_native(floor.union(wall).union(band))
+    defect = floor.union(wall).union(band)
     z_hi = T.WALL_Z_HI + 8.0
 
     broken = _z_runs(defect, band_x, 0.0, z_hi)

@@ -45,6 +45,7 @@ axle-bore-related feature of its own at all.
 
 from __future__ import annotations
 
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.lego_adapters.axle_hex_hub.compression_collet import AxleCompressionCollet
 from vibe_cading.lego_adapters.axle_hex_hub.hex_insert_hub import HexInsertHub
@@ -172,25 +173,26 @@ class AxleHexHubAdapter:
     # ── Build ───────────────────────────────────────────────────────────
 
     def _build(self) -> Solid:
+        require_build123d("AxleHexHubAdapter")
         # HexInsertHub needs no translation -- its own local Z = 0 (bottom
         # face) already sits at the assembly's Z = 0.
-        hex_part = self.hex_hub.solid.to_cadquery()
+        hex_part = self.hex_hub.solid
 
         # AxleCompressionCollet is translated so its top (solid, joint-side)
         # face lands overlap_eps past global Z = 0, rather than exactly
         # coincident with it (design brief Assembly Datum).
-        collet_positioned = self.collet.solid.to_cadquery().translate(
-            (0, 0, -self.collet.height + self.overlap_eps)
+        collet_positioned = self.collet.solid.translate(
+            (0.0, 0.0, -self.collet.height + self.overlap_eps)
         )
 
         fused = hex_part.union(collet_positioned)
 
-        assert len(fused.solids().vals()) == 1, (
+        assert fused.solid_count == 1, (
             "AxleHexHubAdapter: expected a single fused solid -- the "
             ".union() between HexInsertHub and AxleCompressionCollet did "
             "not produce a single contiguous body. Check overlap_eps."
         )
-        return Solid.from_native(fused)
+        return fused
 
     @property
     def solid(self) -> Solid:

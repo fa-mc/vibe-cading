@@ -22,13 +22,78 @@ from __future__ import annotations
 import math
 from typing import Union
 
+from OCP.Bnd import Bnd_Box
+from OCP.BRepAlgoAPI import BRepAlgoAPI_Section
+from OCP.BRepBndLib import BRepBndLib
+from OCP.BRepCheck import BRepCheck_Analyzer
 from OCP.BRepClass3d import BRepClass3d_SolidClassifier
 from OCP.BRepIntCurveSurface import BRepIntCurveSurface_Inter
-from OCP.TopAbs import TopAbs_IN, TopAbs_ON, TopAbs_SOLID
+from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+from OCP.ShapeAnalysis import ShapeAnalysis_FreeBounds
+from OCP.TopAbs import TopAbs_EDGE, TopAbs_IN, TopAbs_ON, TopAbs_SOLID
 from OCP.TopExp import TopExp_Explorer
-from OCP.gp import gp_Dir, gp_Lin, gp_Pnt
+from OCP.TopTools import TopTools_HSequenceOfShape
+from OCP.gp import gp_Dir, gp_Lin, gp_Pln, gp_Pnt
 
 from vibe_cading.geometry import Solid
+from vibe_cading.geometry.bbox import BBox
+
+
+def is_valid_solid(solid: Solid) -> bool:
+    """Return True if *solid* passes OCCT ``BRepCheck_Analyzer`` validity."""
+    return bool(BRepCheck_Analyzer(solid.to_ocp()).IsValid())
+
+
+def box_solid(
+    width: float,
+    depth: float,
+    height: float,
+    *,
+    center: tuple[float, float, float] = (0.0, 0.0, 0.0),
+    centered: tuple[bool, bool, bool] = (True, True, False),
+) -> Solid:
+    """Build an axis-aligned box :class:`Solid` via pure OCP.
+
+    Default ``centered=(True, True, False)`` matches ``cq_utils.rounded_box(..., corner_r=0.0)``
+    (centred in X and Y, sitting on ``Z = center[2]`` extending to ``center[2] + height``).
+    Pass ``centered=(True, True, True)`` to match ``cq.Workplane("XY").box(w, d, h)``.
+    """
+    cx, cy, cz = float(center[0]), float(center[1]), float(center[2])
+    w, d, h = float(width), float(depth), float(height)
+    x0 = cx - w / 2.0 if centered[0] else cx
+    y0 = cy - d / 2.0 if centered[1] else cy
+    z0 = cz - h / 2.0 if centered[2] else cz
+    return Solid(BRepPrimAPI_MakeBox(gp_Pnt(x0, y0, z0), w, d, h).Shape())
+
+
+def section_wire_bboxes(solid: Solid, height: float) -> list[BBox]:
+    """Slice *solid* at horizontal plane ``Z = height`` and return exact wire BBoxes.
+
+    Pure-OCP equivalent of ``solid.to_cadquery().section(height=height).wires().vals()``
+    bounding boxes.
+    """
+    plane = gp_Pln(gp_Pnt(0.0, 0.0, float(height)), gp_Dir(0.0, 0.0, 1.0))
+    section = BRepAlgoAPI_Section(solid.to_ocp(), plane, False)
+    section.Approximation(True)
+    section.Build()
+    if not section.IsDone():
+        raise RuntimeError(f"BRepAlgoAPI_Section failed at height={height}")
+    edges = TopTools_HSequenceOfShape()
+    exp = TopExp_Explorer(section.Shape(), TopAbs_EDGE)
+    while exp.More():
+        edges.Append(exp.Current())
+        exp.Next()
+    if edges.Length() == 0:
+        return []
+    wires = TopTools_HSequenceOfShape()
+    ShapeAnalysis_FreeBounds.ConnectEdgesToWires_s(edges, 1e-6, False, wires)
+    result: list[BBox] = []
+    for idx in range(1, wires.Length() + 1):
+        box = Bnd_Box()
+        BRepBndLib.AddOptimal_s(wires.Value(idx), box, False, False)
+        xmin, ymin, zmin, xmax, ymax, zmax = box.Get()
+        result.append(BBox(xmin, ymin, zmin, xmax, ymax, zmax))
+    return result
 
 
 ShapeLike = Union[Solid, "SolidProbe"]

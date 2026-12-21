@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-import cadquery as cq
-
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.lego.cutters.technic_axle_hole import TechnicAxleHole
 
@@ -58,28 +57,33 @@ class TechnicAxleToBearingSleeve:
 
     def _build(self) -> Solid:
         """Construct the sleeve solid."""
+        bd = require_build123d("TechnicAxleToBearingSleeve")
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
+
         # 1. Retaining flange disc at the base
-        part = (
-            cq.Workplane("XY")
-            .circle(self.flange_od / 2)
-            .extrude(self.flange_thickness)
+        flange = Solid.from_native(
+            bd.Cylinder(
+                radius=self.flange_od / 2.0,
+                height=self.flange_thickness,
+                align=align_min,
+            )
         )
 
         # 2. Cylindrical sleeve body on top of the flange
-        part = (
-            part
-            .faces(">Z")
-            .workplane()
-            .circle(self.bearing_id / 2)
-            .extrude(self.length)
+        sleeve = Solid.from_native(
+            bd.Pos(0.0, 0.0, self.flange_thickness)
+            * bd.Cylinder(
+                radius=self.bearing_id / 2.0,
+                height=self.length,
+                align=align_min,
+            )
         )
+        part = flange.union(sleeve)
 
         # 3. Cut the cross-axle bore using TechnicAxleHole
         total_height = self.flange_thickness + self.length
         bore = TechnicAxleHole(depth=total_height)
-        part = part.cut(bore.solid.to_cadquery())
-
-        return Solid.from_native(part)
+        return part.cut(bore.solid)
 
     @property
     def solid(self) -> Solid:

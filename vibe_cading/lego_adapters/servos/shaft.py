@@ -19,8 +19,7 @@ No supports needed.
 
 from __future__ import annotations
 
-import cadquery as cq
-
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.lego_adapters.servos.cam_utils import SPRING_OD
 from vibe_cading.lego.cutters.technic_axle_hole import TechnicAxleHole
@@ -57,41 +56,44 @@ class Shaft:
         self._solid: Solid = self._build()
 
     def _build(self) -> Solid:
+        bd = require_build123d("Shaft")
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
+
         # Full solid main cylinder
-        part = (
-            cq.Workplane("XY")
-            .circle(self.outer_r)
-            .extrude(self.height)
+        part = Solid.from_native(
+            bd.Cylinder(radius=self.outer_r, height=self.height, align=align_min)
         )
 
         # Bottom spline socket
-        spline_socket = (
-            cq.Workplane("XY")
-            .transformed(offset=cq.Vector(0, 0, -0.1))
-            .circle(self.spline_bore_r)
-            .extrude(self.spline_socket_depth + 0.1)
+        spline_socket = Solid.from_native(
+            bd.Pos(0.0, 0.0, -0.1)
+            * bd.Cylinder(
+                radius=self.spline_bore_r,
+                height=self.spline_socket_depth + 0.1,
+                align=align_min,
+            )
         )
         part = part.cut(spline_socket)
 
         # Central screw clearance bore
-        screw_bore = (
-            cq.Workplane("XY")
-            .transformed(offset=cq.Vector(0, 0, -0.1))
-            .circle(self.shaft_bore_r)
-            .extrude(self.height + 0.2)
+        screw_bore = Solid.from_native(
+            bd.Pos(0.0, 0.0, -0.1)
+            * bd.Cylinder(
+                radius=self.shaft_bore_r,
+                height=self.height + 0.2,
+                align=align_min,
+            )
         )
         part = part.cut(screw_bore)
 
         # Top Lego cross-axle hole
         axle_hole = TechnicAxleHole(depth=self.axle_hole_depth)
         cutter = (
-            axle_hole.solid.to_cadquery()
-            .rotate((0, 0, 0), (0, 0, 1), 45)
-            .translate((0, 0, self.height - self.axle_hole_depth))
+            axle_hole.solid
+            .rotate("Z", 45.0)
+            .translate((0.0, 0.0, self.height - self.axle_hole_depth))
         )
-        part = part.cut(cutter)
-
-        return Solid.from_native(part)
+        return part.cut(cutter)
 
     @property
     def solid(self) -> Solid:
@@ -116,16 +118,20 @@ class Shaft:
         from a mount leaves a clean, hollow cylindrical bore. The cutter is
         extended slightly along Z to ensure clean boolean operations.
         """
+        bd = require_build123d("Shaft")
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         radial = (
             resolve_profile(profile).free.radial
             if clearance is None
             else float(clearance)
         )
         return Solid.from_native(
-            cq.Workplane("XY")
-            .transformed(offset=cq.Vector(0, 0, -0.1 - extend_down))
-            .circle(self.outer_r + radial)
-            .extrude(self.height + 0.2 + extend_up + extend_down)
+            bd.Pos(0.0, 0.0, -0.1 - extend_down)
+            * bd.Cylinder(
+                radius=self.outer_r + radial,
+                height=self.height + 0.2 + extend_up + extend_down,
+                align=align_min,
+            )
         )
 
     @classmethod
