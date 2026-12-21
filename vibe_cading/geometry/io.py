@@ -4,10 +4,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
+    from vibe_cading.design.intent import ManufacturingIntent
     from vibe_cading.geometry.solid import Solid
 
 
@@ -24,8 +26,17 @@ def _silence_occt_messenger() -> None:
         printer.SetTraceLevel(Message_Gravity.Message_Fail)
 
 
-def export_step(solid: Solid, path: str | Path) -> Path:
-    """Write *solid* to an AP214 STEP file in millimetres, creating parent dirs."""
+def export_step(
+    solid: Solid,
+    path: str | Path,
+    *,
+    intent: ManufacturingIntent | Mapping[str, Any] | None = None,
+) -> Path:
+    """Write *solid* to an AP214 STEP file in millimetres, creating parent dirs.
+
+    When *intent* is provided, embeds the validated :class:`ManufacturingIntent`
+    as a fenced ISO 10303-21 comment block immediately before ``DATA;``.
+    """
     from OCP.IFSelect import IFSelect_RetDone
     from OCP.Interface import Interface_Static
     from OCP.STEPControl import STEPControl_AsIs, STEPControl_Writer
@@ -55,6 +66,59 @@ def export_step(solid: Solid, path: str | Path) -> Path:
         raise GeometryError(
             f"STEPControl_Writer.Write failed for {out} (status={write_status})"
         )
+    if intent is not None:
+        from vibe_cading.design.intent import embed_intent_in_step_file
+
+        embed_intent_in_step_file(out, intent)
+    return out
+
+
+def export_3mf(
+    solid: Solid,
+    path: str | Path,
+    *,
+    tolerance: float = 0.03,
+    angular_tolerance: float = 0.1,
+    name: str | None = None,
+    color: tuple[float, float, float] | None = None,
+    intent: ManufacturingIntent | Mapping[str, Any] | None = None,
+    embed_step: bool = False,
+) -> Path:
+    """Tessellate *solid* and write a Z-up mm ``.3mf`` archive.
+
+    When *intent* is provided, embeds ``Metadata/manufacturing_intent.json``.
+    When *embed_step* is ``True``, also exports and embeds the B-Rep STEP
+    geometry at ``Metadata/source.step``.
+    """
+    import tempfile
+
+    from vibe_cading.geometry.threemf import pack_3mf_bytes
+
+    if solid.is_empty:
+        raise ValueError("Cannot export empty Solid to 3MF")
+
+    out = Path(path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+
+    vertices, triangles = solid.tessellate(
+        tolerance=tolerance,
+        angular_tolerance=angular_tolerance,
+    )
+    part_name = name or out.stem or "part"
+
+    source_step_bytes: bytes | None = None
+    if embed_step:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_step = Path(tmp_dir) / "source.step"
+            export_step(solid, tmp_step, intent=intent)
+            source_step_bytes = tmp_step.read_bytes()
+
+    archive_bytes, _meta = pack_3mf_bytes(
+        [(vertices, triangles, part_name, color, solid.bounding_box())],
+        intent=intent,
+        source_step_bytes=source_step_bytes,
+    )
+    out.write_bytes(archive_bytes)
     return out
 
 

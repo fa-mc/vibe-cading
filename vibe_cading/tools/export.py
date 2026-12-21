@@ -1,10 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 
-"""On-demand STEP / STL exporter backed by the layered preset registry.
+"""On-demand STEP / STL / 3MF exporter backed by the layered preset registry.
 
 Replaces the legacy batch ``build.py`` → ``output/`` workflow with single-target
 exports driven either by a named preset (``build.toml`` overlaid by
 ``local/presets.toml``) or by an arbitrary dotted class path.
+
+Embeds a validated :class:`~vibe_cading.design.intent.ManufacturingIntent`
+(v1.0) into ``.3mf`` (``Metadata/manufacturing_intent.json``) and ``.step``
+(fenced ISO 10303-21 header comment) by default, and optionally writes a
+``<stem>.intent.json`` sidecar or bundles ``Metadata/source.step`` inside
+``.3mf``.
 
 Stays stdlib-only at import time (CAD/model/topology helpers load lazily inside
 export execution) and defines **zero public classes** so ``engine_api.json``
@@ -13,8 +19,8 @@ stays untouched.
 Usage::
 
     python3 vibe_cading/tools/export.py --list [--tag TAG] [--query TEXT] [--source all|public|local] [--backend all|cadquery|build123d] [--json]
-    python3 vibe_cading/tools/export.py --preset technic_beam_5stud [--format stl] [--out path.stl] [--params k=v ...] [--profile NAME] [--check-topology]
-    python3 vibe_cading/tools/export.py vibe_cading.lego.technic_beam.LegoTechnicBeam --params length_in_studs=5 --out tmp/exports/beam.stl
+    python3 vibe_cading/tools/export.py --preset technic_beam_5stud [--format step|stl|3mf] [--out path.3mf] [--embed-step] [--intent-sidecar] [--no-intent] [--params k=v ...] [--profile NAME] [--check-topology]
+    python3 vibe_cading/tools/export.py vibe_cading.lego.technic_beam.LegoTechnicBeam --params length_in_studs=5 --out tmp/exports/beam.3mf
 
 Note: place the positional ``target`` before ``--params`` (which uses ``nargs="*"``).
 """
@@ -22,6 +28,7 @@ Note: place the positional ``target`` before ``--params`` (which uses ``nargs="*
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -43,7 +50,30 @@ _SUFFIX_TO_FORMAT: dict[str, str] = {
     ".stl": "stl",
     ".step": "step",
     ".stp": "step",
+    ".3mf": "3mf",
 }
+
+
+def _params_sha256(params: dict[str, Any]) -> str | None:
+    if not params:
+        return None
+    try:
+        canonical = json.dumps(
+            params, sort_keys=True, separators=(",", ":"), allow_nan=False
+        )
+    except (TypeError, ValueError):
+        return None
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _resolve_package_version() -> str | None:
+    try:
+        import vibe_cading
+
+        ver = getattr(vibe_cading, "__version__", None)
+        return str(ver) if isinstance(ver, str) and ver.strip() else None
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def _resolve_format(
@@ -167,7 +197,22 @@ def _build_parser() -> argparse.ArgumentParser:
         "--stl-tolerance",
         type=float,
         default=0.03,
-        help="Linear tessellation deflection in mm for STL export (default: 0.03).",
+        help="Linear tessellation deflection in mm for STL / 3MF export (default: 0.03).",
+    )
+    parser.add_argument(
+        "--embed-step",
+        action="store_true",
+        help="With --format 3mf, also bundle exact B-Rep geometry at Metadata/source.step.",
+    )
+    parser.add_argument(
+        "--intent-sidecar",
+        action="store_true",
+        help="Write a sibling <stem>.intent.json ManufacturingIntent sidecar next to the output.",
+    )
+    parser.add_argument(
+        "--no-intent",
+        action="store_true",
+        help="Disable automatic ManufacturingIntent embedding in .3mf and .step outputs.",
     )
     parser.add_argument(
         "--check-topology",
@@ -212,6 +257,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.stl_tolerance <= 0:
         parser.error("--stl-tolerance must be > 0")
+    if args.no_intent and args.intent_sidecar:
+        parser.error("--no-intent cannot be combined with --intent-sidecar")
 
     preset_entry: dict[str, Any] | None = None
     if has_preset:
@@ -239,7 +286,10 @@ def main(argv: list[str] | None = None) -> int:
         preset_format = None
         preset_profile = None
 
-    from vibe_cading.tools.model_loader import load_solid, parse_params
+    from vibe_cading.tools.model_loader import (
+        load_solid_with_profile_reads,
+        parse_params,
+    )
 
     try:
         cli_overrides = parse_params(args.params) if args.params else {}
@@ -249,6 +299,9 @@ def main(argv: list[str] | None = None) -> int:
 
     effective_params = {**base_params, **cli_overrides}
     fmt = _resolve_format(args.export_format, args.out, preset_format)
+    if args.embed_step and fmt != "3mf":
+        print("ERROR: --embed-step is only supported when exporting format '3mf'.", file=sys.stderr)
+        return 1
     out_path = args.out if args.out is not None else (Path.cwd() / "tmp" / "exports" / f"{default_stem}.{fmt}")
 
     # Precedence: CLI --profile > preset top-level profile > active PRINT_PROFILE / .env > fdm_standard.
@@ -286,7 +339,9 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Profile: {active_prof.name}" + (f" (pinned param: {pinned})" if pinned else ""))
 
     try:
-        _, solid = load_solid(model_fqn, effective_params, profile=selected_profile)
+        instance, solid, observed_reads = load_solid_with_profile_reads(
+            model_fqn, effective_params, profile=selected_profile
+        )
     except Exception as exc:  # noqa: BLE001
         print(f"ERROR: Failed to build {model_fqn}: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 1
@@ -297,10 +352,66 @@ def main(argv: list[str] | None = None) -> int:
         if not check_solid(model_fqn, solid, ignore=args.ignore):
             return 1
 
+    intent_obj = None
+    if not args.no_intent:
+        from vibe_cading.design.intent import synthesize_intent
+        from vibe_cading.design.protocol import get_manufacturing_intent
+
+        try:
+            declared_intent = get_manufacturing_intent(instance)
+        except Exception as exc:  # noqa: BLE001
+            print(
+                f"ERROR: Failed to read manufacturing intent from {model_fqn}: "
+                f"{type(exc).__name__}: {exc}",
+                file=sys.stderr,
+            )
+            return 1
+
+        bb = solid.bounding_box()
+        profile_applied = bool(observed_reads)
+        effective_prof = observed_reads[0] if observed_reads else active_prof
+        intent_obj = synthesize_intent(
+            declared=declared_intent,
+            part_name=default_stem,
+            title=(
+                preset_entry["description"]
+                if preset_entry is not None and preset_entry.get("description")
+                else default_stem
+            ),
+            summary=(
+                preset_entry["description"]
+                if preset_entry is not None and preset_entry.get("description")
+                else ""
+            ),
+            tags=preset_entry["tags"] if preset_entry is not None else (),
+            bbox_mm=(
+                (bb.xmin, bb.ymin, bb.zmin),
+                (bb.xmax, bb.ymax, bb.zmax),
+            ),
+            body_count=max(1, int(solid.solid_count)),
+            source_format=fmt,  # type: ignore[arg-type]
+            profile_name=effective_prof.name,
+            profile_applied=profile_applied,
+            profile_grades=effective_prof if profile_applied else None,
+            generator_version=_resolve_package_version(),
+            model_fqn=model_fqn,
+            preset_id=preset_entry["id"] if preset_entry is not None else None,
+            params_sha256=_params_sha256(effective_params),
+            notes=preset_entry["notes"] if preset_entry is not None and preset_entry.get("notes") else None,
+        )
+
     out_path.parent.mkdir(parents=True, exist_ok=True)
     try:
         if fmt == "step":
-            solid.export_step(out_path)
+            solid.export_step(out_path, intent=intent_obj)
+        elif fmt == "3mf":
+            solid.export_3mf(
+                out_path,
+                tolerance=args.stl_tolerance,
+                name=default_stem,
+                intent=intent_obj,
+                embed_step=args.embed_step,
+            )
         else:
             solid.export_stl(out_path, tolerance=args.stl_tolerance)
     except Exception as exc:  # noqa: BLE001
@@ -308,6 +419,11 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     print(f"WROTE {out_path}")
+    if args.intent_sidecar and intent_obj is not None:
+        from vibe_cading.design.intent import sidecar_path_for, write_intent_sidecar
+
+        sidecar_path = write_intent_sidecar(sidecar_path_for(out_path), intent_obj)
+        print(f"WROTE {sidecar_path}")
     return 0
 
 

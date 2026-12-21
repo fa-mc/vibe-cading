@@ -285,3 +285,71 @@ length_in_studs = 3
             {"diameter": 3.2, "depth": 8.0},
             profile="definitely_missing_profile_xyz",
         )
+
+
+def test_export_3mf_and_step_manufacturing_intent(tmp_path, capsys):
+    """export.py embeds ManufacturingIntent in .3mf and .step, and honors flags."""
+    pytest.importorskip("build123d")
+    from vibe_cading.design import (
+        extract_intent_from_step_file,
+        read_intent_file,
+        sidecar_path_for,
+    )
+    from vibe_cading.geometry.threemf import (
+        inspect_3mf,
+        read_3mf_intent,
+        read_3mf_source_step,
+    )
+
+    assert export._resolve_format(None, tmp_path / "a.3mf", "step") == "3mf"
+
+    # 1. .3mf export with --embed-step and --intent-sidecar
+    out_3mf = tmp_path / "clip.3mf"
+    rc = export.main(
+        [
+            "--preset",
+            "cable_clip",
+            "--out",
+            str(out_3mf),
+            "--embed-step",
+            "--intent-sidecar",
+            "--profile",
+            "petg",
+            "--check-topology",
+        ]
+    )
+    assert rc == 0
+    assert out_3mf.is_file()
+    info = inspect_3mf(out_3mf)
+    assert info["has_intent"] is True
+    assert info["has_source_step"] is True
+    intent_3mf = read_3mf_intent(out_3mf)
+    assert intent_3mf is not None
+    assert intent_3mf.tolerances.profile_name == "petg"
+    assert intent_3mf.tolerances.baked_in is True
+    assert intent_3mf.tolerances.grades is not None
+    assert intent_3mf.provenance is not None
+    assert intent_3mf.provenance.preset_id == "cable_clip"
+    assert read_3mf_source_step(out_3mf) is not None
+
+    sidecar = sidecar_path_for(out_3mf)
+    assert sidecar.is_file()
+    assert read_intent_file(sidecar) == intent_3mf
+
+    # 2. .step export embeds intent by default; --no-intent omits it.
+    out_step = tmp_path / "clip.step"
+    rc_step = export.main(["--preset", "cable_clip", "--out", str(out_step)])
+    assert rc_step == 0
+    intent_step = extract_intent_from_step_file(out_step)
+    assert intent_step is not None
+    assert intent_step.part.name == "cable_clip"
+
+    out_bare = tmp_path / "clip_bare.step"
+    rc_bare = export.main(["--preset", "cable_clip", "--out", str(out_bare), "--no-intent"])
+    assert rc_bare == 0
+    assert extract_intent_from_step_file(out_bare) is None
+
+    # 3. --embed-step on non-3mf fails cleanly.
+    rc_err = export.main(["--preset", "cable_clip", "--format", "stl", "--embed-step", "--out", str(tmp_path / "x.stl")])
+    assert rc_err == 1
+    assert "--embed-step" in capsys.readouterr().err

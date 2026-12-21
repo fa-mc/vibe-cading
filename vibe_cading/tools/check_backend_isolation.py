@@ -68,6 +68,7 @@ _SCAN_DIRS: tuple[str, ...] = (
 
 _STRICT_ZERO_OCP_FILES: tuple[str, ...] = (
     "vibe_cading/geometry/glb.py",
+    "vibe_cading/geometry/threemf.py",
     "vibe_cading/print_settings.py",
     "vibe_cading/lego/constants.py",
     "vibe_cading/mechanical/screws/constants.py",
@@ -88,9 +89,11 @@ LAYER_B_MODULES: tuple[str, ...] = (
     "vibe_cading.design",
     "vibe_cading.design.schema",
     "vibe_cading.design.assets",
+    "vibe_cading.design.intent",
     "vibe_cading.design.protocol",
     "vibe_cading.geometry",
     "vibe_cading.geometry.glb",
+    "vibe_cading.geometry.threemf",
     "vibe_cading.protocols",
     "vibe_cading.print_settings",
     "vibe_cading.lego.constants",
