@@ -1234,41 +1234,70 @@ class ToleranceGradesSpec:
     def from_profile(cls, profile: Any) -> ToleranceGradesSpec:
         """Convert a :class:`vibe_cading.print_settings.ToleranceProfile` or grade dict."""
         if isinstance(profile, Mapping):
-            def _grade(entry: Mapping[str, Any]) -> FitGradeSpec:
-                radial = entry["radial_mm"] if "radial_mm" in entry else entry["radial"]
-                axial = entry["axial_mm"] if "axial_mm" in entry else entry["axial"]
-                if "slot_mm" in entry:
-                    slot = entry["slot_mm"]
-                elif "slot" in entry:
-                    slot = entry["slot"]
+            def _grade(entry: Any, gname: str) -> FitGradeSpec:
+                gmap = _require_mapping(entry, f"tolerances.grades.{gname}")
+                if "radial_mm" in gmap:
+                    radial_raw = gmap["radial_mm"]
+                elif "radial" in gmap:
+                    radial_raw = gmap["radial"]
                 else:
-                    slot = 0.0
+                    raise IntentValidationError(
+                        f"Missing 'radial_mm'/'radial' in tolerances.grades.{gname}",
+                        field=f"tolerances.grades.{gname}.radial_mm",
+                    )
+                if "axial_mm" in gmap:
+                    axial_raw = gmap["axial_mm"]
+                elif "axial" in gmap:
+                    axial_raw = gmap["axial"]
+                else:
+                    raise IntentValidationError(
+                        f"Missing 'axial_mm'/'axial' in tolerances.grades.{gname}",
+                        field=f"tolerances.grades.{gname}.axial_mm",
+                    )
+                if "slot_mm" in gmap:
+                    slot_raw = gmap["slot_mm"]
+                elif "slot" in gmap:
+                    slot_raw = gmap["slot"]
+                else:
+                    slot_raw = 0.0
                 return FitGradeSpec(
-                    radial_mm=float(radial),
-                    axial_mm=float(axial),
-                    slot_mm=float(slot),
+                    radial_mm=_check_float(
+                        radial_raw, f"tolerances.grades.{gname}.radial_mm"
+                    ),
+                    axial_mm=_check_float(
+                        axial_raw, f"tolerances.grades.{gname}.axial_mm"
+                    ),
+                    slot_mm=_check_float(
+                        slot_raw, f"tolerances.grades.{gname}.slot_mm"
+                    ),
                 )
 
+            for gname in ("free", "slip", "press"):
+                if gname not in profile:
+                    raise IntentValidationError(
+                        f"Missing required grade {gname!r} in tolerances.grades",
+                        field=f"tolerances.grades.{gname}",
+                    )
             return cls(
-                free=_grade(profile["free"]),
-                slip=_grade(profile["slip"]),
-                press=_grade(profile["press"]),
+                free=_grade(profile["free"], "free"),
+                slip=_grade(profile["slip"], "slip"),
+                press=_grade(profile["press"], "press"),
             )
         return cls(
             free=FitGradeSpec(
-                radial_mm=float(profile.free.radial),
-                axial_mm=float(profile.free.axial),
-                slot_mm=float(profile.free.slot),
+                radial_mm=_check_float(profile.free.radial, "tolerances.grades.free.radial_mm"),
+                axial_mm=_check_float(profile.free.axial, "tolerances.grades.free.axial_mm"),
+                slot_mm=_check_float(profile.free.slot, "tolerances.grades.free.slot_mm"),
             ),
             slip=FitGradeSpec(
-                radial_mm=float(profile.slip.radial),
-                axial_mm=float(profile.slip.axial),
-                slot_mm=float(profile.slip.slot),
+                radial_mm=_check_float(profile.slip.radial, "tolerances.grades.slip.radial_mm"),
+                axial_mm=_check_float(profile.slip.axial, "tolerances.grades.slip.axial_mm"),
+                slot_mm=_check_float(profile.slip.slot, "tolerances.grades.slip.slot_mm"),
             ),
             press=FitGradeSpec(
-                radial_mm=float(profile.press.radial),
-                axial_mm=float(profile.press.axial),
-                slot_mm=float(profile.press.slot),
+                radial_mm=_check_float(profile.press.radial, "tolerances.grades.press.radial_mm"),
+                axial_mm=_check_float(profile.press.axial, "tolerances.grades.press.axial_mm"),
+                slot_mm=_check_float(profile.press.slot, "tolerances.grades.press.slot_mm"),
             ),
         )
 
@@ -2990,19 +3019,34 @@ def synthesize_intent(
     # Merge runtime facts onto model-declared intent without clobbering author intent.
     merged_geom = runtime_geom if runtime_geom is not None else declared.geometry_ref
     if declared.geometry_ref is not None and runtime_geom is not None:
+        same_geom = (
+            declared.geometry_ref.bbox_min_mm == runtime_geom.bbox_min_mm
+            and declared.geometry_ref.bbox_max_mm == runtime_geom.bbox_max_mm
+            and declared.geometry_ref.body_count == runtime_geom.body_count
+            and (
+                runtime_geom.source_format is None
+                or declared.geometry_ref.source_format == runtime_geom.source_format
+            )
+        )
         merged_geom = GeometryRef(
             bbox_min_mm=runtime_geom.bbox_min_mm,
             bbox_max_mm=runtime_geom.bbox_max_mm,
             body_count=runtime_geom.body_count,
             source_format=runtime_geom.source_format or declared.geometry_ref.source_format,
-            source_sha256=declared.geometry_ref.source_sha256,
+            source_sha256=declared.geometry_ref.source_sha256 if same_geom else None,
         )
 
     dt = declared.tolerances
     if dt.baked_in:
         if profile_applied is True:
             merged_prof_name = profile_name if profile_name is not None else dt.profile_name
-            merged_grades = resolved_grades if resolved_grades is not None else dt.grades
+            if resolved_grades is not None:
+                merged_grades = resolved_grades
+            elif profile_name is not None and dt.profile_name is not None and profile_name != dt.profile_name:
+                # Never pair a new runtime profile_name with stale declared grades.
+                merged_grades = None
+            else:
+                merged_grades = dt.grades
             merged_applied: bool | None = True
         else:
             # Never overwrite a model's declared baked-in profile/grades with an
@@ -3096,6 +3140,16 @@ def manufacturing_intent_json_schema() -> dict[str, Any]:
         "type": ["string", "null"],
         "pattern": "^[0-9a-f]{64}$",
     }
+    non_empty_str: dict[str, Any] = {
+        "type": "string",
+        "minLength": 1,
+        "pattern": r"\S",
+    }
+    nullable_non_empty_str: dict[str, Any] = {
+        "type": ["string", "null"],
+        "minLength": 1,
+        "pattern": r"\S",
+    }
     strength_enum = sorted(STRENGTHS)
     material_enum = sorted(MATERIAL_FAMILIES)
 
@@ -3154,7 +3208,7 @@ def manufacturing_intent_json_schema() -> dict[str, Any]:
                         "required": ["type", "name"],
                         "properties": {
                             "type": {"const": "body"},
-                            "name": {"type": "string", "minLength": 1},
+                            "name": dict(non_empty_str),
                         },
                     },
                     {
@@ -3198,8 +3252,8 @@ def manufacturing_intent_json_schema() -> dict[str, Any]:
                 "additionalProperties": False,
                 "required": ["id", "name"],
                 "properties": {
-                    "id": {"type": "string", "minLength": 1},
-                    "name": {"type": "string", "minLength": 1},
+                    "id": dict(non_empty_str),
+                    "name": dict(non_empty_str),
                     "role": {"type": "string", "enum": sorted(BODY_ROLES)},
                     "material_override": {
                         "oneOf": [{"$ref": "#/$defs/MaterialIntent"}, {"type": "null"}]
@@ -3216,7 +3270,7 @@ def manufacturing_intent_json_schema() -> dict[str, Any]:
                     "summary": {"type": "string"},
                     "tags": {
                         "type": "array",
-                        "items": {"type": "string", "minLength": 1},
+                        "items": dict(non_empty_str),
                     },
                     "bodies": {
                         "type": "array",
@@ -3284,7 +3338,7 @@ def manufacturing_intent_json_schema() -> dict[str, Any]:
                 "properties": {
                     "baked_in": {"type": "boolean"},
                     "process": {"type": "string", "enum": sorted(PROCESS_TYPES)},
-                    "profile_name": {"type": ["string", "null"], "minLength": 1},
+                    "profile_name": dict(nullable_non_empty_str),
                     "applied": {"type": ["boolean", "null"]},
                     "grades": {
                         "oneOf": [
@@ -3323,10 +3377,10 @@ def manufacturing_intent_json_schema() -> dict[str, Any]:
                     },
                     "chemical_exposure": {
                         "type": "array",
-                        "items": {"type": "string", "minLength": 1},
+                        "items": dict(non_empty_str),
                     },
                     "flex_required": {"type": "boolean"},
-                    "target_shore_hardness": {"type": ["string", "null"], "minLength": 1},
+                    "target_shore_hardness": dict(nullable_non_empty_str),
                 },
             },
             "MaterialRecommendation": {
@@ -3335,10 +3389,10 @@ def manufacturing_intent_json_schema() -> dict[str, Any]:
                 "required": ["family", "reason"],
                 "properties": {
                     "family": {"type": "string", "enum": material_enum},
-                    "grade_hint": {"type": ["string", "null"], "minLength": 1},
+                    "grade_hint": dict(nullable_non_empty_str),
                     "strength": {"type": "string", "enum": sorted(POSITIVE_STRENGTHS)},
-                    "reason": {"type": "string", "minLength": 1},
-                    "rule_ref": {"type": ["string", "null"], "minLength": 1},
+                    "reason": dict(non_empty_str),
+                    "rule_ref": dict(nullable_non_empty_str),
                 },
             },
             "MaterialExclusion": {
@@ -3348,8 +3402,8 @@ def manufacturing_intent_json_schema() -> dict[str, Any]:
                 "properties": {
                     "family": {"type": "string", "enum": material_enum},
                     "strength": {"type": "string", "enum": sorted(NEGATIVE_STRENGTHS)},
-                    "reason": {"type": "string", "minLength": 1},
-                    "rule_ref": {"type": ["string", "null"], "minLength": 1},
+                    "reason": dict(non_empty_str),
+                    "rule_ref": dict(nullable_non_empty_str),
                 },
             },
             "PrinterGates": {
@@ -3390,8 +3444,8 @@ def manufacturing_intent_json_schema() -> dict[str, Any]:
                         "oneOf": [{"$ref": "#/$defs/Selector"}, {"type": "null"}]
                     },
                     "strength": {"type": "string", "enum": strength_enum},
-                    "reason": {"type": "string", "minLength": 1},
-                    "rule_ref": {"type": ["string", "null"], "minLength": 1},
+                    "reason": dict(non_empty_str),
+                    "rule_ref": dict(nullable_non_empty_str),
                 },
             },
             "OrientationIntent": {
@@ -3414,12 +3468,12 @@ def manufacturing_intent_json_schema() -> dict[str, Any]:
                 "additionalProperties": False,
                 "required": ["label", "kind", "axis", "reason"],
                 "properties": {
-                    "label": {"type": "string", "minLength": 1},
+                    "label": dict(non_empty_str),
                     "kind": {"type": "string", "enum": sorted(LOAD_CASE_KINDS)},
                     "axis": {"$ref": "#/$defs/Vec3"},
                     "duty": {"type": "string", "enum": sorted(LOAD_TYPES)},
-                    "reason": {"type": "string", "minLength": 1},
-                    "rule_ref": {"type": ["string", "null"], "minLength": 1},
+                    "reason": dict(non_empty_str),
+                    "rule_ref": dict(nullable_non_empty_str),
                 },
             },
             "RegionRequirement": {
@@ -3438,11 +3492,11 @@ def manufacturing_intent_json_schema() -> dict[str, Any]:
                 "additionalProperties": False,
                 "required": ["label", "selector", "requirement", "reason"],
                 "properties": {
-                    "label": {"type": "string", "minLength": 1},
+                    "label": dict(non_empty_str),
                     "selector": {"$ref": "#/$defs/Selector"},
                     "strength": {"type": "string", "enum": strength_enum},
                     "requirement": {"$ref": "#/$defs/RegionRequirement"},
-                    "reason": {"type": "string", "minLength": 1},
+                    "reason": dict(non_empty_str),
                 },
             },
             "StructuralIntent": {
@@ -3486,7 +3540,7 @@ def manufacturing_intent_json_schema() -> dict[str, Any]:
                     "rule": {"type": "string", "enum": sorted(CONSTRAINT_RULES)},
                     "value": {},
                     "strength": {"type": "string", "enum": strength_enum},
-                    "reason": {"type": "string", "minLength": 1},
+                    "reason": dict(non_empty_str),
                 },
             },
             "FeatureIntent": {
@@ -3494,8 +3548,8 @@ def manufacturing_intent_json_schema() -> dict[str, Any]:
                 "additionalProperties": False,
                 "required": ["id", "label", "kind", "selector"],
                 "properties": {
-                    "id": {"type": "string", "minLength": 1},
-                    "label": {"type": "string", "minLength": 1},
+                    "id": dict(non_empty_str),
+                    "label": dict(non_empty_str),
                     "kind": {"type": "string", "enum": sorted(FEATURE_KINDS)},
                     "fit_grade": {
                         "type": ["string", "null"],
@@ -3553,7 +3607,7 @@ def manufacturing_intent_json_schema() -> dict[str, Any]:
                 "properties": {
                     "kind": {"type": "string", "enum": sorted(POST_PROCESSING_KINDS)},
                     "z_mm": {"type": "number"},
-                    "description": {"type": "string", "minLength": 1},
+                    "description": dict(non_empty_str),
                     "selector": {"$ref": "#/$defs/Selector"},
                 },
             },
@@ -3561,10 +3615,10 @@ def manufacturing_intent_json_schema() -> dict[str, Any]:
                 "type": "object",
                 "additionalProperties": False,
                 "properties": {
-                    "generator": {"type": "string", "minLength": 1},
-                    "generator_version": {"type": ["string", "null"], "minLength": 1},
-                    "model_fqn": {"type": ["string", "null"], "minLength": 1},
-                    "preset_id": {"type": ["string", "null"], "minLength": 1},
+                    "generator": dict(non_empty_str),
+                    "generator_version": dict(nullable_non_empty_str),
+                    "model_fqn": dict(nullable_non_empty_str),
+                    "preset_id": dict(nullable_non_empty_str),
                     "params_sha256": sha256_schema,
                     "notes": {"type": "string"},
                 },

@@ -124,15 +124,18 @@ jobs:
           pip install -r requirements-ci-build123d-deps.txt
       - name: Pytest (unit + smoke tests, parallelized via xdist)
         run: python -m pytest tests/ -n auto -v
-      - name: MCP SDK tests (install the [mcp] extra, run smoke + contract snapshot)
+      - name: MCP SDK tests & JSON Schema Draft 2020-12 contract validation
         # Runs after the main Pytest step so the mcp-absent tests (importorskip
-        # + test_missing_extra) already ran without the SDK installed.
+        # + test_missing_extra) already ran without the SDK installed. Re-runs
+        # tests/design/test_intent.py with VIBE_REQUIRE_JSONSCHEMA=1 because
+        # the [mcp] extra pulls in jsonschema.
         run: |
           set -euo pipefail
           pip install -e ".[mcp]"
-          python -m pytest \
+          VIBE_REQUIRE_JSONSCHEMA=1 python -m pytest \
             tests/mcp/test_stdio_smoke.py \
             tests/mcp/test_tool_contract_snapshot.py \
+            tests/design/test_intent.py \
             -v
       - name: Reference conformance
         # Scores each component registered in reference_contracts.toml against

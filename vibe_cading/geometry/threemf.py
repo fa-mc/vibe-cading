@@ -152,8 +152,12 @@ def _weld_and_filter_mesh(
 
     n_verts = len(vertices)
     for v in vertices:
-        if len(v) != 3 or not all(math.isfinite(float(c)) for c in v):
-            raise ValueError("Mesh contains non-finite vertex coordinate(s)")
+        if (
+            len(v) != 3
+            or any(isinstance(c, bool) for c in v)
+            or not all(math.isfinite(float(c)) for c in v)
+        ):
+            raise ValueError("Mesh contains invalid or non-finite vertex coordinate(s)")
     welded_index: dict[tuple[float, float, float], int] = {}
     out_verts: list[tuple[float, float, float]] = []
     out_tris: list[tuple[int, int, int]] = []
@@ -161,17 +165,10 @@ def _weld_and_filter_mesh(
     max_pt = [-math.inf, -math.inf, -math.inf]
 
     def _intern(raw_idx: int) -> tuple[int, tuple[float, float, float]]:
-        if raw_idx < 0 or raw_idx >= n_verts:
-            raise ValueError(
-                f"Triangle vertex index {raw_idx} out of range [0, {n_verts})"
-            )
         x, y, z = vertices[raw_idx]
-        fx, fy, fz = float(x), float(y), float(z)
-        if not (math.isfinite(fx) and math.isfinite(fy) and math.isfinite(fz)):
-            raise ValueError("Mesh contains non-finite vertex coordinate(s)")
-        qx = round(fx, _WELD_QUANT_DP)
-        qy = round(fy, _WELD_QUANT_DP)
-        qz = round(fz, _WELD_QUANT_DP)
+        qx = round(float(x), _WELD_QUANT_DP)
+        qy = round(float(y), _WELD_QUANT_DP)
+        qz = round(float(z), _WELD_QUANT_DP)
         key = (
             0.0 if qx == 0.0 else qx,
             0.0 if qy == 0.0 else qy,
@@ -529,6 +526,8 @@ def _resolve_3mf_model_path(zf: zipfile.ZipFile, entries: Sequence[str]) -> str:
         for rel in rels_root.findall(f"{{{_NS_RELS}}}Relationship"):
             if rel.attrib.get("Type") == _REL_TYPE_3DMODEL:
                 target = rel.attrib.get("Target", "").lstrip("/")
+                if target.startswith("./"):
+                    target = target[2:]
                 if target in entries:
                     return target
     if "3D/3dmodel.model" in entries:

@@ -349,6 +349,20 @@ def test_export_3mf_and_step_manufacturing_intent(tmp_path, capsys):
     assert rc_bare == 0
     assert extract_intent_from_step_file(out_bare) is None
 
+    out_bare_3mf = tmp_path / "clip_bare.3mf"
+    rc_bare_3mf = export.main(["--preset", "cable_clip", "--out", str(out_bare_3mf), "--no-intent"])
+    assert rc_bare_3mf == 0
+    assert inspect_3mf(out_bare_3mf)["has_intent"] is False
+    assert read_3mf_intent(out_bare_3mf) is None
+
+    out_stl = tmp_path / "clip.stl"
+    rc_stl_sc = export.main(["--preset", "cable_clip", "--out", str(out_stl), "--intent-sidecar"])
+    assert rc_stl_sc == 0
+    assert out_stl.is_file()
+    stl_sc = sidecar_path_for(out_stl)
+    assert stl_sc.is_file()
+    assert read_intent_file(stl_sc).geometry_ref.source_format == "stl"
+
     # 3. --embed-step on non-3mf fails cleanly; --no-intent + --intent-sidecar fails cleanly.
     rc_err = export.main(["--preset", "cable_clip", "--format", "stl", "--embed-step", "--out", str(tmp_path / "x.stl")])
     assert rc_err == 1
@@ -402,5 +416,36 @@ def test_export_preserves_declared_model_manufacturing_intent(tmp_path, monkeypa
         assert loaded.tolerances.applied is False
         assert loaded.tolerances.grades is None
         assert loaded.geometry_ref is not None
+    finally:
+        sys.modules.pop(mod_name, None)
+
+
+def test_load_solid_profile_none_preserves_outer_track_profile_reads(tmp_path, monkeypatch):
+    """load_solid(..., profile=None) must preserve outer track_profile_reads override & log."""
+    pytest.importorskip("build123d")
+    import sys
+    from vibe_cading.print_settings import get_profile, track_profile_reads
+    from vibe_cading.tools.model_loader import load_solid
+
+    mod_dir = tmp_path / "nested_prof_mod"
+    mod_dir.mkdir()
+    mod_name = "_test_nested_prof_probe"
+    (mod_dir / f"{mod_name}.py").write_text(
+        "from vibe_cading.print_settings import get_profile\n"
+        "from vibe_cading.mechanical.enclosures.cable_clip import CableClip\n"
+        "class NestedProbe:\n"
+        "    def __init__(self):\n"
+        "        self.used = get_profile(None)\n"
+        "        self.solid = CableClip(profile=self.used).solid\n",
+        encoding="utf-8",
+    )
+    monkeypatch.syspath_prepend(str(mod_dir))
+    sys.modules.pop(mod_name, None)
+    try:
+        petg = get_profile("petg")
+        with track_profile_reads(default_profile=petg) as outer_reads:
+            inst, _solid = load_solid(f"{mod_name}.NestedProbe", profile=None)
+        assert inst.used.name == "petg"
+        assert any(p.name == "petg" for p in outer_reads)
     finally:
         sys.modules.pop(mod_name, None)

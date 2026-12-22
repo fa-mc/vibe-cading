@@ -1271,3 +1271,78 @@ def test_build123d_cable_clip_end_to_end(tmp_path):
     parsed_intent = read_3mf_intent(out_dir / manifest["artifacts"]["3mf"]["path"])
     assert parsed_intent is not None
     assert parsed_intent.to_dict() == manifest["manufacturing_intent"]
+
+
+def test_design_build_declared_and_invalid_manufacturing_intent(tmp_path, monkeypatch):
+    """design_build merges declared manufacturing_intent() and maps bad hooks to INVALID_DESIGN."""
+    pytest.importorskip("build123d")
+    from vibe_cading.geometry.threemf import read_3mf_intent
+
+    mod_dir = tmp_path / "db_intent_mods"
+    mod_dir.mkdir()
+    mod_name = "_test_db_intent_models"
+    (mod_dir / f"{mod_name}.py").write_text(
+        "from vibe_cading.design import (\n"
+        "    ManufacturingIntent, MaterialIntent, MaterialRecommendation,\n"
+        "    PartIdentity, ToleranceContract,\n"
+        ")\n"
+        "from vibe_cading.mechanical.enclosures.cable_clip import CableClip\n"
+        "class GoodIntentClip:\n"
+        "    @property\n"
+        "    def solid(self):\n"
+        "        return CableClip(profile='petg').solid\n"
+        "    def manufacturing_intent(self) -> ManufacturingIntent:\n"
+        "        return ManufacturingIntent(\n"
+        "            part=PartIdentity(name='good_intent_clip'),\n"
+        "            tolerances=ToleranceContract(baked_in=True, profile_name='petg'),\n"
+        "            material=MaterialIntent(\n"
+        "                recommended=(MaterialRecommendation(family='ASA', reason='Outdoor UV'),),\n"
+        "            ),\n"
+        "        )\n"
+        "class BadIntentClip:\n"
+        "    @property\n"
+        "    def solid(self):\n"
+        "        return CableClip(profile='fdm_standard').solid\n"
+        "    def manufacturing_intent(self):\n"
+        "        return 'not_a_ManufacturingIntent'\n",
+        encoding="utf-8",
+    )
+    monkeypatch.syspath_prepend(str(mod_dir))
+    sys.modules.pop(mod_name, None)
+    try:
+        out_ok = tmp_path / "good_out"
+        rc_ok = DB.main(
+            [
+                "--design",
+                f"{mod_name}.GoodIntentClip",
+                "--allow-legacy",
+                "--formats",
+                "3mf",
+                "--out",
+                str(out_ok),
+            ]
+        )
+        assert rc_ok == 0
+        m_ok = json.loads((out_ok / "manifest.json").read_text(encoding="utf-8"))
+        assert m_ok["manufacturing_intent"]["material"]["recommended"][0]["family"] == "ASA"
+        loaded = read_3mf_intent(out_ok / m_ok["artifacts"]["3mf"]["path"])
+        assert loaded is not None and loaded.to_dict() == m_ok["manufacturing_intent"]
+
+        out_bad = tmp_path / "bad_out"
+        rc_bad = DB.main(
+            [
+                "--design",
+                f"{mod_name}.BadIntentClip",
+                "--allow-legacy",
+                "--formats",
+                "3mf",
+                "--out",
+                str(out_bad),
+            ]
+        )
+        assert rc_bad == 1
+        m_bad = json.loads((out_bad / "manifest.json").read_text(encoding="utf-8"))
+        assert m_bad["status"] == "error"
+        assert m_bad["errors"][0]["code"] == "INVALID_DESIGN"
+    finally:
+        sys.modules.pop(mod_name, None)

@@ -313,8 +313,10 @@ def test_static_json_schema_file_matches_generator():
         / "manufacturing_intent_v1.schema.json"
     )
     assert schema_path.is_file(), f"Missing static schema artifact at {schema_path}"
-    on_disk = json.loads(schema_path.read_text(encoding="utf-8"))
+    on_disk_text = schema_path.read_text(encoding="utf-8")
+    on_disk = json.loads(on_disk_text)
     generated = manufacturing_intent_json_schema()
+    assert on_disk_text == json.dumps(generated, indent=2) + "\n"
     assert on_disk == generated
     assert generated["$schema"] == "https://json-schema.org/draft/2020-12/schema"
     assert generated["additionalProperties"] is False
@@ -325,11 +327,15 @@ def test_static_json_schema_file_matches_generator():
         "tolerances",
     }
 
-    # If jsonschema is installed, validate both positive and negative controls against Draft 2020-12.
-    try:
+    # Enforce hard Draft 2020-12 check when VIBE_REQUIRE_JSONSCHEMA=1 (CI [mcp] step)
+    # or whenever jsonschema is installed locally.
+    if os.getenv("VIBE_REQUIRE_JSONSCHEMA") == "1":
         import jsonschema
-    except ImportError:
-        return
+    else:
+        try:
+            import jsonschema
+        except ImportError:
+            return
     validator = jsonschema.Draft202012Validator(on_disk)
     validator.check_schema(on_disk)
     sample_dict = _full_sample_intent().to_dict()
@@ -605,6 +611,26 @@ def test_tolerance_grades_from_profile_variants_and_exact_process_mapping():
     )
     assert ToleranceContract.from_profile(resin_tray_user).process == "fdm"
 
+    # Bool coercion and missing keys must raise IntentValidationError (never float(True)=1.0 or KeyError).
+    with pytest.raises(IntentValidationError):
+        ToleranceGradesSpec.from_profile(
+            {
+                "free": {"radial": True, "axial": 0.2},
+                "slip": {"radial": 0.1, "axial": 0.2},
+                "press": {"radial": 0.05, "axial": 0.2},
+            }
+        )
+    with pytest.raises(IntentValidationError, match="Missing required grade"):
+        ToleranceGradesSpec.from_profile({"free": {"radial": 0.1, "axial": 0.2}})
+    with pytest.raises(IntentValidationError, match="radial_mm"):
+        ToleranceGradesSpec.from_profile(
+            {
+                "free": {"axial": 0.2},
+                "slip": {"radial": 0.1, "axial": 0.2},
+                "press": {"radial": 0.05, "axial": 0.2},
+            }
+        )
+
 
 def test_json_schema_and_from_dict_strict_parity():
     """JSON Schema Draft 2020-12 and ManufacturingIntent.from_dict() agree on all edge cases."""
@@ -613,12 +639,17 @@ def test_json_schema_and_from_dict_strict_parity():
     base = _full_sample_intent().to_dict()
     schema = manufacturing_intent_json_schema()
 
-    try:
+    if os.getenv("VIBE_REQUIRE_JSONSCHEMA") == "1":
         import jsonschema
 
         validator = jsonschema.Draft202012Validator(schema)
-    except ImportError:
-        validator = None
+    else:
+        try:
+            import jsonschema
+
+            validator = jsonschema.Draft202012Validator(schema)
+        except ImportError:
+            validator = None
 
     def _mutate(fn):
         copy_d = copy.deepcopy(base)
@@ -627,6 +658,14 @@ def test_json_schema_and_from_dict_strict_parity():
 
     invalid_cases = [
         ("missing_coordinate_frame", _mutate(lambda d: d.pop("coordinate_frame"))),
+        ("missing_baked_in", _mutate(lambda d: d["tolerances"].pop("baked_in"))),
+        ("ws_part_tag", _mutate(lambda d: d["part"].__setitem__("tags", ["   "]))),
+        ("ws_body_id", _mutate(lambda d: d["part"]["bodies"][0].__setitem__("id", "\t "))),
+        ("ws_profile_name", _mutate(lambda d: d["tolerances"].__setitem__("profile_name", "  "))),
+        ("ws_mat_reason", _mutate(lambda d: d["material"]["recommended"][0].__setitem__("reason", " \n "))),
+        ("ws_prov_gen", _mutate(lambda d: d["provenance"].__setitem__("generator", "   "))),
+        ("ws_feat_id", _mutate(lambda d: d["features"][0].__setitem__("id", "  "))),
+        ("ws_pp_desc", _mutate(lambda d: d["post_processing"][0].__setitem__("description", "  "))),
         ("null_geometry_ref", _mutate(lambda d: d.__setitem__("geometry_ref", None))),
         ("null_environment", _mutate(lambda d: d.__setitem__("environment", None))),
         ("null_material", _mutate(lambda d: d.__setitem__("material", None))),
@@ -756,6 +795,19 @@ def test_synthesize_intent_preserves_declared_tolerance_provenance():
     assert merged2.tolerances.applied is False
     assert merged2.tolerances.profile_name is None
     assert merged2.tolerances.grades is None
+
+    # Case 3: Runtime profile_name changed with profile_applied=True and profile_grades=None
+    # must NOT retain stale declared grades from the previous profile.
+    merged3 = synthesize_intent(
+        declared=declared_baked,
+        part_name="petg_mount",
+        profile_name="fdm_standard",
+        profile_applied=True,
+        profile_grades=None,
+    )
+    assert merged3.tolerances.profile_name == "fdm_standard"
+    assert merged3.tolerances.applied is True
+    assert merged3.tolerances.grades is None
 
 
 def test_step_scanner_iso10303_edge_cases_and_crlf(tmp_path):

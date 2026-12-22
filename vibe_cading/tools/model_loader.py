@@ -353,6 +353,12 @@ def load_solid(
     missing: str = "raise",
 ) -> tuple[Any, Any]:
     """Convenience: ``instantiate(...)`` + ``resolve_solid(...)``."""
+    if profile is None:
+        # Preserve any ambient outer track_profile_reads() scope when no override is requested.
+        instance = instantiate(dotted, params)
+        solid = resolve_solid(instance, missing=missing)
+        return instance, solid
+
     instance, solid, _reads = load_solid_with_profile_reads(
         dotted,
         params,

@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import io
 import os
 import subprocess
 import sys
@@ -180,13 +181,37 @@ def test_pack_3mf_rejects_empty_or_invalid_inputs():
     with pytest.raises(ValueError, match="XML 1.0 forbids"):
         pack_3mf_bytes([(verts, tris, "Bad\x0bName")])
 
-    # Bool indices, bool RGB channels, and empty metadata keys must be rejected.
+    # Bool vertex coords, bool indices, bool RGB channels, and empty metadata keys must be rejected.
+    with pytest.raises(ValueError, match="non-finite"):
+        bad_bool_v = list(verts)
+        bad_bool_v[0] = (True, 0.0, 0.0)  # type: ignore[assignment]
+        pack_3mf_bytes([(bad_bool_v, tris, "BoolVert")])
     with pytest.raises(ValueError, match="not bool"):
         pack_3mf_bytes([(verts, [(0, 1, True)], "BoolTri")])  # type: ignore[list-item]
     with pytest.raises(ValueError, match="float sequence"):
         pack_3mf_bytes([(verts, tris, "BoolRgb", (True, 0.0, 0.0))])  # type: ignore[arg-type]
     with pytest.raises(ValueError, match="non-empty"):
         pack_3mf_bytes([(verts, tris, "EmptyMeta")], metadata={"": "v"})
+
+    # Uncolored-only archive omits <basematerials> and starts object IDs at 1;
+    # mixed colored + uncolored assigns pid/pindex only to colored objects.
+    uncolored_bytes, _ = pack_3mf_bytes([(verts, tris, "Plain")])
+    with zipfile.ZipFile(io.BytesIO(uncolored_bytes), "r") as zf:
+        root_plain = ET.fromstring(zf.read("3D/3dmodel.model"))
+        assert root_plain.find("./m:resources/m:basematerials", _NS) is None
+        plain_obj = root_plain.find("./m:resources/m:object", _NS)
+        assert plain_obj is not None and plain_obj.attrib["id"] == "1"
+        assert "pid" not in plain_obj.attrib
+
+    mixed_bytes, _ = pack_3mf_bytes(
+        [(verts, tris, "Uncolored"), (verts, tris, "Colored", (0.0, 1.0, 0.0))]
+    )
+    with zipfile.ZipFile(io.BytesIO(mixed_bytes), "r") as zf:
+        root_mix = ET.fromstring(zf.read("3D/3dmodel.model"))
+        mix_objs = root_mix.findall("./m:resources/m:object", _NS)
+        assert len(mix_objs) == 2
+        assert "pid" not in mix_objs[0].attrib
+        assert (mix_objs[1].attrib.get("pid"), mix_objs[1].attrib.get("pindex")) == ("1", "0")
 
     # XML-special characters and newlines in attributes escape and round-trip verbatim;
     # metadata key order is deterministic.

@@ -5,7 +5,7 @@ A CAD-agnostic, slicer-agnostic metadata contract (`schema_version: "1.0"`) for 
 ## Schema & Reference Implementation
 
 - **Pure-stdlib Python contract:** [`vibe_cading/design/intent.py`](../vibe_cading/design/intent.py) (zero `OCP`, `cadquery`, `build123d`, `trimesh`, or `manifold3d` dependencies).
-- **Authoritative JSON Schema (Draft 2020-12):** [`vibe_cading/design/schemas/manufacturing_intent_v1.schema.json`](../vibe_cading/design/schemas/manufacturing_intent_v1.schema.json) (CI-verified byte-identical to `manufacturing_intent_json_schema()`).
+- **Authoritative JSON Schema (Draft 2020-12):** [`vibe_cading/design/schemas/manufacturing_intent_v1.schema.json`](../vibe_cading/design/schemas/manufacturing_intent_v1.schema.json) (CI-verified byte-identical to `manufacturing_intent_json_schema()`, with Draft 2020-12 parity tests enforced in CI). Note that Python `ManufacturingIntent.from_dict()` additionally enforces cross-field and numeric invariants beyond JSON Schema syntax (non-zero axis/normal vectors, `min <= max` bounding/layer-height/temperature ordering, unique body/feature IDs, and strict non-float integer checks).
 - **Opt-in model hook:** [`vibe_cading/design/protocol.py`](../vibe_cading/design/protocol.py) (`ManufacturingIntentProtocol`, `get_manufacturing_intent()`). Models declare either a `MANUFACTURING_INTENT` attribute or a `manufacturing_intent() -> ManufacturingIntent` method.
 - **Pure-stdlib 3MF packer & reader:** [`vibe_cading/geometry/threemf.py`](../vibe_cading/geometry/threemf.py) (`pack_3mf_bytes`, `read_3mf_intent`, `read_3mf_source_step`, `inspect_3mf`).
 
