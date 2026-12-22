@@ -3042,7 +3042,7 @@ def synthesize_intent(
             merged_prof_name = profile_name if profile_name is not None else dt.profile_name
             if resolved_grades is not None:
                 merged_grades = resolved_grades
-            elif profile_name is not None and dt.profile_name is not None and profile_name != dt.profile_name:
+            elif profile_name is not None and profile_name != dt.profile_name:
                 # Never pair a new runtime profile_name with stale declared grades.
                 merged_grades = None
             else:

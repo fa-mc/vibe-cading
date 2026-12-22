@@ -352,6 +352,10 @@ def main(argv: list[str] | None = None) -> int:
         if not check_solid(model_fqn, solid, ignore=args.ignore):
             return 1
 
+    if solid.is_empty:
+        print(f"ERROR: Export failed for {out_path}: Solid is empty", file=sys.stderr)
+        return 1
+
     intent_obj = None
     if not args.no_intent and (fmt in ("step", "3mf") or args.intent_sidecar):
         from vibe_cading.design.intent import synthesize_intent
