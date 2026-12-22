@@ -174,16 +174,57 @@ def test_diff_timing_pulley_works_with_belt_and_drive_helpers() -> None:
     assert belt.spec.belt_width == pytest.approx(5.60)
 
     drive = TechnicBeltDrive.from_pulleys(pinion, diff24, stud_distance=4.0)
-    assert len(drive.assembly_pieces()) == 4
-    p_a = drive.positioned_pulley_a()
+    assert len(drive.assembly_pieces()) == 5
+    a_bot, a_top = drive.positioned_pulley_a_halves()
     d_a, d_b = drive.positioned_pulley_b_halves()
     installed = drive.installed_belt_solid
 
-    for part in (p_a, d_a, d_b):
-        assert part.intersect(installed).volume < 1e-4
+    for half in (a_bot, a_top, d_a, d_b):
+        assert half.intersect(installed).volume < 1e-4
     # Positive controls
-    assert p_a.rotate("Z", 180.0 / 16).intersect(installed).volume > 20.0
+    assert a_bot.rotate("Z", 180.0 / 16).intersect(installed).volume > 10.0
     assert d_a.rotate("Z", 180.0 / 24, origin=(32.0, 0.0, 0.0)).intersect(installed).volume > 10.0
+
+    # Opt-in one-piece TechnicDiffTimingPulley: single support-free print (outer-face down),
+    # 0.0 interference with 65414 housing, 6589 bevel collar, free-spin axle, and 36T belt.
+    diff24_1p = TechnicDiffTimingPulley(teeth=24, one_piece=True, profile="petg")
+    assert diff24_1p.one_piece is True
+    assert diff24_1p.flange_radius == pytest.approx(diff24_1p.tip_radius + 0.80)
+    with pytest.raises(ValueError, match="only valid for two-piece"):
+        _ = diff24_1p.inner_half
+    with pytest.raises(ValueError, match="only valid for two-piece"):
+        _ = diff24_1p.outer_half
+    with pytest.raises(ValueError, match="only valid for two-piece"):
+        diff24_1p.assembled_halves()
+
+    p_print = diff24_1p.solid
+    p_asm = diff24_1p.assembled_solid()
+    assert p_print.solid_count == 1
+    assert p_asm.solid_count == 1
+    assert p_print.bounding_box().zmin == pytest.approx(0.0, abs=1e-4)
+    assert p_print.bounding_box().zmax == pytest.approx(7.80, abs=1e-4)
+
+    housing, bevel_6589 = _mock_65414_and_6589()
+    axle = TechnicAxle(studs=3).solid.translate((0.0, 0.0, -4.0))
+    assert p_asm.intersect(housing).volume < 1e-4
+    assert p_asm.intersect(bevel_6589).volume < 1e-4
+    assert p_asm.intersect(housing.translate((0.0, 0.0, -0.60))).volume > 1.0
+    assert p_asm.intersect(housing.rotate("Z", 10.0)).volume > 10.0
+    assert p_asm.intersect(bevel_6589.translate((0.0, 0.0, 0.60))).volume > 10.0
+    for deg in (0.0, 22.5, 45.0):
+        assert p_asm.intersect(axle.rotate("Z", deg)).volume < 1e-4
+
+    # Plugs seamlessly into TechnicBeltDrive.from_pulleys (3 pieces when paired with 1p pinion)
+    pinion_1p = TechnicTimingPulley(teeth=16, bore="axle", one_piece=True, profile="petg")
+    drive_1p = TechnicBeltDrive.from_pulleys(pinion_1p, diff24_1p, stud_distance=4.0)
+    assert len(drive_1p.assembly_pieces()) == 3
+    pa_1p = drive_1p.positioned_pulley_a()
+    pb_1p = drive_1p.positioned_pulley_b()
+    belt_1p = drive_1p.installed_belt_solid
+    assert pa_1p.intersect(belt_1p).volume < 1e-4
+    assert pb_1p.intersect(belt_1p).volume < 1e-4
+    assert pa_1p.rotate("Z", 180.0 / 16).intersect(belt_1p).volume > 20.0
+    assert pb_1p.rotate("Z", 180.0 / 24, origin=(32.0, 0.0, 0.0)).intersect(belt_1p).volume > 20.0
 
     # Verify demo() builds valid single-solid pieces
     for solid, _name, _color in TechnicDiffTimingPulley.demo(profile="petg"):

@@ -17,7 +17,8 @@ def assemble(
     pitch: float = 4.0,
     pretension: float = 0.01,
     profile: ProfileSpec = None,
-    pinion_one_piece: bool = True,
+    pinion_one_piece: bool = False,
+    diff_one_piece: bool = False,
 ) -> list[AssemblyPiece]:
     """Build the assembled Lego 42124 4-stud RC differential belt drive."""
     return assemble_42124(
@@ -28,4 +29,5 @@ def assemble(
         pretension=pretension,
         profile=profile,
         pinion_one_piece=pinion_one_piece,
+        diff_one_piece=diff_one_piece,
     )

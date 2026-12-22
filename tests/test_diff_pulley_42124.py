@@ -130,21 +130,33 @@ def test_42124_assembly_builds_cleanly() -> None:
     with pytest.raises(TypeError, match="technic_belt_for_pulleys"):
         TechnicBeltDrive.from_pulleys(pinion, diff_a, stud_distance=4.0)
 
-    # Default 42124 assembly: 1-piece pinion + 2-piece diff (PartA, PartB) + TPU belt (4 pieces)
+    # Default 42124 assembly: robust 2-piece pinion + 2-piece diff + TPU belt (5 pieces)
     pieces = assemble(pinion_teeth=16, diff_teeth=24, stud_distance=4.0, profile="petg")
-    assert len(pieces) == 4
+    assert len(pieces) == 5
     for solid, _name, _color in pieces:
         assert solid.solid_count == 1
 
-    # Non-1:1 seated belt-to-pulley clearance + half-tooth positive controls
-    pinion_solid, d_a, d_b, installed_belt = [solid for solid, _, _ in pieces]
-    for part in (pinion_solid, d_a, d_b):
-        assert part.intersect(installed_belt).volume < 1e-4
-    assert pinion_solid.rotate("Z", 180.0 / 16).intersect(installed_belt).volume > 20.0
+    # Non-1:1 seated belt-to-pulley clearance across all 4 halves + half-tooth positive controls
+    p_bot, p_top, d_a, d_b, installed_belt = [solid for solid, _, _ in pieces]
+    for half in (p_bot, p_top, d_a, d_b):
+        assert half.intersect(installed_belt).volume < 1e-4
+    assert p_bot.rotate("Z", 180.0 / 16).intersect(installed_belt).volume > 10.0
     assert d_a.rotate("Z", 180.0 / 24, origin=(32.0, 0.0, 0.0)).intersect(installed_belt).volume > 10.0
 
-    # Optional two-piece pinion mode still returns 5 pieces
-    pieces_2p = assemble(
-        pinion_teeth=16, diff_teeth=24, stud_distance=4.0, profile="petg", pinion_one_piece=False
+    # Opt-in all-one-piece 42124 assembly: 1-piece pinion + 1-piece diff + TPU belt (3 pieces)
+    pieces_1p = assemble(
+        pinion_teeth=16,
+        diff_teeth=24,
+        stud_distance=4.0,
+        profile="petg",
+        pinion_one_piece=True,
+        diff_one_piece=True,
     )
-    assert len(pieces_2p) == 5
+    assert len(pieces_1p) == 3
+    pinion_1p, diff_1p, belt_1p = [solid for solid, _, _ in pieces_1p]
+    for part in (pinion_1p, diff_1p, belt_1p):
+        assert part.solid_count == 1
+    assert pinion_1p.intersect(belt_1p).volume < 1e-4
+    assert diff_1p.intersect(belt_1p).volume < 1e-4
+    assert pinion_1p.rotate("Z", 180.0 / 16).intersect(belt_1p).volume > 20.0
+    assert diff_1p.rotate("Z", 180.0 / 24, origin=(32.0, 0.0, 0.0)).intersect(belt_1p).volume > 20.0

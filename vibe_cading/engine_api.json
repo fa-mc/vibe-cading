@@ -314,7 +314,7 @@
       "module": "vibe_cading.lego.belts.diff_pulley",
       "name": "TechnicDiffTimingPulley",
       "fqn": "vibe_cading.lego.belts.diff_pulley.TechnicDiffTimingPulley",
-      "doc": "Parametric 2-piece timing pulley coupled to the Lego 65414 differential housing.\n\nCombines :func:`~vibe_cading.mechanical.belts.spec.pulley_tooth_profile_2d`\nwith :class:`~vibe_cading.lego.cutters.TechnicDiff65414Coupler` so any tooth\ncount at or above :meth:`min_teeth` (default **24T** at 4.0 mm pitch) builds\ncleanly into two flat-bed, support-free printable halves:\n\n- ``.inner_half`` (Part A, ``Z in [0.00, 4.00]``): diff-housing side with\n  outer flange, toothed ring, 65414 cavity, three <= 45 deg snap-barb\n  catch ledges, and three phase-keying notches.\n- ``.outer_half`` (Part B, ``Z_print in [0.00, 5.00]``): outer hub printed\n  outer-face down with flange, toothed ring, pilot hub, glue-welled\n  phase-keying lugs, free-spin output-axle bore, 6589 bevel-gear collar\n  ring cut, and three 65414 snap/drive-tab through-slots.\n\nExposes ``.teeth``, ``.spec``, ``.assembled_halves()``, and\n``.assembled_solid()`` so instances plug directly into\n:func:`~vibe_cading.lego.belts.technic_belt_for_pulleys` and\n:meth:`~vibe_cading.lego.belts.TechnicBeltDrive.from_pulleys`.\n\nGeometry is built lazily so instantiation imports zero CAD kernels.\n\nParameters\n----------\nteeth:\n    Number of pulley teeth. Must be ``>= min_teeth(...)`` (24T at default\n    4.0 mm HTD-4M pitch so safe PETG/FDM walls clear the 65414 housing\n    cavity, keyway notches, and snap-tab through-slots). Default 24.\npitch:\n    Timing belt pitch in mm. Default 4.0 mm (HTD-4M).\nbelt_backing_thickness:\n    Matching belt backing thickness in mm. Default 1.35 mm for TPU 95A.\nprofile:\n    Manufacturing tolerance profile. Defaults to active global profile.\nspec:\n    Optional explicit :class:`BeltProfileSpec` whose ``total_width`` and\n    ``flange_height`` match ``iface``.\niface:\n    Optional explicit :class:`Lego65414InterfaceSpec`.",
+      "doc": "Parametric timing pulley coupled to the Lego 65414 differential housing.\n\nCombines :func:`~vibe_cading.mechanical.belts.spec.pulley_tooth_profile_2d`\nwith :class:`~vibe_cading.lego.cutters.TechnicDiff65414Coupler` for any\ntooth count at or above :meth:`min_teeth` (default **24T** at 4.0 mm pitch).\n\nBy default (``one_piece=False``), builds two flat-bed, support-free,\nzero-bridge printable halves with full-thickness 0.80 mm crisp 90 deg\nsquare flange rims (stronger against belt side-loads and RC impacts):\n\n- ``.inner_half`` (Part A, ``Z in [0.00, 4.00]``): diff-housing side with\n  outer flange, toothed ring, 65414 cavity, three <= 45 deg snap-barb\n  catch ledges, and three phase-keying notches.\n- ``.outer_half`` (Part B, ``Z_print in [0.00, 5.00]``): outer hub printed\n  outer-face down with flange, toothed ring, pilot hub, glue-welled\n  phase-keying lugs, free-spin output-axle bore, 6589 bevel-gear collar\n  ring cut, and three 65414 snap/drive-tab through-slots.\n\nWith ``one_piece=True``, ``.solid`` is a single support-free monolithic\npulley printed outer-face down (``Z_p in [0.00, 7.80]``, zero glue,\nmirror-symmetric ``<= 45 deg`` beveled flanges capped to 0.80 mm flare,\nupward-widening stepped interior cavity, and three ~7.1\u20137.2 mm straight\ncatch-ledge bridges across the top of the tab slots).\n\nExposes ``.teeth``, ``.spec``, ``.flange_radius``, ``.one_piece``,\n``.assembled_halves()`` (when ``one_piece=False``), and\n``.assembled_solid()`` so instances plug directly into\n:func:`~vibe_cading.lego.belts.technic_belt_for_pulleys` and\n:meth:`~vibe_cading.lego.belts.TechnicBeltDrive.from_pulleys`.\n\nGeometry is built lazily so instantiation imports zero CAD kernels.\n\nParameters\n----------\nteeth:\n    Number of pulley teeth. Must be ``>= min_teeth(...)`` (24T at default\n    4.0 mm HTD-4M pitch so safe PETG/FDM walls clear the 65414 housing\n    cavity, keyway notches, and snap-tab through-slots). Default 24.\npitch:\n    Timing belt pitch in mm. Default 4.0 mm (HTD-4M).\nbelt_backing_thickness:\n    Matching belt backing thickness in mm. Default 1.35 mm for TPU 95A.\nprofile:\n    Manufacturing tolerance profile. Defaults to active global profile.\nspec:\n    Optional explicit :class:`BeltProfileSpec` whose ``total_width`` and\n    ``flange_height`` match ``iface``.\niface:\n    Optional explicit :class:`Lego65414InterfaceSpec`.\none_piece:\n    Choose between the robust two-piece split design and single-piece print\n    convenience. When ``False`` (default), splits into ``.inner_half`` +\n    ``.outer_half`` with zero bridges and full-thickness 0.80 mm crisp\n    90 deg square flange rims (recommended for heavy RC/high-torque drives).\n    When ``True``, builds a single support-free printable solid\n    (``.solid``, outer-face down) with zero glue, ``<= 45 deg`` beveled\n    flanges (thinner rim edge, capped to 0.80 mm flare), and three\n    ~7.1\u20137.2 mm straight snap-barb catch-ledge bridges.",
       "constructors": [
         {
           "kind": "init",
@@ -374,6 +374,15 @@
               "units": null,
               "allowed_values": null,
               "value_doc": null
+            },
+            {
+              "name": "one_piece",
+              "type": "bool",
+              "required": false,
+              "default": "False",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
             }
           ]
         },
@@ -426,6 +435,15 @@
               "units": null,
               "allowed_values": null,
               "value_doc": null
+            },
+            {
+              "name": "one_piece",
+              "type": "bool",
+              "required": false,
+              "default": "False",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
             }
           ]
         }
@@ -445,7 +463,7 @@
         {
           "kind": "classmethod",
           "name": "create",
-          "doc": "Create a matched two-pulley Lego Technic drive spaced by ``stud_distance`` studs.",
+          "doc": "Create a matched two-pulley Lego Technic drive spaced by ``stud_distance`` studs.\n\nDefaults to ``one_piece=False`` (two-half pulleys with robust full-thickness\nsquare flange rims); pass ``one_piece=True`` for single-piece beveled-flange\npulleys with zero glue/assembly.",
           "params": [
             {
               "name": "teeth_a",
@@ -575,7 +593,7 @@
               "name": "one_piece",
               "type": "bool",
               "required": false,
-              "default": "True",
+              "default": "False",
               "units": null,
               "allowed_values": null,
               "value_doc": null
@@ -631,7 +649,7 @@
       "module": "vibe_cading.lego.belts.pulley",
       "name": "TechnicTimingPulley",
       "fqn": "vibe_cading.lego.belts.pulley.TechnicTimingPulley",
-      "doc": "1-stud Lego Technic timing pulley (one-piece default, optional 2-half split).\n\nThin wrapper around :class:`~vibe_cading.mechanical.belts.TimingPulley`\nadding profile-driven Lego Technic center bores (``\"axle\"``,\n``\"pin_free\"``, ``\"pin_slip\"``) and optional 8 mm grid pin holes on\nlarger pulleys (auto-enabled when ``root_radius >= 12.0 mm``, e.g. 24T+).\n\nParameters\n----------\nteeth:\n    Number of pulley teeth (at default 4.0 mm pitch: ``>= 11`` axle /\n    ``>= 12`` pin when ``one_piece=True`` or ``mating_pins=False``; with\n    ``one_piece=False`` and ``mating_pins=True``: ``>= 12`` on\n    ``fdm_standard`` / ``>= 13`` on ``petg`` for ``bore=\"axle\"``, and\n    ``>= 13`` for ``pin_free``/``pin_slip``). Default 16.\nbore:\n    Center mounting bore: ``\"axle\"`` for a Lego Technic cross-axle,\n    ``\"pin_free\"`` for a free-spinning idler, or ``\"pin_slip\"`` for a\n    snug Technic pin bore.\npitch:\n    Timing belt pitch in mm. Default 4.0 mm (4 exact teeth per stud on\n    1:1 drives).\ntotal_width:\n    Full pulley width in mm. Default 7.60 mm (fits cleanly inside an\n    8.0 mm 1-stud Technic bay; 2 x 3.80 mm when ``one_piece=False``).\nbelt_backing_thickness:\n    Matching belt backing thickness in mm. Default 1.35 mm for TPU 95A.\npin_holes:\n    Whether to add 4 Lego Technic grid pin holes at ``(\u00b18, 0), (0, \u00b18)``.\n    ``None`` (default) auto-enables them when ``root_radius >= 12.0 mm``.\nmating_pins:\n    Whether to add press-fit opposite-diagonal alignment pins and\n    glue-reservoir pockets on the mid-plane seam face when\n    ``one_piece=False`` (automatically disabled when ``one_piece=True``).\n    Default ``True``.\nprofile:\n    Manufacturing tolerance profile. Defaults to active global profile.\nspec:\n    Optional explicit :class:`BeltProfileSpec`.\none_piece:\n    When ``True`` (default), builds a single monolithic support-free\n    pulley (``Z in [0, total_width]``) with mirror-symmetric ``<= 45 deg``\n    beveled flanges (``flange_radius`` capped to ``tip_radius +\n    min(flange_radial_overhang, flange_height)``, 0.80 mm at default spec)\n    and short upper tooth-valley bridges (~2.7\u20133.0 mm chord at 4.0 mm\n    pitch). When ``False``, builds one printable symmetric half with crisp\n    90 deg square flanges (print 2x).",
+      "doc": "1-stud Lego Technic timing pulley (2-half robust default, optional 1-piece).\n\nThin wrapper around :class:`~vibe_cading.mechanical.belts.TimingPulley`\nadding profile-driven Lego Technic center bores (``\"axle\"``,\n``\"pin_free\"``, ``\"pin_slip\"``) and optional 8 mm grid pin holes on\nlarger pulleys (auto-enabled when ``root_radius >= 12.0 mm``, e.g. 24T+).\n\nParameters\n----------\nteeth:\n    Number of pulley teeth (at default 4.0 mm pitch with ``one_piece=False``\n    and ``mating_pins=True``: ``>= 12`` on ``fdm_standard`` / ``>= 13`` on\n    ``petg`` for ``bore=\"axle\"``, and ``>= 13`` for ``pin_free``/``pin_slip``;\n    with ``one_piece=True`` or ``mating_pins=False``: ``>= 11`` axle /\n    ``>= 12`` pin). Default 16.\nbore:\n    Center mounting bore: ``\"axle\"`` for a Lego Technic cross-axle,\n    ``\"pin_free\"`` for a free-spinning idler, or ``\"pin_slip\"`` for a\n    snug Technic pin bore.\npitch:\n    Timing belt pitch in mm. Default 4.0 mm (4 exact teeth per stud on\n    1:1 drives).\ntotal_width:\n    Full pulley width in mm. Default 7.60 mm (fits cleanly inside an\n    8.0 mm 1-stud Technic bay; 2 x 3.80 mm when ``one_piece=False``).\nbelt_backing_thickness:\n    Matching belt backing thickness in mm. Default 1.35 mm for TPU 95A.\npin_holes:\n    Whether to add 4 Lego Technic grid pin holes at ``(\u00b18, 0), (0, \u00b18)``.\n    ``None`` (default) auto-enables them when ``root_radius >= 12.0 mm``.\nmating_pins:\n    Whether to add press-fit opposite-diagonal alignment pins and\n    glue-reservoir pockets on the mid-plane seam face when\n    ``one_piece=False`` (automatically disabled when ``one_piece=True``).\n    Default ``True``.\nprofile:\n    Manufacturing tolerance profile. Defaults to active global profile.\nspec:\n    Optional explicit :class:`BeltProfileSpec`.\none_piece:\n    Choose between the robust two-piece split design and single-piece print\n    convenience. When ``False`` (default), builds one printable symmetric\n    half with full-thickness 0.80 mm crisp 90 deg square flanges (print 2x \u2014\n    more robust rims against belt side-loads and RC impacts). When ``True``,\n    builds a single monolithic support-free pulley (``Z in [0, total_width]``)\n    with zero glue, mirror-symmetric ``<= 45 deg`` beveled flanges\n    (``flange_radius`` capped to ``tip_radius + min(flange_radial_overhang,\n    flange_height)``, 0.80 mm at default spec; thinner rim edge), and short\n    upper tooth-valley bridges (~2.7\u20133.0 mm chord at 4.0 mm pitch).",
       "constructors": [
         {
           "kind": "init",
@@ -731,7 +749,7 @@
               "name": "one_piece",
               "type": "bool",
               "required": false,
-              "default": "True",
+              "default": "False",
               "units": null,
               "allowed_values": null,
               "value_doc": null
@@ -3552,7 +3570,7 @@
         {
           "kind": "classmethod",
           "name": "create",
-          "doc": "Create a matched two-pulley drive from tooth counts and center distance (mm).",
+          "doc": "Create a matched two-pulley drive from tooth counts and center distance (mm).\n\nDefaults to ``one_piece=False`` (two-half pulleys with robust full-thickness\nsquare flange rims); pass ``one_piece=True`` for single-piece beveled-flange\npulleys with zero glue/assembly.",
           "params": [
             {
               "name": "teeth_a",
@@ -3666,7 +3684,7 @@
               "name": "one_piece",
               "type": "bool",
               "required": false,
-              "default": "True",
+              "default": "False",
               "units": null,
               "allowed_values": null,
               "value_doc": null
@@ -3722,7 +3740,7 @@
       "module": "vibe_cading.mechanical.belts.pulley",
       "name": "TimingPulley",
       "fqn": "vibe_cading.mechanical.belts.pulley.TimingPulley",
-      "doc": "FDM-printable double-flanged timing pulley (one-piece default, optional 2-half split).\n\nBy default (``one_piece=True``), ``.solid`` is a single monolithic pulley\n(``Z in [0, total_width]``) with mirror-symmetric ``<= 45 deg`` beveled\nouter flanges (radial flare capped to ``min(flange_radial_overhang,\nflange_height)``, i.e. 0.80 mm at default spec) and short upper\ntooth-valley bridges (~2.7\u20133.0 mm chord at 4.0 mm pitch) so it prints flat\non ``Z = 0`` without supports or glue.\n\nWith ``one_piece=False``, ``.solid`` is ONE printable symmetric half\n(``Z in [0, half_width]``, flange flat on ``Z = 0``, plus optional 1.20 mm\ntapered alignment pins and recessed glue-reservoir pockets on the mid-plane\nseam face) \u2014 print 2x and flip one half 180 deg for crisp 90 deg square\nflanges.\n\nGeometry is built lazily on first access to ``.solid`` so instantiation\nimports zero CAD kernels.\n\nParameters\n----------\nteeth:\n    Number of pulley teeth (``>= 8``). Default 16.\npitch:\n    Timing belt pitch in mm. Default 4.0 mm (FDM HTD-4M).\ntotal_width:\n    Full pulley width in mm. Default 7.60 mm (2 x 3.80 mm when split).\nbore:\n    Central through-bore: a plain diameter ``float`` (equivalent to\n    ``RoundBore(diameter)``), a composable :class:`Bore` instance\n    (``RoundBore``, ``HexBore``, ``DBore``, ``KeyedBore``), or ``None``\n    for a solid hub. ``DBore`` and ``KeyedBore`` are automatically\n    oriented along ``+X`` so identical flipped halves stay aligned when\n    ``one_piece=False``; custom :class:`Bore` subclasses should be\n    symmetric across ``Y = 0`` for two-piece builds.\nbelt_backing_thickness:\n    Matching belt backing thickness in mm (sets pitch-line offset).\n    Default 1.35 mm for TPU 95A.\nmating_pins:\n    Whether to add two opposite-diagonal tapered alignment pins and two\n    deeper glue-reservoir pockets on the mid-plane seam face when\n    ``one_piece=False`` (automatically disabled when ``one_piece=True``).\n    Default ``True``.\nprofile:\n    Manufacturing tolerance profile (used for press-fit mating pin\n    pocket clearance and subclass bore clearances). Defaults to the\n    active global profile.\nspec:\n    Optional explicit :class:`BeltProfileSpec`. When provided, overrides\n    ``pitch``, ``total_width``, and ``belt_backing_thickness``.\none_piece:\n    When ``True`` (default), builds a single monolithic pulley\n    (``Z in [0, total_width]``) with mirror-symmetric ``<= 45 deg`` beveled\n    outer flanges (``flange_radius`` capped to ``tip_radius +\n    min(flange_radial_overhang, flange_height)``, 0.80 mm at default spec;\n    ``spec.pulley_flange_radius(teeth)`` still reports the uncapped 2-piece\n    value while ``belt_for_pulleys()`` uses ``pulley.flange_radius``) and\n    short upper tooth-valley bridges (~2.7\u20133.0 mm chord at 4.0 mm pitch;\n    recommended for compact pitches <= 5 mm on calibrated FDM printers).\n    When ``False``, builds one printable symmetric half\n    (``Z in [0, half_width]``) with crisp 90 deg square flanges (print 2x).",
+      "doc": "FDM-printable double-flanged timing pulley (2-half robust default, optional 1-piece).\n\nBy default (``one_piece=False``), ``.solid`` is ONE printable symmetric half\n(``Z in [0, half_width]``, flange flat on ``Z = 0``, plus optional 1.20 mm\ntapered alignment pins and recessed glue-reservoir pockets on the mid-plane\nseam face) \u2014 print 2x and flip one half 180 deg for full-thickness 0.80 mm\ncrisp 90 deg square flange rims (noticeably tougher against belt side-loads\nand impacts than beveled rims; recommended for RC / high-torque drives).\n\nWith ``one_piece=True``, ``.solid`` is a single monolithic support-free\npulley (``Z in [0, total_width]``) with zero glue/assembly, mirror-symmetric\n``<= 45 deg`` beveled outer flanges (radial flare capped to\n``min(flange_radial_overhang, flange_height)``, i.e. 0.80 mm at default\nspec), and short upper tooth-valley bridges (~2.7\u20133.0 mm chord at 4.0 mm\npitch) \u2014 faster and more convenient for light-to-moderate loads, at the cost\nof a thinner beveled outer rim edge.\n\nGeometry is built lazily on first access to ``.solid`` so instantiation\nimports zero CAD kernels.\n\nParameters\n----------\nteeth:\n    Number of pulley teeth (``>= 8``). Default 16.\npitch:\n    Timing belt pitch in mm. Default 4.0 mm (FDM HTD-4M).\ntotal_width:\n    Full pulley width in mm. Default 7.60 mm (2 x 3.80 mm when split).\nbore:\n    Central through-bore: a plain diameter ``float`` (equivalent to\n    ``RoundBore(diameter)``), a composable :class:`Bore` instance\n    (``RoundBore``, ``HexBore``, ``DBore``, ``KeyedBore``), or ``None``\n    for a solid hub. ``DBore`` and ``KeyedBore`` are automatically\n    oriented along ``+X`` so identical flipped halves stay aligned when\n    ``one_piece=False``; custom :class:`Bore` subclasses should be\n    symmetric across ``Y = 0`` for two-piece builds.\nbelt_backing_thickness:\n    Matching belt backing thickness in mm (sets pitch-line offset).\n    Default 1.35 mm for TPU 95A.\nmating_pins:\n    Whether to add two opposite-diagonal tapered alignment pins and two\n    deeper glue-reservoir pockets on the mid-plane seam face when\n    ``one_piece=False`` (automatically disabled when ``one_piece=True``).\n    Default ``True``.\nprofile:\n    Manufacturing tolerance profile (used for press-fit mating pin\n    pocket clearance and subclass bore clearances). Defaults to the\n    active global profile.\nspec:\n    Optional explicit :class:`BeltProfileSpec`. When provided, overrides\n    ``pitch``, ``total_width``, and ``belt_backing_thickness``.\none_piece:\n    Choose between the robust two-piece split design and single-piece print\n    convenience. When ``False`` (default), builds one printable symmetric\n    half (``Z in [0, half_width]``) with crisp full-thickness 90 deg square\n    flanges (print 2x \u2014 stronger flange rims for high-torque/RC drives).\n    When ``True``, builds a single monolithic support-free pulley\n    (``Z in [0, total_width]``) with zero glue and mirror-symmetric\n    ``<= 45 deg`` beveled flanges (``flange_radius`` capped to\n    ``tip_radius + min(flange_radial_overhang, flange_height)``, 0.80 mm at\n    default spec; thinner rim edge; short ~2.7\u20133.0 mm upper tooth-valley\n    bridges at 4.0 mm pitch, recommended for compact pitches <= 5 mm on\n    calibrated FDM printers).",
       "constructors": [
         {
           "kind": "init",
@@ -3805,7 +3823,7 @@
               "name": "one_piece",
               "type": "bool",
               "required": false,
-              "default": "True",
+              "default": "False",
               "units": null,
               "allowed_values": null,
               "value_doc": null

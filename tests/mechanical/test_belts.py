@@ -93,18 +93,18 @@ def test_timing_pulley_composable_bores_and_mating_pins() -> None:
         DBore(diameter=6.0, flat_offset=2.2),
         KeyedBore(diameter=6.0, key_width=2.0, key_depth=1.0),
     ]
-    # Default TimingPulley is one_piece=True (monolithic Z in [0, 7.60], mating_pins=False)
+    # Default TimingPulley is one_piece=False (robust 2-half split, Z in [0, 5.00] with pins)
     for bore in bores:
         p = TimingPulley(teeth=20, bore=bore, profile="petg")
-        assert p.one_piece is True
-        assert p.mating_pins is False
+        assert p.one_piece is False
+        assert p.mating_pins is True
         assert p.solid.solid_count == 1
         bb = p.solid.bounding_box()
         assert bb.zmin == pytest.approx(0.0, abs=1e-4)
-        assert bb.zmax == pytest.approx(7.60, abs=1e-4)
+        assert bb.zmax == pytest.approx(5.00, abs=1e-4)
 
     # Asymmetric DBore & KeyedBore orient flat/keyway on +X so a matching shaft
-    # passes cleanly through BOTH default one-piece pulleys and flipped 2-piece halves.
+    # passes cleanly through BOTH default flipped 2-piece halves and opt-in 1-piece pulleys.
     for asym_bore, shaft_bore in (
         (DBore(diameter=6.0, flat_offset=2.2), DBore(diameter=5.90, flat_offset=2.15)),
         (
@@ -113,11 +113,11 @@ def test_timing_pulley_composable_bores_and_mating_pins() -> None:
         ),
     ):
         shaft = Gear.bore_cutter(shaft_bore, face_width=10.0, overcut=1.0).rotate("Z", -90.0)
-        p_1p = TimingPulley(teeth=20, bore=asym_bore, profile="petg")
+        p_1p = TimingPulley(teeth=20, bore=asym_bore, one_piece=True, profile="petg")
         assert p_1p.solid.intersect(shaft).volume < 1e-4
         assert p_1p.solid.intersect(shaft.rotate("Z", 180.0)).volume > 2.0
 
-        p_asym = TimingPulley(teeth=20, bore=asym_bore, one_piece=False, profile="petg")
+        p_asym = TimingPulley(teeth=20, bore=asym_bore, profile="petg")
         a_bot, a_top = p_asym.assembled_halves()
         assert a_bot.intersect(shaft).volume < 1e-4
         assert a_top.intersect(shaft).volume < 1e-4
@@ -125,9 +125,8 @@ def test_timing_pulley_composable_bores_and_mating_pins() -> None:
         assert a_bot.intersect(shaft.rotate("Z", 180.0)).volume > 1.0
         assert a_top.intersect(shaft.rotate("Z", 180.0)).volume > 1.0
 
-    # Two-piece option (one_piece=False): seated mating pins have zero interference
-    # and lock rotation positively.
-    p_pins = TimingPulley(teeth=16, bore=5.0, mating_pins=True, one_piece=False, profile="petg")
+    # Default two-piece mode: seated mating pins have zero interference and lock rotation positively
+    p_pins = TimingPulley(teeth=16, bore=5.0, mating_pins=True, profile="petg")
     assert p_pins.solid.bounding_box().zmax == pytest.approx(5.00, abs=1e-4)
     bot, top = p_pins.assembled_halves()
     assert bot.intersect(top).volume < 1e-4
@@ -138,7 +137,7 @@ def test_timing_pulley_composable_bores_and_mating_pins() -> None:
     assert asm.bounding_box().zmax == pytest.approx(7.60, abs=1e-4)
 
     # mating_pins=False on two-piece produces clean flat mid-plane at Z = half_width
-    p_flat = TimingPulley(teeth=16, bore=5.0, mating_pins=False, one_piece=False, profile="petg")
+    p_flat = TimingPulley(teeth=16, bore=5.0, mating_pins=False, profile="petg")
     assert p_flat.solid.bounding_box().zmax == pytest.approx(3.80, abs=1e-4)
 
     # Flangeless two-piece pulley (flange_height=0.0) builds cleanly without OCCT errors
@@ -146,7 +145,6 @@ def test_timing_pulley_composable_bores_and_mating_pins() -> None:
         teeth=16,
         bore=5.0,
         spec=BeltProfileSpec(flange_height=0.0),
-        one_piece=False,
         profile="petg",
     )
     assert p_flangeless.solid.solid_count == 1
@@ -155,35 +153,31 @@ def test_timing_pulley_composable_bores_and_mating_pins() -> None:
     assert f_bot.intersect(f_top).volume < 1e-4
 
     # Thin valid two-piece pulley rejects mating_pins when h_pin cannot seat with glue well,
-    # and succeeds cleanly with mating_pins=False (or default one_piece=True).
+    # and succeeds cleanly with mating_pins=False or opt-in one_piece=True.
     thin_spec = BeltProfileSpec(total_width=2.2, flange_height=0.5)
     with pytest.raises(ValueError, match="too thin for mating_pins"):
-        TimingPulley(
-            teeth=16, bore=5.0, mating_pins=True, spec=thin_spec, one_piece=False, profile="petg"
-        )
-    p_thin = TimingPulley(
-        teeth=16, bore=5.0, mating_pins=False, spec=thin_spec, one_piece=False, profile="petg"
-    )
+        TimingPulley(teeth=16, bore=5.0, mating_pins=True, spec=thin_spec, profile="petg")
+    p_thin = TimingPulley(teeth=16, bore=5.0, mating_pins=False, spec=thin_spec, profile="petg")
     assert p_thin.solid.solid_count == 1
     t_bot, t_top = p_thin.assembled_halves()
     assert t_bot.intersect(t_top).volume < 1e-4
-    assert TimingPulley(teeth=16, bore=5.0, spec=thin_spec, profile="petg").solid.solid_count == 1
-
-    # Tiny 8T hub rejects mating_pins in two-piece mode, succeeds with mating_pins=False or 1-piece
-    with pytest.raises(ValueError, match="hub wall for mating_pins"):
-        TimingPulley(teeth=8, bore=None, mating_pins=True, one_piece=False, profile="petg")
     assert (
-        TimingPulley(teeth=8, bore=None, mating_pins=False, one_piece=False, profile="petg")
+        TimingPulley(teeth=16, bore=5.0, spec=thin_spec, one_piece=True, profile="petg")
         .solid.solid_count
         == 1
     )
-    assert TimingPulley(teeth=8, bore=None, profile="petg").solid.solid_count == 1
+
+    # Tiny 8T hub rejects mating_pins in two-piece mode, succeeds with mating_pins=False or 1-piece
+    with pytest.raises(ValueError, match="hub wall for mating_pins"):
+        TimingPulley(teeth=8, bore=None, mating_pins=True, profile="petg")
+    assert TimingPulley(teeth=8, bore=None, mating_pins=False, profile="petg").solid.solid_count == 1
+    assert TimingPulley(teeth=8, bore=None, one_piece=True, profile="petg").solid.solid_count == 1
 
     # Oversized bore fails wall validation cleanly
     with pytest.raises(ValueError, match="hub wall"):
         TimingPulley(teeth=12, bore=11.0, mating_pins=False, profile="petg")
 
-    # demo() builds cleanly with default one-piece + explicit two-piece pair
+    # demo() builds cleanly with default two-piece + opt-in one-piece
     demo_pieces = TimingPulley.demo(profile="petg")
     assert len(demo_pieces) == 4
     for solid, _name, _color in demo_pieces:
@@ -224,20 +218,18 @@ def test_belt_for_pulleys_helper_and_compatibility() -> None:
     with pytest.raises(ValueError, match="Incompatible pulley flange channels"):
         belt_for_pulleys(p1, p_thick_flange, center_distance_mm=50.0)
 
-    # Mismatched radial flange overhangs (two-piece uncapped): collision check is commutative;
-    # one-piece caps flange_radial_overhang to flange_height so the same tight CD fits cleanly.
+    # Mismatched radial flange overhangs (default two-piece uncapped): collision check is
+    # commutative; opt-in one-piece caps flange_radial_overhang to flange_height.
     p_big_fl = TimingPulley(
         teeth=16,
         bore=5.0,
         spec=BeltProfileSpec(flange_radial_overhang=6.0),
-        one_piece=False,
         profile="petg",
     )
     p_sm_fl = TimingPulley(
         teeth=24,
         bore=5.0,
         spec=BeltProfileSpec(flange_radial_overhang=1.0),
-        one_piece=False,
         profile="petg",
     )
     with pytest.raises(ValueError, match="too short"):
@@ -248,6 +240,7 @@ def test_belt_for_pulleys_helper_and_compatibility() -> None:
         teeth=16,
         bore=5.0,
         spec=BeltProfileSpec(flange_radial_overhang=6.0),
+        one_piece=True,
         profile="petg",
     )
     assert p_big_fl_1p.flange_radius == pytest.approx(p_big_fl_1p.tip_radius + 0.80)
@@ -255,15 +248,35 @@ def test_belt_for_pulleys_helper_and_compatibility() -> None:
 
 
 def test_generic_drive_from_pulleys_zero_interference() -> None:
-    # Default one_piece=True monolithic drive: exact 7.60 mm envelope, <= 45 deg
+    # Default two-piece drive (one_piece=False): 5 pieces, 0.0 seated interference on all 4 halves
+    p_a = TimingPulley(teeth=16, bore=5.0, profile="petg")
+    p_b = TimingPulley(teeth=24, bore=DBore(diameter=6.0, flat_offset=2.2), profile="petg")
+    drive_2p = TimingBeltDrive.from_pulleys(p_a, p_b, center_distance_mm=48.0)
+
+    a_bot, a_top = drive_2p.positioned_pulley_a_halves()
+    b_bot, b_top = drive_2p.positioned_pulley_b_halves()
+    belt = drive_2p.installed_belt_solid
+
+    for half in (a_bot, a_top, b_bot, b_top):
+        assert half.intersect(belt).volume < 1e-4
+    # Positive controls: half-tooth shift strongly interferes with belt teeth
+    assert a_bot.rotate("Z", 180.0 / 16).intersect(belt).volume > 10.0
+    assert b_bot.rotate("Z", 180.0 / 24, origin=(48.0, 0.0, 0.0)).intersect(belt).volume > 10.0
+    assert len(drive_2p.assembly_pieces()) == 5
+    assert math.isclose(drive_2p.layout.center_distance_mm, 48.0)
+    assert len(TimingBeltDrive.create(16, 24, center_distance_mm=48.0, profile="petg").assembly_pieces()) == 5
+
+    # Opt-in one_piece=True monolithic drive: exact 7.60 mm envelope, <= 45 deg
     # flanges, 3 assembly pieces, zero belt interference, and DBore compatibility.
-    p_1p_a = TimingPulley(teeth=16, bore=5.0, profile="petg")
+    p_1p_a = TimingPulley(teeth=16, bore=5.0, one_piece=True, profile="petg")
     p_1p_b = TimingPulley(
         teeth=24,
         bore=DBore(diameter=6.0, flat_offset=2.2),
+        one_piece=True,
         profile="petg",
     )
     assert p_1p_a.one_piece is True
+    assert p_1p_a.mating_pins is False
     assert p_1p_a.solid.solid_count == 1
     assert p_1p_a.solid.bounding_box().zmin == pytest.approx(0.0, abs=1e-4)
     assert p_1p_a.solid.bounding_box().zmax == pytest.approx(7.60, abs=1e-4)
@@ -274,7 +287,6 @@ def test_generic_drive_from_pulleys_zero_interference() -> None:
 
     drive_1p = TimingBeltDrive.from_pulleys(p_1p_a, p_1p_b, center_distance_mm=48.0)
     assert len(drive_1p.assembly_pieces()) == 3
-    assert math.isclose(drive_1p.layout.center_distance_mm, 48.0)
     belt_1p = drive_1p.installed_belt_solid
     pa_1p = drive_1p.positioned_pulley_a()
     pb_1p = drive_1p.positioned_pulley_b()
@@ -291,6 +303,7 @@ def test_generic_drive_from_pulleys_zero_interference() -> None:
         p_1p_edge = TimingPulley(
             teeth=16,
             bore=5.0,
+            one_piece=True,
             spec=edge_spec,
             profile="petg",
         )
@@ -299,34 +312,11 @@ def test_generic_drive_from_pulleys_zero_interference() -> None:
 
     # Positional profile argument still binds to profile (not one_piece)
     p_pos = TimingPulley(16, 4.0, 7.6, 5.0, 1.35, True, "fdm_standard")
-    assert p_pos.one_piece is True
+    assert p_pos.one_piece is False
     assert p_pos._profile.name == "fdm_standard"
 
-    # TimingBeltDrive.create() defaults to one_piece=True (3 pieces) and supports one_piece=False (5)
-    drive_default_create = TimingBeltDrive.create(
-        16, 24, center_distance_mm=48.0, profile="petg"
+    # TimingBeltDrive.create(..., one_piece=True) emits 3 pieces
+    drive_1p_create = TimingBeltDrive.create(
+        16, 24, center_distance_mm=48.0, one_piece=True, profile="petg"
     )
-    assert len(drive_default_create.assembly_pieces()) == 3
-
-    # Optional two-piece drive (one_piece=False): 5 pieces, 0.0 seated interference on all 4 halves
-    p_a = TimingPulley(teeth=16, bore=5.0, one_piece=False, profile="petg")
-    p_b = TimingPulley(
-        teeth=24, bore=DBore(diameter=6.0, flat_offset=2.2), one_piece=False, profile="petg"
-    )
-    drive_2p = TimingBeltDrive.from_pulleys(p_a, p_b, center_distance_mm=48.0)
-
-    a_bot, a_top = drive_2p.positioned_pulley_a_halves()
-    b_bot, b_top = drive_2p.positioned_pulley_b_halves()
-    belt = drive_2p.installed_belt_solid
-
-    for half in (a_bot, a_top, b_bot, b_top):
-        assert half.intersect(belt).volume < 1e-4
-    # Positive controls: half-tooth shift strongly interferes with belt teeth
-    assert a_bot.rotate("Z", 180.0 / 16).intersect(belt).volume > 10.0
-    assert b_bot.rotate("Z", 180.0 / 24, origin=(48.0, 0.0, 0.0)).intersect(belt).volume > 10.0
-    assert len(drive_2p.assembly_pieces()) == 5
-    assert len(
-        TimingBeltDrive.create(
-            16, 24, center_distance_mm=48.0, one_piece=False, profile="petg"
-        ).assembly_pieces()
-    ) == 5
+    assert len(drive_1p_create.assembly_pieces()) == 3

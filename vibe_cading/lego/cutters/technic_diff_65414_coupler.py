@@ -16,13 +16,20 @@ Exposes two complementary interfaces on :class:`TechnicDiff65414Coupler`:
    through-slots + free-spin output-axle bore) in assembly coordinates
    ``Z in [0, total_width]`` for monolithic resin/CNC parts or clearance
    checks.
-2. **Support-Free 2-Piece FDM Coupler:**
+2. **Support-Free 2-Piece FDM Coupler (default — most robust rims, zero bridges):**
    ``coupler.couple_solid(full_blank)`` (or ``couple_inner_half`` +
    ``couple_outer_half``) splits and equips any ring blank with the proven
    zero-support two-part FDM snap-fit interface (Part A housing side with
    three <= 45 deg snap-barb catch ledges & phase-keying notches; Part B
    outer hub printed flat with pilot hub, glue-welled phase-keying lugs,
    free-spin bore, 6589 bevel ring cut, and 3 snap-tab through-slots).
+3. **Support-Free 1-Piece FDM Coupler (opt-in — single print, zero glue):**
+   ``coupler.couple_one_piece(outer_blank_print)`` equips a monolithic ring
+   blank oriented outer-face down (``Z_p in [0, total_width]``) so every
+   stepped cavity widens upward (axle bore -> 6589 bevel recess -> 65414
+   housing cavity) and the three straight-chord ``<= 45 deg`` snap-barb catch
+   ledges bridge cleanly (~7.1–7.2 mm span, supported on 3 sides) across the
+   top of the tab slots.
 """
 
 from __future__ import annotations
@@ -151,12 +158,15 @@ class TechnicDiff65414Coupler:
         min_wall_a: float | None = None,
         min_wall_b: float | None = None,
         profile: ProfileSpec = None,
+        one_piece: bool = False,
     ) -> float:
         """Minimum outer/root radius (mm) needed for safe walls around the 65414 coupler."""
         prof = self._effective_profile(profile)
         wall_a = self._MIN_WALL_A if min_wall_a is None else float(min_wall_a)
         wall_b = self._MIN_WALL_B if min_wall_b is None else float(min_wall_b)
-        _, _, key_r_out, _, _, slot_corner_r = self._derived_radii(prof)
+        cav_r, _, key_r_out, _, _, slot_corner_r = self._derived_radii(prof)
+        if one_piece:
+            return max(cav_r + wall_b, slot_corner_r + wall_b)
         return max(key_r_out + wall_a, slot_corner_r + wall_b)
 
     def validate_outer_radius(
@@ -167,21 +177,31 @@ class TechnicDiff65414Coupler:
         min_wall_a: float | None = None,
         min_wall_b: float | None = None,
         profile: ProfileSpec = None,
+        one_piece: bool = False,
     ) -> None:
-        """Validate that ``outer_radius`` leaves safe Part A, Part B, and catch-ramp margins."""
+        """Validate that ``outer_radius`` leaves safe cavity, slot-corner, and catch-ramp margins."""
         prof = self._effective_profile(profile)
         iface = self.iface
         wall_a_req = self._MIN_WALL_A if min_wall_a is None else float(min_wall_a)
         wall_b_req = self._MIN_WALL_B if min_wall_b is None else float(min_wall_b)
         cav_r, _, key_r_out, _, _, slot_corner_r = self._derived_radii(prof)
 
-        wall_a = float(outer_radius) - key_r_out
-        if wall_a < wall_a_req:
-            raise ValueError(
-                f"{label} outer/root radius ({outer_radius:.2f} mm) leaves only "
-                f"{wall_a:.2f} mm wall outside 65414 cavity + keyway "
-                f"({key_r_out:.2f} mm; min {wall_a_req:.2f} mm)."
-            )
+        if one_piece:
+            wall_cav = float(outer_radius) - cav_r
+            if wall_cav < wall_b_req:
+                raise ValueError(
+                    f"{label} outer/root radius ({outer_radius:.2f} mm) leaves only "
+                    f"{wall_cav:.2f} mm wall outside 65414 cavity "
+                    f"({cav_r:.2f} mm; min {wall_b_req:.2f} mm)."
+                )
+        else:
+            wall_a = float(outer_radius) - key_r_out
+            if wall_a < wall_a_req:
+                raise ValueError(
+                    f"{label} outer/root radius ({outer_radius:.2f} mm) leaves only "
+                    f"{wall_a:.2f} mm wall outside 65414 cavity + keyway "
+                    f"({key_r_out:.2f} mm; min {wall_a_req:.2f} mm)."
+                )
 
         wall_b = float(outer_radius) - slot_corner_r
         if wall_b < wall_b_req:
@@ -432,6 +452,115 @@ class TechnicDiff65414Coupler:
     def assemble_outer_half(self, part_b_print: Solid) -> Solid:
         """Flip printable Part B into assembly coords ``Z_asm in [web_seat_z, total_width]``."""
         return part_b_print.rotate("X", 180.0).translate((0.0, 0.0, self.iface.total_width))
+
+    def assemble_one_piece(self, part_print: Solid) -> Solid:
+        """Flip a printable one-piece diff part (outer-face down) into assembly coords ``Z_asm in [0, total_width]``."""
+        return part_print.rotate("X", 180.0).translate((0.0, 0.0, self.iface.total_width))
+
+    def couple_one_piece(
+        self,
+        outer_blank_print: Solid,
+        *,
+        profile: ProfileSpec = None,
+    ) -> Solid:
+        """Equip a monolithic ring blank in print orientation (``Z_p in [0, total_width]``).
+
+        The blank is oriented outer Technic face down (``Z_p = 0``) with the
+        ``65414`` housing cavity opening upward (``Z_p = total_width``) so all
+        stepped bores widen upward (axle bore -> 6589 bevel pocket -> 65414
+        housing cavity) with zero internal overhangs. Three straight-chord
+        ``<= 45 deg`` snap-barb catch ledges sit flush at ``Z_p = total_width -
+        web_seat_z`` (5.00 mm), bridging straight across the top of the tab
+        slots (~7.1–7.2 mm span, anchored on 3 sides) and tapering outward back
+        to the cavity wall as ``Z_p`` rises.
+        """
+        bd = require_build123d("TechnicDiff65414Coupler")
+        prof = self._effective_profile(profile)
+        iface = self.iface
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
+        cav_r, _, _, slot_w, slot_r_out, _ = self._derived_radii(prof)
+
+        z_p_web = iface.total_width - iface.web_seat_z  # 5.00 mm
+        radial_step = cav_r - iface.catch_ledge_r
+        ramp_h = max(iface.web_seat_z - iface.catch_ramp_start_z, radial_step)
+        z_ramp_top = z_p_web + ramp_h
+        if z_ramp_top > iface.total_width - iface.flange_height + 1e-6:
+            raise ValueError(
+                f"Snap-barb catch ramp extends into top flange "
+                f"({z_ramp_top:.2f} > {iface.total_width - iface.flange_height:.2f} mm)."
+            )
+
+        # 1. Housing cavity opening upward (Z_p in [z_p_web, total_width])
+        cav = Solid.from_native(
+            bd.Pos(0.0, 0.0, z_p_web)
+            * bd.Cylinder(
+                radius=cav_r,
+                height=(iface.total_width - z_p_web) + 0.50,
+                align=align_min,
+            )
+        )
+        body = outer_blank_print.cut(cav)
+
+        # 2. Internal 6589 bevel-gear collar recess opening upward into cavity
+        ring_r = iface.bevel_ring_radius_nom + prof.free.radial
+        bevel_cut = Solid.from_native(
+            bd.Pos(0.0, 0.0, z_p_web - iface.bevel_ring_depth)
+            * bd.Cylinder(
+                radius=ring_r,
+                height=iface.bevel_ring_depth + 0.50,
+                align=align_min,
+            )
+        )
+        body = body.cut(bevel_cut)
+
+        # 3. Free-spin central output-axle through-bore
+        center_bore = TechnicPinHole.standard(
+            depth=iface.total_width + 1.00,
+            fit="free",
+            profile=prof,
+            counterbore_ends="none",
+        ).to_cutter().translate((0.0, 0.0, -0.50))
+        body = body.cut(center_bore)
+
+        # 4. Three 65414 snap/drive-tab through-slots stopping cleanly at Z_p = z_p_web
+        slot_r_in = iface.tab_inner_r_nom - 0.50
+        for ang_asm in iface.tab_angles_deg:
+            ang_p = -ang_asm
+            slot = Solid.from_native(
+                bd.Pos(0.0, 0.5 * (slot_r_in + slot_r_out), -0.50)
+                * bd.Box(
+                    slot_w,
+                    slot_r_out - slot_r_in,
+                    z_p_web + 0.50,
+                    align=align_min,
+                )
+            ).rotate("Z", ang_p - 90.0)
+            body = body.cut(slot)
+
+        # 5. Three straight-chord <= 45 deg snap-barb catch ledges at Z_p = z_p_web
+        #    (anchored solidly into outer ring wall on all 3 sides; zero mid-air corners)
+        anchor_r = cav_r + 0.40
+        w_chord = 2.0 * math.sqrt(anchor_r * anchor_r - iface.catch_ledge_r * iface.catch_ledge_r)
+        ramp_pts = [
+            bd.Vector(-0.5 * w_chord, iface.catch_ledge_r, z_p_web),
+            bd.Vector(-0.5 * w_chord, anchor_r, z_p_web),
+            bd.Vector(-0.5 * w_chord, anchor_r, z_ramp_top),
+            bd.Vector(-0.5 * w_chord, cav_r, z_ramp_top),
+        ]
+        ramp_pts.append(ramp_pts[0])
+        ramp_face = bd.Face(bd.Wire.make_polygon(ramp_pts))
+        wedge = Solid.from_native(bd.extrude(ramp_face, amount=w_chord, dir=(1, 0, 0)))
+        clip_cyl = Solid.from_native(
+            bd.Pos(0.0, 0.0, z_p_web - 0.50)
+            * bd.Cylinder(radius=anchor_r, height=ramp_h + 1.00, align=align_min)
+        )
+        ledge_base = wedge.intersect(clip_cyl)
+        for ang_asm in iface.tab_angles_deg:
+            ang_p = -ang_asm
+            body = body.union(ledge_base.rotate("Z", ang_p - 90.0))
+
+        assert body.solid_count == 1, f"Expected single-solid 1-piece diff, got {body.solid_count}"
+        return body
 
     def couple_solid(
         self,
