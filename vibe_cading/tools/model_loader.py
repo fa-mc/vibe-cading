@@ -293,6 +293,58 @@ def resolve_solid(instance: Any, *, missing: str = "raise") -> Any:
     )
 
 
+def load_solid_with_profile_reads(
+    dotted: str,
+    params: dict[str, Any] | None = None,
+    *,
+    profile: str | None = None,
+    missing: str = "raise",
+) -> tuple[Any, Any, list[Any]]:
+    """Build ``(instance, solid, observed_profile_reads)`` in one tracked scope."""
+    from vibe_cading.print_settings import get_profile, track_profile_reads
+
+    cls = load_class(dotted)
+    raw_params = dict(params or {})
+    injected_prof: Any = None
+    default_prof: Any = None
+    if profile is not None:
+        default_prof = get_profile(profile, strict=True)
+        call_params = _apply_profile_override_to_params(cls, raw_params, default_prof)
+        if call_params is not raw_params:
+            injected_prof = default_prof
+    else:
+        call_params = raw_params
+
+    with track_profile_reads(default_profile=default_prof) as observed_reads:
+        instance = cls(**call_params)
+        solid = resolve_solid(instance, missing=missing)
+
+    reads: list[Any] = []
+    seen_keys: set[tuple[Any, ...]] = set()
+    for p in observed_reads:
+        free = getattr(p, "free", None)
+        slip = getattr(p, "slip", None)
+        press = getattr(p, "press", None)
+        key = (
+            getattr(p, "name", None),
+            getattr(free, "radial", None),
+            getattr(free, "axial", None),
+            getattr(free, "slot", None),
+            getattr(slip, "radial", None),
+            getattr(slip, "axial", None),
+            getattr(slip, "slot", None),
+            getattr(press, "radial", None),
+            getattr(press, "axial", None),
+            getattr(press, "slot", None),
+        )
+        if key not in seen_keys:
+            seen_keys.add(key)
+            reads.append(p)
+    if not reads and injected_prof is not None:
+        reads.append(injected_prof)
+    return instance, solid, reads
+
+
 def load_solid(
     dotted: str,
     params: dict[str, Any] | None = None,
@@ -302,20 +354,17 @@ def load_solid(
 ) -> tuple[Any, Any]:
     """Convenience: ``instantiate(...)`` + ``resolve_solid(...)``."""
     if profile is None:
+        # Preserve any ambient outer track_profile_reads() scope when no override is requested.
         instance = instantiate(dotted, params)
         solid = resolve_solid(instance, missing=missing)
         return instance, solid
 
-    from vibe_cading.print_settings import get_profile, track_profile_reads
-
-    active_prof = get_profile(profile, strict=True)
-    cls = load_class(dotted)
-    call_params = _apply_profile_override_to_params(
-        cls, dict(params or {}), active_prof
+    instance, solid, _reads = load_solid_with_profile_reads(
+        dotted,
+        params,
+        profile=profile,
+        missing=missing,
     )
-    with track_profile_reads(default_profile=active_prof):
-        instance = cls(**call_params)
-        solid = resolve_solid(instance, missing=missing)
     return instance, solid
 
 

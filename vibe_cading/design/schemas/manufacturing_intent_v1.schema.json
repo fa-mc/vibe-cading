@@ -1,0 +1,1224 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vibe-cading.org/schemas/manufacturing_intent/v1.0.json",
+  "title": "ManufacturingIntent",
+  "description": "Shared CAD-to-Intelligent-Slicer Manufacturing Intent Contract (v1.0). Separates immutable design intent and baked-in tolerances from advisory slicing hints.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "coordinate_frame",
+    "part",
+    "tolerances"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "coordinate_frame": {
+      "const": "cad_z_up_mm"
+    },
+    "part": {
+      "$ref": "#/$defs/PartIdentity"
+    },
+    "geometry_ref": {
+      "$ref": "#/$defs/GeometryRef"
+    },
+    "tolerances": {
+      "$ref": "#/$defs/ToleranceContract"
+    },
+    "environment": {
+      "$ref": "#/$defs/ServiceEnvironment"
+    },
+    "material": {
+      "$ref": "#/$defs/MaterialIntent"
+    },
+    "orientation": {
+      "$ref": "#/$defs/OrientationIntent"
+    },
+    "structural": {
+      "$ref": "#/$defs/StructuralIntent"
+    },
+    "features": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/FeatureIntent"
+      }
+    },
+    "slicing_hints": {
+      "$ref": "#/$defs/SlicingHints"
+    },
+    "post_processing": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/PostProcessingStep"
+      }
+    },
+    "provenance": {
+      "$ref": "#/$defs/Provenance"
+    },
+    "extensions": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^x-[a-z0-9][a-z0-9_-]*$": {
+          "type": "object"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "Vec3": {
+      "type": "array",
+      "prefixItems": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "number"
+        }
+      ],
+      "minItems": 3,
+      "maxItems": 3,
+      "items": false
+    },
+    "Selector": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "const": "whole_part"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "name"
+          ],
+          "properties": {
+            "type": {
+              "const": "body"
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "min_mm",
+            "max_mm"
+          ],
+          "properties": {
+            "type": {
+              "const": "bbox"
+            },
+            "min_mm": {
+              "$ref": "#/$defs/Vec3"
+            },
+            "max_mm": {
+              "$ref": "#/$defs/Vec3"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "origin_mm",
+            "axis",
+            "radius_mm",
+            "length_mm"
+          ],
+          "properties": {
+            "type": {
+              "const": "cylinder"
+            },
+            "origin_mm": {
+              "$ref": "#/$defs/Vec3"
+            },
+            "axis": {
+              "$ref": "#/$defs/Vec3"
+            },
+            "radius_mm": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "length_mm": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "margin_mm": {
+              "type": "number",
+              "minimum": 0
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "point_mm",
+            "normal"
+          ],
+          "properties": {
+            "type": {
+              "const": "plane_face"
+            },
+            "point_mm": {
+              "$ref": "#/$defs/Vec3"
+            },
+            "normal": {
+              "$ref": "#/$defs/Vec3"
+            },
+            "tolerance_mm": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          }
+        }
+      ]
+    },
+    "BodySpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "cosmetic",
+            "flexible",
+            "hardware_clearance",
+            "other",
+            "structural"
+          ]
+        },
+        "material_override": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/MaterialIntent"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "PartIdentity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]*$"
+        },
+        "title": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          }
+        },
+        "bodies": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BodySpec"
+          }
+        }
+      }
+    },
+    "GeometryRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "bbox_mm"
+      ],
+      "properties": {
+        "bbox_mm": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "min",
+            "max"
+          ],
+          "properties": {
+            "min": {
+              "$ref": "#/$defs/Vec3"
+            },
+            "max": {
+              "$ref": "#/$defs/Vec3"
+            }
+          }
+        },
+        "body_count": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "source_format": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "3mf",
+            "other",
+            "step",
+            "stl",
+            null
+          ]
+        },
+        "source_sha256": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "FitGradeSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "radial_mm",
+        "axial_mm"
+      ],
+      "properties": {
+        "radial_mm": {
+          "type": "number"
+        },
+        "axial_mm": {
+          "type": "number"
+        },
+        "slot_mm": {
+          "type": "number"
+        }
+      }
+    },
+    "ToleranceGradesSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "free",
+        "slip",
+        "press"
+      ],
+      "properties": {
+        "free": {
+          "$ref": "#/$defs/FitGradeSpec"
+        },
+        "slip": {
+          "$ref": "#/$defs/FitGradeSpec"
+        },
+        "press": {
+          "$ref": "#/$defs/FitGradeSpec"
+        }
+      }
+    },
+    "DesignAssumptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "nozzle_mm": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "line_width_mm": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "layer_height_mm": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "max_overhang_deg": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 90
+        },
+        "max_bridge_mm": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "ToleranceContract": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "baked_in"
+      ],
+      "properties": {
+        "baked_in": {
+          "type": "boolean"
+        },
+        "process": {
+          "type": "string",
+          "enum": [
+            "cnc",
+            "fdm",
+            "other",
+            "sla",
+            "sls"
+          ]
+        },
+        "profile_name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "applied": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "grades": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ToleranceGradesSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "design_assumptions": {
+          "$ref": "#/$defs/DesignAssumptions"
+        },
+        "xy_compensation_policy": {
+          "type": "string",
+          "enum": [
+            "delta_only",
+            "preserve_zero",
+            "slicer_managed"
+          ]
+        },
+        "elephant_foot_relief_modeled": {
+          "type": "boolean"
+        }
+      }
+    },
+    "ServiceEnvironment": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "service_temp_continuous_c": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": -273.15
+        },
+        "service_temp_peak_c": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": -273.15
+        },
+        "load_type": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "cyclic",
+            "impact",
+            "static",
+            "sustained_clamp",
+            null
+          ]
+        },
+        "uv_outdoor": {
+          "type": "boolean"
+        },
+        "moisture_exposure": {
+          "type": "string",
+          "enum": [
+            "humid",
+            "immersed",
+            "indoor_dry",
+            "splash"
+          ]
+        },
+        "chemical_exposure": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          }
+        },
+        "flex_required": {
+          "type": "boolean"
+        },
+        "target_shore_hardness": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "pattern": "\\S"
+        }
+      }
+    },
+    "MaterialRecommendation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "family",
+        "reason"
+      ],
+      "properties": {
+        "family": {
+          "type": "string",
+          "enum": [
+            "ABS",
+            "ASA",
+            "PA",
+            "PA-CF",
+            "PA-GF",
+            "PC",
+            "PC-CF",
+            "PETG",
+            "PETG-CF",
+            "PLA",
+            "PLA+",
+            "Resin-Engineering",
+            "Resin-Standard",
+            "Resin-Tough",
+            "TPU",
+            "custom"
+          ]
+        },
+        "grade_hint": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "strength": {
+          "type": "string",
+          "enum": [
+            "must",
+            "prefer"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "rule_ref": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "pattern": "\\S"
+        }
+      }
+    },
+    "MaterialExclusion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "family",
+        "reason"
+      ],
+      "properties": {
+        "family": {
+          "type": "string",
+          "enum": [
+            "ABS",
+            "ASA",
+            "PA",
+            "PA-CF",
+            "PA-GF",
+            "PC",
+            "PC-CF",
+            "PETG",
+            "PETG-CF",
+            "PLA",
+            "PLA+",
+            "Resin-Engineering",
+            "Resin-Standard",
+            "Resin-Tough",
+            "TPU",
+            "custom"
+          ]
+        },
+        "strength": {
+          "type": "string",
+          "enum": [
+            "avoid",
+            "forbid"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "rule_ref": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "pattern": "\\S"
+        }
+      }
+    },
+    "PrinterGates": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "nozzle_hardness": {
+          "type": "string",
+          "enum": [
+            "brass",
+            "hardened"
+          ]
+        },
+        "enclosure_required": {
+          "type": "boolean"
+        },
+        "ventilation_required": {
+          "type": "boolean"
+        },
+        "drying_recommended": {
+          "type": "boolean"
+        }
+      }
+    },
+    "MaterialIntent": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "recommended": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MaterialRecommendation"
+          }
+        },
+        "excluded": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MaterialExclusion"
+          }
+        },
+        "printer_gates": {
+          "$ref": "#/$defs/PrinterGates"
+        }
+      }
+    },
+    "OrientationCandidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "up_axis",
+        "reason"
+      ],
+      "properties": {
+        "up_axis": {
+          "$ref": "#/$defs/Vec3"
+        },
+        "bed_face": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Selector"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "strength": {
+          "type": "string",
+          "enum": [
+            "avoid",
+            "forbid",
+            "must",
+            "prefer"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "rule_ref": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "pattern": "\\S"
+        }
+      }
+    },
+    "OrientationIntent": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "candidates": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/OrientationCandidate"
+          }
+        },
+        "allow_auto_reorient": {
+          "type": "boolean"
+        },
+        "adhesion_hint": {
+          "type": "string",
+          "enum": [
+            "brim_full",
+            "brim_outer",
+            "mouse_ears",
+            "none",
+            "raft",
+            "skirt"
+          ]
+        }
+      }
+    },
+    "LoadCase": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "label",
+        "kind",
+        "axis",
+        "reason"
+      ],
+      "properties": {
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "bending",
+            "clamp_preload",
+            "compression",
+            "shear",
+            "snap_flex",
+            "tension",
+            "torsion"
+          ]
+        },
+        "axis": {
+          "$ref": "#/$defs/Vec3"
+        },
+        "duty": {
+          "type": "string",
+          "enum": [
+            "cyclic",
+            "impact",
+            "static",
+            "sustained_clamp"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "rule_ref": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "pattern": "\\S"
+        }
+      }
+    },
+    "RegionRequirement": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "min_wall_loops": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "min_wall_thickness_mm": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "min_infill_pct": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "solid": {
+          "type": "boolean"
+        }
+      }
+    },
+    "ReinforcedRegion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "label",
+        "selector",
+        "requirement",
+        "reason"
+      ],
+      "properties": {
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "selector": {
+          "$ref": "#/$defs/Selector"
+        },
+        "strength": {
+          "type": "string",
+          "enum": [
+            "avoid",
+            "forbid",
+            "must",
+            "prefer"
+          ]
+        },
+        "requirement": {
+          "$ref": "#/$defs/RegionRequirement"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        }
+      }
+    },
+    "StructuralIntent": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "safety_factor": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 1.0
+        },
+        "min_wall_thickness_mm": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "exclusiveMinimum": 0
+        },
+        "min_wall_loops": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "min_top_bottom_thickness_mm": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "exclusiveMinimum": 0
+        },
+        "min_infill_pct": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 100
+        },
+        "preferred_infill_patterns": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "adaptive_cubic",
+              "aligned_rectilinear",
+              "concentric",
+              "cubic",
+              "grid",
+              "gyroid",
+              "honeycomb",
+              "rectilinear",
+              "triangles"
+            ]
+          }
+        },
+        "load_cases": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LoadCase"
+          }
+        },
+        "reinforced_regions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ReinforcedRegion"
+          }
+        }
+      }
+    },
+    "FeatureConstraint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rule",
+        "reason"
+      ],
+      "properties": {
+        "rule": {
+          "type": "string",
+          "enum": [
+            "bridging_flow",
+            "extra_perimeters",
+            "fine_layers",
+            "ironing",
+            "no_seam",
+            "no_supports",
+            "outer_walls_first",
+            "precise_wall",
+            "require_supports",
+            "seam_here",
+            "slow_speed",
+            "solid_region"
+          ]
+        },
+        "value": {},
+        "strength": {
+          "type": "string",
+          "enum": [
+            "avoid",
+            "forbid",
+            "must",
+            "prefer"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        }
+      }
+    },
+    "FeatureIntent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "label",
+        "kind",
+        "selector"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "bearing_seat",
+            "captive_nut",
+            "cosmetic_surface",
+            "fluid_or_air_channel",
+            "heat_set_insert",
+            "living_hinge",
+            "mating_bore",
+            "mating_plane",
+            "mating_shaft",
+            "mating_slot",
+            "print_in_place_gap",
+            "sacrificial_bridge",
+            "screw_hole",
+            "snap_fit",
+            "text_or_emboss",
+            "thread"
+          ]
+        },
+        "fit_grade": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "free",
+            "nominal",
+            "press",
+            "slip",
+            null
+          ]
+        },
+        "selector": {
+          "$ref": "#/$defs/Selector"
+        },
+        "constraints": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FeatureConstraint"
+          }
+        }
+      }
+    },
+    "LayerHeightRange": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "min": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "target": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "max": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    "SupportHint": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "policy": {
+          "type": "string",
+          "enum": [
+            "build_plate_only",
+            "everywhere",
+            "manual_enforcers_only",
+            "none",
+            "soluble_interface"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "normal",
+            "tree"
+          ]
+        },
+        "interface_material": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "ABS",
+            "ASA",
+            "PA",
+            "PA-CF",
+            "PA-GF",
+            "PC",
+            "PC-CF",
+            "PETG",
+            "PETG-CF",
+            "PLA",
+            "PLA+",
+            "Resin-Engineering",
+            "Resin-Standard",
+            "Resin-Tough",
+            "TPU",
+            "custom",
+            null
+          ]
+        },
+        "reason": {
+          "type": "string"
+        }
+      }
+    },
+    "SlicingHints": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_nozzle_mm": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "layer_height_mm": {
+          "$ref": "#/$defs/LayerHeightRange"
+        },
+        "supports": {
+          "$ref": "#/$defs/SupportHint"
+        },
+        "seam_policy": {
+          "type": "string",
+          "enum": [
+            "aligned",
+            "avoid_mating_surfaces",
+            "nearest",
+            "random",
+            "rear"
+          ]
+        },
+        "wall_generator": {
+          "type": "string",
+          "enum": [
+            "arachne",
+            "auto",
+            "classic"
+          ]
+        },
+        "wall_order": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "inner_outer",
+            "inner_outer_inner",
+            "outer_inner"
+          ]
+        },
+        "cooling_note": {
+          "type": "string"
+        }
+      }
+    },
+    "PostProcessingStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "description"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "anneal",
+            "deburr",
+            "drill_sacrificial_bridge",
+            "heat_set_insert",
+            "moisture_condition",
+            "other",
+            "pause_for_hardware",
+            "remove_support"
+          ]
+        },
+        "z_mm": {
+          "type": "number"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "selector": {
+          "$ref": "#/$defs/Selector"
+        }
+      }
+    },
+    "Provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "generator": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "generator_version": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "model_fqn": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "preset_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "params_sha256": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "notes": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

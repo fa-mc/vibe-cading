@@ -26,7 +26,7 @@ from vibe_cading._user_config import resolve_user_config_dir
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_PUBLIC_MANIFEST = REPO_ROOT / "build.toml"
 
-VALID_FORMATS: tuple[str, ...] = ("step", "stl")
+VALID_FORMATS: tuple[str, ...] = ("step", "stl", "3mf")
 VALID_BACKENDS: tuple[str, ...] = ("cadquery", "build123d")
 VALID_SOURCES: tuple[str, ...] = ("all", "public", "local")
 

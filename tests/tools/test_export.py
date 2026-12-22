@@ -285,3 +285,167 @@ length_in_studs = 3
             {"diameter": 3.2, "depth": 8.0},
             profile="definitely_missing_profile_xyz",
         )
+
+
+def test_export_3mf_and_step_manufacturing_intent(tmp_path, capsys):
+    """export.py embeds ManufacturingIntent in .3mf and .step, and honors flags."""
+    pytest.importorskip("build123d")
+    from vibe_cading.design import (
+        extract_intent_from_step_file,
+        read_intent_file,
+        sidecar_path_for,
+    )
+    from vibe_cading.geometry.threemf import (
+        inspect_3mf,
+        read_3mf_intent,
+        read_3mf_source_step,
+    )
+
+    assert export._resolve_format(None, tmp_path / "a.3mf", "step") == "3mf"
+
+    # 1. .3mf export with --embed-step and --intent-sidecar
+    out_3mf = tmp_path / "clip.3mf"
+    rc = export.main(
+        [
+            "--preset",
+            "cable_clip",
+            "--out",
+            str(out_3mf),
+            "--embed-step",
+            "--intent-sidecar",
+            "--profile",
+            "petg",
+            "--check-topology",
+        ]
+    )
+    assert rc == 0
+    assert out_3mf.is_file()
+    info = inspect_3mf(out_3mf)
+    assert info["has_intent"] is True
+    assert info["has_source_step"] is True
+    intent_3mf = read_3mf_intent(out_3mf)
+    assert intent_3mf is not None
+    assert intent_3mf.tolerances.profile_name == "petg"
+    assert intent_3mf.tolerances.baked_in is True
+    assert intent_3mf.tolerances.grades is not None
+    assert intent_3mf.provenance is not None
+    assert intent_3mf.provenance.preset_id == "cable_clip"
+    assert read_3mf_source_step(out_3mf) is not None
+
+    sidecar = sidecar_path_for(out_3mf)
+    assert sidecar.is_file()
+    assert read_intent_file(sidecar) == intent_3mf
+
+    # 2. .step export embeds intent by default; --no-intent omits it.
+    out_step = tmp_path / "clip.step"
+    rc_step = export.main(["--preset", "cable_clip", "--out", str(out_step)])
+    assert rc_step == 0
+    intent_step = extract_intent_from_step_file(out_step)
+    assert intent_step is not None
+    assert intent_step.part.name == "cable_clip"
+
+    out_bare = tmp_path / "clip_bare.step"
+    rc_bare = export.main(["--preset", "cable_clip", "--out", str(out_bare), "--no-intent"])
+    assert rc_bare == 0
+    assert extract_intent_from_step_file(out_bare) is None
+
+    out_bare_3mf = tmp_path / "clip_bare.3mf"
+    rc_bare_3mf = export.main(["--preset", "cable_clip", "--out", str(out_bare_3mf), "--no-intent"])
+    assert rc_bare_3mf == 0
+    assert inspect_3mf(out_bare_3mf)["has_intent"] is False
+    assert read_3mf_intent(out_bare_3mf) is None
+
+    out_stl = tmp_path / "clip.stl"
+    rc_stl_sc = export.main(["--preset", "cable_clip", "--out", str(out_stl), "--intent-sidecar"])
+    assert rc_stl_sc == 0
+    assert out_stl.is_file()
+    stl_sc = sidecar_path_for(out_stl)
+    assert stl_sc.is_file()
+    assert read_intent_file(stl_sc).geometry_ref.source_format == "stl"
+
+    # 3. --embed-step on non-3mf fails cleanly; --no-intent + --intent-sidecar fails cleanly.
+    rc_err = export.main(["--preset", "cable_clip", "--format", "stl", "--embed-step", "--out", str(tmp_path / "x.stl")])
+    assert rc_err == 1
+    assert "--embed-step" in capsys.readouterr().err
+
+    with pytest.raises(SystemExit):
+        export.main(["--preset", "cable_clip", "--no-intent", "--intent-sidecar"])
+
+
+def test_export_preserves_declared_model_manufacturing_intent(tmp_path, monkeypatch):
+    """export.py merges a model's declared ManufacturingIntent without overwriting its profile."""
+    pytest.importorskip("build123d")
+    import sys
+    from vibe_cading.geometry.threemf import read_3mf_intent
+
+    mod_dir = tmp_path / "intent_mod"
+    mod_dir.mkdir()
+    mod_name = "_test_declared_intent_model"
+    (mod_dir / f"{mod_name}.py").write_text(
+        "from vibe_cading.design import (\n"
+        "    ManufacturingIntent, MaterialIntent, MaterialRecommendation,\n"
+        "    PartIdentity, ToleranceContract,\n"
+        ")\n"
+        "from vibe_cading.mechanical.enclosures.cable_clip import CableClip\n"
+        "class AnnotatedClip:\n"
+        "    @property\n"
+        "    def solid(self):\n"
+        "        return CableClip(profile='petg').solid\n"
+        "    def manufacturing_intent(self) -> ManufacturingIntent:\n"
+        "        return ManufacturingIntent(\n"
+        "            part=PartIdentity(name='annotated_clip', title='Annotated Clip'),\n"
+        "            tolerances=ToleranceContract(baked_in=False, xy_compensation_policy='slicer_managed'),\n"
+        "            material=MaterialIntent(\n"
+        "                recommended=(MaterialRecommendation(family='PETG', reason='Snap elasticity'),),\n"
+        "            ),\n"
+        "        )\n",
+        encoding="utf-8",
+    )
+    monkeypatch.syspath_prepend(str(mod_dir))
+    sys.modules.pop(mod_name, None)
+    try:
+        out_3mf = tmp_path / "annotated.3mf"
+        rc = export.main([f"{mod_name}.AnnotatedClip", "--out", str(out_3mf)])
+        assert rc == 0
+        loaded = read_3mf_intent(out_3mf)
+        assert loaded is not None
+        assert loaded.part.name == "annotated_clip"
+        assert loaded.material is not None
+        assert loaded.material.recommended[0].family == "PETG"
+        assert loaded.tolerances.baked_in is False
+        assert loaded.tolerances.applied is False
+        assert loaded.tolerances.grades is None
+        assert loaded.geometry_ref is not None
+    finally:
+        sys.modules.pop(mod_name, None)
+
+
+def test_load_solid_profile_none_preserves_outer_track_profile_reads(tmp_path, monkeypatch):
+    """load_solid(..., profile=None) must preserve outer track_profile_reads override & log."""
+    pytest.importorskip("build123d")
+    import sys
+    from vibe_cading.print_settings import get_profile, track_profile_reads
+    from vibe_cading.tools.model_loader import load_solid
+
+    mod_dir = tmp_path / "nested_prof_mod"
+    mod_dir.mkdir()
+    mod_name = "_test_nested_prof_probe"
+    (mod_dir / f"{mod_name}.py").write_text(
+        "from vibe_cading.print_settings import get_profile\n"
+        "from vibe_cading.mechanical.enclosures.cable_clip import CableClip\n"
+        "class NestedProbe:\n"
+        "    def __init__(self):\n"
+        "        self.used = get_profile(None)\n"
+        "        self.solid = CableClip(profile=self.used).solid\n",
+        encoding="utf-8",
+    )
+    monkeypatch.syspath_prepend(str(mod_dir))
+    sys.modules.pop(mod_name, None)
+    try:
+        petg = get_profile("petg")
+        with track_profile_reads(default_profile=petg) as outer_reads:
+            inst, _solid = load_solid(f"{mod_name}.NestedProbe", profile=None)
+        assert inst.used.name == "petg"
+        assert any(p.name == "petg" for p in outer_reads)
+    finally:
+        sys.modules.pop(mod_name, None)

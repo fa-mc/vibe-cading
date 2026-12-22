@@ -1122,7 +1122,10 @@ def test_cadquery_legacy_model_end_to_end_and_error_modes(monkeypatch, tmp_path)
             assert art["bytes"] == art_path.stat().st_size
             assert art["sha256"] == _sha256_file(art_path)
 
-        # --formats 3mf returns FORMAT_UNSUPPORTED and exits non-zero.
+        # --formats 3mf succeeds with embedded ManufacturingIntent (+ optional sidecar and STEP).
+        from vibe_cading.design import read_intent_file
+        from vibe_cading.geometry.threemf import inspect_3mf, read_3mf_intent, read_3mf_source_step
+
         out_3mf = tmp_path / "cq_3mf"
         rc_3mf = DB.main(
             [
@@ -1133,14 +1136,66 @@ def test_cadquery_legacy_model_end_to_end_and_error_modes(monkeypatch, tmp_path)
                 f"@{params_file}",
                 "--formats",
                 "3mf",
+                "--embed-step",
+                "--intent-sidecar",
                 "--out",
                 str(out_3mf),
             ]
         )
-        assert rc_3mf == 1
+        assert rc_3mf == 0
         m_3mf = json.loads((out_3mf / "manifest.json").read_text(encoding="utf-8"))
-        assert m_3mf["status"] == "error"
-        assert m_3mf["errors"][0]["code"] == "FORMAT_UNSUPPORTED"
+        assert m_3mf["status"] == "ok"
+        assert m_3mf["manufacturing_intent"]["schema_version"] == "1.0"
+        art_3mf = m_3mf["artifacts"]["3mf"]
+        path_3mf = out_3mf / art_3mf["path"]
+        assert path_3mf.is_file()
+        assert art_3mf["sha256"] == _sha256_file(path_3mf)
+        assert inspect_3mf(path_3mf)["has_intent"] is True
+        assert inspect_3mf(path_3mf)["has_source_step"] is True
+        assert read_3mf_intent(path_3mf) is not None
+        assert read_3mf_source_step(path_3mf) is not None
+        sidecar_path = out_3mf / m_3mf["artifacts"]["intent"]["path"]
+        assert read_intent_file(sidecar_path) == read_3mf_intent(path_3mf)
+
+        # Truly unsupported format (e.g. 'obj') and --embed-step without '3mf' fail FORMAT_UNSUPPORTED.
+        out_obj = tmp_path / "cq_obj"
+        rc_obj = DB.main(
+            [
+                "--design",
+                f"{mod_name}.LegacyCqBox",
+                "--allow-legacy",
+                "--params",
+                f"@{params_file}",
+                "--formats",
+                "obj",
+                "--out",
+                str(out_obj),
+            ]
+        )
+        assert rc_obj == 1
+        m_obj = json.loads((out_obj / "manifest.json").read_text(encoding="utf-8"))
+        assert m_obj["status"] == "error"
+        assert m_obj["errors"][0]["code"] == "FORMAT_UNSUPPORTED"
+
+        out_bad_embed = tmp_path / "cq_bad_embed"
+        rc_embed = DB.main(
+            [
+                "--design",
+                f"{mod_name}.LegacyCqBox",
+                "--allow-legacy",
+                "--params",
+                f"@{params_file}",
+                "--formats",
+                "stl",
+                "--embed-step",
+                "--out",
+                str(out_bad_embed),
+            ]
+        )
+        assert rc_embed == 1
+        m_embed = json.loads((out_bad_embed / "manifest.json").read_text(encoding="utf-8"))
+        assert m_embed["status"] == "error"
+        assert m_embed["errors"][0]["code"] == "FORMAT_UNSUPPORTED"
 
         # --strict-profile rejects unknown name, empty string, and malformed @profile.json.
         bad_prof = tmp_path / "bad_profile.json"
@@ -1184,7 +1239,7 @@ def test_build123d_cable_clip_end_to_end(tmp_path):
             "--strict-profile",
             "--no-user-profiles",
             "--formats",
-            "stl,glb,step",
+            "stl,glb,step,3mf",
             "--out",
             str(out_dir),
         ]
@@ -1203,8 +1258,91 @@ def test_build123d_cable_clip_end_to_end(tmp_path):
         for k in ("cadquery-ocp", "cadquery-ocp-novtk")
     )
     assert manifest["geometry"]["is_watertight"] is True
-    for fmt in ("stl", "glb", "step"):
+    assert manifest["manufacturing_intent"]["schema_version"] == "1.0"
+    assert manifest["manufacturing_intent"]["tolerances"]["profile_name"] == "fdm_standard"
+    assert manifest["manufacturing_intent"]["tolerances"]["applied"] is True
+    for fmt in ("stl", "glb", "step", "3mf"):
         art = manifest["artifacts"][fmt]
         art_path = out_dir / art["path"]
         assert art_path.is_file()
         assert art["sha256"] == _sha256_file(art_path)
+    from vibe_cading.geometry.threemf import read_3mf_intent
+
+    parsed_intent = read_3mf_intent(out_dir / manifest["artifacts"]["3mf"]["path"])
+    assert parsed_intent is not None
+    assert parsed_intent.to_dict() == manifest["manufacturing_intent"]
+
+
+def test_design_build_declared_and_invalid_manufacturing_intent(tmp_path, monkeypatch):
+    """design_build merges declared manufacturing_intent() and maps bad hooks to INVALID_DESIGN."""
+    pytest.importorskip("build123d")
+    from vibe_cading.geometry.threemf import read_3mf_intent
+
+    mod_dir = tmp_path / "db_intent_mods"
+    mod_dir.mkdir()
+    mod_name = "_test_db_intent_models"
+    (mod_dir / f"{mod_name}.py").write_text(
+        "from vibe_cading.design import (\n"
+        "    ManufacturingIntent, MaterialIntent, MaterialRecommendation,\n"
+        "    PartIdentity, ToleranceContract,\n"
+        ")\n"
+        "from vibe_cading.mechanical.enclosures.cable_clip import CableClip\n"
+        "class GoodIntentClip:\n"
+        "    @property\n"
+        "    def solid(self):\n"
+        "        return CableClip(profile='petg').solid\n"
+        "    def manufacturing_intent(self) -> ManufacturingIntent:\n"
+        "        return ManufacturingIntent(\n"
+        "            part=PartIdentity(name='good_intent_clip'),\n"
+        "            tolerances=ToleranceContract(baked_in=True, profile_name='petg'),\n"
+        "            material=MaterialIntent(\n"
+        "                recommended=(MaterialRecommendation(family='ASA', reason='Outdoor UV'),),\n"
+        "            ),\n"
+        "        )\n"
+        "class BadIntentClip:\n"
+        "    @property\n"
+        "    def solid(self):\n"
+        "        return CableClip(profile='fdm_standard').solid\n"
+        "    def manufacturing_intent(self):\n"
+        "        return 'not_a_ManufacturingIntent'\n",
+        encoding="utf-8",
+    )
+    monkeypatch.syspath_prepend(str(mod_dir))
+    sys.modules.pop(mod_name, None)
+    try:
+        out_ok = tmp_path / "good_out"
+        rc_ok = DB.main(
+            [
+                "--design",
+                f"{mod_name}.GoodIntentClip",
+                "--allow-legacy",
+                "--formats",
+                "3mf",
+                "--out",
+                str(out_ok),
+            ]
+        )
+        assert rc_ok == 0
+        m_ok = json.loads((out_ok / "manifest.json").read_text(encoding="utf-8"))
+        assert m_ok["manufacturing_intent"]["material"]["recommended"][0]["family"] == "ASA"
+        loaded = read_3mf_intent(out_ok / m_ok["artifacts"]["3mf"]["path"])
+        assert loaded is not None and loaded.to_dict() == m_ok["manufacturing_intent"]
+
+        out_bad = tmp_path / "bad_out"
+        rc_bad = DB.main(
+            [
+                "--design",
+                f"{mod_name}.BadIntentClip",
+                "--allow-legacy",
+                "--formats",
+                "3mf",
+                "--out",
+                str(out_bad),
+            ]
+        )
+        assert rc_bad == 1
+        m_bad = json.loads((out_bad / "manifest.json").read_text(encoding="utf-8"))
+        assert m_bad["status"] == "error"
+        assert m_bad["errors"][0]["code"] == "INVALID_DESIGN"
+    finally:
+        sys.modules.pop(mod_name, None)

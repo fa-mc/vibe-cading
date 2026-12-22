@@ -469,11 +469,41 @@ class Solid:
             angular_tolerance=angular_tolerance,
         )
 
-    def export_step(self, path: str | Path) -> Path:
+    def export_step(
+        self,
+        path: str | Path,
+        *,
+        intent: Any = None,
+    ) -> Path:
         """Export this solid to an AP214 STEP file in millimetres."""
         from vibe_cading.geometry.io import export_step
 
-        return export_step(self, path)
+        return export_step(self, path, intent=intent)
+
+    def export_3mf(
+        self,
+        path: str | Path,
+        *,
+        tolerance: float = 0.03,
+        angular_tolerance: float = 0.1,
+        name: str | None = None,
+        color: tuple[float, float, float] | None = None,
+        intent: Any = None,
+        embed_step: bool = False,
+    ) -> Path:
+        """Export this solid to a Z-up mm 3MF archive with optional intent metadata."""
+        from vibe_cading.geometry.io import export_3mf
+
+        return export_3mf(
+            self,
+            path,
+            tolerance=tolerance,
+            angular_tolerance=angular_tolerance,
+            name=name,
+            color=color,
+            intent=intent,
+            embed_step=embed_step,
+        )
 
     def export_stl(
         self,
