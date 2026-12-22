@@ -20,7 +20,7 @@ model = "vibe_cading.lego.technic_beam.LegoTechnicBeam"
 description = "5-stud Lego Technic beam (8 mm pitch)"
 tags = ["lego", "technic", "example"]
 format = "step"
-backend = "cadquery"
+backend = "build123d"
 notes = "Print flat on Z=0 bed; pin holes vertical along Z."
 [presets.technic_beam_5stud.params]
 length_in_studs = 5
@@ -30,7 +30,7 @@ model = "vibe_cading.lego.technic_beam_perp.PerpendicularHolesLiftarm"
 description = "5-hole Technic liftarm with alternating perpendicular holes"
 tags = ["lego", "technic", "example"]
 format = "step"
-backend = "cadquery"
+backend = "build123d"
 notes = "Print flat on Z=0 bed."
 [presets.technic_perp_liftarm_5hole.params]
 num_holes = 5
@@ -40,7 +40,7 @@ model = "vibe_cading.mechanical.hinge.PrintInPlaceHinge"
 description = "Compact 20x20 mm print-in-place hinge"
 tags = ["mechanical", "hinge", "print-in-place", "example"]
 format = "step"
-backend = "cadquery"
+backend = "build123d"
 notes = "Print flat on Z=0 bed; verify free-fit radial gap for your filament."
 [presets.print_in_place_hinge.params]
 leaf_a_length = 20.0
@@ -54,7 +54,7 @@ model = "vibe_cading.rc.hex_hub_bearing.hex_hub_with_bearing.HexHubWithBearing"
 description = "RC 12 mm hex wheel hub with bearing pocket"
 tags = ["rc", "hub", "example"]
 format = "step"
-backend = "cadquery"
+backend = "build123d"
 notes = "All defaults; confirm tolerance profile before exporting."
 
 [presets.arrma_223s_esc_mount]
@@ -62,7 +62,7 @@ model = "vibe_cading.rc.arrma_223s_esc_mount.Arrma223sEscMount"
 description = "Arrma Vorteks 223S BLX185 ESC / receiver-box mount plate"
 tags = ["rc", "vorteks_223s", "petg", "example"]
 format = "step"
-backend = "cadquery"
+backend = "build123d"
 notes = "Pinned to material='petg'; override via --params material=<profile>."
 [presets.arrma_223s_esc_mount.params]
 base_thickness = 7.0
@@ -75,4 +75,4 @@ description = "Native build123d snap-in C-saddle cable clip (6 mm cable, M3 ears
 tags = ["mechanical", "enclosure", "build123d", "example"]
 format = "step"
 backend = "build123d"
-notes = "Requires optional build123d backend; zero CadQuery dependency."
+notes = "Native build123d model; zero CadQuery dependency."

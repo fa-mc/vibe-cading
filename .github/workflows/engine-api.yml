@@ -57,7 +57,7 @@ jobs:
   #
   # SCOPE: this guard covers only the engine_api-indexed slice of the public
   # surface. Other surface changes (`lego/constants.py` names, `tools/*` CLI flags,
-  # `cq_utils` functions, the `ToleranceProfile` shape — see docs/releasing.md)
+  # the `ToleranceProfile` shape — see docs/releasing.md)
   # don't touch `engine_api.json` and stay review-only; the gap is narrowed, not
   # fully closed. The guard is one-directional — it never blocks a legitimately
   # unbumped PR — and asserts only that *a* bump exists; the minor-vs-patch tier

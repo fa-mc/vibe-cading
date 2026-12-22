@@ -2,7 +2,7 @@
 
 ## Meta
 - **Date**: `2026-12-19`
-- **Status**: `in-flight` (Waves 0–5)
+- **Status**: `done` (Waves 0–6)
 - **Prior art**: [`2026-12-15-backend-agnostic-api_design.md`](2026-12-15-backend-agnostic-api_design.md)
 
 ## Objective
@@ -30,7 +30,7 @@ Migrate all library models, examples, and tests from `cadquery` (planned for dep
 | **Wave 3** | `lego/*`, `mechanical/calibration/*` | done |
 | **Wave 4** | `rc/*`, `parts/arrma_vorteks_223s/motor_mount_plate.py` | done |
 | **Wave 5** | `lego_adapters/*` (gated by geometry & kinematic tests; LDraw `reference_contracts.toml` rows retired) | done |
-| **Wave 6** | Flip `pyproject.toml` default dependency to `build123d`, switch `docker/Dockerfile` default stage, migrate remaining CadQuery test fixtures, deprecate/retire `cq_utils.py`, update `build.toml` backend tags & docs | pending |
+| **Wave 6** | Flip `pyproject.toml` default dependency to `build123d`, switch `docker/Dockerfile` default stage, migrate remaining CadQuery test fixtures, deprecate/retire `cq_utils.py`, update `build.toml` backend tags & docs | done |
 
 ## Trade-offs & Notes
 - Keeping `cq_utils.py` untouched until Wave 6 isolates churn from unmigrated consumers.

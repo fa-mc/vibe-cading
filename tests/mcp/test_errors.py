@@ -6,7 +6,7 @@ Two layers:
 
 * **Handler layer (SDK-free).**  Each documented exception class maps to the
   right ``error_code`` on the raised :class:`tools._ToolError`.  ``compile_*``
-  geometry rows are gated ``pytest.importorskip("cadquery")``.
+  geometry rows are gated ``pytest.importorskip("build123d")``.
 * **Adapter layer (SDK-gated).**  ``server._dispatch`` converts a ``_ToolError``
   (and any unexpected exception) into a ``CallToolResult`` with ``isError=True``
   and a structured-JSON text block — **no traceback escapes**.
@@ -29,7 +29,7 @@ _REAL_PARAMS = {"length_in_studs": 3}
 # --------------------------------------------------------------------------
 
 def test_bad_class_path_no_dot():
-    pytest.importorskip("cadquery")
+    pytest.importorskip("build123d")
     with pytest.raises(T._ToolError) as exc:
         T.compile_model({"class_path": "NoDotHere"})
     assert exc.value.error_code == "bad_class_path"
@@ -37,14 +37,14 @@ def test_bad_class_path_no_dot():
 
 
 def test_module_not_found():
-    pytest.importorskip("cadquery")
+    pytest.importorskip("build123d")
     with pytest.raises(T._ToolError) as exc:
         T.compile_model({"class_path": "nonexistent_pkg.mod.Klass"})
     assert exc.value.error_code == "module_not_found"
 
 
 def test_class_not_found_on_compile():
-    pytest.importorskip("cadquery")
+    pytest.importorskip("build123d")
     # module imports fine, class missing.
     with pytest.raises(T._ToolError) as exc:
         T.compile_model(
@@ -54,21 +54,21 @@ def test_class_not_found_on_compile():
 
 
 def test_bad_params_constructor_rejects():
-    pytest.importorskip("cadquery")
+    pytest.importorskip("build123d")
     with pytest.raises(T._ToolError) as exc:
         T.compile_model({"class_path": _REAL_FQN, "params": {"bogus": 1}})
     assert exc.value.error_code == "bad_params"
 
 
 def test_bad_params_non_object():
-    # params not a dict -> bad_params, no CadQuery needed (caught before import).
+    # params not a dict -> bad_params, no CAD kernel needed (caught before import).
     with pytest.raises(T._ToolError) as exc:
         T.compile_model({"class_path": _REAL_FQN, "params": "not-a-dict"})
     assert exc.value.error_code == "bad_params"
 
 
 def test_bad_view():
-    pytest.importorskip("cadquery")
+    pytest.importorskip("build123d")
     with pytest.raises(T._ToolError) as exc:
         T.compile_model(
             {

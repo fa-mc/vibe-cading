@@ -561,21 +561,10 @@ def test_c5_cone_tip_and_cli_error(tmp_path):
     assert "Traceback" not in proc_err.stderr
 
 
-def test_dfam_cadquery_models():
-    cq = pytest.importorskip("cadquery")
+def test_dfam_build123d_models():
+    pytest.importorskip("build123d")
     from vibe_cading.lego.technic_beam import LegoTechnicBeam
     from vibe_cading.mechanical.holes import ClearanceHole, TeardropHole
-
-    # Direct CadQuery tessellation parity on curved cylinders (including regimes
-    # where isRelative=True differs from isRelative=False).
-    for tol, ang_tol in ((0.05, 0.1), (0.05, 0.5), (0.001, 0.1)):
-        _, t_solid = Solid.from_native(BRepPrimAPI_MakeCylinder(10.0, 20.0).Shape()).tessellate(
-            tol, angular_tolerance=ang_tol
-        )
-        _, t_cq = cq.Shape(BRepPrimAPI_MakeCylinder(10.0, 20.0).Shape()).tessellate(
-            tol, angularTolerance=ang_tol
-        )
-        assert len(t_solid) == len(t_cq)
 
     block = _box_on_bed(20, 20, 20)
     td_cutter = TeardropHole(diameter=6.0, depth=20.0).to_cutter().rotate("X", 90).translate((0, 0, 10))
@@ -612,6 +601,21 @@ def test_dfam_cadquery_models():
         ClearanceHole(diameter=0.8, depth=5.0).to_cutter().translate((0, 0, 5))
     )
     assert DC.check_small_holes(cut_hole, nozzle=0.4)["ok"] is False
+
+
+def test_dfam_cadquery_interop_parity():
+    cq = pytest.importorskip("cadquery")
+
+    # Direct CadQuery tessellation parity on curved cylinders (including regimes
+    # where isRelative=True differs from isRelative=False).
+    for tol, ang_tol in ((0.05, 0.1), (0.05, 0.5), (0.001, 0.1)):
+        _, t_solid = Solid.from_native(BRepPrimAPI_MakeCylinder(10.0, 20.0).Shape()).tessellate(
+            tol, angular_tolerance=ang_tol
+        )
+        _, t_cq = cq.Shape(BRepPrimAPI_MakeCylinder(10.0, 20.0).Shape()).tessellate(
+            tol, angularTolerance=ang_tol
+        )
+        assert len(t_solid) == len(t_cq)
 
     # Sketch.extrude() left-handed Ø1.0 hole
     sk_hole = Solid.from_native(

@@ -8,13 +8,13 @@
 <p align="center">
   <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/License-Apache_2.0-blue.svg"></a>
   <img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-blue.svg">
-  <img alt="CAD: build123d & CadQuery (deprecating)" src="https://img.shields.io/badge/CAD-build123d%20%7C%20CadQuery%20(deprecating)-orange.svg">
+  <img alt="CAD: build123d" src="https://img.shields.io/badge/CAD-build123d-blue.svg">
 </p>
 
 Built on OpenCASCADE behind a backend-agnostic `vibe_cading.geometry.Solid` public API, **every part is a Python class whose geometry regenerates from typed parameters** — change a number, get a new part.
 Standard families (screws, gears, nuts) build straight from real-world size tables, paired with an [MCP server](docs/mcp.md), a zero-`OCP` declarative Design Contract (`vibe_cading/design/`), an offline B-Rep build runner (`vibe_cading/tools/design_build.py`), and five tool-agnostic engineering skills (`vibe/skills/`) so **AI coding agents can design, verify, and ship printable 3D models end to end**.
 
-> **Backend roadmap:** Most existing library models are backed by [CadQuery](https://cadquery.readthedocs.io/), which **we plan to deprecate in favor of [`build123d`](https://build123d.readthedocs.io/)**. All public APIs, protocols, CLI tools, and MCP tools already isolate backends behind `vibe_cading.geometry.Solid` (and pass zero-CadQuery `build123d` CI); **new models should target `build123d`**.
+> **CAD backend:** All library models, examples, CLI tools, and MCP tools run natively on [`build123d`](https://build123d.readthedocs.io/) with **zero CadQuery dependency** behind `vibe_cading.geometry.Solid`. Zero-copy `Solid.from_native()` / `Solid.to_cadquery()` interop remains available for external CadQuery projects.
 
 ---
 
@@ -102,7 +102,7 @@ and four runnable demos under [`examples/`](examples/).
 
 ## Quick start
 
-Run inside the provided **Docker container** ([`docker/compose.yaml`](docker/compose.yaml) — Python 3.11 + legacy CadQuery default, or the zero-CadQuery `build123d` Docker stage below) or in a local Python 3.11+ environment with `build123d` or `cadquery` installed:
+Run inside the provided **Docker container** ([`docker/compose.yaml`](docker/compose.yaml) — Python 3.11 + native `build123d` default, zero CadQuery) or in a local Python 3.11+ environment with `build123d` installed:
 
 1. Clone the repo:
    ```bash
@@ -139,51 +139,37 @@ adding your own parts: **[CONTRIBUTING.md](CONTRIBUTING.md)**.
 **Just want the library in your own project or agent environment?** It's on PyPI:
 
 ```bash
-pip install vibe_cading            # the library (legacy CadQuery default; planned deprecation)
+pip install vibe_cading            # native build123d backend (zero CadQuery)
 pip install "vibe_cading[mcp]"     # + the MCP server for AI agents
 ```
 
-**Using the recommended `build123d` backend (zero-CadQuery install):**
-
-We plan to deprecate CadQuery in favor of `build123d`. `cadquery==2.8.0` depends on
-`cadquery-ocp` (with VTK) whereas `build123d==0.12.0` depends on `cadquery-ocp-novtk`
-(without VTK); both wheels install into the same `OCP` namespace, so keep each backend
-in its own virtual environment or Docker stage:
-
-```bash
-# Clean zero-CadQuery build123d environment (runs Solid, tools, MCP, CableClip):
-# Pin build123d==0.12.0 for OCCT 7.9 ABI parity (or use the
-# pyproject.toml [build123d] extra range `build123d>=0.12,<1.0`).
-pip install --no-deps vibe_cading
-pip install "build123d==0.12.0"
-
-# Or build the dedicated build123d Docker stage:
-docker build --target build123d -f docker/Dockerfile -t vibe-cading:build123d .
-```
-
 <details>
-<summary>Co-installing CadQuery and build123d in one local virtualenv (required for Waves 1–5)</summary>
+<summary>Optional: dual-backend / VTK PNG install (for <code>render_png.py</code> or legacy CadQuery scripts)</summary>
 
-During the `0.10.x` migration transition (Waves 1–5), migrated foundational modules
-(`holes.py`, `bearings.py`, `inserts.py`, etc.) run on `build123d`, so unmigrated
-CadQuery models that call them require both backends co-installed (the default
-Docker stage in [`docker/Dockerfile`](docker/Dockerfile) already sets this up).
-Both `cadquery==2.8.0` and `build123d==0.12.0` share the OCCT 7.9 ABI, so install
-`cadquery==2.8.0` first (supplying `cadquery-ocp` with VTK) and layer
-`build123d==0.12.0` on top without replacing `OCP`:
+`build123d==0.12.0` depends on `cadquery-ocp-novtk` (without VTK), whereas
+`cadquery==2.8.0` depends on `cadquery-ocp` (with VTK, required for headless
+shaded PNGs via `render_png.py`). Both wheels install into the same `OCP`
+namespace and share the OCCT 7.9 ABI. If you need `render_png.py` or external
+CadQuery scripts alongside `vibe-cading`, install `cadquery==2.8.0` first and
+layer `build123d==0.12.0` on top without replacing `OCP`:
 
 ```bash
 pip install cadquery==2.8.0
 pip install --no-deps build123d==0.12.0
 pip install -r requirements-ci-build123d-deps.txt
+pip install --no-deps vibe_cading
+
+# Or build the opt-in dual-backend Docker stage:
+docker build --target cadquery -f docker/Dockerfile -t vibe-cading:cadquery .
 ```
 
-Migrated models, CLI tools, and MCP continue to run standalone in the zero-CadQuery
-`build123d` environment above.
+Zero-server 3D HTML/GLB previews (`render_3d.py`), orthographic SVGs (`preview.py`),
+`dfam_check.py`, `export.py`, and all library models work out of the box in the
+default `build123d` install with no VTK required.
 
 </details>
 
-On headless Linux (cloud servers, CI runners, slim Docker images), CadQuery's
+On headless Linux (cloud servers, CI runners, slim Docker images), OpenCASCADE's
 geometry kernel also needs the system OpenGL library — install it once with
 `apt install libgl1` (or your distro's equivalent). Desktop Linux, macOS, and
 Windows already have it.

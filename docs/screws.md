@@ -59,13 +59,13 @@ The `fit` parameter determines how tight the hole is:
 ### Examples
 
 ```python
-import cadquery as cq
+import build123d as bd
 from vibe_cading.geometry import Solid
 from vibe_cading.mechanical.screws import MetricMachineScrew
 
-# 1. We have a 10mm thick plate wrapped as a backend-neutral Solid
+# 1. We have a 10mm thick plate wrapped as a backend-neutral Solid (top at Z=0)
 plate = Solid.from_native(
-    cq.Workplane("XY").box(20, 20, 10).translate((0, 0, -5))  # Surface at Z=0
+    bd.Box(20, 20, 10, align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MAX))
 )
 
 # 2. We want to put an M3 socket cap screw through it
@@ -85,7 +85,7 @@ For parts intended to be 3D printed, different materials shrink or bridge differ
 `to_cutter()` accepts a `profile: ProfileSpec = None` keyword that carries the radial and axial allowances together. Pass a named profile from `print_profiles.json` (e.g. `"petg"`), a `ToleranceProfile` instance, or omit it (`None`, the default) to resolve the active `PRINT_PROFILE` env var / `"fdm_standard"` via `resolve_profile()`. The profile's `free.radial` slot drives shaft inflation and `free.axial` drives the head recess depth — no separate `radial_allowance` / `head_recess_depth` floats are required.
 
 ```python
-import cadquery as cq
+import build123d as bd
 from vibe_cading.geometry import Solid
 from vibe_cading.mechanical.screws import MetricMachineScrew
 from vibe_cading.print_settings import ProfileSpec, resolve_profile
@@ -102,7 +102,7 @@ class MyPlate:
 
         # 2. Pass the profile straight to to_cutter() (returns Solid).
         cutter = screw.to_cutter(profile=self.profile, fit="clearance")
-        plate = Solid.from_native(cq.Workplane("XY").box(20, 20, 6))
+        plate = Solid.from_native(bd.Box(20, 20, 6))
         return plate.cut(cutter)
 ```
 

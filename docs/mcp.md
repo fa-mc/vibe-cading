@@ -41,9 +41,11 @@ The MCP interface requires the optional 'mcp' extra.
 Install it with:  pip install -e ".[mcp]"
 ```
 
-> In the Docker container, the system `python3` is the right interpreter — run
-> `pip install -e ".[mcp]"` inside the container (or in your local Python
-> environment).
+> In the default `build123d` Docker container, the system `python3` is the right
+> interpreter — run `pip install -e ".[mcp]"` inside the container (or in your
+> local Python environment). In a dual-backend VTK environment (`--target cadquery`
+> or local `cadquery-ocp`), use `pip install --no-deps -e . && pip install "mcp>=1,<2"`
+> so `pip` does not replace `cadquery-ocp` with `cadquery-ocp-novtk`.
 
 ---
 
@@ -353,7 +355,7 @@ or `VIBE_PRESETS_PATH`). Pure stdlib — loads zero CAD kernels.
   "tool_contract_version": "1.3",
   "count": 1,
   "presets": [
-    { "id": "technic_beam_5stud", "model": "...", "source": "public", "backend": "cadquery", "format": "step", "profile": null, "pinned_profile": null }
+    { "id": "technic_beam_5stud", "model": "...", "source": "public", "backend": "build123d", "format": "step", "profile": null, "pinned_profile": null }
   ]
 }
 ```

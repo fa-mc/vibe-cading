@@ -49,17 +49,11 @@ RUN (getent group ${USER_GID} > /dev/null || groupadd --gid ${USER_GID} ${USERNA
     && echo "${USERNAME} ALL=(root) NOPASSWD:ALL" > /etc/sudoers.d/${USERNAME} \
     && chmod 0440 /etc/sudoers.d/${USERNAME}
 
-# ── build123d target (zero-CadQuery OCCT 7.9 environment) ────────────────────
-# Build with: docker build --target build123d -f docker/Dockerfile .
-FROM base AS build123d
-ARG USERNAME=dev
-RUN pip install --no-cache-dir build123d==0.12.0
-USER ${USERNAME}
-
-# ── cadquery target (default final stage for docker compose; dual-backend transition) ──
+# ── cadquery target (opt-in dual-backend + VTK PNG stage) ────────────────────
+# Build with: docker build --target cadquery -f docker/Dockerfile .
 # Layers build123d==0.12.0 (--no-deps) + non-OCP deps atop cadquery==2.8.0 so
-# unmigrated CadQuery models calling Wave 1+ build123d helpers run cleanly while
-# preserving cadquery-ocp (VTK) during Waves 1-5.
+# VTK PNG rendering (render_png.py) and legacy CadQuery scripts run alongside
+# native build123d models without replacing cadquery-ocp.
 FROM base AS cadquery
 ARG USERNAME=dev
 COPY requirements-ci-build123d-deps.txt /tmp/requirements-ci-build123d-deps.txt
@@ -67,4 +61,11 @@ RUN pip install --no-cache-dir cadquery==2.8.0 \
     && pip install --no-cache-dir --no-deps build123d==0.12.0 \
     && pip install --no-cache-dir -r /tmp/requirements-ci-build123d-deps.txt \
     && rm -f /tmp/requirements-ci-build123d-deps.txt
+USER ${USERNAME}
+
+# ── build123d target (default final stage for docker compose; zero-CadQuery) ─
+# Build explicitly with: docker build --target build123d -f docker/Dockerfile .
+FROM base AS build123d
+ARG USERNAME=dev
+RUN pip install --no-cache-dir build123d==0.12.0
 USER ${USERNAME}
