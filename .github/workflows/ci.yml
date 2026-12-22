@@ -35,7 +35,7 @@ jobs:
         run: |
           set -euo pipefail
           mapfile -t files < <(
-            find vibe_cading parts tools -type f -name '*.py' \
+            find vibe_cading parts -type f -name '*.py' \
               ! -path '*/tmp/*' \
               ! -path '*/__pycache__/*'
           )

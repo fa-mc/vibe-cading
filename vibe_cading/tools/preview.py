@@ -3,35 +3,35 @@
 """
 Generic vibe-cading model preview exporter.
 
-Exports orthographic SVG previews (top, front, side) of any vibe-cading model
-class (using pure-OCP HLR rendering) so that agents can read them back and
-compare against reference drawings or photos attached to a task.
+Exports orthographic SVG previews (default: ``top``, ``front``, ``left``) —
+and optionally shaded PNGs, 4-view contact sheets, or offline 3D HTML/GLB
+previews — of any vibe-cading model class or STEP file.
 
 Usage
 -----
-    python3 tools/preview.py <module.path.ClassName> [--out DIR] [--params k=v ...]
+    python3 vibe_cading/tools/preview.py <module.path.ClassName> [--out DIR] [--params k=v ...]
 
 Arguments
 ---------
 module.path.ClassName
-    Dotted import path to the model class, relative to ``models/``.
-    E.g.  ``rc.servo.sg90.Sg90Servo``
+    Dotted import path to the model class (or a ``.step`` file path).
+    E.g.  ``vibe_cading.rc.servo.sg90.Sg90Servo``
 
 --out DIR
-    Directory to write SVG files into.
+    Directory to write preview files into.
     Defaults to ``tmp/preview/`` in the repo root.
 
 --params key=value ...
-    Optional constructor keyword arguments (all cast to float).
-    E.g.  ``--params body_width=23.0 collar_r=6.5``
+    Optional constructor keyword arguments.
+    E.g.  ``--params module=1.0 teeth=20 face_width=5.0``
 
 Output
 ------
-Prints one ``WROTE <path>`` line per file.  Three SVGs are produced:
+Prints one ``WROTE <path>`` line per file.  Default orthographic SVGs:
 
     <ClassName>_top.svg    -- plan view (looking down Z)
     <ClassName>_front.svg  -- front elevation (looking along -Y)
-    <ClassName>_side.svg   -- side elevation (looking along -X)
+    <ClassName>_left.svg   -- side elevation (looking along -X)
 
 Agent usage
 -----------

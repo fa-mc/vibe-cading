@@ -2,16 +2,14 @@
 
 """Private side-wall cutter orientation helpers (lego_adapters package only).
 
-Previously lived in ``vibe_cading.cq_utils`` as ``orient_to_neg_x`` /
-``orient_to_pos_x``.  Both helpers exist solely to orient a +Z-extruded cutter
-so it enters a part through a vertical X wall — a use case unique to the
-SG90-servo mount and clamp under ``lego_adapters/servos/sg90/``.  Moved here
-to keep ``cq_utils`` focused on generic library primitives.
+Both helpers orient a +Z-extruded cutter so it enters a part through a vertical
+X wall — a use case specific to the SG90-servo mount and clamp under
+``lego_adapters/servos/sg90/``.
 
 The leading underscore on the module name signals "package-private": this
 module is intentionally NOT re-exported from
-``vibe_cading.lego_adapters.__init__``.  Promote a helper back to ``cq_utils``
-if a second, non-SG90 caller materialises.
+``vibe_cading.lego_adapters.__init__``. Promote a helper to shared geometry
+helpers if a second, non-SG90 caller materialises.
 """
 
 from __future__ import annotations

@@ -1,195 +1,153 @@
 <h1 align="center">vibe-cading</h1>
 
 <p align="center">
-  <b>A parametric Code-CAD engine and engineering-skills toolkit built for AI agents.</b><br>
-  Reusable mechanical components — plus adapters that bridge RC hardware to Lego&nbsp;Technic.
+  <b>Engineering-grade parametric Code-CAD built for AI agents.</b><br>
+  Verified B-Rep primitives, calibrated print fits, automated DfAM checks, and slicer-ready Manufacturing Intent.
 </p>
 
 <p align="center">
+  <a href="https://pypi.org/project/vibe-cading/"><img alt="PyPI" src="https://img.shields.io/pypi/v/vibe-cading.svg"></a>
+  <a href="https://github.com/fa-mc/vibe-cading/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/fa-mc/vibe-cading/actions/workflows/ci.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/License-Apache_2.0-blue.svg"></a>
   <img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-blue.svg">
   <img alt="CAD: build123d" src="https://img.shields.io/badge/CAD-build123d-blue.svg">
 </p>
 
-Built on OpenCASCADE behind a backend-agnostic `vibe_cading.geometry.Solid` public API, **every part is a Python class whose geometry regenerates from typed parameters** — change a number, get a new part.
-Standard families (screws, gears, nuts) build straight from real-world size tables, paired with an [MCP server](docs/mcp.md), a zero-`OCP` declarative Design Contract (`vibe_cading/design/`), an offline B-Rep build runner (`vibe_cading/tools/design_build.py`), and five tool-agnostic engineering skills (`vibe/skills/`) so **AI coding agents can design, verify, and ship printable 3D models end to end**.
-
-> **CAD backend:** All library models, examples, CLI tools, and MCP tools run natively on [`build123d`](https://build123d.readthedocs.io/) with **zero CadQuery dependency** behind `vibe_cading.geometry.Solid`. Zero-copy `Solid.from_native()` / `Solid.to_cadquery()` interop remains available for external CadQuery projects.
+Most AI CAD generators output uneditable meshes or ask an LLM to write raw geometry from scratch — guessing dimensions, hardcoding clearances, and hoping the slicer sorts it out.
+**vibe-cading** gives AI coding agents and Python makers a real OpenCASCADE B-Rep stack ([`build123d`](https://build123d.readthedocs.io/) behind a stable `vibe_cading.geometry.Solid` API): **100+ typed mechanical components**, calibrated printer/filament tolerance profiles, closed-loop B-Rep printability checks, and a declarative **Manufacturing Intent** contract embedded directly into `.3mf` and `.step` exports.
 
 ---
 
-## Samples
+## Showcase
 
 <table>
   <tr>
     <td align="center" width="50%">
-      <a href="assets/sample-gear.stl" title="Click to rotate in 3D"><img src="assets/sample-gear.png" alt="Parametric double-helical (herringbone) gear" width="290"></a><br>
+      <a href="assets/sample-gear.stl" title="Click to rotate in 3D"><img src="assets/sample-gear.png" alt="Parametric double-helical (herringbone) gear" width="240"></a><br>
       <sub><b>HelicalGear</b> · <code>double_helix=True, module=1.0, teeth=30</code></sub>
     </td>
     <td align="center" width="50%">
-      <a href="assets/sample-lliftarm.stl" title="Click to rotate in 3D"><img src="assets/sample-lliftarm.png" alt="Lego Technic L-liftarm (3×5)" width="200"></a><br>
-      <sub><b>LegoTechnicLLiftarm</b> · 3×5 Technic L-liftarm</sub>
+      <a href="assets/sample-beltdrive.stl" title="Click to rotate in 3D"><img src="assets/sample-beltdrive.png" alt="Solved 16T:24T Lego Technic timing belt drive" width="290"></a><br>
+      <sub><b>TechnicBeltDrive</b> · Solved <code>16T:24T</code> belt &amp; pulleys on 8&nbsp;mm grid</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%">
-      <a href="assets/sample-servo.stl" title="Click to rotate in 3D"><img src="assets/sample-servo.png" alt="SG90 servo mount: base plus dovetail clamp" width="240"></a><br>
-      <sub><b>ServoMountBase + ServoMountClamp</b> · SG90 → Lego, dovetail-clamped</sub>
+      <a href="assets/sample-wheel.stl" title="Click to rotate in 3D"><img src="assets/sample-wheel.png" alt="3-piece exploded modular scale RC wheel" width="290"></a><br>
+      <sub><b>ModularRcWheel</b> · 3-piece exploded hub, spoked core &amp; mesh faceplate</sub>
     </td>
     <td align="center" width="50%">
-      <a href="assets/sample-hinge.stl" title="Click to rotate in 3D"><img src="assets/sample-hinge.png" alt="Print-in-place hinge with countersunk M3 mount holes" width="250"></a><br>
-      <sub><b>PrintInPlaceHinge</b> · 2 countersunk M3 holes / leaf</sub>
+      <a href="assets/sample-hinge.stl" title="Click to rotate in 3D"><img src="assets/sample-hinge.png" alt="Print-in-place hinge with countersunk M3 mount holes" width="210"></a><br>
+      <sub><b>PrintInPlaceHinge</b> · Calibrated running clearances + M3 screw cutters</sub>
     </td>
   </tr>
 </table>
 
 <p align="center"><sub>🔄 <b>Click any sample</b> to spin the real model in GitHub's interactive 3D viewer.</sub></p>
 
-Each part is a few lines of Python. The geometry is a function of the parameters,
-so a part is never a static shape — it's a generator:
+Every part is a typed Python generator — change a parameter, regenerate exact B-Rep geometry, and export straight to `.3mf` or `.step`:
 
 ```python
 from vibe_cading.mechanical.gears.spur import SpurGear
 
-# Parameters drive the geometry — change teeth, get a new gear.
 gear = SpurGear.from_iso(module=1.0, teeth=20, face_width=5.0)
-gear.solid.export_step("gear.step")   # backend-neutral Solid export
+gear.solid.export_3mf("gear.3mf")     # slicer-ready Z-up mm 3MF
+gear.solid.export_step("gear.step")   # exact B-Rep STEP
 ```
 
 ---
 
 ## Why vibe-cading
 
-- **Parametric by construction.** Every part regenerates from typed constructor
-  parameters; there are no frozen meshes. Standard families come from size tables —
-  `MetricMachineScrew.from_size("M3", length=12)`, `SpurGear.from_iso(module=1, teeth=20, face_width=5.0)` —
-  so one class yields a whole catalogue of real-world parts.
-- **Parametric both ways.** Forward is params → part. *Reverse* goes the other
-  direction: bring an existing **STEP** file, let the engine's analysis tools
-  measure it, and rebuild it as editable parametric code. `boolean_diff` then
-  confirms the rebuild matches the original to within ~1% by volume. That's how
-  the **SG90 servo body** (`Sg90Servo`) that the servo-mount sample above is
-  built around was made: measured from a reference STEP, rebuilt as a parametric
-  class. Works best on simple prismatic parts.
-- **Print-ready fits.** Real-world *nominal* geometry stays fixed; per-machine,
-  per-material clearances live in a separate **tolerance profile** you calibrate once.
-  The same model bores a tight hole on one printer and a loose one on another — the
-  profile absorbs that, not your code.
-- **Built for AI agents.** Ships with an [MCP server](docs/mcp.md), a machine-readable class catalog ([`vibe_cading/engine_api.json`](vibe_cading/engine_api.json) schema `1.3`), a pure-stdlib zero-`OCP` Design Contract ([`vibe_cading/design/`](vibe_cading/design/)) emitting JSON Schema 2020-12, an offline sandbox-ready B-Rep CLI runner ([`vibe_cading/tools/design_build.py`](vibe_cading/tools/design_build.py)), headless shaded PNG sheets & zero-server offline 3D HTML/GLB previews ([docs/viewer.md](docs/viewer.md)), five tool-agnostic engineering skills ([`vibe/skills/`](vibe/skills/): `dfam-fdm`, `structural-integrity`, `material-selection`, `parametric-design-ux`, `mesh-remix`), and an in-repo agentic workflow ([AGENTS.md](AGENTS.md) + fresh-context independent review).
-- **RC ↔ Lego Technic.** A library of reusable mechanical components (screws, gears,
-  joints, bearings, heat-set inserts, hinges, standoffs) plus adapters that mate RC
-  hardware to the 8&nbsp;mm Lego Technic stud grid (motor mounts, ESC holders, axle adapters).
+- **Compose verified B-Rep primitives, don't hallucinate from scratch.** 100+ typed classes built from real size tables and kinematic solvers — ISO gears, toothed timing-belt drives, metric/imperial screws & nuts, snap-fits, hinges, modular RC wheels, and 8&nbsp;mm Lego Technic parts — indexed in [`vibe_cading/engine_api.json`](vibe_cading/engine_api.json) (schema `1.3`) and exposed over an [MCP server](docs/mcp.md) so agents assemble proven hardware deterministically.
+- **Calibrated print fits & zero double-compensation.** Nominal hardware stays fixed while per-printer, per-filament clearances live in a calibrated [`ToleranceProfile`](docs/print-tolerances.md). Exported `.3mf` and `.step` files carry the [**Manufacturing Intent v1.0**](docs/manufacturing-intent.md) contract (baked-in clearances, materials, build orientation, load paths, optional `Metadata/source.step`) so slicers never double-offset your tolerances.
+- **Closed-loop B-Rep verification & STEP reverse-engineering.** Catch print failures before slicing with automated DfAM-FDM checks (`dfam_check.py`: overhangs, bridges, thin walls, small holes, layer alignment, floating islands), section slicing, boolean interference checks, and offline zero-server 3D HTML/GLB previews ([docs/viewer.md](docs/viewer.md)). Bring an existing **STEP** file and rebuild it as parametric code verified to ~1% by volume (`boolean_diff` / `surface_diff`).
+- **Zero-kernel contracts & tool-agnostic engineering skills.** Pure-stdlib [`vibe_cading/design/`](vibe_cading/design/) emits JSON Schema 2020-12 (`DesignSpec` + `ManufacturingIntent`) with zero OCCT import for web frontends and agent routers, backed by an offline sandboxed build runner (`design_build.py`) and five modeling-tool-agnostic engineering skills ([`vibe/skills/`](vibe/skills/): `dfam-fdm`, `structural-integrity`, `material-selection`, `parametric-design-ux`, `mesh-remix`).
 
 ---
 
 ## Featured models
 
-Each is parametric — the call below is the *whole* construction.
+Each line below is a complete parametric build — browse [`vibe_cading/`](vibe_cading/) for the full tree and [`examples/`](examples/) for runnable scripts.
 
 | Component | Build it | Parametric handle |
 |---|---|---|
-| Lego Technic beam | `LegoTechnicBeam(length_in_studs=5)` | studs → mm on the 8&nbsp;mm grid |
-| Metric machine screw | `MetricMachineScrew.from_size("M3", length=12)` | M2–M5 size table; socket / flat / pan heads, hex / Torx / Phillips drives |
-| Spur gear | `SpurGear.from_iso(module=1.0, teeth=20, face_width=5.0)` | ISO module + teeth → involute profile |
-| Hex nut | `MetricHexNut.from_size("M3")` | M2–M8 size table |
-| Snap-fit joint | `CantileverSnapFit(hook_depth=1.5, retention_angle=90)` | hook geometry; `.male()` solid / `.to_cutter()` cavity |
-
-…plus magnets, enclosures, more fastener and bearing types, the Lego Technic
-primitives, and the RC adapters. See [`vibe_cading/`](vibe_cading/) for the full library tree,
-and four runnable demos under [`examples/`](examples/).
+| ISO gears | `SpurGear.from_iso(module=1.0, teeth=20, face_width=5.0)` | ISO module + teeth → spur, helical, herringbone, bevel & rack profiles |
+| Timing belt drives | `TechnicBeltDrive.create(teeth_a=16, teeth_b=24, stud_distance=6.0)` | Two-pulley kinematic solver + matched toothed belt & Technic axle bores |
+| Modular RC wheel | `ModularRcWheel(preset="2.2_mt", hub_interface="basher_5bolt", faceplate="mesh")` | 3-piece scale wheel: swappable faceplates, hub standards & axle hexes |
+| Fasteners & nuts | `MetricMachineScrew.from_size("M3", length=12)` | M2–M5 screws (socket/flat/pan; hex/Torx/Phillips/slotted) & M2–M8 nuts with `.to_cutter()` |
+| Snap-fit joint | `CantileverSnapFit(hook_depth=1.5, retention_angle=90)` | `.male()` solid / profile-cleared `.to_cutter()` cavity |
+| Lego Technic | `LegoTechnicBeam(length_in_studs=5)` | 8&nbsp;mm stud-grid beams, liftarms, axles & `65414` differential couplers |
 
 ---
 
 ## Quick start
 
-Run inside the provided **Docker container** ([`docker/compose.yaml`](docker/compose.yaml) — Python 3.11 + native `build123d` default, zero CadQuery) or in a local Python 3.11+ environment with `build123d` installed:
-
-1. Clone the repo:
-   ```bash
-   git clone https://github.com/fa-mc/vibe-cading.git
-   cd vibe-cading
-   ```
-2. Start the container (or skip to step 3 if using a local Python environment):
-   ```bash
-   docker compose -f docker/compose.yaml up -d --build
-   docker compose -f docker/compose.yaml exec dev bash
-   ```
-3. Run an example — writes STEP + SVG to `examples/build/`:
-   ```bash
-   python3 examples/gear_from_iso.py
-   ```
-4. *(Optional)* Preview any part as a headless shaded 4-view PNG contact sheet or a zero-server offline 3D HTML/GLB viewer (opens directly via `file://` in any browser, zero server required):
-   ```bash
-   python3 vibe_cading/tools/render_png.py vibe_cading.mechanical.gears.spur.SpurGear --params module=1.0 teeth=20 face_width=5.0 --sheet
-   python3 vibe_cading/tools/render_3d.py vibe_cading.mechanical.gears.spur.SpurGear --params module=1.0 teeth=20 face_width=5.0 --format both
-   ```
-   Details and options: [docs/viewer.md](docs/viewer.md).
-5. **Before your first print**, calibrate your printer + filament profile:
-   print [`ProfileCalibrationGauge`](vibe_cading/mechanical/calibration/profile_calibration_gauge.py)
-   (optionally fused with Lego Technic cross-slots via `gauges=("m3", "lego_axle")`)
-   and run `python3 vibe_cading/tools/calibrate.py` — it writes the calibrated
-   values into your gitignored `local/print_profiles_user.json`. You can set a
-   global default `PRINT_PROFILE` in `.env` or pick a profile per build via
-   `profile = "<name>"` in `local/presets.toml`. (Full guide:
-   [docs/print-tolerances.md](docs/print-tolerances.md).)
-
-→ Full dev environment, the local test/lint/export loop (`vibe_cading/tools/export.py`), and
-adding your own parts: **[CONTRIBUTING.md](CONTRIBUTING.md)**.
-
-**Just want the library in your own project or agent environment?** It's on PyPI:
+### 1. Install the library or MCP server (PyPI)
 
 ```bash
-pip install vibe_cading            # native build123d backend (zero CadQuery)
-pip install "vibe_cading[mcp]"     # + the MCP server for AI agents
+pip install vibe-cading            # native build123d backend
+pip install "vibe-cading[mcp]"     # + stdio MCP server for AI agents
 ```
 
-<details>
-<summary>Optional: dual-backend / VTK PNG install (for <code>render_png.py</code> or legacy CadQuery scripts)</summary>
+Launch the local stdio MCP server (`python3 -m vibe_cading.mcp`) and point Claude Code, Cursor, or any MCP client at `vibe-cading-engine` ([docs/mcp.md](docs/mcp.md)) — or load [AGENTS.md](AGENTS.md) / [vibe/workflows/design-part.md](vibe/workflows/design-part.md) directly into an agent session.
 
-`build123d==0.12.0` depends on `cadquery-ocp-novtk` (without VTK), whereas
-`cadquery==2.8.0` depends on `cadquery-ocp` (with VTK, required for headless
-shaded PNGs via `render_png.py`). Both wheels install into the same `OCP`
-namespace and share the OCCT 7.9 ABI. If you need `render_png.py` or external
-CadQuery scripts alongside `vibe-cading`, install `cadquery==2.8.0` first and
-layer `build123d==0.12.0` on top without replacing `OCP`:
+On headless Linux (CI runners, slim Docker images), OpenCASCADE also needs system OpenGL: `apt install libgl1`.
+
+<details>
+<summary>Optional: VTK shaded PNGs (<code>render_png.py</code>) or CadQuery interop</summary>
+
+All library models, examples, `dfam_check.py`, `export.py`, `design_build.py`, orthographic SVGs (`preview.py`), and offline 3D HTML/GLB previews (`render_3d.py`) run natively on `build123d` with zero CadQuery dependency. Zero-copy `Solid.from_native()` / `Solid.to_cadquery()` interop remains built in for external CadQuery projects.
+
+Because `build123d==0.12.0` depends on `cadquery-ocp-novtk` while `render_png.py` uses VTK (`cadquery-ocp`), install `cadquery==2.8.0` first and layer `build123d==0.12.0` on top without replacing `OCP` if you need shaded PNG sheets or legacy CadQuery scripts:
 
 ```bash
 pip install cadquery==2.8.0
 pip install --no-deps build123d==0.12.0
 pip install -r requirements-ci-build123d-deps.txt
-pip install --no-deps vibe_cading
+pip install --no-deps vibe-cading
 
 # Or build the opt-in dual-backend Docker stage:
 docker build --target cadquery -f docker/Dockerfile -t vibe-cading:cadquery .
 ```
 
-Zero-server 3D HTML/GLB previews (`render_3d.py`), orthographic SVGs (`preview.py`),
-`dfam_check.py`, `export.py`, and all library models work out of the box in the
-default `build123d` install with no VTK required.
-
 </details>
 
-On headless Linux (cloud servers, CI runners, slim Docker images), OpenCASCADE's
-geometry kernel also needs the system OpenGL library — install it once with
-`apt install libgl1` (or your distro's equivalent). Desktop Linux, macOS, and
-Windows already have it.
+### 2. Run from a source clone (examples, CLI tools, Docker)
+
+```bash
+git clone https://github.com/fa-mc/vibe-cading.git
+cd vibe-cading
+
+# Optional: use the provided Python 3.11 + build123d Docker container
+docker compose -f docker/compose.yaml up -d --build
+docker compose -f docker/compose.yaml exec dev bash
+
+# Run an example (writes STEP + SVG to examples/build/)
+PYTHONPATH=. python3 examples/gear_from_iso.py
+
+# Export a preset as .3mf with embedded Manufacturing Intent v1.0
+python3 vibe_cading/tools/export.py --preset technic_beam_5stud --format 3mf
+
+# Run automated B-Rep DfAM printability checks
+python3 vibe_cading/tools/dfam_check.py vibe_cading.mechanical.enclosures.cable_clip.CableClip
+
+# Open a zero-server offline 3D HTML/GLB preview (works without VTK)
+python3 vibe_cading/tools/render_3d.py vibe_cading.mechanical.gears.spur.SpurGear \
+    --params module=1.0 teeth=20 face_width=5.0 --format both
+```
+
+→ Dev workflow, tests, and contributing parts: **[CONTRIBUTING.md](CONTRIBUTING.md)**.
 
 ---
 
-## Tolerances & fit
+## Tolerances & calibration
 
-Printed fits are printer- and material-dependent. vibe-cading keeps real-world
-*nominal* geometry fixed and carries the per-machine clearance separately in a
-**tolerance profile** — `fdm_standard`, `resin_precise`, `cnc`, and `petg` ship in-repo,
-overridable per printer/filament in gitignored `local/print_profiles_user.json`
-and selectable globally via `PRINT_PROFILE` or per build via `profile = "..."`
-in `local/presets.toml`.
+Printed fits depend on your printer and filament. `vibe-cading` keeps nominal geometry fixed and stores clearances in a **tolerance profile** — `fdm_standard`, `resin_precise`, `cnc`, and `petg` ship in-repo, overridable per printer/filament in gitignored `local/print_profiles_user.json` and selectable via `PRINT_PROFILE` (`.env`) or per preset (`profile = "..."` in `local/presets.toml`).
 
-Calibrate your printer + filament in one print using `ProfileCalibrationGauge`
-(composing `M3FitGauge` + optional `TechnicAxleFitGauge`) and
-`python3 vibe_cading/tools/calibrate.py`.
+Before your first precision print, print [`ProfileCalibrationGauge`](vibe_cading/mechanical/calibration/profile_calibration_gauge.py) (`gauges=("m3", "lego_axle")`) and run `python3 vibe_cading/tools/calibrate.py` to write your calibrated profile.
 
-→ Full fit-grade model and calibration workflow: **[docs/print-tolerances.md](docs/print-tolerances.md)**.
+→ Full fit-grade model and calibration guide: **[docs/print-tolerances.md](docs/print-tolerances.md)**.
 
 ---
 
@@ -197,19 +155,19 @@ Calibrate your printer + filament in one print using `ProfileCalibrationGauge`
 
 | If you want to… | Read |
 |---|---|
-| Set up, build, and contribute parts | [CONTRIBUTING.md](CONTRIBUTING.md) |
-| Understand tolerances & calibration | [docs/print-tolerances.md](docs/print-tolerances.md) |
-| Look up Lego Technic dimensions | [docs/lego-technic.md](docs/lego-technic.md) |
-| Look up fastener sizes & fits | [docs/screws.md](docs/screws.md) |
 | Drive the engine from an MCP client | [docs/mcp.md](docs/mcp.md) |
-| Render shaded PNG sheets & offline 3D HTML/GLB previews | [docs/viewer.md](docs/viewer.md) |
+| Embed Manufacturing Intent v1.0 in `.3mf` / `.step` exports | [docs/manufacturing-intent.md](docs/manufacturing-intent.md) |
+| Calibrate printer & filament tolerances | [docs/print-tolerances.md](docs/print-tolerances.md) |
+| Preview models in offline 3D HTML/GLB or shaded PNGs | [docs/viewer.md](docs/viewer.md) |
 | Browse tool-agnostic CAD/DfAM engineering skills | [vibe/skills/](vibe/skills/) |
-| Design a 3D part with an AI agent (lightweight intake & 2D draft) | [vibe/workflows/design-part.md](vibe/workflows/design-part.md) |
-| Understand the agentic workflow | [docs/agentic-workflow.md](docs/agentic-workflow.md) |
-| **Onboard an AI coding agent** | **[AGENTS.md](AGENTS.md)** → [vibe/INSTRUCTIONS.md](vibe/INSTRUCTIONS.md) |
+| Design a 3D part with an AI agent (lightweight intake + 2D draft) | [vibe/workflows/design-part.md](vibe/workflows/design-part.md) |
+| Look up Lego Technic dimensions or fastener sizes | [docs/lego-technic.md](docs/lego-technic.md) · [docs/screws.md](docs/screws.md) |
+| Set up, test, and contribute parts | [CONTRIBUTING.md](CONTRIBUTING.md) |
+| Understand the agentic workflow or onboard an AI agent | [docs/agentic-workflow.md](docs/agentic-workflow.md) · [AGENTS.md](AGENTS.md) |
+| Check release history & versioning policy | [CHANGELOG.md](CHANGELOG.md) · [docs/releasing.md](docs/releasing.md) |
 
 ---
 
 ## License
 
-[Apache-2.0](LICENSE) (see [NOTICE](NOTICE) and [LICENSE-FAQ.md](LICENSE-FAQ.md) for a plain-language guide to using and contributing to `vibe-cading`).
+[Apache-2.0](LICENSE) — see [NOTICE](NOTICE) and [LICENSE-FAQ.md](LICENSE-FAQ.md) for a plain-language guide to using and contributing to `vibe-cading`.

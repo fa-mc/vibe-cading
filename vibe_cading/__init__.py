@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 
-"""vibe-cading library package — parametric CadQuery primitives.
+"""vibe-cading library package — parametric Code-CAD primitives on build123d / Solid.
 
 Top-level marker so ``vibe_cading.*`` resolves as a regular package
 (not a namespace package).  Per the design Round 5.5 "two-level

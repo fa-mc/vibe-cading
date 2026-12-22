@@ -27,10 +27,10 @@ Read [`_FALLBACK_PROFILES["fdm_standard"]`](../vibe_cading/print_settings.py#L49
 
 | Grade   | Consumer call site                                       | Formula                                                       | M3 nominal | Printed diameter (`fdm_standard`) |
 |---------|----------------------------------------------------------|---------------------------------------------------------------|------------|------------------------------------|
-| `free`  | [`ClearanceHole.to_cutter`](../vibe_cading/mechanical/holes.py#L65) | `r = D/2 + profile.free.radial`                               | D = 3.2 mm | 3.20 + 2·0.15 = **3.50 mm**        |
+| `free`  | [`ClearanceHole.to_cutter`](../vibe_cading/mechanical/holes.py#L67) | `r = D/2 + profile.free.radial`                               | D = 3.2 mm | 3.20 + 2·0.15 = **3.50 mm**        |
 | `slip`  | [`Bearing.shaft_cutter`](../vibe_cading/mechanical/bearings.py#L159) | `r = D_inner/2 + profile.slip.radial`                         | D = 5.0 mm | 5.00 + 2·0.05 = **5.10 mm**        |
 | `slip`  | [`TechnicPinHole.standard`](../vibe_cading/lego/cutters/technic_pin_hole.py) (default) | `bore = PIN_HOLE_DIAMETER + 2 * profile.slip.radial`         | D = 4.8 mm | 4.80 + 2·0.05 = **4.90 mm**        |
-| `press` | [`Bearing.outer_pocket`](../vibe_cading/mechanical/bearings.py#L90) (default `fit=`) | `r = D_outer/2 + profile.press.radial`                        | D = 10.0 mm | 10.00 + 2·0.04 = **10.08 mm**     |
+| `press` | [`Bearing.outer_pocket`](../vibe_cading/mechanical/bearings.py#L88) (default `fit=`) | `r = D_outer/2 + profile.press.radial`                        | D = 10.0 mm | 10.00 + 2·0.04 = **10.08 mm**     |
 
 (`+0.04` on a press pocket sounds like it *loosens* the joint — it does, by exactly enough that an OD-`10.00 mm` bearing presses into a `10.08 mm` printed hole rather than failing to insert at all. Recalibrate against your own printer with [`vibe_cading/tools/calibrate.py`](../vibe_cading/tools/calibrate.py).)
 
@@ -52,29 +52,29 @@ Each `FitGrade` carries three orthogonal numeric fields (see [`FitGrade`](../vib
 
 | Consumer                                                                                       | Grade   | Reference                                                                                        |
 |------------------------------------------------------------------------------------------------|---------|--------------------------------------------------------------------------------------------------|
-| `ClearanceHole.to_cutter`                                                                      | `free`  | [`holes.py:65`](../vibe_cading/mechanical/holes.py#L65)                                          |
-| `CounterboreHole.to_cutter` (shaft + head)                                                     | `free`  | [`holes.py:137`](../vibe_cading/mechanical/holes.py#L137)                                        |
-| `TeardropHole.to_cutter`                                                                       | `free`  | [`holes.py:221`](../vibe_cading/mechanical/holes.py#L221)                                        |
-| `SlottedHole.to_cutter`                                                                        | `free`  | [`holes.py:265`](../vibe_cading/mechanical/holes.py#L265)                                        |
-| `CaptiveNutPocket.to_cutter`                                                                   | `free`  | [`holes.py:433`](../vibe_cading/mechanical/holes.py#L433)                                        |
-| `TaperedHole.to_cutter` (top + bottom radii)                                                   | `free`  | [`holes.py:313`](../vibe_cading/mechanical/holes.py#L313)                                        |
-| `Keyhole.to_cutter` (head + shaft)                                                             | `free`  | [`holes.py:377`](../vibe_cading/mechanical/holes.py#L377)                                        |
+| `ClearanceHole.to_cutter`                                                                      | `free`  | [`holes.py:67`](../vibe_cading/mechanical/holes.py#L67)                                          |
+| `CounterboreHole.to_cutter` (shaft + head)                                                     | `free`  | [`holes.py:146`](../vibe_cading/mechanical/holes.py#L146)                                        |
+| `TeardropHole.to_cutter`                                                                       | `free`  | [`holes.py:233`](../vibe_cading/mechanical/holes.py#L233)                                        |
+| `SlottedHole.to_cutter`                                                                        | `free`  | [`holes.py:283`](../vibe_cading/mechanical/holes.py#L283)                                        |
+| `CaptiveNutPocket.to_cutter`                                                                   | `free`  | [`holes.py:465`](../vibe_cading/mechanical/holes.py#L465)                                        |
+| `TaperedHole.to_cutter` (top + bottom radii)                                                   | `free`  | [`holes.py:332`](../vibe_cading/mechanical/holes.py#L332)                                        |
+| `Keyhole.to_cutter` (head + shaft)                                                             | `free`  | [`holes.py:407`](../vibe_cading/mechanical/holes.py#L407)                                        |
 | `MetricMachineScrew.to_cutter` (delegates to `CounterboreHole`)                                | `free`  | [`screws/metric.py`](../vibe_cading/mechanical/screws/metric.py)                                 |
 | `MetricHexNut.to_cutter(fit="captive")`                                                        | `free`  | [`nuts/metric.py`](../vibe_cading/mechanical/nuts/metric.py) (via `CaptiveNutPocket`)            |
 | `MetricHexNut.to_cutter(fit="press")` (synthesises `prof.press` onto `effective.free`)         | `press` | [`nuts/metric.py`](../vibe_cading/mechanical/nuts/metric.py)                                     |
 | `MetricSquareNut.to_cutter`                                                                    | `free`  | [`nuts/metric.py`](../vibe_cading/mechanical/nuts/metric.py)                                     |
 | `TNut.to_cutter` (pocket + slot)                                                               | `free`  | [`nuts/tnut.py`](../vibe_cading/mechanical/nuts/tnut.py)                                         |
-| `Bearing.outer_pocket` (chooses grade by `fit=` kwarg, default `"press"`)                      | `press`*| [`bearings.py:90`](../vibe_cading/mechanical/bearings.py#L90)                                    |
+| `Bearing.outer_pocket` (chooses grade by `fit=` kwarg, default `"press"`)                      | `press`*| [`bearings.py:88`](../vibe_cading/mechanical/bearings.py#L88)                                    |
 | `Bearing.shaft_cutter`                                                                         | `slip`  | [`bearings.py:159`](../vibe_cading/mechanical/bearings.py#L159)                                  |
-| `DiscMagnet.to_cutter`                                                                         | `slip`  | [`magnets.py:35`](../vibe_cading/mechanical/magnets.py#L35)                                      |
-| `BarMagnet.to_cutter`                                                                          | `slip`  | [`magnets.py:101`](../vibe_cading/mechanical/magnets.py#L101)                                    |
+| `DiscMagnet.to_cutter`                                                                         | `slip`  | [`magnets.py:36`](../vibe_cading/mechanical/magnets.py#L36)                                      |
+| `BarMagnet.to_cutter`                                                                          | `slip`  | [`magnets.py:106`](../vibe_cading/mechanical/magnets.py#L106)                                    |
 | `HexStandoff.to_cutter`                                                                        | `free`  | [`standoffs.py`](../vibe_cading/mechanical/standoffs.py)                                         |
 | `CableClip` (cable saddle bore, ear teardrop bores, and `to_cutter()`)                         | `free`  | [`cable_clip.py:299`](../vibe_cading/mechanical/enclosures/cable_clip.py#L299)                   |
-| `Shaft.to_cutter` (servo shaft bore cutter; explicit `clearance=` overrides `free.radial`)     | `free`  | [`shaft.py:100`](../vibe_cading/lego_adapters/servos/shaft.py#L100)                              |
+| `Shaft.to_cutter` (servo shaft bore cutter; explicit `clearance=` overrides `free.radial`)     | `free`  | [`shaft.py:102`](../vibe_cading/lego_adapters/servos/shaft.py#L102)                              |
 | `PrintInPlaceHinge` (clearance + face gap)                                                     | `free`  | [`hinge.py:69`](../vibe_cading/mechanical/hinge.py#L69)                                          |
 | `TechnicAxleHole` (`TIP_TO_TIP` cross envelope; chooses grade by `fit=` kwarg)                 | `slip`* | [`technic_axle_hole.py`](../vibe_cading/lego/cutters/technic_axle_hole.py)                       |
 | `TechnicPinHole.standard` (round pin socket bore; chooses grade by `fit=` kwarg; counterbore stays at nominal) | `slip`* | [`technic_pin_hole.py`](../vibe_cading/lego/cutters/technic_pin_hole.py)                         |
-| `FreespinHexHub` / `HexHubNut` (blind bearing pocket lateral inflation; native workplane cut, formula shared via `Bearing.blind_pocket_dims`, not `Bearing.outer_pocket`) | `free`  | [`bearings.py:123`](../vibe_cading/mechanical/bearings.py#L123)                                  |
+| `FreespinHexHub` / `HexHubNut` (blind bearing pocket lateral inflation; direct boolean cut, formula shared via `Bearing.blind_pocket_dims`, not `Bearing.outer_pocket`) | `free`  | [`bearings.py:123`](../vibe_cading/mechanical/bearings.py#L123)                                  |
 | `BearingHexHousing` (shaft-side bearing pocket, calls `Bearing.outer_pocket(fit="free")`)      | `free`  | [`bearing_hex_housing.py`](../vibe_cading/rc/hex_hub_bearing/bearing_hex_housing.py)              |
 
 \* `TechnicAxleHole` and `TechnicPinHole` both default to `slip` but accept `fit="free"` / `fit="press"`; the grade selection happens at construction. `Bearing.outer_pocket` similarly defaults to `press` but accepts `fit="free"` — `BearingHexHousing` is the first `free`-grade caller (see the two new rows above).
@@ -91,19 +91,19 @@ Each `FitGrade` carries three orthogonal numeric fields (see [`FitGrade`](../vib
 
 | Consumer                                                                                       | Grade   | Reference                                                                                        |
 |------------------------------------------------------------------------------------------------|---------|--------------------------------------------------------------------------------------------------|
-| `CounterboreHole.to_cutter` (head recess depth: `z_recess = -tol.free.axial`)                  | `free`  | [`holes.py:137`](../vibe_cading/mechanical/holes.py#L137)                                        |
+| `CounterboreHole.to_cutter` (head recess depth: `z_recess = -tol.free.axial`)                  | `free`  | [`holes.py:146`](../vibe_cading/mechanical/holes.py#L146)                                        |
 | `MetricMachineScrew.to_cutter` (head recess; delegates to `CounterboreHole`)                   | `free`  | [`screws/metric.py`](../vibe_cading/mechanical/screws/metric.py)                                 |
 | `MetricHexNut.to_cutter` (pocket depth inflation)                                              | `free`  | [`nuts/metric.py`](../vibe_cading/mechanical/nuts/metric.py)                                     |
 | `MetricSquareNut.to_cutter`                                                                    | `free`  | [`nuts/metric.py`](../vibe_cading/mechanical/nuts/metric.py)                                     |
 | `TNut.to_cutter` (depth inflation per side)                                                    | `free`  | [`nuts/tnut.py`](../vibe_cading/mechanical/nuts/tnut.py)                                         |
-| `Bearing.outer_pocket` (depth clearance; chooses grade by `fit=` kwarg, default `"press"`)     | `press`*| [`bearings.py:90`](../vibe_cading/mechanical/bearings.py#L90)                                    |
-| `DiscMagnet.to_cutter` (depth clearance)                                                       | `slip`  | [`magnets.py:35`](../vibe_cading/mechanical/magnets.py#L35)                                      |
-| `BarMagnet.to_cutter` (Z clearance)                                                            | `slip`  | [`magnets.py:101`](../vibe_cading/mechanical/magnets.py#L101)                                    |
+| `Bearing.outer_pocket` (depth clearance; chooses grade by `fit=` kwarg, default `"press"`)     | `press`*| [`bearings.py:88`](../vibe_cading/mechanical/bearings.py#L88)                                    |
+| `DiscMagnet.to_cutter` (depth clearance)                                                       | `slip`  | [`magnets.py:36`](../vibe_cading/mechanical/magnets.py#L36)                                      |
+| `BarMagnet.to_cutter` (Z clearance)                                                            | `slip`  | [`magnets.py:106`](../vibe_cading/mechanical/magnets.py#L106)                                    |
 | `HexStandoff.to_cutter` (depth allowance)                                                      | `free`  | [`standoffs.py`](../vibe_cading/mechanical/standoffs.py)                                         |
 | `FreespinHexHub` / `HexHubNut` (bearing pocket axial — `prof.free.axial + proud_margin`, `proud_margin=0.5` default; formula shared via `Bearing.blind_pocket_dims`) | `free`  | [`bearings.py:123`](../vibe_cading/mechanical/bearings.py#L123)                                  |
 | `BearingHexHousing` (depth clearance, calls `Bearing.outer_pocket(fit="free")`)                | `free`  | [`bearing_hex_housing.py`](../vibe_cading/rc/hex_hub_bearing/bearing_hex_housing.py)              |
 
-Most through-hole consumers (`ClearanceHole`, `TeardropHole`, `CableClip.to_cutter`, etc.) do *not* read `axial` — they bake a fixed 100 mm overcut on both ends instead (see [`holes.py:30`](../vibe_cading/mechanical/holes.py#L30)).
+Most through-hole consumers (`ClearanceHole`, `TeardropHole`, `CableClip.to_cutter`, etc.) do *not* read `axial` — they bake a fixed 100 mm overcut on both ends instead (see [`holes.py:29`](../vibe_cading/mechanical/holes.py#L29)).
 
 ### 2.3 `slot` — extra half-width applied **only** to narrow slots
 
@@ -117,7 +117,7 @@ Most through-hole consumers (`ClearanceHole`, `TeardropHole`, `CableClip.to_cutt
 
 | Consumer                                            | Field           | Reference                                                                            |
 |-----------------------------------------------------|-----------------|--------------------------------------------------------------------------------------|
-| `TechnicAxleHole.ARM_WIDTH` (the narrow `+` arms)   | `grade.slot`    | [`technic_axle_hole.py:145`](../vibe_cading/lego/cutters/technic_axle_hole.py#L145)  |
+| `TechnicAxleHole.ARM_WIDTH` (the narrow `+` arms)   | `grade.slot`    | [`technic_axle_hole.py:143`](../vibe_cading/lego/cutters/technic_axle_hole.py#L143)  |
 
 A new consumer that reads `slot` would be any cutter whose narrow-slot geometry experiences corner blowout — for example a future `TechnicAxleStub` or any custom narrow-`+` profile. Round-envelope features (everything else in the library today) leave `slot` at its `0.0` default and read only `radial` + `axial`.
 
@@ -201,6 +201,7 @@ For Lego Technic axle-fit details, see [docs/lego-technic.md](lego-technic.md) �
 User overrides in `print_profiles_user.json` recursively deep-merge onto the shipped defaults, **leaf-wins**. You override exactly the knob you measured; siblings inherit. See [`_deep_merge_profiles`](../vibe_cading/print_settings.py#L264) for the full semantics.
 
 **File resolution order (first existing file wins — layers are not merged):**
+0. `VIBE_IGNORE_USER_PROFILES=1` (or `ignore_user_profiles=True`) short-circuits steps 2–6 and loads only the shipped defaults (still honoring an explicit `VIBE_PRINT_PROFILES_USER_PATH`).
 1. `VIBE_PRINT_PROFILES_USER_PATH` env var (explicit file path, if set and exists).
 2. `VIBE_USER_CONFIG_DIR` env var — checks **only** `<dir>/print_profiles_user.json` and returns `None` if absent (short-circuits fallthrough for airtight test/CI isolation).
 3. Current working directory: `./local/print_profiles_user.json`, then legacy `./print_profiles_user.json`.

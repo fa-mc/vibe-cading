@@ -51,8 +51,8 @@ python3 vibe_cading/tools/export.py --preset technic_beam_5stud --format 3mf --e
 # Secondary CAD format: .step with fenced MANUFACTURING_INTENT_V1 header comment
 python3 vibe_cading/tools/export.py --preset technic_beam_5stud --format step --out tmp/exports/beam.step
 
-# Offline sandbox runner (.3mf + manifest["manufacturing_intent"])
-python3 vibe_cading/tools/design_build.py --design vibe_cading.mechanical.enclosures.cable_clip.CableClip --allow-legacy --formats 3mf,step --out tmp/out
+# Offline sandbox runner (.3mf + optional embedded source.step & sidecar + manifest["manufacturing_intent"])
+python3 vibe_cading/tools/design_build.py --design vibe_cading.mechanical.enclosures.cable_clip.CableClip --allow-legacy --formats 3mf,step --embed-step --intent-sidecar --out tmp/out
 ```
 
 Pass `--no-intent` to `export.py` to emit bare `.3mf` or `.step` geometry without embedded metadata.
