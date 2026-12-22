@@ -900,6 +900,11 @@ def test_legacy_internal_profile_readers_single_and_multi_profile(monkeypatch, t
     assert m_single["cache_key_inputs"]["profile_sha256"] is not None
     # Geometry actually shifted by +0.50 mm from the snapshot!
     assert m_single["geometry"]["bbox"]["xlen"] == pytest.approx(10.50, abs=1e-3)
+    assert "extensions" not in m_single["manufacturing_intent"]
+    assert (
+        m_single["manufacturing_intent"]["geometry_ref"]["source_sha256"]
+        == m_single["artifacts"]["stl"]["sha256"]
+    )
 
     # Multi-profile internal reader emits profiles_observed and hashes both grade dicts.
     out_multi = tmp_path / "multi"
@@ -927,6 +932,8 @@ def test_legacy_internal_profile_readers_single_and_multi_profile(monkeypatch, t
         "legacy_zero",
     ]
     assert m_multi["cache_key_inputs"]["profile_sha256"] != m_single["cache_key_inputs"]["profile_sha256"]
+    intent_obs = m_multi["manufacturing_intent"]["extensions"]["x-vibe-cading"]["profiles_observed"]
+    assert [p["name"] for p in intent_obs] == ["snapshot_replay_v1", "legacy_zero"]
 
 
 # ---------------------------------------------------------------------------
@@ -1346,3 +1353,94 @@ def test_design_build_declared_and_invalid_manufacturing_intent(tmp_path, monkey
         assert m_bad["errors"][0]["code"] == "INVALID_DESIGN"
     finally:
         sys.modules.pop(mod_name, None)
+
+
+def test_design_build_3mf_embed_step_sha256_and_multi_solid_assembly(monkeypatch, tmp_path):
+    """design_build splits multi-solid compounds under <components> and hashes embedded STEP."""
+    pytest.importorskip("OCP")
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+    from OCP.gp import gp_Pnt
+
+    from vibe_cading.design import (
+        BodySpec,
+        ManufacturingIntent,
+        PartIdentity,
+        ToleranceContract,
+        extract_intent_from_step_file,
+        read_intent_file,
+    )
+    from vibe_cading.geometry import Solid
+    from vibe_cading.geometry.threemf import inspect_3mf, read_3mf_intent, read_3mf_source_step
+
+    class DualBodyDesign:
+        def __init__(self):
+            b1 = Solid(BRepPrimAPI_MakeBox(gp_Pnt(0.0, 0.0, 0.0), 10.0, 8.0, 4.0).Shape())
+            b2 = Solid(BRepPrimAPI_MakeBox(gp_Pnt(0.0, 0.0, 10.0), 6.0, 6.0, 5.0).Shape())
+            self._solid = Solid.compound([b1, b2])
+
+        @property
+        def solid(self):
+            return self._solid
+
+        def manufacturing_intent(self) -> ManufacturingIntent:
+            return ManufacturingIntent(
+                part=PartIdentity(
+                    name="dual_body_design",
+                    bodies=(
+                        BodySpec(id="base", name="base_plate", role="structural"),
+                        BodySpec(id="cap", name="top_cap", role="flexible"),
+                    ),
+                ),
+                tolerances=ToleranceContract(baked_in=True, profile_name="petg"),
+            )
+
+    mod_name = _register_temp_module(
+        monkeypatch,
+        "_test_db_dual_body_mod",
+        {"DualBodyDesign": DualBodyDesign},
+    )
+
+    out_dir = tmp_path / "dual_out"
+    rc = DB.main(
+        [
+            "--design",
+            f"{mod_name}.DualBodyDesign",
+            "--allow-legacy",
+            "--formats",
+            "3mf,step",
+            "--embed-step",
+            "--intent-sidecar",
+            "--out",
+            str(out_dir),
+        ]
+    )
+    assert rc == 0
+    manifest = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["status"] == "ok"
+    assert manifest["geometry"]["solid_count"] == 2
+
+    path_3mf = out_dir / manifest["artifacts"]["3mf"]["path"]
+    path_step = out_dir / manifest["artifacts"]["step"]["path"]
+    path_sc = out_dir / manifest["artifacts"]["intent"]["path"]
+
+    info = inspect_3mf(path_3mf)
+    assert info["is_assembly"] is True
+    assert len(info["assemblies"]) == 1
+    assert [o["name"] for o in info["objects"]] == ["base_plate", "top_cap"]
+    assert info["objects"][1]["bbox_mm"]["min"][2] == pytest.approx(10.0, abs=0.05)
+
+    embedded_step = read_3mf_source_step(path_3mf)
+    assert embedded_step is not None
+    assert embedded_step == path_step.read_bytes()
+    expected_sha = hashlib.sha256(embedded_step).hexdigest()
+
+    assert manifest["manufacturing_intent"]["geometry_ref"]["source_sha256"] == expected_sha
+    intent_3mf = read_3mf_intent(path_3mf)
+    assert intent_3mf is not None
+    assert intent_3mf.to_dict() == manifest["manufacturing_intent"]
+    assert read_intent_file(path_sc) == intent_3mf
+
+    step_intent = extract_intent_from_step_file(path_step)
+    assert step_intent is not None
+    assert step_intent.geometry_ref is not None
+    assert step_intent.geometry_ref.source_sha256 is None

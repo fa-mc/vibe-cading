@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import io
 import os
 import subprocess
@@ -16,6 +17,8 @@ from pathlib import Path
 import pytest
 
 from vibe_cading.design import (
+    BodySpec,
+    GeometryRef,
     ManufacturingIntent,
     PartIdentity,
     THREEMF_INTENT_PATH,
@@ -67,7 +70,9 @@ def _assert_watertight_manifold(model_xml: bytes) -> None:
     root = ET.fromstring(model_xml)
     objects = root.findall("./m:resources/m:object", _NS)
     assert objects, "Expected at least one <object> in 3dmodel.model"
-    for obj in objects:
+    mesh_objects = [o for o in objects if o.find("./m:components", _NS) is None]
+    assert mesh_objects, "Expected at least one mesh <object> in 3dmodel.model"
+    for obj in mesh_objects:
         tris = obj.findall("./m:mesh/m:triangles/m:triangle", _NS)
         assert len(tris) >= 4
         half_edges: Counter[tuple[int, int]] = Counter()
@@ -152,6 +157,8 @@ def test_pack_3mf_welds_seams_is_deterministic_and_embeds_metadata(tmp_path):
 
     info = inspect_3mf(out_path)
     assert info["unit"] == "millimeter"
+    assert info["is_assembly"] is False
+    assert info["assemblies"] == []
     assert [obj["name"] for obj in info["objects"]] == ["BoxA", "BoxB"]
     assert info["has_intent"] is True
     assert info["has_source_step"] is True
@@ -304,6 +311,114 @@ def test_solid_export_3mf_and_step_intent_roundtrip_with_occt(tmp_path):
     with pytest.raises(IntentValidationError):
         solid.export_3mf(bad_3mf_path, intent={"schema_version": "9.9"})
     assert not bad_3mf_path.exists()
+
+
+def test_pack_3mf_group_components_assembly_and_inspect():
+    """group_components=True wraps multi-body parts in a single 3MF Core <components> assembly."""
+    verts, tris = _split_face_box_mesh()
+    shifted_verts = [(x, y, z + 10.0) for x, y, z in verts]
+
+    asm_bytes, asm_meta = pack_3mf_bytes(
+        [
+            (verts, tris, "BaseBody", (0.2, 0.4, 0.8)),
+            (shifted_verts, tris, "UpperBody", (0.8, 0.2, 0.2)),
+        ],
+        group_components=True,
+        assembly_name="StackedAssembly",
+    )
+    assert asm_meta["is_assembly"] is True
+    with zipfile.ZipFile(io.BytesIO(asm_bytes), "r") as zf:
+        model_xml = zf.read("3D/3dmodel.model")
+    _assert_watertight_manifold(model_xml)
+    root = ET.fromstring(model_xml)
+    build_items = root.findall("./m:build/m:item", _NS)
+    assert len(build_items) == 1
+
+    info = inspect_3mf(asm_bytes)
+    assert info["is_assembly"] is True
+    assert len(info["assemblies"]) == 1
+    asm = info["assemblies"][0]
+    assert asm["name"] == "StackedAssembly"
+    assert asm["id"] == build_items[0].attrib["objectid"]
+    assert [o["name"] for o in info["objects"]] == ["BaseBody", "UpperBody"]
+    assert asm["component_ids"] == [o["id"] for o in info["objects"]]
+    assert info["objects"][1]["bbox_mm"]["min"][2] == pytest.approx(10.0)
+    assert info["objects"][1]["bbox_mm"]["max"][2] == pytest.approx(16.0)
+
+    # Single-part archive stays flat even when group_components=True.
+    single_bytes, single_meta = pack_3mf_bytes([(verts, tris, "Solo")], group_components=True)
+    assert single_meta["is_assembly"] is False
+    assert inspect_3mf(single_bytes)["is_assembly"] is False
+    assert inspect_3mf(single_bytes)["assemblies"] == []
+
+
+def test_multi_solid_compound_3mf_components_and_source_sha256(tmp_path):
+    """Multi-solid OCCT compounds split into named <object> meshes grouped under <components>."""
+    pytest.importorskip("OCP")
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+    from OCP.gp import gp_Pnt
+
+    from vibe_cading.geometry import Solid
+
+    box_a = Solid(BRepPrimAPI_MakeBox(gp_Pnt(0.0, 0.0, 0.0), 10.0, 8.0, 4.0).Shape())
+    box_b = Solid(BRepPrimAPI_MakeBox(gp_Pnt(0.0, 0.0, 10.0), 6.0, 6.0, 5.0).Shape())
+    comp = Solid.compound([box_a, box_b])
+    assert comp.solid_count == 2
+    bb = comp.bounding_box()
+
+    intent = ManufacturingIntent(
+        part=PartIdentity(
+            name="dual_mount",
+            title="Dual Mount",
+            bodies=(
+                BodySpec(id="plate", name="esc_plate", role="structural"),
+                BodySpec(id="bumper", name="tpu_bumper", role="flexible"),
+            ),
+        ),
+        geometry_ref=GeometryRef(
+            bbox_min_mm=(bb.xmin, bb.ymin, bb.zmin),
+            bbox_max_mm=(bb.xmax, bb.ymax, bb.zmax),
+            body_count=2,
+            source_format="3mf",
+        ),
+        tolerances=ToleranceContract(baked_in=True, profile_name="petg"),
+    )
+
+    out_named = tmp_path / "dual_named.3mf"
+    comp.export_3mf(out_named, name="DualMount", intent=intent, embed_step=True)
+    with zipfile.ZipFile(out_named, "r") as zf:
+        _assert_watertight_manifold(zf.read("3D/3dmodel.model"))
+    info = inspect_3mf(out_named)
+    assert info["is_assembly"] is True
+    assert len(info["assemblies"]) == 1
+    assert info["assemblies"][0]["name"] == "DualMount"
+    assert [o["name"] for o in info["objects"]] == ["esc_plate", "tpu_bumper"]
+    assert info["objects"][0]["bbox_mm"]["max"][2] == pytest.approx(4.0, abs=0.05)
+    assert info["objects"][1]["bbox_mm"]["min"][2] == pytest.approx(10.0, abs=0.05)
+    assert info["objects"][1]["bbox_mm"]["max"][2] == pytest.approx(15.0, abs=0.05)
+
+    # 3MF intent carries SHA-256 of embedded Metadata/source.step; STEP's own intent leaves it null.
+    step_bytes = read_3mf_source_step(out_named)
+    assert step_bytes is not None
+    expected_sha = hashlib.sha256(step_bytes).hexdigest()
+    loaded_3mf_intent = read_3mf_intent(out_named)
+    assert loaded_3mf_intent is not None
+    assert loaded_3mf_intent.geometry_ref is not None
+    assert loaded_3mf_intent.geometry_ref.source_sha256 == expected_sha
+
+    extracted_step = tmp_path / "dual_from_3mf.step"
+    extracted_step.write_bytes(step_bytes)
+    step_intent = extract_intent_from_step_file(extracted_step)
+    assert step_intent is not None
+    assert step_intent.geometry_ref is not None
+    assert step_intent.geometry_ref.source_sha256 is None
+
+    # Without declared part.bodies, fallback body naming uses <name>_1, <name>_2.
+    out_unnamed = tmp_path / "dual_unnamed.3mf"
+    comp.export_3mf(out_unnamed, name="DualPart")
+    info_unnamed = inspect_3mf(out_unnamed)
+    assert info_unnamed["is_assembly"] is True
+    assert [o["name"] for o in info_unnamed["objects"]] == ["DualPart_1", "DualPart_2"]
 
 
 def test_threemf_module_imports_zero_cad_kernels():

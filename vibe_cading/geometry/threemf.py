@@ -296,6 +296,8 @@ def pack_3mf_bytes(
     title: str | None = None,
     application: str = "vibe-cading",
     metadata: Mapping[str, str] | None = None,
+    group_components: bool = False,
+    assembly_name: str | None = None,
 ) -> tuple[bytes, dict[str, Any]]:
     """Pack one or more CAD Z-up mm triangle meshes into a deterministic ``.3mf`` archive.
 
@@ -318,6 +320,15 @@ def pack_3mf_bytes(
         3MF ``<metadata name="Application">`` string (default ``"vibe-cading"``).
     metadata:
         Optional additional 3MF ``<metadata name="...">`` key/value pairs.
+    group_components:
+        When ``True`` and ``len(parts) > 1``, group all mesh objects under a
+        single 3MF Core ``<components>`` assembly parent referenced by one
+        ``<build><item>`` so slicers keep sub-bodies rigidly locked in their
+        assembled coordinates during bed-drop and auto-arrange while still
+        exposing every child ``<object>`` for per-body material/extruder rules.
+    assembly_name:
+        Optional name for the parent ``<components>`` object when
+        *group_components* is active (defaults to *title* or ``"assembly"``).
 
     Returns
     -------
@@ -451,9 +462,25 @@ def pack_3mf_bytes(
             }
         )
 
+    is_assembly = bool(group_components and len(build_items) > 1)
+    if is_assembly:
+        parent_id = first_obj_id + len(processed)
+        parent_name = assembly_name or resolved_title or "assembly"
+        model_lines.append(
+            f'    <object id="{parent_id}" name="{_xml_escape(str(parent_name), for_attr=True)}" type="model">'
+        )
+        model_lines.append("      <components>")
+        for child_id in build_items:
+            model_lines.append(f'        <component objectid="{child_id}" />')
+        model_lines.append("      </components>")
+        model_lines.append("    </object>")
+        top_build_items = [parent_id]
+    else:
+        top_build_items = build_items
+
     model_lines.append("  </resources>")
     model_lines.append("  <build>")
-    for obj_id in build_items:
+    for obj_id in top_build_items:
         model_lines.append(f'    <item objectid="{obj_id}" />')
     model_lines.append("  </build>")
     model_lines.append("</model>")
@@ -493,6 +520,7 @@ def pack_3mf_bytes(
         "bytes": len(archive_bytes),
         "has_intent": intent_bytes is not None,
         "has_source_step": step_bytes is not None,
+        "is_assembly": is_assembly,
         "bbox_mm": {
             "min": [round(global_min[0], 4), round(global_min[1], 4), round(global_min[2], 4)],
             "max": [round(global_max[0], 4), round(global_max[1], 4), round(global_max[2], 4)],
@@ -556,7 +584,24 @@ def inspect_3mf(source: Path | str | bytes) -> dict[str, Any]:
             meta_map[key] = elem.text or ""
 
     objects: list[dict[str, Any]] = []
+    assemblies: list[dict[str, Any]] = []
     for obj in root.findall("./m:resources/m:object", ns):
+        comps_elem = obj.find("./m:components", ns)
+        if comps_elem is not None:
+            comp_ids = [
+                c.attrib.get("objectid", "")
+                for c in comps_elem.findall("./m:component", ns)
+            ]
+            assemblies.append(
+                {
+                    "id": obj.attrib.get("id"),
+                    "name": obj.attrib.get("name", ""),
+                    "type": obj.attrib.get("type", "model"),
+                    "component_ids": comp_ids,
+                }
+            )
+            continue
+
         verts = obj.findall("./m:mesh/m:vertices/m:vertex", ns)
         tris = obj.findall("./m:mesh/m:triangles/m:triangle", ns)
         lo = [math.inf, math.inf, math.inf]
@@ -597,5 +642,7 @@ def inspect_3mf(source: Path | str | bytes) -> dict[str, Any]:
         "entries": entries,
         "has_intent": THREEMF_INTENT_PATH in entries,
         "has_source_step": THREEMF_SOURCE_STEP_PATH in entries,
+        "is_assembly": bool(assemblies),
+        "assemblies": assemblies,
         "objects": objects,
     }

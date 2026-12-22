@@ -92,6 +92,8 @@ INFILL_PATTERNS: frozenset[str] = frozenset(
         "gyroid",
         "cubic",
         "adaptive_cubic",
+        "crosshatch",
+        "lightning",
         "grid",
         "rectilinear",
         "triangles",
@@ -154,6 +156,8 @@ WALL_GENERATORS: frozenset[str] = frozenset({"arachne", "classic", "auto"})
 WALL_ORDERS: frozenset[str] = frozenset(
     {"inner_outer", "outer_inner", "inner_outer_inner", "auto"}
 )
+PRINT_SEQUENCES: frozenset[str] = frozenset({"by_layer", "by_object"})
+SCARF_SEAM_POLICIES: frozenset[str] = frozenset({"auto", "prefer", "forbid"})
 POST_PROCESSING_KINDS: frozenset[str] = frozenset(
     {
         "pause_for_hardware",
@@ -2342,10 +2346,14 @@ class SlicingHints:
     seam_policy: Literal[
         "aligned", "rear", "nearest", "random", "avoid_mating_surfaces"
     ] | None = None
+    scarf_seam: Literal["auto", "prefer", "forbid"] | None = None
     wall_generator: Literal["arachne", "classic", "auto"] | None = None
     wall_order: Literal[
         "inner_outer", "outer_inner", "inner_outer_inner", "auto"
     ] | None = None
+    max_volumetric_speed_mm3_s: float | None = None
+    avoid_crossing_walls: bool | None = None
+    print_sequence: Literal["by_layer", "by_object"] | None = None
     cooling_note: str | None = None
 
     def __post_init__(self) -> None:
@@ -2370,12 +2378,31 @@ class SlicingHints:
             )
         if self.seam_policy is not None:
             _check_enum(self.seam_policy, SEAM_POLICIES, "slicing_hints.seam_policy")
+        if self.scarf_seam is not None:
+            _check_enum(
+                self.scarf_seam, SCARF_SEAM_POLICIES, "slicing_hints.scarf_seam"
+            )
         if self.wall_generator is not None:
             _check_enum(
                 self.wall_generator, WALL_GENERATORS, "slicing_hints.wall_generator"
             )
         if self.wall_order is not None:
             _check_enum(self.wall_order, WALL_ORDERS, "slicing_hints.wall_order")
+        if self.max_volumetric_speed_mm3_s is not None:
+            _check_float(
+                self.max_volumetric_speed_mm3_s,
+                "slicing_hints.max_volumetric_speed_mm3_s",
+                min_val=0.0,
+                strict_min=True,
+            )
+        if self.avoid_crossing_walls is not None:
+            _check_bool(
+                self.avoid_crossing_walls, "slicing_hints.avoid_crossing_walls"
+            )
+        if self.print_sequence is not None:
+            _check_enum(
+                self.print_sequence, PRINT_SEQUENCES, "slicing_hints.print_sequence"
+            )
         if self.cooling_note is not None:
             _check_str(self.cooling_note, "slicing_hints.cooling_note")
 
@@ -2389,10 +2416,18 @@ class SlicingHints:
             out["supports"] = self.supports.to_dict()
         if self.seam_policy is not None:
             out["seam_policy"] = self.seam_policy
+        if self.scarf_seam is not None:
+            out["scarf_seam"] = self.scarf_seam
         if self.wall_generator is not None:
             out["wall_generator"] = self.wall_generator
         if self.wall_order is not None:
             out["wall_order"] = self.wall_order
+        if self.max_volumetric_speed_mm3_s is not None:
+            out["max_volumetric_speed_mm3_s"] = float(self.max_volumetric_speed_mm3_s)
+        if self.avoid_crossing_walls is not None:
+            out["avoid_crossing_walls"] = self.avoid_crossing_walls
+        if self.print_sequence is not None:
+            out["print_sequence"] = self.print_sequence
         if self.cooling_note is not None:
             out["cooling_note"] = self.cooling_note
         return out
@@ -2408,8 +2443,12 @@ class SlicingHints:
                     "layer_height_mm",
                     "supports",
                     "seam_policy",
+                    "scarf_seam",
                     "wall_generator",
                     "wall_order",
+                    "max_volumetric_speed_mm3_s",
+                    "avoid_crossing_walls",
+                    "print_sequence",
                     "cooling_note",
                 }
             ),
@@ -2445,6 +2484,13 @@ class SlicingHints:
                 if "seam_policy" in obj
                 else None
             ),  # type: ignore[arg-type]
+            scarf_seam=(
+                _check_enum(
+                    obj["scarf_seam"], SCARF_SEAM_POLICIES, f"{field}.scarf_seam"
+                )
+                if "scarf_seam" in obj
+                else None
+            ),  # type: ignore[arg-type]
             wall_generator=(
                 _check_enum(
                     obj["wall_generator"], WALL_GENERATORS, f"{field}.wall_generator"
@@ -2455,6 +2501,30 @@ class SlicingHints:
             wall_order=(
                 _check_enum(obj["wall_order"], WALL_ORDERS, f"{field}.wall_order")
                 if "wall_order" in obj
+                else None
+            ),  # type: ignore[arg-type]
+            max_volumetric_speed_mm3_s=(
+                _check_float(
+                    obj["max_volumetric_speed_mm3_s"],
+                    f"{field}.max_volumetric_speed_mm3_s",
+                    min_val=0.0,
+                    strict_min=True,
+                )
+                if "max_volumetric_speed_mm3_s" in obj
+                else None
+            ),
+            avoid_crossing_walls=(
+                _check_bool(
+                    obj["avoid_crossing_walls"], f"{field}.avoid_crossing_walls"
+                )
+                if "avoid_crossing_walls" in obj
+                else None
+            ),
+            print_sequence=(
+                _check_enum(
+                    obj["print_sequence"], PRINT_SEQUENCES, f"{field}.print_sequence"
+                )
+                if "print_sequence" in obj
                 else None
             ),  # type: ignore[arg-type]
             cooling_note=(
@@ -2932,6 +3002,47 @@ class ManufacturingIntent:
         return cls.from_dict(parsed)
 
 
+def _serialize_observed_profiles(
+    profiles_observed: Sequence[Any] | None,
+) -> list[dict[str, Any]] | None:
+    if not profiles_observed or len(profiles_observed) <= 1:
+        return None
+    out: list[dict[str, Any]] = []
+    for entry in profiles_observed:
+        if isinstance(entry, Mapping):
+            name = entry.get("name")
+            grades_raw = entry.get("grades")
+            grades = (
+                ToleranceGradesSpec.from_profile(grades_raw).to_dict()
+                if grades_raw is not None
+                else None
+            )
+            out.append({"name": str(name) if name is not None else None, "grades": grades})
+        else:
+            name = getattr(entry, "name", None)
+            out.append(
+                {
+                    "name": str(name) if isinstance(name, str) else None,
+                    "grades": ToleranceGradesSpec.from_profile(entry).to_dict(),
+                }
+            )
+    return out
+
+
+def _merge_vibe_extensions(
+    base_extensions: tuple[tuple[str, dict[str, Any]], ...],
+    extra_vibe_data: Mapping[str, Any] | None,
+) -> tuple[tuple[str, dict[str, Any]], ...]:
+    if not extra_vibe_data:
+        return base_extensions
+    ext_map = {k: dict(v) for k, v in base_extensions}
+    vibe_ext = dict(ext_map.get("x-vibe-cading", {}))
+    for k, v in extra_vibe_data.items():
+        vibe_ext[k] = v
+    ext_map["x-vibe-cading"] = vibe_ext
+    return tuple((k, ext_map[k]) for k in sorted(ext_map.keys()))
+
+
 def synthesize_intent(
     *,
     declared: ManufacturingIntent | None = None,
@@ -2942,9 +3053,11 @@ def synthesize_intent(
     bbox_mm: tuple[tuple[float, float, float], tuple[float, float, float]] | None = None,
     body_count: int = 1,
     source_format: Literal["3mf", "step", "stl", "other"] | None = None,
+    source_sha256: str | None = None,
     profile_name: str | None = None,
     profile_applied: bool | None = None,
     profile_grades: ToleranceGradesSpec | Any | None = None,
+    profiles_observed: Sequence[Any] | None = None,
     generator: str = "vibe-cading",
     generator_version: str | None = None,
     model_fqn: str | None = None,
@@ -2958,7 +3071,9 @@ def synthesize_intent(
     ``structural``, ``features``, ``slicing_hints``, ``post_processing``,
     ``extensions``, and explicit tolerance policies) are preserved verbatim;
     missing runtime facts (actual ``ToleranceProfile`` grades, exported
-    bounding box, and provenance) are filled in cleanly.
+    bounding box, ``source_sha256``, and provenance) are filled in cleanly.
+    When multiple tolerance profiles are observed in a composite build,
+    ``profiles_observed`` is preserved under ``extensions["x-vibe-cading"]``.
     """
     resolved_grades: ToleranceGradesSpec | None = None
     if isinstance(profile_grades, ToleranceGradesSpec):
@@ -2966,13 +3081,16 @@ def synthesize_intent(
     elif profile_grades is not None:
         resolved_grades = ToleranceGradesSpec.from_profile(profile_grades)
 
+    obs_list = _serialize_observed_profiles(profiles_observed)
+    extra_vibe = {"profiles_observed": obs_list} if obs_list is not None else None
+
     runtime_geom = (
         GeometryRef(
             bbox_min_mm=bbox_mm[0],
             bbox_max_mm=bbox_mm[1],
             body_count=max(1, int(body_count)),
             source_format=source_format,
-            source_sha256=None,
+            source_sha256=source_sha256,
         )
         if bbox_mm is not None
         else None
@@ -3014,6 +3132,7 @@ def synthesize_intent(
                 ),
             ),
             provenance=runtime_prov,
+            extensions=_merge_vibe_extensions((), extra_vibe),
         )
 
     # Merge runtime facts onto model-declared intent without clobbering author intent.
@@ -3028,12 +3147,25 @@ def synthesize_intent(
                 or declared.geometry_ref.source_format == runtime_geom.source_format
             )
         )
+        resolved_sha = (
+            runtime_geom.source_sha256
+            if runtime_geom.source_sha256 is not None
+            else (declared.geometry_ref.source_sha256 if same_geom else None)
+        )
         merged_geom = GeometryRef(
             bbox_min_mm=runtime_geom.bbox_min_mm,
             bbox_max_mm=runtime_geom.bbox_max_mm,
             body_count=runtime_geom.body_count,
             source_format=runtime_geom.source_format or declared.geometry_ref.source_format,
-            source_sha256=declared.geometry_ref.source_sha256 if same_geom else None,
+            source_sha256=resolved_sha,
+        )
+    elif declared.geometry_ref is not None and source_sha256 is not None:
+        merged_geom = GeometryRef(
+            bbox_min_mm=declared.geometry_ref.bbox_min_mm,
+            bbox_max_mm=declared.geometry_ref.bbox_max_mm,
+            body_count=declared.geometry_ref.body_count,
+            source_format=source_format or declared.geometry_ref.source_format,
+            source_sha256=source_sha256,
         )
 
     dt = declared.tolerances
@@ -3118,7 +3250,7 @@ def synthesize_intent(
         slicing_hints=declared.slicing_hints,
         post_processing=declared.post_processing,
         provenance=merged_prov,
-        extensions=declared.extensions,
+        extensions=_merge_vibe_extensions(declared.extensions, extra_vibe),
     )
 
 
@@ -3592,11 +3724,24 @@ def manufacturing_intent_json_schema() -> dict[str, Any]:
                     "layer_height_mm": {"$ref": "#/$defs/LayerHeightRange"},
                     "supports": {"$ref": "#/$defs/SupportHint"},
                     "seam_policy": {"type": "string", "enum": sorted(SEAM_POLICIES)},
+                    "scarf_seam": {
+                        "type": "string",
+                        "enum": sorted(SCARF_SEAM_POLICIES),
+                    },
                     "wall_generator": {
                         "type": "string",
                         "enum": sorted(WALL_GENERATORS),
                     },
                     "wall_order": {"type": "string", "enum": sorted(WALL_ORDERS)},
+                    "max_volumetric_speed_mm3_s": {
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                    },
+                    "avoid_crossing_walls": {"type": "boolean"},
+                    "print_sequence": {
+                        "type": "string",
+                        "enum": sorted(PRINT_SEQUENCES),
+                    },
                     "cooling_note": {"type": "string"},
                 },
             },

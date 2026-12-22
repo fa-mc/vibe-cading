@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 
 import pytest
@@ -344,7 +345,16 @@ def test_export_3mf_and_step_manufacturing_intent(tmp_path, capsys):
     assert intent_3mf.tolerances.grades is not None
     assert intent_3mf.provenance is not None
     assert intent_3mf.provenance.preset_id == "cable_clip"
-    assert read_3mf_source_step(out_3mf) is not None
+    embedded_step = read_3mf_source_step(out_3mf)
+    assert embedded_step is not None
+    assert intent_3mf.geometry_ref is not None
+    assert intent_3mf.geometry_ref.source_sha256 == hashlib.sha256(embedded_step).hexdigest()
+    extracted_step_path = tmp_path / "extracted_from_export.step"
+    extracted_step_path.write_bytes(embedded_step)
+    embedded_step_intent = extract_intent_from_step_file(extracted_step_path)
+    assert embedded_step_intent is not None
+    assert embedded_step_intent.geometry_ref is not None
+    assert embedded_step_intent.geometry_ref.source_sha256 is None
 
     sidecar = sidecar_path_for(out_3mf)
     assert sidecar.is_file()
@@ -369,13 +379,30 @@ def test_export_3mf_and_step_manufacturing_intent(tmp_path, capsys):
     assert inspect_3mf(out_bare_3mf)["has_intent"] is False
     assert read_3mf_intent(out_bare_3mf) is None
 
+    out_bare_step_3mf = tmp_path / "clip_bare_step.3mf"
+    rc_bare_step_3mf = export.main(
+        ["--preset", "cable_clip", "--out", str(out_bare_step_3mf), "--no-intent", "--embed-step"]
+    )
+    assert rc_bare_step_3mf == 0
+    bare_info = inspect_3mf(out_bare_step_3mf)
+    assert bare_info["has_intent"] is False
+    assert bare_info["has_source_step"] is True
+    bare_step = read_3mf_source_step(out_bare_step_3mf)
+    assert bare_step is not None
+    bare_step_file = tmp_path / "bare_from_3mf.step"
+    bare_step_file.write_bytes(bare_step)
+    assert extract_intent_from_step_file(bare_step_file) is None
+
     out_stl = tmp_path / "clip.stl"
     rc_stl_sc = export.main(["--preset", "cable_clip", "--out", str(out_stl), "--intent-sidecar"])
     assert rc_stl_sc == 0
     assert out_stl.is_file()
     stl_sc = sidecar_path_for(out_stl)
     assert stl_sc.is_file()
-    assert read_intent_file(stl_sc).geometry_ref.source_format == "stl"
+    stl_intent = read_intent_file(stl_sc)
+    assert stl_intent.geometry_ref is not None
+    assert stl_intent.geometry_ref.source_format == "stl"
+    assert stl_intent.geometry_ref.source_sha256 == hashlib.sha256(out_stl.read_bytes()).hexdigest()
 
     # 3. --embed-step on non-3mf fails cleanly; --no-intent + --intent-sidecar fails cleanly.
     rc_err = export.main(["--preset", "cable_clip", "--format", "stl", "--embed-step", "--out", str(tmp_path / "x.stl")])
@@ -461,5 +488,42 @@ def test_load_solid_profile_none_preserves_outer_track_profile_reads(tmp_path, m
             inst, _solid = load_solid(f"{mod_name}.NestedProbe", profile=None)
         assert inst.used.name == "petg"
         assert any(p.name == "petg" for p in outer_reads)
+    finally:
+        sys.modules.pop(mod_name, None)
+
+
+def test_export_multi_profile_warns_and_records_profiles_observed(tmp_path, monkeypatch, capsys):
+    """Multi-profile composite builds warn on stderr and record all profiles in extensions."""
+    pytest.importorskip("build123d")
+    import sys
+    from vibe_cading.geometry.threemf import read_3mf_intent
+
+    mod_dir = tmp_path / "multi_prof_mod"
+    mod_dir.mkdir()
+    mod_name = "_test_multi_profile_export_model"
+    (mod_dir / f"{mod_name}.py").write_text(
+        "from vibe_cading.print_settings import get_profile\n"
+        "from vibe_cading.mechanical.enclosures.cable_clip import CableClip\n"
+        "class MultiProfClip:\n"
+        "    def __init__(self):\n"
+        "        p1 = get_profile('fdm_standard')\n"
+        "        _p2 = get_profile('petg')\n"
+        "        self.solid = CableClip(profile=p1).solid\n",
+        encoding="utf-8",
+    )
+    monkeypatch.syspath_prepend(str(mod_dir))
+    sys.modules.pop(mod_name, None)
+    try:
+        out_3mf = tmp_path / "multi_prof.3mf"
+        rc = export.main([f"{mod_name}.MultiProfClip", "--out", str(out_3mf)])
+        assert rc == 0
+        err = capsys.readouterr().err
+        assert "WARNING: multiple tolerance profiles observed" in err
+        assert "fdm_standard" in err and "petg" in err
+        loaded = read_3mf_intent(out_3mf)
+        assert loaded is not None
+        assert loaded.tolerances.profile_name == "fdm_standard"
+        obs = loaded.extensions_dict()["x-vibe-cading"]["profiles_observed"]
+        assert [p["name"] for p in obs] == ["fdm_standard", "petg"]
     finally:
         sys.modules.pop(mod_name, None)

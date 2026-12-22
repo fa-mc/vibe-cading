@@ -374,6 +374,14 @@ def main(argv: list[str] | None = None) -> int:
         bb = solid.bounding_box()
         profile_applied = bool(observed_reads)
         effective_prof = observed_reads[0] if observed_reads else active_prof
+        if len(observed_reads) > 1:
+            prof_names = ", ".join(p.name for p in observed_reads)
+            print(
+                f"WARNING: multiple tolerance profiles observed during build ({prof_names}); "
+                f"tolerances records primary profile {effective_prof.name!r} and all observed "
+                "profiles are stored in extensions['x-vibe-cading']['profiles_observed'].",
+                file=sys.stderr,
+            )
         intent_obj = synthesize_intent(
             declared=declared_intent,
             part_name=default_stem,
@@ -397,6 +405,7 @@ def main(argv: list[str] | None = None) -> int:
             profile_name=effective_prof.name,
             profile_applied=profile_applied,
             profile_grades=effective_prof if profile_applied else None,
+            profiles_observed=observed_reads if len(observed_reads) > 1 else None,
             generator_version=_resolve_package_version(),
             model_fqn=model_fqn,
             preset_id=preset_entry["id"] if preset_entry is not None else None,
@@ -405,28 +414,76 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
+    sidecar_intent = intent_obj
     try:
         if fmt == "step":
             solid.export_step(out_path, intent=intent_obj)
         elif fmt == "3mf":
+            source_step_bytes: bytes | None = None
+            threemf_intent = intent_obj
+            if args.embed_step:
+                import tempfile
+                from dataclasses import replace
+
+                step_intent = intent_obj
+                if (
+                    step_intent is not None
+                    and step_intent.geometry_ref is not None
+                    and step_intent.geometry_ref.source_sha256 is not None
+                ):
+                    step_intent = replace(
+                        step_intent,
+                        geometry_ref=replace(
+                            step_intent.geometry_ref, source_sha256=None
+                        ),
+                    )
+                with tempfile.TemporaryDirectory() as tmp_step_dir:
+                    tmp_step_path = Path(tmp_step_dir) / "source.step"
+                    solid.export_step(tmp_step_path, intent=step_intent)
+                    source_step_bytes = tmp_step_path.read_bytes()
+                if threemf_intent is not None and threemf_intent.geometry_ref is not None:
+                    step_sha = hashlib.sha256(source_step_bytes).hexdigest()
+                    threemf_intent = replace(
+                        threemf_intent,
+                        geometry_ref=replace(
+                            threemf_intent.geometry_ref, source_sha256=step_sha
+                        ),
+                    )
+                    sidecar_intent = threemf_intent
             solid.export_3mf(
                 out_path,
                 tolerance=args.stl_tolerance,
                 name=default_stem,
-                intent=intent_obj,
+                intent=threemf_intent,
                 embed_step=args.embed_step,
+                source_step_bytes=source_step_bytes,
             )
         else:
             solid.export_stl(out_path, tolerance=args.stl_tolerance)
+            if (
+                args.intent_sidecar
+                and sidecar_intent is not None
+                and sidecar_intent.geometry_ref is not None
+                and sidecar_intent.geometry_ref.source_sha256 is None
+            ):
+                from dataclasses import replace
+
+                stl_sha = hashlib.sha256(out_path.read_bytes()).hexdigest()
+                sidecar_intent = replace(
+                    sidecar_intent,
+                    geometry_ref=replace(
+                        sidecar_intent.geometry_ref, source_sha256=stl_sha
+                    ),
+                )
     except Exception as exc:  # noqa: BLE001
         print(f"ERROR: Export failed for {out_path}: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 1
 
     print(f"WROTE {out_path}")
-    if args.intent_sidecar and intent_obj is not None:
+    if args.intent_sidecar and sidecar_intent is not None:
         from vibe_cading.design.intent import sidecar_path_for, write_intent_sidecar
 
-        sidecar_path = write_intent_sidecar(sidecar_path_for(out_path), intent_obj)
+        sidecar_path = write_intent_sidecar(sidecar_path_for(out_path), sidecar_intent)
         print(f"WROTE {sidecar_path}")
     return 0
 

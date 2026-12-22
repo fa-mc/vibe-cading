@@ -194,7 +194,7 @@ def _full_sample_intent() -> ManufacturingIntent:
             min_wall_loops=4,
             min_top_bottom_thickness_mm=1.2,
             min_infill_pct=30.0,
-            preferred_infill_patterns=("gyroid", "cubic"),
+            preferred_infill_patterns=("gyroid", "crosshatch", "lightning"),
             load_cases=(
                 LoadCase(
                     label="chassis_bending",
@@ -267,8 +267,12 @@ def _full_sample_intent() -> ManufacturingIntent:
                 reason="Designed support-free.",
             ),
             seam_policy="avoid_mating_surfaces",
+            scarf_seam="forbid",
             wall_generator="arachne",
             wall_order="inner_outer",
+            max_volumetric_speed_mm3_s=3.0,
+            avoid_crossing_walls=True,
+            print_sequence="by_object",
             cooling_note="Moderate PETG cooling (30-50%).",
         ),
         post_processing=(
@@ -411,6 +415,22 @@ def test_validation_rejects_malformed_inputs():
             features=(feat, feat),
         )
 
+    # New SlicingHints fields reject invalid types, non-positive speeds, and unknown enums
+    with pytest.raises(IntentValidationError, match="max_volumetric_speed_mm3_s"):
+        SlicingHints(max_volumetric_speed_mm3_s=0.0)
+    with pytest.raises(IntentValidationError, match="max_volumetric_speed_mm3_s"):
+        SlicingHints(max_volumetric_speed_mm3_s=-2.5)
+    with pytest.raises(IntentValidationError, match="max_volumetric_speed_mm3_s"):
+        SlicingHints(max_volumetric_speed_mm3_s=True)  # type: ignore[arg-type]
+    with pytest.raises(IntentValidationError, match="max_volumetric_speed_mm3_s"):
+        SlicingHints(max_volumetric_speed_mm3_s=math.nan)
+    with pytest.raises(IntentValidationError, match="avoid_crossing_walls"):
+        SlicingHints(avoid_crossing_walls="yes")  # type: ignore[arg-type]
+    with pytest.raises(IntentValidationError, match="print_sequence"):
+        SlicingHints(print_sequence="parallel")  # type: ignore[arg-type]
+    with pytest.raises(IntentValidationError, match="scarf_seam"):
+        SlicingHints(scarf_seam="always")  # type: ignore[arg-type]
+
 
 def test_step_comment_embed_extract_and_adversarial_escaping(tmp_path):
     """Verify STEP embedding escapes '*/' and survives 'DATA;' inside JSON strings."""
@@ -511,17 +531,20 @@ def test_protocol_and_synthesize_intent_merge():
     with pytest.raises(TypeError, match="ManufacturingIntent"):
         get_manufacturing_intent(_BadModel())
 
-    # Synthesize baseline when model declares nothing.
+    # Synthesize baseline when model declares nothing (including source_sha256 & multi-profile list).
     prof = get_profile("fdm_standard")
+    petg_prof = get_profile("petg")
     baseline = synthesize_intent(
         declared=None,
         part_name="LegoTechnicBeam",
         bbox_mm=((0.0, -3.9, 0.0), (40.0, 3.9, 7.8)),
         body_count=1,
         source_format="3mf",
+        source_sha256=_VALID_SHA256,
         profile_name=prof.name,
         profile_applied=True,
         profile_grades=prof,
+        profiles_observed=(prof,),
         model_fqn="vibe_cading.lego.technic_beam.LegoTechnicBeam",
     )
     assert baseline.part.name == slugify_part_name("LegoTechnicBeam")
@@ -531,18 +554,24 @@ def test_protocol_and_synthesize_intent_merge():
     assert baseline.tolerances.grades.free.radial_mm == pytest.approx(0.15)
     assert baseline.geometry_ref is not None
     assert baseline.geometry_ref.bbox_max_mm == (40.0, 3.9, 7.8)
+    assert baseline.geometry_ref.source_sha256 == _VALID_SHA256
+    # Single observed profile does not clutter extensions.
+    assert baseline.extensions == ()
 
-    # Synthesize merge preserves author environment/material/features while updating runtime bbox/profile.
+    # Synthesize merge preserves author environment/material/features/extensions while updating runtime facts.
+    alt_sha = "abcdef0123456789" * 4
     merged = synthesize_intent(
         declared=declared,
         part_name="ignored_when_declared",
         bbox_mm=((-10.0, -10.0, 0.0), (10.0, 10.0, 5.0)),
         body_count=2,
         source_format="3mf",
+        source_sha256=alt_sha,
         profile_name="fdm_standard",
         profile_applied=True,
         profile_grades=prof,
-        generator_version="0.13.2",
+        profiles_observed=(prof, petg_prof),
+        generator_version="0.17.2",
     )
     assert merged.part == declared.part
     assert merged.material == declared.material
@@ -551,6 +580,21 @@ def test_protocol_and_synthesize_intent_merge():
     assert merged.tolerances.elephant_foot_relief_modeled is True
     assert merged.geometry_ref is not None
     assert merged.geometry_ref.bbox_max_mm == (10.0, 10.0, 5.0)
+    assert merged.geometry_ref.source_sha256 == alt_sha
+    ext_vibe = merged.extensions_dict()["x-vibe-cading"]
+    assert ext_vibe["custom_flag"] is True
+    assert ext_vibe["score"] == 42
+    assert [p["name"] for p in ext_vibe["profiles_observed"]] == ["fdm_standard", "petg"]
+    assert ext_vibe["profiles_observed"][1]["grades"]["free"]["radial_mm"] == pytest.approx(0.20)
+
+    # source_sha256 also updates declared.geometry_ref even when bbox_mm is omitted.
+    merged_sha_only = synthesize_intent(
+        declared=declared,
+        part_name="ignored",
+        source_sha256=alt_sha,
+    )
+    assert merged_sha_only.geometry_ref is not None
+    assert merged_sha_only.geometry_ref.source_sha256 == alt_sha
 
 
 def test_intent_module_imports_zero_cad_kernels():
