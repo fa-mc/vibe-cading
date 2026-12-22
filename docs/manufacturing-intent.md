@@ -9,23 +9,34 @@ A CAD-agnostic, slicer-agnostic metadata contract (`schema_version: "1.0"`) for 
 - **Opt-in model hook:** [`vibe_cading/design/protocol.py`](../vibe_cading/design/protocol.py) (`ManufacturingIntentProtocol`, `get_manufacturing_intent()`). Models declare either a `MANUFACTURING_INTENT` attribute or a `manufacturing_intent() -> ManufacturingIntent` method.
 - **Pure-stdlib 3MF packer & reader:** [`vibe_cading/geometry/threemf.py`](../vibe_cading/geometry/threemf.py) (`pack_3mf_bytes`, `read_3mf_intent`, `read_3mf_source_step`, `inspect_3mf`).
 
-## Coordinate Frame & Units
+## Coordinate Frame, Units & Scale Checks
 
 - All coordinates and dimensions are in millimetres (`mm`), degrees (`deg`), Celsius (`C`), and right-handed Z-up (`coordinate_frame: "cad_z_up_mm"`).
 - 3MF Core also uses right-handed Z-up millimetres (`unit="millimeter"`), so `.3mf` meshes and spatial selectors share the same coordinate frame with zero axis conversion.
-- When a slicer re-orients or translates a part by rigid transform $T$, it transforms all selector points and axes by $T$. If imported geometry differs from `geometry_ref.bbox_mm` by > 1% while `tolerances.baked_in == true`, the slicer should warn that baked-in clearances and selector coordinates are invalidated.
+- **Rigid placement transforms ($T$) vs. scaling:** When a slicer re-orients or translates a part by rigid transform $T$ onto the build plate, it transforms all selector points, axes, and load vectors by $T$.
+- **Scale-invalidation check (avoid rotation false positives):** Because `geometry_ref.bbox_mm` stores the untransformed local axis-aligned bounding box, a valid rigid Z rotation (e.g. rotating a long beam 45° diagonally during auto-arrange) can change the *world* AABB by up to $\sqrt{2} - 1$ (~41.4%) with zero scaling. Slicers must compare `geometry_ref.bbox_mm` against the **untransformed local mesh extents prior to applying placement rotation $T$** (or compare rotation-invariant metrics such as mesh volume or oriented bounding-box extents) before emitting a > 1% scale warning while `tolerances.baked_in == true`.
 
-## Supported Carriers
+## Supported Carriers & Integrity Hashing
 
 All carriers transmit the exact same UTF-8 JSON document (`allow_nan=false`):
 
-| Carrier | Location | Role |
-|---|---|---|
-| **3MF (Primary slicer format)** | `Metadata/manufacturing_intent.json` inside `.3mf` ZIP (+ optional `Metadata/source.step`) | Self-contained mesh + intent (and optional exact B-Rep) readable by any slicer without OCCT; standard slicers ignore unknown `Metadata/` entries. |
-| **STEP (Secondary CAD format)** | Fenced ISO 10303-21 comment `/* MANUFACTURING_INTENT_V1_BEGIN ... MANUFACTURING_INTENT_V1_END */` immediately before `DATA;` | Exact B-Rep + plain-text intent. Any `*/` inside JSON strings is escaped as `\u002a/` so ISO 10303-21 comments never terminate early. Readers stop scanning at top-level `DATA;`. |
-| **Sidecar / Manifest** | `<model_stem>.intent.json` (and `manifest.json["manufacturing_intent"]` in `design_build.py`) | Easy human override and fallback for `.stl` files. |
+| Carrier | Location | `geometry_ref.source_sha256` target | Role |
+|---|---|---|---|
+| **3MF (Primary slicer format)** | `Metadata/manufacturing_intent.json` inside `.3mf` ZIP (+ optional `Metadata/source.step`) | SHA-256 of `Metadata/source.step` when bundled (`--embed-step`); `null` when no STEP companion is bundled (never hashes the outer `.3mf` archive itself, which would be self-referential) | Self-contained mesh + intent (and optional exact B-Rep) readable by any slicer without OCCT; standard slicers ignore unknown `Metadata/` entries. |
+| **STEP (Secondary CAD format)** | Fenced ISO 10303-21 comment `/* MANUFACTURING_INTENT_V1_BEGIN ... MANUFACTURING_INTENT_V1_END */` immediately before `DATA;` | `null` (self-contained file) | Exact B-Rep + plain-text intent. Any `*/` inside JSON strings is escaped as `\u002a/` so ISO 10303-21 comments never terminate early. Readers stop scanning at top-level `DATA;`. |
+| **Sidecar / Manifest** | `<model_stem>.intent.json` (and `manifest.json["manufacturing_intent"]` in `design_build.py`) | SHA-256 of `Metadata/source.step` when paired with a `--embed-step` `.3mf`, or SHA-256 of the sibling `.stl` geometry file (`null` when unhashed) | Easy human override and fallback for `.stl` files. |
 
-Discovery precedence (`discover_intent(model_path, explicit_intent_path=...)`):
+### Multi-Body `.3mf` Assemblies
+
+When an exported `Solid` contains multiple disconnected solids (`solid.solid_count > 1`), `export_3mf()` and `design_build.py` split it via `Solid.solids()` into separate named `<object>` meshes (matching `intent.part.bodies[i].name` when aligned, otherwise `<name>_1`, `<name>_2`, ...) and group them under a single 3MF Core `<components>` assembly parent (`<build><item objectid="assembly" /></build>`). Grouping under `<components>` keeps sub-bodies rigidly locked in their assembled coordinates during bed-drop and `--arrange` while still exposing each child `<object>` for per-body extruder/AMS/material overrides.
+
+### Downstream `.gcode.3mf` Provenance Preservation
+
+Mainstream slicers (including OrcaSlicer `v2.5.4`) import `.3mf` archives produced by `pack_3mf_bytes()` cleanly, **but** slicer `--export-3mf` / project-save steps typically strip unknown `Metadata/*` entries and `--arrange` translates/rotates part coordinates. Downstream `.gcode.3mf` / intelligent-slicer writers should preserve `Metadata/manufacturing_intent.json` on output and record (or apply) the bed placement transform $T$ so provenance and spatial selectors remain valid end to end.
+
+### Discovery Precedence
+
+`discover_intent(model_path, explicit_intent_path=...)` resolves in strict order:
 
 1. Explicit `--intent <path>`
 2. Sibling `<model_stem>.intent.json`
@@ -35,9 +46,25 @@ Discovery precedence (`discover_intent(model_path, explicit_intent_path=...)`):
 
 `ToleranceContract` maps directly onto [`ToleranceProfile`](print-tolerances.md) (`free` / `slip` / `press` × `radial_mm` / `axial_mm` / `slot_mm`):
 
-- `baked_in: true`, `xy_compensation_policy: "preserve_zero"` — clearances are already modeled into geometry; slicers must keep global XY hole/contour compensation at `0 mm` and warn if the target printer/filament profile diverges from `profile_name` / `grades`.
-- `baked_in: false`, `xy_compensation_policy: "slicer_managed"` — nominal CAD geometry; slicer applies calibrated XY clearances.
-- `xy_compensation_policy: "delta_only"` — opt-in warn-first mode reporting the numeric delta between baked-in grades and the target profile (global XY offsets cannot safely adjust asymmetric axial Z or narrow-slot clearances).
+- **XY contour / hole compensation (`xy_compensation_policy`):**
+  - `baked_in: true`, `xy_compensation_policy: "preserve_zero"` — clearances are already modeled into geometry; slicers must keep global XY hole/contour compensation at `0 mm` and warn if the target printer/filament profile diverges from `profile_name` / `grades`.
+  - `baked_in: false`, `xy_compensation_policy: "slicer_managed"` — nominal CAD geometry; slicer applies calibrated XY clearances.
+  - `xy_compensation_policy: "delta_only"` — opt-in warn-first mode reporting the numeric delta between baked-in grades and the target profile (global XY offsets cannot safely adjust asymmetric axial Z or narrow-slot clearances).
+- **First-layer elephant-foot compensation (`elephant_foot_relief_modeled`):**
+  - `elephant_foot_relief_modeled: true` — bottom-edge mating chamfers are already modeled in CAD; slicers **must force `elefant_foot_compensation = 0`** (overriding stock defaults such as `0.15 mm` or user `0.3 mm` presets) to prevent double chamfer erosion.
+  - `elephant_foot_relief_modeled: false` — slicer may apply its standard first-layer elephant-foot compensation.
+- **Multi-profile composite builds:** When a model reads more than one distinct `ToleranceProfile` during construction, `tolerances` records the primary profile (`observed_reads[0]`), `export.py` emits a `stderr` warning, and all observed profiles are preserved in `extensions["x-vibe-cading"]["profiles_observed"]`.
+
+## Practical FDM `SlicingHints` & `INFILL_PATTERNS`
+
+In addition to `max_nozzle_mm`, `layer_height_mm`, `supports`, `seam_policy`, `wall_generator`, `wall_order`, and `cooling_note`, `SlicingHints` supports optional FDM workflow hints (omitted when unset):
+
+- `max_volumetric_speed_mm3_s` (`> 0`) — volumetric flow cap (maps to `filament_max_volumetric_speed`, e.g. `~3 mm³/s` for soft TPU).
+- `avoid_crossing_walls` (`bool`) — minimize travel crossings over open walls/teeth/flexures (maps to `reduce_crossing_wall`).
+- `print_sequence` (`"by_layer" | "by_object"`) — per-object vs. per-layer ordering for multi-part flexible or tall builds.
+- `scarf_seam` (`"auto" | "prefer" | "forbid"`) — explicitly allow or forbid tapered scarf seams (e.g. `"forbid"` on fine gear or timing-belt teeth where `seam_policy: "avoid_mating_surfaces"` still requires sharp Z-seams).
+
+`StructuralIntent.preferred_infill_patterns` accepts: `aligned_rectilinear`, `concentric`, `crosshatch`, `cubic`, `adaptive_cubic`, `grid`, `gyroid`, `honeycomb`, `lightning`, `rectilinear`, `triangles`.
 
 ## CLI Usage
 
@@ -45,14 +72,14 @@ Discovery precedence (`discover_intent(model_path, explicit_intent_path=...)`):
 # Primary slicer format: .3mf with embedded Metadata/manufacturing_intent.json
 python3 vibe_cading/tools/export.py --preset technic_beam_5stud --format 3mf --out tmp/exports/beam.3mf
 
-# Bundle exact B-Rep inside the .3mf (Metadata/source.step) + write sibling .intent.json
+# Bundle exact B-Rep inside the .3mf (Metadata/source.step + geometry_ref.source_sha256) + sibling .intent.json
 python3 vibe_cading/tools/export.py --preset technic_beam_5stud --format 3mf --embed-step --intent-sidecar --out tmp/exports/beam.3mf
 
 # Secondary CAD format: .step with fenced MANUFACTURING_INTENT_V1 header comment
 python3 vibe_cading/tools/export.py --preset technic_beam_5stud --format step --out tmp/exports/beam.step
 
-# Offline sandbox runner (.3mf + optional embedded source.step & sidecar + manifest["manufacturing_intent"])
-python3 vibe_cading/tools/design_build.py --design vibe_cading.mechanical.enclosures.cable_clip.CableClip --allow-legacy --formats 3mf,step --embed-step --intent-sidecar --out tmp/out
+# Offline sandbox runner (.3mf + manifest["manufacturing_intent"])
+python3 vibe_cading/tools/design_build.py --design vibe_cading.mechanical.enclosures.cable_clip.CableClip --allow-legacy --formats 3mf,step --out tmp/out
 ```
 
 Pass `--no-intent` to `export.py` to emit bare `.3mf` or `.step` geometry without embedded metadata.

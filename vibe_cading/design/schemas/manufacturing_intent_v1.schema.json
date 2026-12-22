@@ -895,10 +895,12 @@
               "adaptive_cubic",
               "aligned_rectilinear",
               "concentric",
+              "crosshatch",
               "cubic",
               "grid",
               "gyroid",
               "honeycomb",
+              "lightning",
               "rectilinear",
               "triangles"
             ]
@@ -1119,6 +1121,14 @@
             "rear"
           ]
         },
+        "scarf_seam": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "forbid",
+            "prefer"
+          ]
+        },
         "wall_generator": {
           "type": "string",
           "enum": [
@@ -1134,6 +1144,20 @@
             "inner_outer",
             "inner_outer_inner",
             "outer_inner"
+          ]
+        },
+        "max_volumetric_speed_mm3_s": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "avoid_crossing_walls": {
+          "type": "boolean"
+        },
+        "print_sequence": {
+          "type": "string",
+          "enum": [
+            "by_layer",
+            "by_object"
           ]
         },
         "cooling_note": {

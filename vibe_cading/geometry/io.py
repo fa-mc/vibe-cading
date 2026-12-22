@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -79,6 +79,62 @@ def export_step(
     return out
 
 
+def tessellate_solid_parts(
+    solid: Solid,
+    *,
+    tolerance: float = 0.03,
+    angular_tolerance: float = 0.1,
+    name: str = "part",
+    color: tuple[float, float, float] | None = None,
+    body_names: Sequence[str] | None = None,
+) -> list[
+    tuple[
+        list[tuple[float, float, float]],
+        list[tuple[int, int, int]],
+        str,
+        tuple[float, float, float] | None,
+        Any,
+    ]
+]:
+    """Tessellate *solid* into 3MF/GLB part entries, splitting multi-solid compounds.
+
+    When ``solid.solid_count > 1``, each sub-solid from :meth:`Solid.solids`
+    is tessellated into its own named entry (using *body_names* when lengths
+    match, otherwise ``<name>_1``, ``<name>_2``, ...). Single-solid shapes
+    produce one entry named *name*.
+    """
+    sub_solids = solid.solids() if solid.solid_count > 1 else ()
+    if len(sub_solids) > 1:
+        use_declared = body_names is not None and len(body_names) == len(sub_solids)
+        parts = []
+        for idx, sub in enumerate(sub_solids):
+            verts, tris = sub.tessellate(
+                tolerance=tolerance,
+                angular_tolerance=angular_tolerance,
+            )
+            if not verts or not tris:
+                continue
+            b_name = (
+                str(body_names[idx])
+                if use_declared and body_names is not None
+                else f"{name}_{idx + 1}"
+            )
+            parts.append((verts, tris, b_name, color, sub.bounding_box()))
+        if parts:
+            return parts
+
+    part_name = (
+        str(body_names[0])
+        if body_names is not None and len(body_names) == 1
+        else name
+    )
+    vertices, triangles = solid.tessellate(
+        tolerance=tolerance,
+        angular_tolerance=angular_tolerance,
+    )
+    return [(vertices, triangles, part_name, color, solid.bounding_box())]
+
+
 def export_3mf(
     solid: Solid,
     path: str | Path,
@@ -89,14 +145,25 @@ def export_3mf(
     color: tuple[float, float, float] | None = None,
     intent: ManufacturingIntent | Mapping[str, Any] | None = None,
     embed_step: bool = False,
+    group_components: bool = True,
+    source_step_bytes: bytes | None = None,
 ) -> Path:
     """Tessellate *solid* and write a Z-up mm ``.3mf`` archive.
 
+    Multi-solid compounds (``solid.solid_count > 1``) are split into separate
+    named ``<object>`` meshes (matching ``intent.part.bodies[i].name`` when
+    aligned) and grouped under a 3MF Core ``<components>`` assembly when
+    *group_components* is ``True``.
+
     When *intent* is provided, embeds ``Metadata/manufacturing_intent.json``.
-    When *embed_step* is ``True``, also exports and embeds the B-Rep STEP
-    geometry at ``Metadata/source.step``.
+    When *embed_step* is ``True`` (or *source_step_bytes* is supplied), embeds
+    the B-Rep STEP geometry at ``Metadata/source.step`` and populates
+    ``geometry_ref.source_sha256`` in the 3MF intent copy when
+    ``intent.geometry_ref`` is present and has ``source_sha256 is None``.
     """
+    import hashlib
     import tempfile
+    from dataclasses import replace
 
     from vibe_cading.geometry.threemf import pack_3mf_bytes
 
@@ -111,24 +178,63 @@ def export_3mf(
 
     out = Path(path)
     out.parent.mkdir(parents=True, exist_ok=True)
-
-    vertices, triangles = solid.tessellate(
-        tolerance=tolerance,
-        angular_tolerance=angular_tolerance,
-    )
     part_name = name or out.stem or "part"
 
-    source_step_bytes: bytes | None = None
-    if embed_step:
+    body_names = (
+        tuple(b.name for b in validated_intent.part.bodies)
+        if validated_intent is not None and validated_intent.part.bodies
+        else None
+    )
+    parts = tessellate_solid_parts(
+        solid,
+        tolerance=tolerance,
+        angular_tolerance=angular_tolerance,
+        name=part_name,
+        color=color,
+        body_names=body_names,
+    )
+
+    step_bytes: bytes | None = (
+        bytes(source_step_bytes) if source_step_bytes is not None else None
+    )
+    if embed_step and step_bytes is None:
+        step_intent = validated_intent
+        if (
+            step_intent is not None
+            and step_intent.geometry_ref is not None
+            and step_intent.geometry_ref.source_sha256 is not None
+        ):
+            step_intent = replace(
+                step_intent,
+                geometry_ref=replace(step_intent.geometry_ref, source_sha256=None),
+            )
         with tempfile.TemporaryDirectory() as tmp_dir:
             tmp_step = Path(tmp_dir) / "source.step"
-            export_step(solid, tmp_step, intent=validated_intent)
-            source_step_bytes = tmp_step.read_bytes()
+            export_step(solid, tmp_step, intent=step_intent)
+            step_bytes = tmp_step.read_bytes()
+
+    threemf_intent = validated_intent
+    if (
+        step_bytes is not None
+        and threemf_intent is not None
+        and threemf_intent.geometry_ref is not None
+        and (
+            source_step_bytes is None
+            or threemf_intent.geometry_ref.source_sha256 is None
+        )
+    ):
+        step_sha = hashlib.sha256(step_bytes).hexdigest()
+        threemf_intent = replace(
+            threemf_intent,
+            geometry_ref=replace(threemf_intent.geometry_ref, source_sha256=step_sha),
+        )
 
     archive_bytes, _meta = pack_3mf_bytes(
-        [(vertices, triangles, part_name, color, solid.bounding_box())],
-        intent=validated_intent,
-        source_step_bytes=source_step_bytes,
+        parts,
+        intent=threemf_intent,
+        source_step_bytes=step_bytes,
+        group_components=group_components,
+        assembly_name=part_name,
     )
     out.write_bytes(archive_bytes)
     return out

@@ -1353,7 +1353,12 @@ def _run_with_args(args: argparse.Namespace) -> int:
         if "3mf" in formats
         else ("step" if "step" in formats else ("stl" if "stl" in formats else "other"))
     )
-    intent_obj = synthesize_intent(
+    obs_profiles = (
+        profile_block.get("profiles_observed")
+        if (profile_block and profile_applied)
+        else None
+    )
+    base_intent = synthesize_intent(
         declared=declared_intent,
         part_name=slug,
         title=display_name,
@@ -1367,15 +1372,52 @@ def _run_with_args(args: argparse.Namespace) -> int:
         profile_name=profile_block.get("name") if profile_block else None,
         profile_applied=profile_applied,
         profile_grades=profile_block.get("grades") if (profile_block and profile_applied) else None,
+        profiles_observed=obs_profiles,
         generator_version=engine_version,
         model_fqn=args.design,
         params_sha256=params_canonical_sha256,
     )
-    intent_dict = intent_obj.to_dict()
+
+    from dataclasses import replace
 
     artifacts: dict[str, dict[str, Any]] = {}
     errors: list[dict[str, Any]] = []
     cached_step_bytes: bytes | None = None
+    step_intent = base_intent
+    if (
+        step_intent.geometry_ref is not None
+        and step_intent.geometry_ref.source_sha256 is not None
+    ):
+        step_intent = replace(
+            step_intent,
+            geometry_ref=replace(step_intent.geometry_ref, source_sha256=None),
+        )
+    intent_obj = base_intent
+
+    if "3mf" in formats and args.embed_step:
+        import tempfile
+
+        try:
+            with tempfile.TemporaryDirectory() as tmp_step_dir:
+                tmp_step_path = Path(tmp_step_dir) / f"{slug}.step"
+                solid.export_step(tmp_step_path, intent=step_intent)
+                cached_step_bytes = tmp_step_path.read_bytes()
+            if intent_obj.geometry_ref is not None:
+                intent_obj = replace(
+                    intent_obj,
+                    geometry_ref=replace(
+                        intent_obj.geometry_ref,
+                        source_sha256=_sha256_bytes(cached_step_bytes),
+                    ),
+                )
+        except Exception as exc:
+            errors.append(
+                _make_error(
+                    "GEOMETRY_ERROR",
+                    f"Failed to export embedded STEP for '3mf': {exc}",
+                    detail=traceback.format_exc(),
+                )
+            )
 
     for fmt in formats:
         rel_name = f"{slug}.{fmt}"
@@ -1388,7 +1430,7 @@ def _run_with_args(args: argparse.Namespace) -> int:
                 if cached_step_bytes is not None:
                     dest.write_bytes(cached_step_bytes)
                 else:
-                    solid.export_step(dest, intent=intent_obj)
+                    solid.export_step(dest, intent=step_intent)
                     cached_step_bytes = dest.read_bytes()
                 size = len(cached_step_bytes)
                 digest = _sha256_bytes(cached_step_bytes)
@@ -1408,30 +1450,44 @@ def _run_with_args(args: argparse.Namespace) -> int:
                 size = len(glb_bytes)
                 digest = _sha256_bytes(glb_bytes)
             elif fmt == "3mf":
-                step_companion: bytes | None = None
-                if args.embed_step:
-                    if cached_step_bytes is not None:
-                        step_companion = cached_step_bytes
-                    else:
-                        import tempfile
+                if args.embed_step and cached_step_bytes is None:
+                    continue
+                step_companion: bytes | None = cached_step_bytes if args.embed_step else None
+                if solid_count > 1:
+                    from vibe_cading.geometry.io import tessellate_solid_parts
 
-                        with tempfile.TemporaryDirectory() as tmp_step_dir:
-                            tmp_step_path = Path(tmp_step_dir) / f"{slug}.step"
-                            solid.export_step(tmp_step_path, intent=intent_obj)
-                            step_companion = tmp_step_path.read_bytes()
-                            cached_step_bytes = step_companion
-                threemf_bytes, _meta = pack_3mf_bytes(
-                    [
+                    body_names = (
+                        tuple(b.name for b in intent_obj.part.bodies)
+                        if intent_obj.part.bodies
+                        else None
+                    )
+                    threemf_parts = tessellate_solid_parts(
+                        solid,
+                        name=display_name,
+                        color=resolve_color("royalblue"),
+                        body_names=body_names,
+                    )
+                else:
+                    single_name = (
+                        intent_obj.part.bodies[0].name
+                        if len(intent_obj.part.bodies) == 1
+                        else display_name
+                    )
+                    threemf_parts = [
                         (
                             vertices,
                             triangles,
-                            display_name,
+                            single_name,
                             resolve_color("royalblue"),
                             bbox,
                         )
-                    ],
+                    ]
+                threemf_bytes, _meta = pack_3mf_bytes(
+                    threemf_parts,
                     intent=intent_obj,
                     source_step_bytes=step_companion,
+                    group_components=True,
+                    assembly_name=display_name,
                 )
                 dest.write_bytes(threemf_bytes)
                 size = len(threemf_bytes)
@@ -1454,6 +1510,22 @@ def _run_with_args(args: argparse.Namespace) -> int:
                     detail=traceback.format_exc(),
                 )
             )
+
+    if (
+        primary_src_fmt == "stl"
+        and "stl" in artifacts
+        and intent_obj.geometry_ref is not None
+        and intent_obj.geometry_ref.source_sha256 is None
+    ):
+        intent_obj = replace(
+            intent_obj,
+            geometry_ref=replace(
+                intent_obj.geometry_ref,
+                source_sha256=artifacts["stl"]["sha256"],
+            ),
+        )
+
+    intent_dict = intent_obj.to_dict()
 
     if args.intent_sidecar:
         sidecar_rel = f"{slug}.intent.json"

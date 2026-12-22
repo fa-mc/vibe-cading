@@ -490,6 +490,8 @@ class Solid:
         color: tuple[float, float, float] | None = None,
         intent: Any = None,
         embed_step: bool = False,
+        group_components: bool = True,
+        source_step_bytes: bytes | None = None,
     ) -> Path:
         """Export this solid to a Z-up mm 3MF archive with optional intent metadata."""
         from vibe_cading.geometry.io import export_3mf
@@ -503,6 +505,8 @@ class Solid:
             color=color,
             intent=intent,
             embed_step=embed_step,
+            group_components=group_components,
+            source_step_bytes=source_step_bytes,
         )
 
     def export_stl(
