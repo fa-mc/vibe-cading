@@ -1,12 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 
-"""Generic parametric symmetric 2-half FDM timing pulley (native build123d).
+"""Generic parametric FDM timing pulley (native build123d).
 
-Each pulley prints as TWO identical halves (print 2x per pulley) laid
-flange-down on the ``Z = 0`` build plate with zero overhangs and zero bridges.
-Flipping the second half 180 deg yields a crisp, fully symmetric double-flanged
-pulley with optional opposite-diagonal press-fit alignment pins and recessed
-anti-squeeze-out glue pockets.
+Defaults to a support-free monolithic one-piece pulley (``one_piece=True``)
+with mirror-symmetric ``<= 45 deg`` beveled outer flanges (flange overhang
+capped to ``min(flange_radial_overhang, flange_height)``) so the pulley prints
+flat on ``Z = 0`` with zero supports and zero glue while keeping the full belt
+channel width unchanged.
+
+Passing ``one_piece=False`` switches to the symmetric 2-half design (print 2x
+flange-down on ``Z = 0`` and flip the second half 180 deg) with crisp 90 deg
+square flanges and optional opposite-diagonal press-fit alignment pins and
+recessed anti-squeeze-out glue pockets.
 """
 
 from __future__ import annotations
@@ -24,16 +29,20 @@ from .spec import BeltProfileSpec, pulley_tooth_profile_2d
 
 
 class TimingPulley:
-    """Symmetric 2-half FDM-printable double-flanged timing pulley.
+    """FDM-printable double-flanged timing pulley (one-piece default, optional 2-half split).
 
-    ``.solid`` is ONE printable symmetric half (``Z in [0, half_width]``,
-    flange flat on ``Z = 0``, plus optional 1.20 mm tapered alignment pins):
-    - Crisp 90 deg square flange on the ``Z = 0`` bed.
-    - Full-depth curvilinear timing teeth up to ``Z = half_width``.
-    - Optional opposite-diagonal press-fit mating pins (``+45 / -135 deg``)
-      and recessed glue-reservoir pockets (``-45 / +135 deg``) so two
-      identical printed halves lock in exact tooth phase with zero glue
-      squeeze-out.
+    By default (``one_piece=True``), ``.solid`` is a single monolithic pulley
+    (``Z in [0, total_width]``) with mirror-symmetric ``<= 45 deg`` beveled
+    outer flanges (radial flare capped to ``min(flange_radial_overhang,
+    flange_height)``, i.e. 0.80 mm at default spec) and short upper
+    tooth-valley bridges (~2.7–3.0 mm chord at 4.0 mm pitch) so it prints flat
+    on ``Z = 0`` without supports or glue.
+
+    With ``one_piece=False``, ``.solid`` is ONE printable symmetric half
+    (``Z in [0, half_width]``, flange flat on ``Z = 0``, plus optional 1.20 mm
+    tapered alignment pins and recessed glue-reservoir pockets on the mid-plane
+    seam face) — print 2x and flip one half 180 deg for crisp 90 deg square
+    flanges.
 
     Geometry is built lazily on first access to ``.solid`` so instantiation
     imports zero CAD kernels.
@@ -45,29 +54,23 @@ class TimingPulley:
     pitch:
         Timing belt pitch in mm. Default 4.0 mm (FDM HTD-4M).
     total_width:
-        Assembled two-half pulley width in mm. Default 7.60 mm (2 x 3.80 mm).
+        Full pulley width in mm. Default 7.60 mm (2 x 3.80 mm when split).
     bore:
         Central through-bore: a plain diameter ``float`` (equivalent to
         ``RoundBore(diameter)``), a composable :class:`Bore` instance
         (``RoundBore``, ``HexBore``, ``DBore``, ``KeyedBore``), or ``None``
         for a solid hub. ``DBore`` and ``KeyedBore`` are automatically
-        oriented along ``+X`` so identical flipped halves stay aligned;
-        custom :class:`Bore` subclasses should be symmetric across ``Y = 0``.
+        oriented along ``+X`` so identical flipped halves stay aligned when
+        ``one_piece=False``; custom :class:`Bore` subclasses should be
+        symmetric across ``Y = 0`` for two-piece builds.
     belt_backing_thickness:
         Matching belt backing thickness in mm (sets pitch-line offset).
         Default 1.35 mm for TPU 95A.
     mating_pins:
         Whether to add two opposite-diagonal tapered alignment pins and two
-        deeper glue-reservoir pockets on the mid-plane seam face (ignored when
-        ``one_piece=True``). Default ``True``.
-    one_piece:
-        When ``False`` (default), builds one printable symmetric half
-        (``Z in [0, half_width]``) with crisp 90 deg square flanges (print 2x).
-        When ``True``, builds a single monolithic pulley (``Z in [0, total_width]``)
-        with mirror-symmetric <= 45 deg beveled outer flanges and short upper
-        tooth-valley bridges (~2.7–3.0 mm chord at 4.0 mm pitch; recommended
-        for compact pitches <= 5 mm on calibrated FDM printers) so the full
-        ``channel_height`` and belt compatibility stay unchanged.
+        deeper glue-reservoir pockets on the mid-plane seam face when
+        ``one_piece=False`` (automatically disabled when ``one_piece=True``).
+        Default ``True``.
     profile:
         Manufacturing tolerance profile (used for press-fit mating pin
         pocket clearance and subclass bore clearances). Defaults to the
@@ -75,6 +78,17 @@ class TimingPulley:
     spec:
         Optional explicit :class:`BeltProfileSpec`. When provided, overrides
         ``pitch``, ``total_width``, and ``belt_backing_thickness``.
+    one_piece:
+        When ``True`` (default), builds a single monolithic pulley
+        (``Z in [0, total_width]``) with mirror-symmetric ``<= 45 deg`` beveled
+        outer flanges (``flange_radius`` capped to ``tip_radius +
+        min(flange_radial_overhang, flange_height)``, 0.80 mm at default spec;
+        ``spec.pulley_flange_radius(teeth)`` still reports the uncapped 2-piece
+        value while ``belt_for_pulleys()`` uses ``pulley.flange_radius``) and
+        short upper tooth-valley bridges (~2.7–3.0 mm chord at 4.0 mm pitch;
+        recommended for compact pitches <= 5 mm on calibrated FDM printers).
+        When ``False``, builds one printable symmetric half
+        (``Z in [0, half_width]``) with crisp 90 deg square flanges (print 2x).
     """
 
     # Overlap inside flange so OCCT boolean union has zero coincident faces
@@ -96,7 +110,7 @@ class TimingPulley:
         mating_pins: bool = True,
         profile: ProfileSpec = None,
         spec: BeltProfileSpec | None = None,
-        one_piece: bool = False,
+        one_piece: bool = True,
     ) -> None:
         self.teeth = int(teeth)
         if self.teeth < 8:
@@ -238,15 +252,16 @@ class TimingPulley:
         """Return polar-monotonic 2D ``(x, y)`` outline of the toothed section."""
         return pulley_tooth_profile_2d(self.teeth, self.spec)
 
-    def _build_extra_cutters(self, half_h: float) -> list[Solid]:
-        """Return through-bore and optional secondary cutters for one half.
+    def _build_extra_cutters(self, height: float) -> list[Solid]:
+        """Return through-bore and optional secondary cutters for ``height``.
 
-        Subclasses (e.g. ``TechnicTimingPulley``) override this hook to supply
-        domain-specific bores and lightening/grid holes while reusing all
-        flange, tooth, and mating-pin geometry.
+        ``height`` is ``total_width`` for one-piece pulleys and ``half_width``
+        for two-piece halves. Subclasses (e.g. ``TechnicTimingPulley``) override
+        this hook to supply domain-specific bores and lightening/grid holes
+        while reusing all flange, tooth, and mating-pin geometry.
 
         Note: ``DBore`` and ``KeyedBore`` orient their flat/keyway along ``+Y``
-        by convention, which would invert to ``-Y`` when the identical second
+        by convention, which would invert to ``-Y`` when an identical second
         half is flipped 180 deg around ``X``. Rotating them -90 deg around ``Z``
         aligns the flat/keyway onto ``+X`` (symmetric across ``Y = 0``), so
         both mated halves share the exact same shaft orientation.
@@ -255,7 +270,7 @@ class TimingPulley:
             return []
         cutter = Gear.bore_cutter(
             self.bore,
-            face_width=half_h,
+            face_width=height,
             overcut=self._BORE_OVERCUT,
         )
         if isinstance(self.bore, (DBore, KeyedBore)):
@@ -470,14 +485,15 @@ class TimingPulley:
 
     @classmethod
     def demo(cls, **kwargs) -> list[AssemblyPiece]:
-        """Show printable 16T & 24T halves with a 5 mm bore alongside an assembled 16T pair."""
+        """Show default one-piece 16T & 24T pulleys alongside an optional two-piece 16T pair."""
         profile = kwargs.get("profile")
         p16 = cls(teeth=16, bore=5.0, profile=profile)
         p24 = cls(teeth=24, bore=5.0, profile=profile)
-        b16, t16 = p16.assembled_halves()
+        p16_2p = cls(teeth=16, bore=5.0, profile=profile, one_piece=False)
+        b16, t16 = p16_2p.assembled_halves()
         return [
-            (p16.solid.translate((-30.0, 0.0, 0.0)), "16T_Printable_Half", "steelblue"),
-            (b16, "16T_Assembled_Bottom", "steelblue"),
-            (t16, "16T_Assembled_Top", "cornflowerblue"),
-            (p24.solid.translate((36.0, 0.0, 0.0)), "24T_Printable_Half", "darkorange"),
+            (p16.solid.translate((-30.0, 0.0, 0.0)), "16T_OnePiece", "steelblue"),
+            (b16, "16T_TwoPiece_Bottom", "steelblue"),
+            (t16, "16T_TwoPiece_Top", "cornflowerblue"),
+            (p24.solid.translate((36.0, 0.0, 0.0)), "24T_OnePiece", "darkorange"),
         ]

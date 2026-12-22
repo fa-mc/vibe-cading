@@ -48,7 +48,7 @@ class TimingBeltDrive:
         mating_pins: bool = True,
         profile: ProfileSpec = None,
         spec: BeltProfileSpec | None = None,
-        one_piece: bool = False,
+        one_piece: bool = True,
     ) -> TimingBeltDrive:
         """Create a matched two-pulley drive from tooth counts and center distance (mm)."""
         resolved_spec = (
@@ -106,16 +106,19 @@ class TimingBeltDrive:
         *,
         belt_helper: str = "belt_for_pulleys",
     ) -> None:
-        """Ensure both inputs satisfy the symmetric two-half pulley contract."""
+        """Ensure both inputs satisfy the timing pulley drive contract."""
         for label, pulley in (("pulley_a", pulley_a), ("pulley_b", pulley_b)):
-            if not (
+            is_one_piece = bool(getattr(pulley, "one_piece", False))
+            has_contract = (
                 isinstance(pulley, _PulleyLike)
-                and hasattr(pulley, "assembled_halves")
                 and hasattr(pulley, "assembled_solid")
-            ):
+                and (is_one_piece or hasattr(pulley, "assembled_halves"))
+            )
+            if not has_contract:
                 raise TypeError(
-                    f"{label} must be a symmetric TimingPulley exposing "
-                    "'.teeth', '.spec', '.assembled_halves()', and '.assembled_solid()'; "
+                    f"{label} must be a TimingPulley exposing "
+                    "'.teeth', '.spec', and '.assembled_solid()' "
+                    "(plus '.assembled_halves()' when two-piece); "
                     f"use {belt_helper}() for custom half-pulley parts."
                 )
 

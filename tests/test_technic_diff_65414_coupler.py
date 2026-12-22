@@ -174,14 +174,15 @@ def test_diff_timing_pulley_works_with_belt_and_drive_helpers() -> None:
     assert belt.spec.belt_width == pytest.approx(5.60)
 
     drive = TechnicBeltDrive.from_pulleys(pinion, diff24, stud_distance=4.0)
-    a_bot, a_top = drive.positioned_pulley_a_halves()
+    assert len(drive.assembly_pieces()) == 4
+    p_a = drive.positioned_pulley_a()
     d_a, d_b = drive.positioned_pulley_b_halves()
     installed = drive.installed_belt_solid
 
-    for half in (a_bot, a_top, d_a, d_b):
-        assert half.intersect(installed).volume < 1e-4
+    for part in (p_a, d_a, d_b):
+        assert part.intersect(installed).volume < 1e-4
     # Positive controls
-    assert a_bot.rotate("Z", 180.0 / 16).intersect(installed).volume > 10.0
+    assert p_a.rotate("Z", 180.0 / 16).intersect(installed).volume > 20.0
     assert d_a.rotate("Z", 180.0 / 24, origin=(32.0, 0.0, 0.0)).intersect(installed).volume > 10.0
 
     # Verify demo() builds valid single-solid pieces
