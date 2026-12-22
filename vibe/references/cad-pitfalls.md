@@ -120,7 +120,7 @@ Never merge distinct parts into one monolithic `_build()` method. Even if a refe
 
 When generating gauge blocks, parameter sweeps, or test fits to dial in tolerances:
 - **Minimize Material Waste:** Make parts as compact as physically possible. Pack holes tightly, use thin walls, and apply the minimum necessary extrusion depth.
-- **Explicit Labeling:** Etch or extrude variant labels (e.g. `"4.60"`) directly onto the part (in CadQuery, via `cq_utils.engraved_labels(...)` / `cq.Workplane.text()`). Group all text into a single unioned string before `.cut()` / `.union()` to avoid stalling OCCT, and expose `labels: bool = True` so tests can suppress host-dependent font geometry when needed.
+- **Explicit Labeling:** Etch or extrude variant labels (e.g. `"4.60"`) directly onto the part (via `_b123d_utils.engraved_labels_b123d(...)` / `bd.Text`). Group all text into a single compound before `.cut()` / `.union()` to avoid stalling OCCT, and expose `labels: bool = True` so tests can suppress host-dependent font geometry when needed.
 
 ---
 

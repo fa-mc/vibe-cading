@@ -102,7 +102,7 @@ def _validate_and_normalize_entry(
             f"{VALID_FORMATS} (got {fmt!r})"
         )
 
-    backend = raw.get("backend", "cadquery")
+    backend = raw.get("backend", "build123d")
     if not isinstance(backend, str) or backend not in VALID_BACKENDS:
         raise ValueError(
             f"Preset {preset_id!r} in {manifest_path}: 'backend' must be one of "

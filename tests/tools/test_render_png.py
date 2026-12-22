@@ -13,7 +13,6 @@ from pathlib import Path
 import pytest
 from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder
 from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
-from PIL import Image
 
 from vibe_cading.geometry import Solid
 from vibe_cading.tools import model_loader, preview, render_png, section_slicer
@@ -32,6 +31,8 @@ def _box_with_hole_solid() -> Solid:
 
 
 def _assert_valid_non_uniform_png(path: Path) -> None:
+    from PIL import Image
+
     data = path.read_bytes()
     assert data[:8] == b"\x89PNG\r\n\x1a\n"
     im = Image.open(path).convert("RGB")
@@ -40,6 +41,7 @@ def _assert_valid_non_uniform_png(path: Path) -> None:
 
 
 def test_render_png_single_and_top_view(tmp_path, monkeypatch):
+    pytest.importorskip("vtk")
     monkeypatch.delenv("DISPLAY", raising=False)
     box = _box_with_hole_solid()
     out = tmp_path / "box_iso.png"
@@ -52,7 +54,10 @@ def test_render_png_single_and_top_view(tmp_path, monkeypatch):
 
 
 def test_render_contact_sheet_multi_piece_and_explode(tmp_path, monkeypatch):
-    pytest.importorskip("cadquery")
+    pytest.importorskip("build123d")
+    pytest.importorskip("vtk")
+    from PIL import Image
+
     monkeypatch.delenv("DISPLAY", raising=False)
     label, pieces = model_loader.load_target_pieces(
         "vibe_cading.rc.wheels.assembly",
@@ -77,7 +82,7 @@ def test_render_contact_sheet_multi_piece_and_explode(tmp_path, monkeypatch):
 
 
 def test_preview_annotate_vs_clean_svg(tmp_path):
-    pytest.importorskip("cadquery")
+    pytest.importorskip("build123d")
     clean_dir = tmp_path / "clean"
     ann_dir = tmp_path / "ann"
     clean_paths = preview.export_previews(
@@ -104,6 +109,7 @@ def test_preview_annotate_vs_clean_svg(tmp_path):
 
 
 def test_preview_both_format_step_and_gen_gallery_help(tmp_path):
+    pytest.importorskip("vtk")
     step_path = tmp_path / "sample.step"
     Solid(BRepPrimAPI_MakeBox(10.0, 10.0, 6.0).Shape()).translate((-5.0, -5.0, -3.0)).export_step(step_path)
 
@@ -143,6 +149,9 @@ def test_preview_both_format_step_and_gen_gallery_help(tmp_path):
 
 
 def test_section_collision_render_size_and_expand_all(tmp_path):
+    pytest.importorskip("vtk")
+    from PIL import Image
+
     box = Solid(BRepPrimAPI_MakeBox(10.0, 10.0, 10.0).Shape()).translate((-5.0, -5.0, 0.0))
     sec_res = section_slicer.slice_solid(box, "Z", [5.001, 5.002], tmp_path / "sec", "box")
     paths = [Path(s["svg_path"]) for s in sec_res["slices"]]

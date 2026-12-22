@@ -3,10 +3,10 @@
 """Handler unit tests for ``vibe_cading.mcp.tools`` (R2/R4/R10).
 
 These call each tool handler **directly** — no MCP SDK, no subprocess.  They run
-in the ``mcp``-absent lint stage, which is what *enforces* the SDK-free
+in the ``mcp``-absent test stages, which is what *enforces* the SDK-free
 discipline of ``tools.py`` (a stray top-level ``import mcp`` would fail
-collection here).  The ``compile_model`` rows need CadQuery and are gated with
-``pytest.importorskip("cadquery")``.
+collection here).  Geometry rows require ``build123d`` (and PNG/sheet rows
+require ``vtk``).
 """
 
 from __future__ import annotations
@@ -127,11 +127,11 @@ def test_query_engine_class_match_short_forces_short_path(monkeypatch):
 
 
 # --------------------------------------------------------------------------
-# Test #6 [CQ] — compile_model step output under a namespaced OS-temp dir
+# Test #6 — compile_model step output under a namespaced OS-temp dir
 # --------------------------------------------------------------------------
 
 def test_compile_model_step_output_under_temp():
-    pytest.importorskip("cadquery")
+    pytest.importorskip("build123d")
     r = T.compile_model({"class_path": _REAL_FQN, "params": _REAL_PARAMS})
     assert r["tool_contract_version"] == TOOL_CONTRACT_VERSION
     assert r["geometry_summary"]["solids"] == 1
@@ -151,7 +151,8 @@ def test_compile_model_step_output_under_temp():
 
 
 def test_compile_model_single_instantiation_across_outputs(monkeypatch):
-    pytest.importorskip("cadquery")
+    pytest.importorskip("build123d")
+    pytest.importorskip("vtk")
     from vibe_cading.tools import model_loader
 
     calls = 0
@@ -181,7 +182,8 @@ def test_compile_model_single_instantiation_across_outputs(monkeypatch):
 
 
 def test_compile_model_png_over_cap_omits_inline_attached(monkeypatch):
-    pytest.importorskip("cadquery")
+    pytest.importorskip("build123d")
+    pytest.importorskip("vtk")
     monkeypatch.setattr(T, "MAX_INLINE_PNG_BYTES", 1)
     r = T.compile_model(
         {
@@ -198,7 +200,7 @@ def test_compile_model_png_over_cap_omits_inline_attached(monkeypatch):
 
 
 def test_compile_model_stl_output():
-    pytest.importorskip("cadquery")
+    pytest.importorskip("build123d")
     r = T.compile_model(
         {"class_path": _REAL_FQN, "params": _REAL_PARAMS, "outputs": ["stl"]}
     )
@@ -208,11 +210,11 @@ def test_compile_model_stl_output():
 
 
 # --------------------------------------------------------------------------
-# Test #7 [CQ] — compile_model svg via export_previews; inline cap behaviour
+# Test #7 — compile_model svg via export_previews; inline cap behaviour
 # --------------------------------------------------------------------------
 
 def test_compile_model_svg_inline_under_cap():
-    pytest.importorskip("cadquery")
+    pytest.importorskip("build123d")
     r = T.compile_model(
         {
             "class_path": _REAL_FQN,
@@ -232,7 +234,7 @@ def test_compile_model_svg_inline_under_cap():
 
 
 def test_compile_model_svg_no_inline_by_default():
-    pytest.importorskip("cadquery")
+    pytest.importorskip("build123d")
     r = T.compile_model(
         {"class_path": _REAL_FQN, "params": _REAL_PARAMS, "outputs": ["svg"]}
     )
@@ -242,7 +244,7 @@ def test_compile_model_svg_no_inline_by_default():
 
 
 def test_compile_model_svg_over_cap_omits_inline(monkeypatch):
-    pytest.importorskip("cadquery")
+    pytest.importorskip("build123d")
     # Force the cap to 1 byte so any real SVG exceeds it.
     monkeypatch.setattr(T, "MAX_INLINE_SVG_BYTES", 1)
     r = T.compile_model(
@@ -282,11 +284,12 @@ def test_new_mcp_files_carry_license_header():
 
 
 # --------------------------------------------------------------------------
-# Tools 5-7 [CQ] — inspect_model, section_model, check_interference
+# Tools 5-7 — inspect_model, section_model, check_interference
 # --------------------------------------------------------------------------
 
 def test_inspect_model_pass_and_step_fail(tmp_path):
-    cq = pytest.importorskip("cadquery")
+    pytest.importorskip("build123d")
+    from tests._geom_probe import box_solid
 
     r_ok = T.inspect_model(
         {
@@ -302,10 +305,10 @@ def test_inspect_model_pass_and_step_fail(tmp_path):
     assert len(r_ok["faces"]) > 0
 
     # Positive control for DfAM failure: cantilever shelf on STEP file
-    wall = cq.Workplane("XY").box(4, 10, 8, centered=(True, True, False)).translate((-2, 0, 0))
-    shelf = cq.Workplane("XY").box(12, 10, 2, centered=(True, True, False)).translate((6, 0, 6))
+    wall = box_solid(4.0, 10.0, 8.0, center=(-2.0, 0.0, 0.0))
+    shelf = box_solid(12.0, 10.0, 2.0, center=(6.0, 0.0, 6.0))
     bad_step = tmp_path / "cantilever.step"
-    cq.exporters.export(wall.union(shelf), str(bad_step))
+    wall.union(shelf).export_step(bad_step)
     r_bad = T.inspect_model(
         {"step_path": str(bad_step), "checks": ["topology", "dfam"]}
     )
@@ -322,7 +325,7 @@ def test_inspect_model_pass_and_step_fail(tmp_path):
 
 
 def test_section_model_writes_svg_and_report():
-    pytest.importorskip("cadquery")
+    pytest.importorskip("build123d")
     r = T.section_model(
         {
             "class_path": _REAL_FQN,
@@ -344,7 +347,7 @@ def test_section_model_writes_svg_and_report():
 
 
 def test_check_interference_positive_and_negative_controls():
-    pytest.importorskip("cadquery")
+    pytest.importorskip("build123d")
     spec_a = {"class_path": _REAL_FQN, "params": {"length_in_studs": 3}}
     # Overlapping at same origin -> positive control
     overlap = T.check_interference({"model_a": spec_a, "model_b": spec_a})
@@ -365,7 +368,8 @@ def test_check_interference_positive_and_negative_controls():
 
 def test_compile_model_views_all_and_validation(monkeypatch):
     monkeypatch.delenv("DISPLAY", raising=False)
-    pytest.importorskip("cadquery")
+    pytest.importorskip("build123d")
+    import importlib.util
 
     r_svg_all = T.compile_model(
         {"class_path": _REAL_FQN, "params": _REAL_PARAMS, "outputs": ["svg"], "views": ["all"]}
@@ -373,21 +377,22 @@ def test_compile_model_views_all_and_validation(monkeypatch):
     assert len(r_svg_all["artifacts"]) == 14
     assert all(Path(a["path"]).exists() for a in r_svg_all["artifacts"])
 
-    r_sheet_all = T.compile_model(
-        {
-            "class_path": _REAL_FQN,
-            "params": _REAL_PARAMS,
-            "outputs": ["sheet", "png"],
-            "views": ["all"],
-            "return_inline": True,
-        }
-    )
-    sheet_arts = [a for a in r_sheet_all["artifacts"] if a["format"] == "sheet"]
-    png_arts = [a for a in r_sheet_all["artifacts"] if a["format"] == "png"]
-    assert len(sheet_arts) == 1 and len(sheet_arts[0]["views"]) == 14
-    assert sheet_arts[0]["inline_attached"] is True
-    assert len(png_arts) == 14
-    assert all(a["inline_attached"] is True and Path(a["path"]).exists() for a in png_arts)
+    if importlib.util.find_spec("vtk") is not None:
+        r_sheet_all = T.compile_model(
+            {
+                "class_path": _REAL_FQN,
+                "params": _REAL_PARAMS,
+                "outputs": ["sheet", "png"],
+                "views": ["all"],
+                "return_inline": True,
+            }
+        )
+        sheet_arts = [a for a in r_sheet_all["artifacts"] if a["format"] == "sheet"]
+        png_arts = [a for a in r_sheet_all["artifacts"] if a["format"] == "png"]
+        assert len(sheet_arts) == 1 and len(sheet_arts[0]["views"]) == 14
+        assert sheet_arts[0]["inline_attached"] is True
+        assert len(png_arts) == 14
+        assert all(a["inline_attached"] is True and Path(a["path"]).exists() for a in png_arts)
 
     for bad_args in (
         {"class_path": _REAL_FQN, "outputs": "svg"},
@@ -402,7 +407,8 @@ def test_compile_model_views_all_and_validation(monkeypatch):
 
 
 def test_inspect_section_and_interference_edge_cases(tmp_path):
-    cq = pytest.importorskip("cadquery")
+    pytest.importorskip("build123d")
+    from tests._geom_probe import box_solid
 
     # Invalid dfam_params rejected cleanly with bad_params
     for bad_dfam in (
@@ -434,7 +440,7 @@ def test_inspect_section_and_interference_edge_cases(tmp_path):
 
     # section_model via step_path + empty positions -> bad_params
     box_step = tmp_path / "box.step"
-    cq.exporters.export(cq.Workplane("XY").box(10, 10, 10, centered=(True, True, False)), str(box_step))
+    box_solid(10.0, 10.0, 10.0).export_step(box_step)
     r_sec = T.section_model({"step_path": str(box_step), "axis": "Z", "positions": [5.0]})
     assert len(r_sec["slices"]) == 1
     assert Path(r_sec["slices"][0]["svg_path"]).exists()
@@ -447,12 +453,8 @@ def test_inspect_section_and_interference_edge_cases(tmp_path):
     bar_step = tmp_path / "bar.step"
     ref_step = tmp_path / "ref.step"
     # [0, 10] x [-1, 1] x [0, 2] rotated +90 about Y becomes [0, 2] x [-1, 1] x [-10, 0]
-    cq.exporters.export(
-        cq.Workplane("XY").box(10, 2, 2, centered=(False, True, False)), str(bar_step)
-    )
-    cq.exporters.export(
-        cq.Workplane("XY").box(2, 2, 10, centered=(False, True, False)), str(ref_step)
-    )
+    box_solid(10.0, 2.0, 2.0, centered=(False, True, False)).export_step(bar_step)
+    box_solid(2.0, 2.0, 10.0, centered=(False, True, False)).export_step(ref_step)
     pose_res = T.check_interference(
         {
             "model_a": {"step_path": str(bar_step), "rotate_xyz": [0, 90, 0], "translate": [0, 0, 10]},
@@ -642,7 +644,16 @@ profile = "bambu_p1s__tpu72d"
     assert by_id["local_clip"]["profile"] == "bambu_p1s__tpu72d"
 
     only_bd = T.list_presets({"backend": "build123d"})
-    assert {p["id"] for p in only_bd["presets"]} == {"cable_clip", "local_clip"}
+    assert {p["id"] for p in only_bd["presets"]} == {
+        "technic_perp_liftarm_5hole",
+        "print_in_place_hinge",
+        "hex_hub_with_bearing",
+        "arrma_223s_esc_mount",
+        "cable_clip",
+        "local_clip",
+    }
+    only_cq = T.list_presets({"backend": "cadquery"})
+    assert {p["id"] for p in only_cq["presets"]} == {"technic_beam_5stud"}
 
     only_custom = T.list_presets({"tag": "custom"})
     assert [p["id"] for p in only_custom["presets"]] == ["technic_beam_5stud"]
@@ -682,7 +693,7 @@ def test_compile_model_preset_validation_errors():
 
 def test_compile_model_preset_preserves_typed_list_param(tmp_path, monkeypatch):
     """compile_model(preset=...) bypasses stringify/reparse so list params survive intact."""
-    pytest.importorskip("cadquery")
+    pytest.importorskip("build123d")
     from vibe_cading.lego import technic_beam_perp
 
     seen_hole_axes: list[object] = []
@@ -701,7 +712,7 @@ def test_compile_model_preset_preserves_typed_list_param(tmp_path, monkeypatch):
 model = "vibe_cading.lego.technic_beam_perp.PerpendicularHolesLiftarm"
 description = "Test preset with list-typed hole_axes"
 format = "stl"
-backend = "cadquery"
+backend = "build123d"
 [presets.perp_list_test.params]
 num_holes = 3
 hole_axes = ["perp", "main", "perp"]
@@ -733,7 +744,7 @@ def test_compile_model_preset_cable_clip_build123d():
 
 def test_compile_model_preset_top_level_profile(tmp_path, monkeypatch):
     """compile_model(preset=...) honors top-level preset `profile` without leaking PRINT_PROFILE."""
-    pytest.importorskip("cadquery")
+    pytest.importorskip("build123d")
     import os
 
     profiles_file = tmp_path / "print_profiles_user.json"

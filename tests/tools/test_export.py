@@ -22,6 +22,13 @@ description = "Custom clip"
 backend = "build123d"
 format = "stl"
 tags = ["custom"]
+
+[presets.my_legacy]
+model = "experiments.slipper_gear.directional.steep.SlipperGearSteep"
+description = "Legacy CadQuery experiment"
+backend = "cadquery"
+format = "step"
+tags = ["legacy"]
 """.lstrip(),
         encoding="utf-8",
     )
@@ -29,7 +36,14 @@ tags = ["custom"]
     rc = export.main(["--list", "--user-config", str(usr), "--backend", "build123d", "--json"])
     assert rc == 0
     payload = json.loads(capsys.readouterr().out)
-    assert {e["id"] for e in payload} == {"cable_clip", "my_clip"}
+    ids = {e["id"] for e in payload}
+    assert {"cable_clip", "my_clip", "technic_beam_5stud"}.issubset(ids)
+    assert "my_legacy" not in ids
+
+    rc_cq = export.main(["--list", "--user-config", str(usr), "--backend", "cadquery", "--json"])
+    assert rc_cq == 0
+    cq_payload = json.loads(capsys.readouterr().out)
+    assert {e["id"] for e in cq_payload} == {"my_legacy"}
 
     rc_txt = export.main(["--list", "--user-config", str(usr), "--tag", "custom"])
     assert rc_txt == 0
@@ -54,8 +68,8 @@ def test_format_precedence_and_cli_errors(tmp_path, capsys):
     assert "Unknown preset" in capsys.readouterr().err
 
 
-def test_export_preset_cadquery_step_stl_and_pinned_warning(tmp_path, capsys):
-    pytest.importorskip("cadquery")
+def test_export_preset_step_stl_and_pinned_warning(tmp_path, capsys):
+    pytest.importorskip("build123d")
     pub = tmp_path / "pub.toml"
     pub.write_text(
         """
@@ -114,7 +128,7 @@ def test_export_preset_cable_clip_build123d(tmp_path):
 
 def test_preset_top_level_profile_drives_build_without_env_leak(tmp_path, monkeypatch, capsys):
     """Top-level preset `profile = ...` selects a user profile per build cleanly."""
-    pytest.importorskip("cadquery")
+    pytest.importorskip("build123d")
     import os
     from vibe_cading.geometry import import_step
 
@@ -233,7 +247,7 @@ length_in_studs = 3
 
 def test_instantiate_profile_persists_on_lazy_models_and_check_topology_batch(tmp_path, monkeypatch):
     """Profile forwarding works on lazy-resolving models and check_topology --config."""
-    pytest.importorskip("cadquery")
+    pytest.importorskip("build123d")
     from vibe_cading.tools import check_topology, model_loader
 
     monkeypatch.setenv("PRINT_PROFILE", "fdm_standard")

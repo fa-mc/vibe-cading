@@ -127,9 +127,12 @@ jobs:
       - name: MCP SDK tests (install the [mcp] extra, run smoke + contract snapshot)
         # Runs after the main Pytest step so the mcp-absent tests (importorskip
         # + test_missing_extra) already ran without the SDK installed.
+        # Uses --no-deps -e . + explicit mcp install so pip does not pull
+        # cadquery-ocp-novtk over cadquery-ocp (which supplies VTK for PNG sheets).
         run: |
           set -euo pipefail
-          pip install -e ".[mcp]"
+          pip install --no-deps -e .
+          pip install "mcp>=1,<2"
           python -m pytest \
             tests/mcp/test_stdio_smoke.py \
             tests/mcp/test_tool_contract_snapshot.py \
@@ -139,8 +142,8 @@ jobs:
         # its reference geometry via vibe_cading/tools/surface_diff.py.
         run: python3 vibe_cading/tools/check_reference_conformance.py
 
-  # Zero-CadQuery build123d verification: proves Solid, pure-OCP tools, MCP,
-  # CableClip, and cross-backend D4 SVG parity run cleanly with cadquery absent.
+  # Zero-CadQuery build123d verification: runs the full test suite and all
+  # examples with build123d only and zero cadquery/VTK installed.
   test-build123d:
     runs-on: ubuntu-latest
     env:
@@ -154,59 +157,9 @@ jobs:
           cache-dependency-path: requirements-ci-build123d.txt
       - name: Install zero-CadQuery build123d CI dependencies
         run: pip install -r requirements-ci-build123d.txt
-      - name: Pytest (zero-CadQuery backend-neutral + build123d pilot suite)
-        run: |
-          python -m pytest \
-            tests/design/test_schema.py \
-            tests/design/test_asset_resolver.py \
-            tests/geometry/test_glb.py \
-            tests/test_geometry.py \
-            tests/test_backend_isolation.py \
-            tests/test_build123d_pilot.py \
-            tests/test_cutter_overcut.py \
-            tests/mechanical/test_wave1_build123d.py \
-            tests/mechanical/test_wave2_build123d.py \
-            tests/test_wave3_build123d.py \
-            tests/test_wave4_build123d.py \
-            tests/test_wave5_build123d.py \
-            tests/test_protocols.py \
-            tests/test_smoke.py \
-            tests/lego_adapters/test_axle_hex_hub_adapter.py \
-            tests/lego_adapters/test_technic_pin_hole_bushing.py \
-            tests/lego_adapters/test_poweredup_hub_battery_tray_cap.py \
-            tests/lego_adapters/test_poweredup_hub_battery_tray.py \
-            tests/lego_adapters/test_poweredup_hub_cover.py \
-            tests/lego_adapters/test_poweredup_hub_housing.py \
-            tests/lego_adapters/test_poweredup_hub_kinematic.py \
-            tests/mechanical/test_bearings.py \
-            tests/rc/test_arrma_granite_wing_spacer.py \
-            tests/rc/test_hex_hub_bearing.py \
-            tests/test_rc_wheels.py \
-            tests/test_lego_block.py \
-            tests/test_technic_axle_hole.py \
-            tests/test_technic_beam.py \
-            tests/test_technic_beam_perp.py \
-            tests/test_technic_l_liftarm.py \
-            tests/test_technic_pin_hole_profile.py \
-            tests/mechanical/test_profile_calibration_gauge.py \
-            tests/mechanical/test_helical_gear.py \
-            tests/mechanical/test_bevel_gear.py \
-            tests/mechanical/test_belts.py \
-            tests/test_technic_belt_drive.py \
-            tests/test_diff_pulley_42124.py \
-            tests/mechanical/test_metric_nut.py \
-            tests/test_hinge.py \
-            tests/test_topology.py \
-            tests/test_tolerance_profile.py \
-            tests/tools/test_design_build.py \
-            tests/tools/test_surface_diff.py \
-            tests/tools/test_dfam_check.py \
-            tests/tools/test_render_3d.py \
-            tests/tools/test_presets.py \
-            tests/tools/test_export.py \
-            tests/mcp/test_tools.py \
-            -v
-      - name: Smoke-test migrated build123d examples (zero-CadQuery)
+      - name: Pytest (full zero-CadQuery build123d suite, parallelized via xdist)
+        run: python -m pytest tests/ -n auto -v
+      - name: Smoke-test all examples (zero-CadQuery)
         run: |
           PYTHONPATH=. python examples/snap_fit_hook.py
           PYTHONPATH=. python examples/screw_cutter.py

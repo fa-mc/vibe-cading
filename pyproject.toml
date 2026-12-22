@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "vibe_cading"
-version = "0.14.0"
+version = "0.15.0"
 description = "Parametric Python Code-CAD engine and engineering-skills toolkit built for AI agents"
 readme = "README.md"
 license = "Apache-2.0"
@@ -37,13 +37,12 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Operating System :: OS Independent",
 ]
-# During the 0.10.x build123d migration (Waves 1–5), default `cadquery` remains
-# listed while unmigrated models finish porting; consumers running unmigrated
-# CadQuery models that call Wave 1+ build123d helpers must co-install
-# `build123d==0.12.0` via `--no-deps` + `requirements-ci-build123d-deps.txt`
-# (see README.md so `cadquery-ocp-novtk` never replaces `cadquery-ocp`).
+# Native build123d is the default CAD backend (zero CadQuery required).
+# Users who also need VTK PNG rendering (render_png.py) or legacy CadQuery
+# interop should install cadquery==2.8.0 first and layer build123d==0.12.0 via
+# `--no-deps` + `requirements-ci-build123d-deps.txt` (see README.md).
 dependencies = [
-    "cadquery",
+    "build123d>=0.12,<1.0",
 ]
 
 [project.optional-dependencies]
@@ -54,9 +53,8 @@ dependencies = [
 # pydantic tree must never leak onto a plain `pip install vibe_cading`.  See
 # docs/design_plans/2026-06-18-mcp-subpackage_design.md (R5).
 mcp = ["mcp>=1,<2"]
-# Optional build123d backend extra for native build123d models (e.g. CableClip).
-# Note: cadquery and build123d ship conflicting OCP wheels (cadquery-ocp vs
-# cadquery-ocp-novtk); see README.md for zero-CadQuery and dual-backend installs.
+# Backwards-compatible alias kept for callers installing `vibe_cading[build123d]`
+# (build123d is now included in the default dependencies above).
 build123d = ["build123d>=0.12,<1.0"]
 
 [project.urls]

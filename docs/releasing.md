@@ -46,8 +46,7 @@ A change is **breaking** if it alters any of these in a non-backward-compatible 
   contracts of exported model classes.
 - `vibe_cading/geometry/` (`Solid`, `BBox`, `glb.pack_glb_bytes`, `io`, `svg`),
   `vibe_cading/design/` (`DesignSpec`, `ParamSpec`, `AssetRef`, `AssetResolver`,
-  `DesignProtocol`), and base-class / `Protocol` contracts (`vibe_cading/protocols.py`,
-  `vibe_cading/cq_utils.py`).
+  `DesignProtocol`), and base-class / `Protocol` contracts (`vibe_cading/protocols.py`).
 - `vibe_cading.print_settings` (`get_profile()`, `resolve_profile()`,
   `load_profile_file()`, `track_profile_reads()`, and `ToleranceProfile`).
 - Public names in `vibe_cading/lego/constants.py` and `vibe_cading/mechanical/screws/constants.py`.
