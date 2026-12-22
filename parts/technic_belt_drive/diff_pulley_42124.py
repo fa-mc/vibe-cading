@@ -106,12 +106,13 @@ def assemble_42124(
     pitch: float = 4.0,
     pretension: float = 0.01,
     profile: ProfileSpec = None,
+    pinion_one_piece: bool = True,
 ) -> list[AssemblyPiece]:
     """Assemble the complete Lego 42124 4-stud RC differential timing belt drive.
 
     Default ``16T : 24T`` @ 4 studs (32.0 mm, stock 42124 spacing) gives a
-    **1.50:1** reduction with a wide 5.60 mm TPU 95A timing belt and zero-slip
-    HTD-4M teeth.
+    **1.50:1** reduction with a one-piece 16T PETG pinion, a 2-piece 65414-coupled
+    24T PETG diff pulley, and a wide 5.60 mm TPU 95A timing belt.
     """
     pinion = TechnicTimingPulley(
         teeth=int(pinion_teeth),
@@ -119,6 +120,7 @@ def assemble_42124(
         pitch=pitch,
         total_width=7.60,
         profile=profile,
+        one_piece=bool(pinion_one_piece),
     )
     diff = TechnicDiffTimingPulley(
         teeth=int(diff_teeth),
@@ -131,17 +133,27 @@ def assemble_42124(
         stud_distance=float(stud_distance),
         pretension=float(pretension),
     )
-    p_bot, p_top = drive.positioned_pulley_a_halves()
     d_a, d_b = drive.positioned_pulley_b_halves()
 
-    return [
-        (p_bot, f"Pinion_{pinion.teeth}T_BottomHalf_PETG", "steelblue"),
-        (p_top, f"Pinion_{pinion.teeth}T_TopHalf_PETG", "cornflowerblue"),
-        (d_a, f"Diff_{diff.teeth}T_PartA_HousingSide_PETG", "darkorange"),
-        (d_b, f"Diff_{diff.teeth}T_PartB_OuterHub_PETG", "goldenrod"),
-        (
-            drive.installed_belt_solid,
-            f"Belt_{drive.layout.belt_teeth}T_5p6mm_TPU95A",
-            "dimgray",
-        ),
-    ]
+    pieces: list[AssemblyPiece] = []
+    if pinion.one_piece:
+        pieces.append(
+            (drive.positioned_pulley_a(), f"Pinion_{pinion.teeth}T_OnePiece_PETG", "steelblue")
+        )
+    else:
+        p_bot, p_top = drive.positioned_pulley_a_halves()
+        pieces.append((p_bot, f"Pinion_{pinion.teeth}T_BottomHalf_PETG", "steelblue"))
+        pieces.append((p_top, f"Pinion_{pinion.teeth}T_TopHalf_PETG", "cornflowerblue"))
+
+    pieces.extend(
+        [
+            (d_a, f"Diff_{diff.teeth}T_PartA_HousingSide_PETG", "darkorange"),
+            (d_b, f"Diff_{diff.teeth}T_PartB_OuterHub_PETG", "goldenrod"),
+            (
+                drive.installed_belt_solid,
+                f"Belt_{drive.layout.belt_teeth}T_5p6mm_TPU95A",
+                "dimgray",
+            ),
+        ]
+    )
+    return pieces
