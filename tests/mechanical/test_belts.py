@@ -233,6 +233,59 @@ def test_generic_drive_from_pulleys_zero_interference() -> None:
     assert a_bot.rotate("Z", 180.0 / 16).intersect(belt).volume > 10.0
     assert b_bot.rotate("Z", 180.0 / 24, origin=(48.0, 0.0, 0.0)).intersect(belt).volume > 10.0
 
+    # Verify one_piece=True monolithic pulley: exact 7.60 mm envelope, <= 45 deg
+    # flanges, zero belt interference, and works with DBore/KeyedBore & tight hubs.
+    p_1p_a = TimingPulley(teeth=16, bore=5.0, one_piece=True, profile="petg")
+    p_1p_b = TimingPulley(
+        teeth=24,
+        bore=DBore(diameter=6.0, flat_offset=2.2),
+        one_piece=True,
+        profile="petg",
+    )
+    assert p_1p_a.solid.solid_count == 1
+    assert p_1p_a.solid.bounding_box().zmin == pytest.approx(0.0, abs=1e-4)
+    assert p_1p_a.solid.bounding_box().zmax == pytest.approx(7.60, abs=1e-4)
+    assert p_1p_a.flange_radius == pytest.approx(p_1p_a.tip_radius + 0.80)
+    assert p_1p_a.assembled_solid() is p_1p_a.solid
+    with pytest.raises(ValueError, match="only valid for two-piece"):
+        p_1p_a.assembled_halves()
+
+    drive_1p = TimingBeltDrive.from_pulleys(p_1p_a, p_1p_b, center_distance_mm=48.0)
+    assert len(drive_1p.assembly_pieces()) == 3
+    belt_1p = drive_1p.installed_belt_solid
+    pa_1p = drive_1p.positioned_pulley_a()
+    pb_1p = drive_1p.positioned_pulley_b()
+    assert pa_1p.intersect(belt_1p).volume < 1e-4
+    assert pb_1p.intersect(belt_1p).volume < 1e-4
+    assert pa_1p.rotate("Z", 180.0 / 16).intersect(belt_1p).volume > 20.0
+    assert pb_1p.rotate("Z", 180.0 / 24, origin=(48.0, 0.0, 0.0)).intersect(belt_1p).volume > 20.0
+
+    # Flangeless and zero-overhang one-piece pulleys both build cleanly (no degenerate cone)
+    for edge_spec in (
+        BeltProfileSpec(flange_height=0.0),
+        BeltProfileSpec(flange_height=0.8, flange_radial_overhang=0.0),
+    ):
+        p_1p_edge = TimingPulley(
+            teeth=16,
+            bore=5.0,
+            one_piece=True,
+            spec=edge_spec,
+            profile="petg",
+        )
+        assert p_1p_edge.solid.solid_count == 1
+        assert p_1p_edge.solid.bounding_box().zmax == pytest.approx(7.60, abs=1e-4)
+
+    # Backward compatibility: positional profile argument still binds to profile (not one_piece)
+    p_pos = TimingPulley(16, 4.0, 7.6, 5.0, 1.35, True, "fdm_standard")
+    assert p_pos.one_piece is False
+    assert p_pos._profile.name == "fdm_standard"
+
+    # TimingBeltDrive.create(..., one_piece=True) works end-to-end
+    drive_1p_create = TimingBeltDrive.create(
+        16, 24, center_distance_mm=48.0, one_piece=True, profile="petg"
+    )
+    assert len(drive_1p_create.assembly_pieces()) == 3
+
     pieces = drive.assembly_pieces()
     assert len(pieces) == 5
     assert math.isclose(drive.layout.center_distance_mm, 48.0)

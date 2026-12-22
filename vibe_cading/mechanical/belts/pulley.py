@@ -58,8 +58,16 @@ class TimingPulley:
         Default 1.35 mm for TPU 95A.
     mating_pins:
         Whether to add two opposite-diagonal tapered alignment pins and two
-        deeper glue-reservoir pockets on the mid-plane seam face. Default
-        ``True``.
+        deeper glue-reservoir pockets on the mid-plane seam face (ignored when
+        ``one_piece=True``). Default ``True``.
+    one_piece:
+        When ``False`` (default), builds one printable symmetric half
+        (``Z in [0, half_width]``) with crisp 90 deg square flanges (print 2x).
+        When ``True``, builds a single monolithic pulley (``Z in [0, total_width]``)
+        with mirror-symmetric <= 45 deg beveled outer flanges and short upper
+        tooth-valley bridges (~2.7–3.0 mm chord at 4.0 mm pitch; recommended
+        for compact pitches <= 5 mm on calibrated FDM printers) so the full
+        ``channel_height`` and belt compatibility stay unchanged.
     profile:
         Manufacturing tolerance profile (used for press-fit mating pin
         pocket clearance and subclass bore clearances). Defaults to the
@@ -88,13 +96,15 @@ class TimingPulley:
         mating_pins: bool = True,
         profile: ProfileSpec = None,
         spec: BeltProfileSpec | None = None,
+        one_piece: bool = False,
     ) -> None:
         self.teeth = int(teeth)
         if self.teeth < 8:
             raise ValueError(f"TimingPulley requires teeth >= 8, got {self.teeth}")
 
         self.bore = bore
-        self.mating_pins = bool(mating_pins)
+        self.one_piece = bool(one_piece)
+        self.mating_pins = False if self.one_piece else bool(mating_pins)
         self.spec = (
             spec
             if spec is not None
@@ -111,7 +121,14 @@ class TimingPulley:
         self.pitch_radius = self.spec.pulley_pitch_radius(self.teeth)
         self.tip_radius = self.spec.pulley_tip_radius(self.teeth)
         self.root_radius = self.spec.pulley_root_radius(self.teeth)
-        self.flange_radius = self.spec.pulley_flange_radius(self.teeth)
+        if self.one_piece and self.spec.flange_height > 0.0:
+            # Cap flange radial overhang to flange_height so the 1-piece bevel stays <= 45 deg
+            self.flange_radius = self.tip_radius + min(
+                self.spec.flange_radial_overhang,
+                self.spec.flange_height,
+            )
+        else:
+            self.flange_radius = self.spec.pulley_flange_radius(self.teeth)
 
         self._validate_hub_geometry()
         self._solid: Solid | None = None
@@ -348,21 +365,106 @@ class TimingPulley:
         assert body.solid_count == 1, f"Expected single solid half, got {body.solid_count}"
         return body
 
+    def _build_one_piece(self) -> Solid:
+        """Build a monolithic support-free pulley (``Z in [0, total_width]``).
+
+        Uses mirror-symmetric <= 45 deg beveled outer flanges so the full
+        ``channel_height`` and existing belt compatibility stay unchanged while
+        requiring zero supports and zero glue.
+        """
+        bd = require_build123d(type(self).__name__)
+        spec = self.spec
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
+        tot_w = spec.total_width
+        fl_h = spec.flange_height
+        ov = self._UNION_OVERLAP
+
+        pts = self.tooth_profile_2d()
+        if fl_h > 0.0:
+            is_cyl_flange = math.isclose(self.flange_radius, self.tip_radius, abs_tol=1e-9)
+            # 1. Bottom inward-tapering <= 45 deg flange (Z in [0, fl_h], zero overhang)
+            if is_cyl_flange:
+                bot_flange = Solid.from_native(
+                    bd.Cylinder(radius=self.tip_radius, height=fl_h, align=align_min)
+                )
+            else:
+                bot_flange = Solid.from_native(
+                    bd.Cone(
+                        bottom_radius=self.flange_radius,
+                        top_radius=self.tip_radius,
+                        height=fl_h,
+                        align=align_min,
+                    )
+                )
+            # 2. Full-height toothed channel (Z in [fl_h - ov, tot_w - fl_h + ov])
+            z_lo = max(0.0, fl_h - ov)
+            z_hi = min(tot_w, tot_w - fl_h + ov)
+            face = bd.Face(
+                bd.Wire.make_polygon(
+                    [bd.Vector(x, y, z_lo) for x, y in pts]
+                    + [bd.Vector(pts[0][0], pts[0][1], z_lo)]
+                )
+            )
+            toothed = Solid.from_native(
+                bd.extrude(face, amount=z_hi - z_lo, dir=(0, 0, 1))
+            )
+            # 3. Top outward-flaring <= 45 deg flange (Z in [tot_w - fl_h, tot_w])
+            if is_cyl_flange:
+                top_flange = Solid.from_native(
+                    bd.Pos(0.0, 0.0, tot_w - fl_h)
+                    * bd.Cylinder(radius=self.tip_radius, height=fl_h, align=align_min)
+                )
+            else:
+                top_flange = Solid.from_native(
+                    bd.Pos(0.0, 0.0, tot_w - fl_h)
+                    * bd.Cone(
+                        bottom_radius=self.tip_radius,
+                        top_radius=self.flange_radius,
+                        height=fl_h,
+                        align=align_min,
+                    )
+                )
+            body = bot_flange.union(toothed).union(top_flange)
+        else:
+            face = bd.Face(
+                bd.Wire.make_polygon(
+                    [bd.Vector(x, y, 0.0) for x, y in pts]
+                    + [bd.Vector(pts[0][0], pts[0][1], 0.0)]
+                )
+            )
+            body = Solid.from_native(
+                bd.extrude(face, amount=tot_w, dir=(0, 0, 1))
+            )
+
+        # 4. Full-height bore and any subclass secondary cutters
+        for cutter in self._build_extra_cutters(tot_w):
+            body = body.cut(cutter)
+
+        assert body.solid_count == 1, f"Expected single solid pulley, got {body.solid_count}"
+        return body
+
     @property
     def solid(self) -> Solid:
-        """One printable symmetric pulley half (print 2x per pulley)."""
+        """Printable pulley solid (one half if ``one_piece=False``, full pulley if ``True``)."""
         if self._solid is None:
-            self._solid = self._build_half()
+            self._solid = self._build_one_piece() if self.one_piece else self._build_half()
         return self._solid
 
     def assembled_halves(self) -> tuple[Solid, Solid]:
         """Return ``(bottom_half, top_half)`` mated symmetrically on ``Z in [0, total_width]``."""
+        if self.one_piece:
+            raise ValueError(
+                "assembled_halves() is only valid for two-piece pulleys (one_piece=False); "
+                "use .solid or .assembled_solid() for one_piece=True."
+            )
         bottom = self.solid
         top = self.solid.rotate("X", 180.0).translate((0.0, 0.0, self.spec.total_width))
         return bottom, top
 
     def assembled_solid(self) -> Solid:
-        """Return the unioned full symmetric pulley for inspection/interference checks."""
+        """Return the full assembled pulley solid for inspection/interference checks."""
+        if self.one_piece:
+            return self.solid
         bottom, top = self.assembled_halves()
         return bottom.union(top)
 
