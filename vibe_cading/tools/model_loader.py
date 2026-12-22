@@ -322,11 +322,20 @@ def load_solid_with_profile_reads(
     reads: list[Any] = []
     seen_keys: set[tuple[Any, ...]] = set()
     for p in observed_reads:
+        free = getattr(p, "free", None)
+        slip = getattr(p, "slip", None)
+        press = getattr(p, "press", None)
         key = (
             getattr(p, "name", None),
-            getattr(getattr(p, "free", None), "radial", None),
-            getattr(getattr(p, "slip", None), "radial", None),
-            getattr(getattr(p, "press", None), "radial", None),
+            getattr(free, "radial", None),
+            getattr(free, "axial", None),
+            getattr(free, "slot", None),
+            getattr(slip, "radial", None),
+            getattr(slip, "axial", None),
+            getattr(slip, "slot", None),
+            getattr(press, "radial", None),
+            getattr(press, "axial", None),
+            getattr(press, "slot", None),
         )
         if key not in seen_keys:
             seen_keys.add(key)

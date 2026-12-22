@@ -682,6 +682,39 @@ def test_json_schema_and_from_dict_strict_parity():
             errs = list(validator.iter_errors(payload))
             assert errs, f"JSON Schema unexpectedly accepted {label}"
 
+    # Exhaustive automated recursive omit/null parity walk across EVERY field in base.
+    if validator is not None:
+        mismatches: list[tuple[tuple[str | int, ...], str, bool, bool]] = []
+
+        def _walk(node: object, path: tuple[str | int, ...]) -> None:
+            if isinstance(node, dict):
+                for key in list(node.keys()):
+                    for op in ("omit", "null"):
+                        mutated = copy.deepcopy(base)
+                        cur: object = mutated
+                        for seg in path:
+                            cur = cur[seg]  # type: ignore[index]
+                        assert isinstance(cur, dict)
+                        if op == "omit":
+                            cur.pop(key)
+                        else:
+                            cur[key] = None
+                        schema_ok = validator.is_valid(mutated)
+                        try:
+                            ManufacturingIntent.from_dict(mutated)
+                            py_ok = True
+                        except IntentValidationError:
+                            py_ok = False
+                        if py_ok != schema_ok:
+                            mismatches.append((path + (key,), op, py_ok, schema_ok))
+                    _walk(node[key], path + (key,))
+            elif isinstance(node, list):
+                for idx, item in enumerate(node):
+                    _walk(item, path + (idx,))
+
+        _walk(base, ())
+        assert not mismatches, f"Python from_dict vs JSON Schema parity drift: {mismatches}"
+
 
 def test_synthesize_intent_preserves_declared_tolerance_provenance():
     """Unread ambient runtime profile never corrupts declared baked-in or nominal contracts."""
@@ -807,12 +840,44 @@ def test_step_scanner_iso10303_edge_cases_and_crlf(tmp_path):
     with pytest.raises(IntentValidationError, match="Unterminated"):
         extract_intent_from_step_text(unterm)
 
-    # 6. CRLF preservation: no mixed LF inside a CRLF STEP file.
+    # 6. CRLF preservation on both text and file paths: no bare LF inside a CRLF STEP file.
     crlf_step = _MINIMAL_STEP.replace("\n", "\r\n")
     emb_crlf = embed_intent_in_step_text(crlf_step, intent)
     assert "\r\n" in emb_crlf
     assert "\n" not in emb_crlf.replace("\r\n", "")
     assert extract_intent_from_step_text(emb_crlf) == intent
+
+    crlf_file = tmp_path / "crlf_disk.step"
+    crlf_file.write_bytes(crlf_step.encode("utf-8"))
+    embed_intent_in_step_file(crlf_file, intent)
+    raw_disk = crlf_file.read_bytes()
+    assert b"\r\n" in raw_disk
+    assert b"\n" not in raw_disk.replace(b"\r\n", b"")
+    assert extract_intent_from_step_file(crlf_file) == intent
+
+    # 7. Invalid UTF-8 inside STEP intent block raises IntentValidationError.
+    bad_utf8_step = tmp_path / "bad_utf8.step"
+    bad_utf8_step.write_bytes(
+        b"ISO-10303-21;\nHEADER;\nENDSEC;\n"
+        b"/* MANUFACTURING_INTENT_V1_BEGIN\n"
+        b'{"part": {"name": "bad\xffbyte"}}\n'
+        b"MANUFACTURING_INTENT_V1_END */\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n"
+    )
+    with pytest.raises(IntentValidationError, match="Invalid UTF-8"):
+        extract_intent_from_step_file(bad_utf8_step)
+
+    # 8. Deterministic JSON serialization for extensions regardless of key insertion order.
+    ext_a = ManufacturingIntent(
+        part=PartIdentity(name="det_part"),
+        tolerances=ToleranceContract(),
+        extensions=(("x-z", {"b": 2, "a": 1}), ("x-a", {"k": {"y": 1, "x": 2}})),
+    )
+    ext_b = ManufacturingIntent(
+        part=PartIdentity(name="det_part"),
+        tolerances=ToleranceContract(),
+        extensions=(("x-a", {"k": {"x": 2, "y": 1}}), ("x-z", {"a": 1, "b": 2})),
+    )
+    assert ext_a.to_json() == ext_b.to_json()
 
 
 def test_extract_intent_from_3mf_invalid_utf8_raises_intent_error(tmp_path):

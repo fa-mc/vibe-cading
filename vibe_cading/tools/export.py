@@ -124,7 +124,7 @@ def _print_preset_list(entries: list[dict[str, Any]], *, as_json: bool) -> None:
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Export a single STEP or STL file on demand from a preset or model class."
+        description="Export a single STEP, STL, or 3MF file on demand from a preset or model class."
     )
     parser.add_argument(
         "--list",
@@ -353,7 +353,7 @@ def main(argv: list[str] | None = None) -> int:
             return 1
 
     intent_obj = None
-    if not args.no_intent:
+    if not args.no_intent and (fmt in ("step", "3mf") or args.intent_sidecar):
         from vibe_cading.design.intent import synthesize_intent
         from vibe_cading.design.protocol import get_manufacturing_intent
 

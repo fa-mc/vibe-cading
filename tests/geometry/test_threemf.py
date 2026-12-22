@@ -126,7 +126,7 @@ def test_pack_3mf_welds_seams_is_deterministic_and_embeds_metadata(tmp_path):
     out_path = tmp_path / "multi_box.3mf"
     out_path.write_bytes(bytes_a)
 
-    # Verify ZIP contents, 3MF Core XML, and manifold watertightness.
+    # Verify ZIP contents, 3MF Core XML, basematerials/pid/pindex, and manifold watertightness.
     with zipfile.ZipFile(out_path, "r") as zf:
         names = set(zf.namelist())
         assert {
@@ -136,7 +136,18 @@ def test_pack_3mf_welds_seams_is_deterministic_and_embeds_metadata(tmp_path):
             THREEMF_INTENT_PATH,
             THREEMF_SOURCE_STEP_PATH,
         }.issubset(names)
-        _assert_watertight_manifold(zf.read("3D/3dmodel.model"))
+        model_xml = zf.read("3D/3dmodel.model")
+        _assert_watertight_manifold(model_xml)
+        root = ET.fromstring(model_xml)
+        base_mats = root.findall("./m:resources/m:basematerials/m:base", _NS)
+        assert len(base_mats) == 2
+        assert base_mats[0].attrib["displaycolor"] == "#3366CCFF"
+        assert base_mats[1].attrib["displaycolor"] == "#CC3333FF"
+        objs = root.findall("./m:resources/m:object", _NS)
+        assert [(o.attrib.get("pid"), o.attrib.get("pindex")) for o in objs] == [
+            ("1", "0"),
+            ("1", "1"),
+        ]
 
     info = inspect_3mf(out_path)
     assert info["unit"] == "millimeter"
@@ -169,18 +180,27 @@ def test_pack_3mf_rejects_empty_or_invalid_inputs():
     with pytest.raises(ValueError, match="XML 1.0 forbids"):
         pack_3mf_bytes([(verts, tris, "Bad\x0bName")])
 
-    # XML-special characters escape cleanly and round-trip; metadata key order is deterministic.
+    # Bool indices, bool RGB channels, and empty metadata keys must be rejected.
+    with pytest.raises(ValueError, match="not bool"):
+        pack_3mf_bytes([(verts, [(0, 1, True)], "BoolTri")])  # type: ignore[list-item]
+    with pytest.raises(ValueError, match="float sequence"):
+        pack_3mf_bytes([(verts, tris, "BoolRgb", (True, 0.0, 0.0))])  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="non-empty"):
+        pack_3mf_bytes([(verts, tris, "EmptyMeta")], metadata={"": "v"})
+
+    # XML-special characters and newlines in attributes escape and round-trip verbatim;
+    # metadata key order is deterministic.
     b1, _ = pack_3mf_bytes(
-        [(verts, tris, 'Clip <M3> & "1/4"')],
+        [(verts, tris, 'Clip <M3> & "1/4"\nLine2')],
         metadata={"ZKey": "1", "AKey": "2"},
     )
     b2, _ = pack_3mf_bytes(
-        [(verts, tris, 'Clip <M3> & "1/4"')],
+        [(verts, tris, 'Clip <M3> & "1/4"\nLine2')],
         metadata={"AKey": "2", "ZKey": "1"},
     )
     assert b1 == b2
     info = inspect_3mf(b1)
-    assert info["objects"][0]["name"] == 'Clip <M3> & "1/4"'
+    assert info["objects"][0]["name"] == 'Clip <M3> & "1/4"\nLine2'
 
     with pytest.raises(ValueError, match="degenerate"):
         pack_3mf_bytes([([(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (2.0, 0.0, 0.0)], [(0, 1, 2)], "Flat")])
@@ -231,6 +251,10 @@ def test_solid_export_3mf_and_step_intent_roundtrip_with_occt(tmp_path):
     assert len(info["objects"]) == 1
     obj_bb = info["objects"][0]["bbox_mm"]
     assert obj_bb["min"][0] == pytest.approx(orig_bb.xmin, abs=0.05)
+    assert obj_bb["min"][1] == pytest.approx(orig_bb.ymin, abs=0.05)
+    assert obj_bb["min"][2] == pytest.approx(orig_bb.zmin, abs=0.05)
+    assert obj_bb["max"][0] == pytest.approx(orig_bb.xmax, abs=0.05)
+    assert obj_bb["max"][1] == pytest.approx(orig_bb.ymax, abs=0.05)
     assert obj_bb["max"][2] == pytest.approx(orig_bb.zmax, abs=0.05)
     assert read_3mf_intent(threemf_path) == intent
 

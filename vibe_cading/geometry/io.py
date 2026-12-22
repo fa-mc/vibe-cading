@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 
-"""Pure-OCP STEP and STL import/export helpers."""
+"""Pure-OCP STEP, STL, and 3MF import/export helpers."""
 
 from __future__ import annotations
 

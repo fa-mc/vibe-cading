@@ -1443,7 +1443,12 @@ class ToleranceContract:
             ),
             field,
         )
-        baked_in = _check_bool(obj.get("baked_in", True), f"{field}.baked_in")
+        if "baked_in" not in obj:
+            raise IntentValidationError(
+                f"Missing required field '{field}.baked_in'",
+                field=f"{field}.baked_in",
+            )
+        baked_in = _check_bool(obj["baked_in"], f"{field}.baked_in")
         default_policy = "preserve_zero" if baked_in else "slicer_managed"
         prof_name = obj.get("profile_name")
         applied_raw = obj.get("applied")
@@ -2720,8 +2725,18 @@ class ManufacturingIntent:
             seen_ext.add(key)
 
     def extensions_dict(self) -> dict[str, dict[str, Any]]:
-        """Return a shallow dict view of :attr:`extensions`."""
-        return {k: dict(v) for k, v in self.extensions}
+        """Return a deterministically key-sorted dict view of :attr:`extensions`."""
+        def _sort_obj(val: Any) -> Any:
+            if isinstance(val, Mapping):
+                return {k: _sort_obj(val[k]) for k in sorted(val.keys())}
+            if isinstance(val, (list, tuple)):
+                return [_sort_obj(item) for item in val]
+            return val
+
+        return {
+            k: _sort_obj(v)
+            for k, v in sorted(self.extensions, key=lambda pair: pair[0])
+        }
 
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {
@@ -3751,9 +3766,11 @@ def embed_intent_in_step_file(
 ) -> Path:
     """Embed *intent* into an existing STEP file on disk and return its path."""
     path = Path(step_path)
-    original = path.read_text(encoding="utf-8", errors="surrogateescape")
+    with path.open("r", encoding="utf-8", errors="surrogateescape", newline="") as fh:
+        original = fh.read()
     updated = embed_intent_in_step_text(original, intent)
-    path.write_text(updated, encoding="utf-8", errors="surrogateescape")
+    with path.open("w", encoding="utf-8", errors="surrogateescape", newline="") as fh:
+        fh.write(updated)
     return path
 
 
@@ -3774,7 +3791,7 @@ def extract_intent_from_step_text(step_text: str) -> ManufacturingIntent | None:
 def extract_intent_from_step_file(step_path: Path | str) -> ManufacturingIntent | None:
     """Stream a STEP header until ``DATA;`` and extract any embedded intent."""
     path = Path(step_path)
-    with path.open("r", encoding="utf-8", errors="replace") as fh:
+    with path.open("r", encoding="utf-8", errors="surrogateescape", newline="") as fh:
         intent_spans, _data_offset, _scanned = _scan_step_header(fh)
     if not intent_spans:
         return None
@@ -3782,7 +3799,14 @@ def extract_intent_from_step_file(step_path: Path | str) -> ManufacturingIntent 
         raise IntentValidationError(
             f"Found {len(intent_spans)} duplicate {STEP_INTENT_BEGIN!r} blocks in {path}"
         )
-    return ManufacturingIntent.from_json(intent_spans[0][2])
+    payload = intent_spans[0][2]
+    try:
+        payload.encode("utf-8")
+    except UnicodeEncodeError as exc:
+        raise IntentValidationError(
+            f"Invalid UTF-8 in {STEP_INTENT_BEGIN!r} block of {path}: {exc}"
+        ) from exc
+    return ManufacturingIntent.from_json(payload)
 
 
 def extract_intent_from_3mf(

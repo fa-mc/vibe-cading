@@ -42,7 +42,7 @@ _FIXED_ZIP_TIME: tuple[int, int, int, int, int, int] = (1980, 1, 1, 0, 0, 0)
 _WELD_QUANT_DP: int = 6
 
 
-def _xml_escape(text: str) -> str:
+def _xml_escape(text: str, *, for_attr: bool = False) -> str:
     for ch in text:
         code = ord(ch)
         if (code < 0x20 and ch not in ("\t", "\n", "\r")) or code == 0x7F or (
@@ -51,13 +51,20 @@ def _xml_escape(text: str) -> str:
             raise ValueError(
                 f"XML 1.0 forbids control/non-character U+{code:04X} in {text!r}"
             )
-    return (
+    escaped = (
         text.replace("&", "&amp;")
         .replace("<", "&lt;")
         .replace(">", "&gt;")
         .replace('"', "&quot;")
         .replace("'", "&apos;")
     )
+    if for_attr:
+        escaped = (
+            escaped.replace("\t", "&#9;")
+            .replace("\n", "&#10;")
+            .replace("\r", "&#13;")
+        )
+    return escaped
 
 
 def _fmt_coord(val: float) -> str:
@@ -74,6 +81,8 @@ def _rgb_to_hex_rgba(rgb: Sequence[float]) -> str:
         raise ValueError(f"Expected 3-element RGB tuple, got {rgb!r}")
     channels: list[int] = []
     for c in rgb:
+        if isinstance(c, bool):
+            raise ValueError(f"RGB channel must be a float, not bool ({c!r})")
         fc = float(c)
         if not math.isfinite(fc):
             raise ValueError(f"RGB color contains non-finite value {c!r}")
@@ -108,7 +117,11 @@ def _unpack_part_entry(
         )
 
     if rgb is not None:
-        if not isinstance(rgb, (tuple, list)) or len(rgb) != 3:
+        if (
+            not isinstance(rgb, (tuple, list))
+            or len(rgb) != 3
+            or any(isinstance(c, bool) for c in rgb)
+        ):
             raise ValueError(
                 f"parts[{index}] rgb must be a 3-element float sequence or None, got {rgb!r}"
             )
@@ -172,7 +185,16 @@ def _weld_and_filter_mesh(
         return idx, key
 
     for i0, i1, i2 in triangles:
-        # Validate coords and reject zero-area / collapsed triangles before interning.
+        # Validate indices and reject zero-area / collapsed triangles before interning.
+        if (
+            isinstance(i0, bool)
+            or isinstance(i1, bool)
+            or isinstance(i2, bool)
+            or not (isinstance(i0, int) and isinstance(i1, int) and isinstance(i2, int))
+        ):
+            raise ValueError(
+                f"Triangle indices must be integers (not bool), got ({i0!r}, {i1!r}, {i2!r})"
+            )
         if (
             i0 < 0
             or i1 < 0
@@ -354,11 +376,14 @@ def pack_3mf_bytes(
     meta_entries["Title"] = str(resolved_title)
     if metadata:
         for k in sorted(metadata.keys(), key=str):
-            meta_entries[str(k)] = str(metadata[k])
+            k_str = str(k)
+            if not k_str.strip():
+                raise ValueError("3MF metadata keys must be non-empty strings")
+            meta_entries[k_str] = str(metadata[k])
 
     for k, v in meta_entries.items():
         model_lines.append(
-            f'  <metadata name="{_xml_escape(k)}">{_xml_escape(v)}</metadata>'
+            f'  <metadata name="{_xml_escape(k, for_attr=True)}">{_xml_escape(v)}</metadata>'
         )
 
     model_lines.append("  <resources>")
@@ -371,7 +396,7 @@ def pack_3mf_bytes(
             if rgb is not None:
                 hex_col = _rgb_to_hex_rgba(rgb)
                 model_lines.append(
-                    f'      <base name="{_xml_escape(name)}" displaycolor="{hex_col}" />'
+                    f'      <base name="{_xml_escape(name, for_attr=True)}" displaycolor="{hex_col}" />'
                 )
                 mat_index_by_part[idx] = mat_idx
                 mat_idx += 1
@@ -391,7 +416,7 @@ def pack_3mf_bytes(
         if idx in mat_index_by_part and base_mat_id is not None:
             mat_attr = f' pid="{base_mat_id}" pindex="{mat_index_by_part[idx]}"'
         model_lines.append(
-            f'    <object id="{obj_id}" name="{_xml_escape(name)}" type="model"{mat_attr}>'
+            f'    <object id="{obj_id}" name="{_xml_escape(name, for_attr=True)}" type="model"{mat_attr}>'
         )
         model_lines.append("      <mesh>")
         model_lines.append("        <vertices>")
