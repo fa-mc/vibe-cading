@@ -8,9 +8,9 @@ reference STEP file against a generated model using identical projections.
 
 Usage
 -----
-    python3 tools/step_preview.py <path.step>
-    python3 tools/step_preview.py <path.step> --views top front left right
-    python3 tools/step_preview.py <path.step> --views all --out tmp/ref_preview/
+    python3 vibe_cading/tools/step_preview.py <path.step>
+    python3 vibe_cading/tools/step_preview.py <path.step> --views top front left right
+    python3 vibe_cading/tools/step_preview.py <path.step> --views all --out tmp/ref_preview/
 
 Output
 ------

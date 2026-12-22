@@ -29,7 +29,7 @@ python3 vibe_cading/tools/render_png.py \
     --assembly vibe_cading.rc.wheels.assembly --explode Z=15 --sheet
 ```
 
-Writes `tmp/preview/<Name>_sheet.png` (requires VTK, bundled with CadQuery; headless via OSMesa).
+Writes `tmp/preview/<Name>_sheet.png` (requires VTK via the opt-in dual-backend / `--target cadquery` install — not bundled in the default zero-CadQuery `build123d` environment; headless on Linux via X11/`DISPLAY`, OSMesa, or EGL).
 
 ---
 

@@ -2,9 +2,11 @@
 
 """``vibe_cading.mcp`` — the engine's optional MCP (stdio) interface.
 
-This subpackage exposes four deterministic engine tools
+This subpackage exposes eight deterministic engine tools
 (``list_engine_classes``, ``query_engine_class``, ``get_design_context``,
-``compile_model``) over the Model Context Protocol on **stdio**, runnable as::
+``compile_model``, ``inspect_model``, ``section_model``,
+``check_interference``, ``list_presets``) over the Model Context Protocol on
+**stdio**, runnable as::
 
     python -m vibe_cading.mcp
 
@@ -19,7 +21,7 @@ Isolation invariant (enforced by
 ---------------------------------------------------------------------------
 This module is a **package marker only**.  It MUST NOT import ``server``,
 ``tools``, ``context``, or the ``mcp`` SDK.  Importing the package name
-therefore stays both ``mcp``-SDK-free and CadQuery-free, preserving the property
+therefore stays both ``mcp``-SDK-free and CAD-kernel-free, preserving the property
 that a plain ``import vibe_cading`` never drags the optional ``mcp`` dependency
 or its ASGI stack onto a library-only consumer.  Only ``__main__.py`` and
 ``server.py`` may import the ``mcp`` SDK; ``tools.py`` / ``context.py`` /

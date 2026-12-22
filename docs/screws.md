@@ -4,7 +4,7 @@ This document explains how to use the procedural screw models to generate hardwa
 
 ## Overview
 
-The screw system provides generic standard fasteners (Machine Screws, Wood Screws) and a robust toolset for generating holes with proper clearances and countersinks/counterbores.
+The screw package ([`vibe_cading/mechanical/screws/`](../vibe_cading/mechanical/screws/)) provides standard parametric fasteners — `MetricMachineScrew`, `ImperialMachineScrew`, `WoodScrew`, `PlasticsScrew`, and `SetScrew` (alongside `ScrewProtocol` and drive recess cutters in `drives.py`) — and a toolset for generating holes with calibrated clearances and countersinks/counterbores.
 
 ### Key Concepts
 
@@ -50,7 +50,7 @@ A cutter automatically includes:
 
 ### Fits
 
-The `fit` parameter determines how tight the hole is:
+The `fit` parameter determines how tight the hole is (all three apply to machine and wood screws; `SetScrew.to_cutter()` accepts `"clearance"` / `"tap"`, and `PlasticsScrew.to_cutter()` defaults to `"tap"` and accepts `"clearance"` / `"tap"`):
 
 1.  **`fit="clearance"`**: A loose hole meant for the screw to pass straight through. The hole diameter is larger than the thread's major diameter (e.g., 4.3mm for an M4).
 2.  **`fit="tap"`**: A tighter hole meant for the threads to bite into the material. The hole diameter is equal to the root (minor) diameter of the thread (e.g., ~3.3mm for an M4).

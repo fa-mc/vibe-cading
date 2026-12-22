@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 """
-Topological validation tool for CadQuery models and STEP files.
+Topological validation tool for vibe-cading models and STEP files.
 Detects disconnected geometric bodies (floating artifacts, un-merged unions).
 """
 

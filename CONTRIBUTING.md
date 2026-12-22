@@ -55,10 +55,10 @@ Inside a container session, `git` may report `detected dubious ownership` on a U
 **Local dev loop:**
 
 ```bash
-python3 vibe_cading/tools/render_png.py <module.path.ClassName> --sheet  # shaded 4-view PNG
-python3 vibe_cading/tools/render_3d.py  <module.path.ClassName>          # zero-server 3D HTML/GLB
+python3 vibe_cading/tools/render_3d.py  <module.path.ClassName>          # zero-server 3D HTML/GLB (works without VTK)
+python3 vibe_cading/tools/render_png.py <module.path.ClassName> --sheet  # shaded 4-view PNG (requires optional VTK / --target cadquery)
 python3 vibe_cading/tools/export.py --list                               # list public + local presets
-python3 vibe_cading/tools/export.py --preset technic_beam_5stud --format stl
+python3 vibe_cading/tools/export.py --preset technic_beam_5stud --format 3mf
 python -m pytest tests/ -v                                               # unit + topology + smoke tests
 python vibe_cading/tools/check_no_main_blocks.py                         # CI-enforced lint
 flake8 .                                                                 # CI-enforced lint
@@ -117,15 +117,15 @@ Before opening a PR, validate locally:
 
 | Tool | When to use |
 |---|---|
-| `python3 vibe_cading/tools/render_png.py <module.path.ClassName> --sheet` | Render a headless 4-view Phong-shaded PNG contact sheet (`iso_ne`, `iso_sw`, `top`, `front`). Supports `--demo`, `--assembly`, and `--explode`. |
-| `python3 vibe_cading/tools/render_3d.py <module.path.ClassName>` | Generate a zero-server offline 3D WebGL `.html` viewer and/or binary `.glb` (`--format html\|glb\|both`). Supports `--demo`, `--assembly`, `--explode`, and `--export PATH.step` ([docs/viewer.md](docs/viewer.md)). |
+| `python3 vibe_cading/tools/render_png.py <module.path.ClassName> --sheet` | Render a headless 4-view Phong-shaded PNG contact sheet (`iso_ne`, `iso_sw`, `top`, `front`; requires optional VTK / `--target cadquery`). Supports `--demo`, `--assembly`, and `--explode`. |
+| `python3 vibe_cading/tools/render_3d.py <module.path.ClassName>` | Generate a zero-server offline 3D WebGL `.html` viewer and/or binary `.glb` (`--format html\|glb\|both`). Supports `--demo`, `--assembly`, `--explode`, `--compact`, and `--export PATH.step` ([docs/viewer.md](docs/viewer.md)). |
 | `python3 vibe_cading/tools/dfam_check.py <module.path.ClassName>` | Run automated DfAM-FDM B-Rep printability checks (topology, overhangs, bridges, wall/hole minimums, layer alignment, floating islands). |
-| `python3 vibe_cading/tools/design_build.py --design <module.path.ClassName> --out <dir>` | Offline sandbox-ready B-Rep build runner emitting deterministic `manifest.json` (`1.0`) + `.stl`/`.glb`/`.step` (supports `--describe`, `--strict-profile`, `--no-user-profiles`, `--allow-legacy`, `@/path/file.json`). |
+| `python3 vibe_cading/tools/design_build.py --design <module.path.ClassName> --out <dir>` | Offline sandbox-ready B-Rep build runner emitting deterministic `manifest.json` (`1.0`) + `.3mf`/`.stl`/`.glb`/`.step` (supports `--describe`, `--embed-step`, `--intent-sidecar`, `--strict-profile`, `--no-user-profiles`, `--allow-legacy`, `@/path/file.json`). |
 | `python3 vibe_cading/tools/preview.py <module.path.ClassName>` | Generate orthographic hidden-line SVGs (or wrap `--format sheet\|png\|html\|glb`) to visually validate orientation and dimensions against drawings. |
 | `python3 vibe_cading/tools/section_slicer.py` | Slice a part along an axis to verify internal features (blind holes, snap rings, counterbores) that external views can't show. |
 | `python3 vibe_cading/tools/boolean_diff.py <reference.step> <module.path.ClassName> --model` | Quantitative volume comparison against a reference STEP file. |
 | `python3 vibe_cading/tools/calibrate.py [--press-diameter ...]` | Calibrate your `local/print_profiles_user.json` against `ProfileCalibrationGauge` / `M3FitGauge` / `TechnicAxleFitGauge` (see `--help` for flags). |
-| `python3 vibe_cading/tools/export.py --preset <id> [--format step\|stl]` | Export a single STEP or STL on demand from public `build.toml` / `local/presets.toml` (or pass a dotted class path). |
+| `python3 vibe_cading/tools/export.py --preset <id> [--format step\|stl\|3mf]` | Export a single STEP, STL, or 3MF (with embedded Manufacturing Intent v1.0, `--embed-step`, `--intent-sidecar`) on demand from public `build.toml` / `local/presets.toml` (or pass a dotted class path). |
 | `python -m pytest tests/ -v` | Run the unit + smoke test suite. |
 
 ---
@@ -144,16 +144,17 @@ PRs are gated by two workflows. Both run on `pull_request` (read-only token, for
 6. Grep belt-and-braces for `__main__` blocks under `vibe_cading/` (excluding `vibe_cading/tools/`) or `parts/`.
 7. Zero `ocp_vscode` imports under `vibe_cading/` or `parts/`.
 8. MCP import isolation (`vibe_cading/tools/check_mcp_import_isolation.py` + grep twin): keeps `mcp` / `vibe_cading.mcp` isolated from library-only consumers.
-9. Backend isolation (`vibe_cading/tools/check_backend_isolation.py`): enforces zero `cadquery` / `build123d` imports in core geometry, `vibe_cading/design/`, protocols, `_user_config`, `print_settings`, CLI tools, and MCP; enforces a strict zero-`OCP` / zero-mesh (`OCP`, `trimesh`, `manifold3d`) static AST guard on `vibe_cading/design/`, `vibe_cading/geometry/glb.py`, `vibe_cading/print_settings.py`, `vibe_cading/lego/constants.py`, and `vibe_cading/mechanical/screws/constants.py`; and verifies zero backend/OCCT loading on clean subprocess import.
-10. `python -m pytest tests/ -v` — unit, smoke, and multi-backend topology tests (including [`tests/test_topology.py`](tests/test_topology.py), which checks all legacy parameterizations plus every public `[presets.<id>]` entry in [`build.toml`](build.toml), with the three multi-body assembly overrides `ServoMountAssembly`, `SlipperGearSteep`, and `PrintInPlaceHinge`). Also runs in zero-CadQuery `ci/test-build123d` for `build123d` presets.
+9. Backend isolation (`vibe_cading/tools/check_backend_isolation.py`): enforces zero `cadquery` / `build123d` imports in core geometry, `vibe_cading/design/`, protocols, `_user_config`, `print_settings`, CLI tools, and MCP; enforces a strict zero-`OCP` / zero-mesh (`OCP`, `trimesh`, `manifold3d`) static AST guard on `vibe_cading/design/`, `vibe_cading/geometry/glb.py`, `vibe_cading/geometry/threemf.py`, `vibe_cading/print_settings.py`, `vibe_cading/lego/constants.py`, `vibe_cading/mechanical/screws/constants.py`, and `vibe_cading/mechanical/belts/spec.py`; and verifies zero backend/OCCT loading on clean subprocess import.
+10. `python -m pytest tests/ -v` — unit, smoke, and multi-backend topology tests (including [`tests/test_topology.py`](tests/test_topology.py), which checks all legacy parameterizations plus every public `[presets.<id>]` entry in [`build.toml`](build.toml), with the three multi-body assembly overrides `ServoMountAssembly`, `SlipperGearSteep`, and `PrintInPlaceHinge`). Also runs in zero-CadQuery `ci/test-build123d` for the full suite and all `examples/*.py`.
 11. **Doc link check** (`vibe_cading/tools/check_doc_links.py`) — validates that relative file links in tracked Markdown docs resolve on disk (skips `docs/design_plans/`).
 12. **Reference conformance** (`vibe_cading/tools/check_reference_conformance.py`) — scores components in [`reference_contracts.toml`](reference_contracts.toml) against reference geometry via `vibe_cading/tools/surface_diff.py` (third-party uncommittable references skip in CI with notice).
-13. **MCP SDK tests** — installs `.[mcp]` and runs `tests/mcp/test_stdio_smoke.py` and `tests/mcp/test_tool_contract_snapshot.py`.
+13. **MCP SDK & JSON Schema tests** — installs `mcp>=1,<2` (alongside `--no-deps -e .`) and runs `tests/mcp/test_stdio_smoke.py`, `tests/mcp/test_tool_contract_snapshot.py`, and `tests/design/test_intent.py` with `VIBE_REQUIRE_JSONSCHEMA=1`.
 
 **[`.github/workflows/engine-api.yml`](.github/workflows/engine-api.yml)** runs when `vibe_cading/`, `parts/`, `vibe_cading/tools/engine_api/`, or `vibe_cading/engine_api.json` change:
 
 1. `python3 vibe_cading/tools/gen_engine_api.py --check` — regenerates `vibe_cading/engine_api.json` in memory and exits non-zero if the on-disk file differs.
 2. `python3 vibe_cading/tools/validate_engine_api.py` — asserts schema invariants.
+3. **`version-bump-guard`** (PR-only) — fails if `vibe_cading/engine_api.json` changed in the PR without bumping `[project].version` in `pyproject.toml`.
 
 If the engine-api gate fails, run `python3 vibe_cading/tools/gen_engine_api.py` locally and commit the diff (see §11).
 

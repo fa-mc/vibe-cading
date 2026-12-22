@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Compare two STEP files (or a STEP file and a CadQuery model) via boolean difference.
+"""Compare two STEP files (or a STEP file and a vibe-cading model) via boolean difference.
 
 Computes ``A − B`` and ``B − A`` to quantify and visualise mismatches
 between a reference and a generated model.
 
 Usage
 -----
-    python3 tools/boolean_diff.py <reference.step> <candidate.step>
-    python3 tools/boolean_diff.py <reference.step> <module.Class> --model
-    python3 tools/boolean_diff.py <ref.step> <cand.step> --export --out tmp/diff/
+    python3 vibe_cading/tools/boolean_diff.py <reference.step> <candidate.step>
+    python3 vibe_cading/tools/boolean_diff.py <reference.step> <module.Class> --model
+    python3 vibe_cading/tools/boolean_diff.py <ref.step> <cand.step> --export --out tmp/diff/
 
 Output
 ------
@@ -201,7 +201,7 @@ def main() -> None:
     )
     parser.add_argument("reference", help="Path to reference .step file")
     parser.add_argument("candidate", help="Path to candidate .step file, or module.Class if --model is set")
-    parser.add_argument("--model", action="store_true", help="Treat candidate as a CadQuery model class path")
+    parser.add_argument("--model", action="store_true", help="Treat candidate as a vibe-cading model class path")
     parser.add_argument("--params", nargs="*", default=[], metavar="key=value", help="Constructor params for --model")
     parser.add_argument("--align-bbox", action="store_true", help="Translate candidate to align bounding-box centres before comparing")
     parser.add_argument("--export", action="store_true", help="Export residual shapes as STEP files")

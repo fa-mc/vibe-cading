@@ -21,7 +21,7 @@
 | Scenario | Allowed under Apache-2.0? |
 |---|---|
 | Design a part with `vibe-cading` and sell the printed physical parts. | ✅ Yes. Output is yours; no restriction on commercial manufacturing or sales. |
-| Share or sell generated STEP / STL / GLB files. | ✅ Yes. Generated geometry output is yours. |
+| Share or sell generated STEP / STL / 3MF / GLB files. | ✅ Yes. Generated geometry output is yours. |
 | Import `vibe-cading` into a closed-source / proprietary parametric design or commercial application. | ✅ Yes. No copyleft requirement to open your own design or application source. |
 | Embed `vibe-cading` inside a hosted web app or cloud service. | ✅ Yes. No network copyleft disclosure obligation. |
 | Fork `vibe-cading` and redistribute modified versions of the library. | ✅ Yes — include a copy of [LICENSE](LICENSE) and [NOTICE](NOTICE), preserve existing notices, and mark any files you modified (§4). |

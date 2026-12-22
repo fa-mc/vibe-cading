@@ -19,18 +19,19 @@ This page is the canonical, user-facing reference. The implementation lives unde
 | **Transport** | MCP **stdio** (JSON-RPC on stdin/stdout) — no network listener, no port, no API key |
 | **Trust model** | single-tenant, local-trust (the client and server run on the same machine) |
 | **Launch** | `python3 -m vibe_cading.mcp` |
-| **Install** | `pip install -e ".[mcp]"` (optional extra — see below) |
+| **Install** | `pip install "vibe-cading[mcp]"` (or `pip install -e ".[mcp]"` from a checkout) |
 
 ---
 
 ## Install
 
-The `mcp` SDK is an **opt-in extra**. A plain `pip install vibe_cading` (or
+The `mcp` SDK is an **opt-in extra**. A plain `pip install vibe-cading` (or
 `pip install -e .`) does **not** pull it in, so library-only consumers never pay
 its dependency weight (the SDK drags `starlette` / `uvicorn` / `pydantic`).
 
 ```bash
-pip install -e ".[mcp]"
+pip install "vibe-cading[mcp]"   # from PyPI
+pip install -e ".[mcp]"          # from a source checkout
 ```
 
 If you launch the server without the extra installed, it prints one actionable
@@ -142,9 +143,10 @@ the committed contract, it does **not** re-walk the AST).
 ### 2. `query_engine_class`
 
 Return the **full** class record (`fqn`, `name`, `module`, `doc`, `constructors`,
-`result_accessor`, and Schema `1.2` `capabilities` — the ordered subset of
+`result_accessor`, Schema `1.2` `capabilities` — the ordered subset of
 `["solid", "cutter", "male"]` indicating whether the class exposes `.solid`,
-`.to_cutter()`, and/or `.male()`, documented in
+`.to_cutter()`, and/or `.male()` — and Schema `1.3` `design` metadata when
+declared, documented in
 [`engine-api-json.md`](design_plans/engine-api-json.md)) for one class.
 
 **Arguments:**
@@ -163,14 +165,15 @@ silently picking one; a miss returns `class_not_found`.
 ```json
 {
   "tool_contract_version": "1.3",
-  "engine_api_schema_version": "1.2",
+  "engine_api_schema_version": "1.3",
   "class": {
     "fqn": "...",
     "name": "...",
     "doc": "...",
     "constructors": [],
     "result_accessor": ".solid",
-    "capabilities": ["solid", "cutter"]
+    "capabilities": ["solid", "cutter"],
+    "design": null
   }
 }
 ```

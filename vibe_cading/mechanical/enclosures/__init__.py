@@ -2,9 +2,8 @@
 
 """Enclosure-mounting hardware — lazy PEP 562 re-exports.
 
-Deferring sibling module imports keeps backend-neutral and ``build123d``
-consumers (such as :class:`CableClip`) from eagerly importing ``cadquery``
-via CadQuery-backed siblings in this package.
+Deferring sibling module imports keeps package import free of CAD kernels
+until a concrete model class is accessed.
 """
 
 from __future__ import annotations

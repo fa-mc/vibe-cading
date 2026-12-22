@@ -19,7 +19,7 @@ Note: This module deliberately defines **no public classes** so AST crawlers
 
 Usage::
 
-    python3 vibe_cading/tools/dfam_check.py vibe_cading.lego.technic_beam.LegoTechnicBeam
+    python3 vibe_cading/tools/dfam_check.py vibe_cading.lego.technic_beam.LegoTechnicBeam --params length_in_studs=5
     python3 vibe_cading/tools/dfam_check.py part.step --rotate 90 0 0 --json
 """
 
