@@ -70,7 +70,7 @@
       "module": "parts.technic_belt_drive.diff_pulley_42124",
       "name": "DiffPulleyInnerHalf",
       "fqn": "parts.technic_belt_drive.diff_pulley_42124.DiffPulleyInnerHalf",
-      "doc": "Part A (diff-housing side, ``Z in [0.00, 4.00 mm]``) of the 42124 24T diff pulley.\n\nPrints directly on the Z = 0 build plate (flange down) with zero supports,\nzero overhangs > 45 deg, and zero bridges.",
+      "doc": "Part A (diff-housing side, ``Z in [0.00, 4.00 mm]``) wrapper for 42124 export.",
       "constructors": [
         {
           "kind": "init",
@@ -126,7 +126,7 @@
       "module": "parts.technic_belt_drive.diff_pulley_42124",
       "name": "DiffPulleyOuterHalf",
       "fqn": "parts.technic_belt_drive.diff_pulley_42124.DiffPulleyOuterHalf",
-      "doc": "Part B (outer frame side + diff hub, ``Z in [2.80, 7.80 mm]``) of the 42124 24T diff pulley.\n\n``.solid`` is oriented **ready to print flat on the Z = 0 build plate**\n(i.e. outer face ``Z_asm = 7.80 mm`` sits at ``z_print = 0.00 mm``, and the\ninternal diff hub / bevel-gear ring cut / 3 tab pockets open straight upward\ntoward ``z_print = 5.00 mm`` \u2014 zero overhangs, zero bridges, zero supports!).\n\nUse ``.assembled_solid()`` to flip it into assembly coordinates\n(``Z_asm in [2.80, 7.80 mm]``) mating onto ``DiffPulleyInnerHalf`` (``Z in [0, 4.00]``).",
+      "doc": "Part B (outer hub, ``Z_print in [0.00, 5.00 mm]``) wrapper for 42124 export.",
       "constructors": [
         {
           "kind": "init",
@@ -176,177 +176,6 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
-    },
-    {
-      "module": "parts.technic_belt_drive.diff_pulley_42124",
-      "name": "Lego65414InterfaceSpec",
-      "fqn": "parts.technic_belt_drive.diff_pulley_42124.Lego65414InterfaceSpec",
-      "doc": "Official LDraw-derived nominal mating dimensions for Lego 65414 + 6589 (mm).\n\nCoordinate datum: ``Z = 0.0`` is the diff-facing end (``z_65413 = -4.00 mm``),\n``Z = 7.80`` is the outer Technic-frame face (0.20 mm axial relief inside\nthe nominal 8.00 mm 1-stud bay).",
-      "constructors": [
-        {
-          "kind": "init",
-          "name": "__init__",
-          "doc": null,
-          "params": [
-            {
-              "name": "total_width",
-              "type": "float",
-              "required": false,
-              "default": "7.8",
-              "units": "mm",
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "split_z",
-              "type": "float",
-              "required": false,
-              "default": "4.0",
-              "units": null,
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "web_seat_z",
-              "type": "float",
-              "required": false,
-              "default": "2.8",
-              "units": null,
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "flange_height",
-              "type": "float",
-              "required": false,
-              "default": "0.8",
-              "units": "mm",
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "housing_cavity_radius_nom",
-              "type": "float",
-              "required": false,
-              "default": "10.6",
-              "units": null,
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "bevel_ring_radius_nom",
-              "type": "float",
-              "required": false,
-              "default": "4.8",
-              "units": null,
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "bevel_ring_depth",
-              "type": "float",
-              "required": false,
-              "default": "1.2",
-              "units": "mm",
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "tab_angles_deg",
-              "type": "tuple[float, float, float]",
-              "required": false,
-              "default": "(-90.0, 30.0, 150.0)",
-              "units": null,
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "tab_width_nom",
-              "type": "float",
-              "required": false,
-              "default": "6.8",
-              "units": null,
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "tab_inner_r_nom",
-              "type": "float",
-              "required": false,
-              "default": "8.0",
-              "units": null,
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "tab_pocket_outer_r_nom",
-              "type": "float",
-              "required": false,
-              "default": "10.5",
-              "units": null,
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "catch_ledge_r",
-              "type": "float",
-              "required": false,
-              "default": "9.78",
-              "units": null,
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "catch_ramp_start_z",
-              "type": "float",
-              "required": false,
-              "default": "1.8",
-              "units": null,
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "catch_ledge_width",
-              "type": "float",
-              "required": false,
-              "default": "6.2",
-              "units": "mm",
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "key_angles_deg",
-              "type": "tuple[float, float, float]",
-              "required": false,
-              "default": "(90.0, -30.0, -150.0)",
-              "units": null,
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "key_width",
-              "type": "float",
-              "required": false,
-              "default": "3.0",
-              "units": "mm",
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "key_radial_depth",
-              "type": "float",
-              "required": false,
-              "default": "1.1",
-              "units": "mm",
-              "allowed_values": null,
-              "value_doc": null
-            }
-          ]
-        }
-      ],
-      "result_accessor": null,
-      "capabilities": [],
       "design": null
     },
     {
@@ -468,6 +297,132 @@
               "type": "float",
               "required": false,
               "default": "0.01",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ],
+      "design": null
+    },
+    {
+      "module": "vibe_cading.lego.belts.diff_pulley",
+      "name": "TechnicDiffTimingPulley",
+      "fqn": "vibe_cading.lego.belts.diff_pulley.TechnicDiffTimingPulley",
+      "doc": "Parametric 2-piece timing pulley coupled to the Lego 65414 differential housing.\n\nCombines :func:`~vibe_cading.mechanical.belts.spec.pulley_tooth_profile_2d`\nwith :class:`~vibe_cading.lego.cutters.TechnicDiff65414Coupler` so any tooth\ncount at or above :meth:`min_teeth` (default **24T** at 4.0 mm pitch) builds\ncleanly into two flat-bed, support-free printable halves:\n\n- ``.inner_half`` (Part A, ``Z in [0.00, 4.00]``): diff-housing side with\n  outer flange, toothed ring, 65414 cavity, three <= 45 deg snap-barb\n  catch ledges, and three phase-keying notches.\n- ``.outer_half`` (Part B, ``Z_print in [0.00, 5.00]``): outer hub printed\n  outer-face down with flange, toothed ring, pilot hub, glue-welled\n  phase-keying lugs, free-spin output-axle bore, 6589 bevel-gear collar\n  ring cut, and three 65414 snap/drive-tab through-slots.\n\nExposes ``.teeth``, ``.spec``, ``.assembled_halves()``, and\n``.assembled_solid()`` so instances plug directly into\n:func:`~vibe_cading.lego.belts.technic_belt_for_pulleys` and\n:meth:`~vibe_cading.lego.belts.TechnicBeltDrive.from_pulleys`.\n\nGeometry is built lazily so instantiation imports zero CAD kernels.\n\nParameters\n----------\nteeth:\n    Number of pulley teeth. Must be ``>= min_teeth(...)`` (24T at default\n    4.0 mm HTD-4M pitch so safe PETG/FDM walls clear the 65414 housing\n    cavity, keyway notches, and snap-tab through-slots). Default 24.\npitch:\n    Timing belt pitch in mm. Default 4.0 mm (HTD-4M).\nbelt_backing_thickness:\n    Matching belt backing thickness in mm. Default 1.35 mm for TPU 95A.\nprofile:\n    Manufacturing tolerance profile. Defaults to active global profile.\nspec:\n    Optional explicit :class:`BeltProfileSpec` whose ``total_width`` and\n    ``flange_height`` match ``iface``.\niface:\n    Optional explicit :class:`Lego65414InterfaceSpec`.",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "teeth",
+              "type": "int",
+              "required": false,
+              "default": "24",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "pitch",
+              "type": "float",
+              "required": false,
+              "default": "4.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "belt_backing_thickness",
+              "type": "float",
+              "required": false,
+              "default": "1.35",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "spec",
+              "type": "BeltProfileSpec | None",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "iface",
+              "type": "Lego65414InterfaceSpec | None",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        },
+        {
+          "kind": "classmethod",
+          "name": "min_teeth",
+          "doc": "Return the minimum safe tooth count clearing the 65414 differential coupler.",
+          "params": [
+            {
+              "name": "pitch",
+              "type": "float",
+              "required": false,
+              "default": "4.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "belt_backing_thickness",
+              "type": "float",
+              "required": false,
+              "default": "1.35",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "spec",
+              "type": "BeltProfileSpec | None",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "iface",
+              "type": "Lego65414InterfaceSpec | None",
+              "required": false,
+              "default": "None",
               "units": null,
               "allowed_values": null,
               "value_doc": null
@@ -1000,6 +955,215 @@
       "result_accessor": ".solid",
       "capabilities": [
         "solid",
+        "cutter"
+      ],
+      "design": null
+    },
+    {
+      "module": "vibe_cading.lego.cutters.technic_diff_65414_coupler",
+      "name": "Lego65414InterfaceSpec",
+      "fqn": "vibe_cading.lego.cutters.technic_diff_65414_coupler.Lego65414InterfaceSpec",
+      "doc": "Official LDraw-derived nominal mating dimensions for Lego 65414 + 6589 (mm).\n\nCoordinate datum: ``Z = 0.0`` is the diff-facing end (``z_65413 = -4.00 mm``),\n``Z = 7.80`` is the outer Technic-frame face (0.20 mm axial relief inside\nthe nominal 8.00 mm 1-stud bay).",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "total_width",
+              "type": "float",
+              "required": false,
+              "default": "7.8",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "split_z",
+              "type": "float",
+              "required": false,
+              "default": "4.0",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "web_seat_z",
+              "type": "float",
+              "required": false,
+              "default": "2.8",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "flange_height",
+              "type": "float",
+              "required": false,
+              "default": "0.8",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "housing_cavity_radius_nom",
+              "type": "float",
+              "required": false,
+              "default": "10.6",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "bevel_ring_radius_nom",
+              "type": "float",
+              "required": false,
+              "default": "4.8",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "bevel_ring_depth",
+              "type": "float",
+              "required": false,
+              "default": "1.2",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "tab_angles_deg",
+              "type": "tuple[float, float, float]",
+              "required": false,
+              "default": "(-90.0, 30.0, 150.0)",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "tab_width_nom",
+              "type": "float",
+              "required": false,
+              "default": "6.8",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "tab_inner_r_nom",
+              "type": "float",
+              "required": false,
+              "default": "8.0",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "tab_pocket_outer_r_nom",
+              "type": "float",
+              "required": false,
+              "default": "10.5",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "catch_ledge_r",
+              "type": "float",
+              "required": false,
+              "default": "9.78",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "catch_ramp_start_z",
+              "type": "float",
+              "required": false,
+              "default": "1.8",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "catch_ledge_width",
+              "type": "float",
+              "required": false,
+              "default": "6.2",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "key_angles_deg",
+              "type": "tuple[float, float, float]",
+              "required": false,
+              "default": "(90.0, -30.0, -150.0)",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "key_width",
+              "type": "float",
+              "required": false,
+              "default": "3.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "key_radial_depth",
+              "type": "float",
+              "required": false,
+              "default": "1.1",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": null,
+      "capabilities": [],
+      "design": null
+    },
+    {
+      "module": "vibe_cading.lego.cutters.technic_diff_65414_coupler",
+      "name": "TechnicDiff65414Coupler",
+      "fqn": "vibe_cading.lego.cutters.technic_diff_65414_coupler.TechnicDiff65414Coupler",
+      "doc": "Generic coupler & boolean cutter for the Lego 65414 5-bevel differential housing.\n\nInstantiation imports zero CAD kernels; all geometry is built lazily when\n:meth:`to_cutter`, :meth:`couple_inner_half`, :meth:`couple_outer_half`,\nor :meth:`couple_solid` is called.\n\nParameters\n----------\nprofile:\n    Manufacturing tolerance profile (e.g. ``\"petg\"``, ``\"fdm_standard\"``,\n    or ``None`` for the active global profile).\niface:\n    Optional explicit :class:`Lego65414InterfaceSpec`. Defaults to the\n    canonical LDraw-derived ``65414`` + ``6589`` specification.",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "iface",
+              "type": "Lego65414InterfaceSpec | None",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".to_cutter()",
+      "capabilities": [
         "cutter"
       ],
       "design": null
