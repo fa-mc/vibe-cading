@@ -106,13 +106,16 @@ def assemble_42124(
     pitch: float = 4.0,
     pretension: float = 0.01,
     profile: ProfileSpec = None,
-    pinion_one_piece: bool = True,
+    pinion_one_piece: bool = False,
+    diff_one_piece: bool = False,
 ) -> list[AssemblyPiece]:
     """Assemble the complete Lego 42124 4-stud RC differential timing belt drive.
 
     Default ``16T : 24T`` @ 4 studs (32.0 mm, stock 42124 spacing) gives a
-    **1.50:1** reduction with a one-piece 16T PETG pinion, a 2-piece 65414-coupled
-    24T PETG diff pulley, and a wide 5.60 mm TPU 95A timing belt.
+    **1.50:1** reduction with robust 2-piece PETG pulleys (full-thickness square
+    flange rims) and a wide 5.60 mm TPU 95A timing belt. Pass
+    ``pinion_one_piece=True`` and/or ``diff_one_piece=True`` for zero-glue
+    one-piece prints.
     """
     pinion = TechnicTimingPulley(
         teeth=int(pinion_teeth),
@@ -126,6 +129,7 @@ def assemble_42124(
         teeth=int(diff_teeth),
         pitch=pitch,
         profile=profile,
+        one_piece=bool(diff_one_piece),
     )
     drive = TechnicBeltDrive.from_pulleys(
         pinion,
@@ -133,7 +137,6 @@ def assemble_42124(
         stud_distance=float(stud_distance),
         pretension=float(pretension),
     )
-    d_a, d_b = drive.positioned_pulley_b_halves()
 
     pieces: list[AssemblyPiece] = []
     if pinion.one_piece:
@@ -145,15 +148,20 @@ def assemble_42124(
         pieces.append((p_bot, f"Pinion_{pinion.teeth}T_BottomHalf_PETG", "steelblue"))
         pieces.append((p_top, f"Pinion_{pinion.teeth}T_TopHalf_PETG", "cornflowerblue"))
 
-    pieces.extend(
-        [
-            (d_a, f"Diff_{diff.teeth}T_PartA_HousingSide_PETG", "darkorange"),
-            (d_b, f"Diff_{diff.teeth}T_PartB_OuterHub_PETG", "goldenrod"),
-            (
-                drive.installed_belt_solid,
-                f"Belt_{drive.layout.belt_teeth}T_5p6mm_TPU95A",
-                "dimgray",
-            ),
-        ]
+    if diff.one_piece:
+        pieces.append(
+            (drive.positioned_pulley_b(), f"Diff_{diff.teeth}T_OnePiece_PETG", "darkorange")
+        )
+    else:
+        d_a, d_b = drive.positioned_pulley_b_halves()
+        pieces.append((d_a, f"Diff_{diff.teeth}T_PartA_HousingSide_PETG", "darkorange"))
+        pieces.append((d_b, f"Diff_{diff.teeth}T_PartB_OuterHub_PETG", "goldenrod"))
+
+    pieces.append(
+        (
+            drive.installed_belt_solid,
+            f"Belt_{drive.layout.belt_teeth}T_5p6mm_TPU95A",
+            "dimgray",
+        )
     )
     return pieces

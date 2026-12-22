@@ -33,7 +33,7 @@ _VALUE_DOC = {
 
 
 class TechnicTimingPulley(TimingPulley):
-    """1-stud Lego Technic timing pulley (one-piece default, optional 2-half split).
+    """1-stud Lego Technic timing pulley (2-half robust default, optional 1-piece).
 
     Thin wrapper around :class:`~vibe_cading.mechanical.belts.TimingPulley`
     adding profile-driven Lego Technic center bores (``"axle"``,
@@ -43,11 +43,11 @@ class TechnicTimingPulley(TimingPulley):
     Parameters
     ----------
     teeth:
-        Number of pulley teeth (at default 4.0 mm pitch: ``>= 11`` axle /
-        ``>= 12`` pin when ``one_piece=True`` or ``mating_pins=False``; with
-        ``one_piece=False`` and ``mating_pins=True``: ``>= 12`` on
-        ``fdm_standard`` / ``>= 13`` on ``petg`` for ``bore="axle"``, and
-        ``>= 13`` for ``pin_free``/``pin_slip``). Default 16.
+        Number of pulley teeth (at default 4.0 mm pitch with ``one_piece=False``
+        and ``mating_pins=True``: ``>= 12`` on ``fdm_standard`` / ``>= 13`` on
+        ``petg`` for ``bore="axle"``, and ``>= 13`` for ``pin_free``/``pin_slip``;
+        with ``one_piece=True`` or ``mating_pins=False``: ``>= 11`` axle /
+        ``>= 12`` pin). Default 16.
     bore:
         Center mounting bore: ``"axle"`` for a Lego Technic cross-axle,
         ``"pin_free"`` for a free-spinning idler, or ``"pin_slip"`` for a
@@ -73,13 +73,15 @@ class TechnicTimingPulley(TimingPulley):
     spec:
         Optional explicit :class:`BeltProfileSpec`.
     one_piece:
-        When ``True`` (default), builds a single monolithic support-free
-        pulley (``Z in [0, total_width]``) with mirror-symmetric ``<= 45 deg``
-        beveled flanges (``flange_radius`` capped to ``tip_radius +
-        min(flange_radial_overhang, flange_height)``, 0.80 mm at default spec)
-        and short upper tooth-valley bridges (~2.7–3.0 mm chord at 4.0 mm
-        pitch). When ``False``, builds one printable symmetric half with crisp
-        90 deg square flanges (print 2x).
+        Choose between the robust two-piece split design and single-piece print
+        convenience. When ``False`` (default), builds one printable symmetric
+        half with full-thickness 0.80 mm crisp 90 deg square flanges (print 2x —
+        more robust rims against belt side-loads and RC impacts). When ``True``,
+        builds a single monolithic support-free pulley (``Z in [0, total_width]``)
+        with zero glue, mirror-symmetric ``<= 45 deg`` beveled flanges
+        (``flange_radius`` capped to ``tip_radius + min(flange_radial_overhang,
+        flange_height)``, 0.80 mm at default spec; thinner rim edge), and short
+        upper tooth-valley bridges (~2.7–3.0 mm chord at 4.0 mm pitch).
     """
 
     _AUTO_PIN_HOLE_MIN_ROOT_R: float = 12.0
@@ -95,7 +97,7 @@ class TechnicTimingPulley(TimingPulley):
         mating_pins: bool = True,
         profile: ProfileSpec = None,
         spec: BeltProfileSpec | None = None,
-        one_piece: bool = True,
+        one_piece: bool = False,
     ) -> None:
         if bore not in _VALID_TECHNIC_BORES:
             raise ValueError(
@@ -246,15 +248,15 @@ class TechnicTimingPulley(TimingPulley):
 
     @classmethod
     def demo(cls, **kwargs) -> list[AssemblyPiece]:
-        """Show default one-piece 16T & 24T Lego Technic pulleys alongside an optional two-piece 16T pair."""
+        """Show default 2-piece 16T & 24T Lego Technic halves alongside an optional 1-piece 16T pulley."""
         profile = kwargs.get("profile")
         p16 = cls(teeth=16, bore="axle", profile=profile)
         p24 = cls(teeth=24, bore="axle", profile=profile)
-        p16_2p = cls(teeth=16, bore="axle", profile=profile, one_piece=False)
-        b16, t16 = p16_2p.assembled_halves()
+        p16_1p = cls(teeth=16, bore="axle", profile=profile, one_piece=True)
+        b16, t16 = p16.assembled_halves()
         return [
-            (p16.solid.translate((-30.0, 0.0, 0.0)), "16T_OnePiece", "steelblue"),
+            (p16_1p.solid.translate((-30.0, 0.0, 0.0)), "16T_OnePiece", "steelblue"),
             (b16, "16T_TwoPiece_Bottom", "steelblue"),
             (t16, "16T_TwoPiece_Top", "cornflowerblue"),
-            (p24.solid.translate((36.0, 0.0, 0.0)), "24T_OnePiece", "darkorange"),
+            (p24.solid.translate((36.0, 0.0, 0.0)), "24T_TwoPiece_Half", "darkorange"),
         ]

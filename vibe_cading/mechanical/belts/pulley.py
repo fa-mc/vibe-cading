@@ -2,16 +2,18 @@
 
 """Generic parametric FDM timing pulley (native build123d).
 
-Defaults to a support-free monolithic one-piece pulley (``one_piece=True``)
-with mirror-symmetric ``<= 45 deg`` beveled outer flanges (flange overhang
-capped to ``min(flange_radial_overhang, flange_height)``) so the pulley prints
-flat on ``Z = 0`` with zero supports and zero glue while keeping the full belt
-channel width unchanged.
+Defaults to a symmetric 2-half design (``one_piece=False``) where each pulley
+prints as TWO identical halves laid flange-down on ``Z = 0`` with zero
+overhangs, zero bridges, full-thickness (0.80 mm) crisp 90 deg square flange
+rims, and optional opposite-diagonal press-fit alignment pins with recessed
+anti-squeeze-out glue pockets — the more robust choice for belt side-loads and
+high-torque/RC drives.
 
-Passing ``one_piece=False`` switches to the symmetric 2-half design (print 2x
-flange-down on ``Z = 0`` and flip the second half 180 deg) with crisp 90 deg
-square flanges and optional opposite-diagonal press-fit alignment pins and
-recessed anti-squeeze-out glue pockets.
+Passing ``one_piece=True`` switches to a support-free monolithic one-piece
+pulley with zero glue/assembly and mirror-symmetric ``<= 45 deg`` beveled outer
+flanges (radial overhang capped to ``min(flange_radial_overhang,
+flange_height)``, trading a thinner beveled rim edge for single-piece print
+convenience).
 """
 
 from __future__ import annotations
@@ -29,20 +31,22 @@ from .spec import BeltProfileSpec, pulley_tooth_profile_2d
 
 
 class TimingPulley:
-    """FDM-printable double-flanged timing pulley (one-piece default, optional 2-half split).
+    """FDM-printable double-flanged timing pulley (2-half robust default, optional 1-piece).
 
-    By default (``one_piece=True``), ``.solid`` is a single monolithic pulley
-    (``Z in [0, total_width]``) with mirror-symmetric ``<= 45 deg`` beveled
-    outer flanges (radial flare capped to ``min(flange_radial_overhang,
-    flange_height)``, i.e. 0.80 mm at default spec) and short upper
-    tooth-valley bridges (~2.7–3.0 mm chord at 4.0 mm pitch) so it prints flat
-    on ``Z = 0`` without supports or glue.
-
-    With ``one_piece=False``, ``.solid`` is ONE printable symmetric half
+    By default (``one_piece=False``), ``.solid`` is ONE printable symmetric half
     (``Z in [0, half_width]``, flange flat on ``Z = 0``, plus optional 1.20 mm
     tapered alignment pins and recessed glue-reservoir pockets on the mid-plane
-    seam face) — print 2x and flip one half 180 deg for crisp 90 deg square
-    flanges.
+    seam face) — print 2x and flip one half 180 deg for full-thickness 0.80 mm
+    crisp 90 deg square flange rims (noticeably tougher against belt side-loads
+    and impacts than beveled rims; recommended for RC / high-torque drives).
+
+    With ``one_piece=True``, ``.solid`` is a single monolithic support-free
+    pulley (``Z in [0, total_width]``) with zero glue/assembly, mirror-symmetric
+    ``<= 45 deg`` beveled outer flanges (radial flare capped to
+    ``min(flange_radial_overhang, flange_height)``, i.e. 0.80 mm at default
+    spec), and short upper tooth-valley bridges (~2.7–3.0 mm chord at 4.0 mm
+    pitch) — faster and more convenient for light-to-moderate loads, at the cost
+    of a thinner beveled outer rim edge.
 
     Geometry is built lazily on first access to ``.solid`` so instantiation
     imports zero CAD kernels.
@@ -79,16 +83,17 @@ class TimingPulley:
         Optional explicit :class:`BeltProfileSpec`. When provided, overrides
         ``pitch``, ``total_width``, and ``belt_backing_thickness``.
     one_piece:
-        When ``True`` (default), builds a single monolithic pulley
-        (``Z in [0, total_width]``) with mirror-symmetric ``<= 45 deg`` beveled
-        outer flanges (``flange_radius`` capped to ``tip_radius +
-        min(flange_radial_overhang, flange_height)``, 0.80 mm at default spec;
-        ``spec.pulley_flange_radius(teeth)`` still reports the uncapped 2-piece
-        value while ``belt_for_pulleys()`` uses ``pulley.flange_radius``) and
-        short upper tooth-valley bridges (~2.7–3.0 mm chord at 4.0 mm pitch;
-        recommended for compact pitches <= 5 mm on calibrated FDM printers).
-        When ``False``, builds one printable symmetric half
-        (``Z in [0, half_width]``) with crisp 90 deg square flanges (print 2x).
+        Choose between the robust two-piece split design and single-piece print
+        convenience. When ``False`` (default), builds one printable symmetric
+        half (``Z in [0, half_width]``) with crisp full-thickness 90 deg square
+        flanges (print 2x — stronger flange rims for high-torque/RC drives).
+        When ``True``, builds a single monolithic support-free pulley
+        (``Z in [0, total_width]``) with zero glue and mirror-symmetric
+        ``<= 45 deg`` beveled flanges (``flange_radius`` capped to
+        ``tip_radius + min(flange_radial_overhang, flange_height)``, 0.80 mm at
+        default spec; thinner rim edge; short ~2.7–3.0 mm upper tooth-valley
+        bridges at 4.0 mm pitch, recommended for compact pitches <= 5 mm on
+        calibrated FDM printers).
     """
 
     # Overlap inside flange so OCCT boolean union has zero coincident faces
@@ -110,7 +115,7 @@ class TimingPulley:
         mating_pins: bool = True,
         profile: ProfileSpec = None,
         spec: BeltProfileSpec | None = None,
-        one_piece: bool = True,
+        one_piece: bool = False,
     ) -> None:
         self.teeth = int(teeth)
         if self.teeth < 8:
@@ -485,15 +490,15 @@ class TimingPulley:
 
     @classmethod
     def demo(cls, **kwargs) -> list[AssemblyPiece]:
-        """Show default one-piece 16T & 24T pulleys alongside an optional two-piece 16T pair."""
+        """Show default 2-piece 16T & 24T halves alongside an optional 1-piece 16T pulley."""
         profile = kwargs.get("profile")
         p16 = cls(teeth=16, bore=5.0, profile=profile)
         p24 = cls(teeth=24, bore=5.0, profile=profile)
-        p16_2p = cls(teeth=16, bore=5.0, profile=profile, one_piece=False)
-        b16, t16 = p16_2p.assembled_halves()
+        p16_1p = cls(teeth=16, bore=5.0, profile=profile, one_piece=True)
+        b16, t16 = p16.assembled_halves()
         return [
-            (p16.solid.translate((-30.0, 0.0, 0.0)), "16T_OnePiece", "steelblue"),
+            (p16_1p.solid.translate((-30.0, 0.0, 0.0)), "16T_OnePiece", "steelblue"),
             (b16, "16T_TwoPiece_Bottom", "steelblue"),
             (t16, "16T_TwoPiece_Top", "cornflowerblue"),
-            (p24.solid.translate((36.0, 0.0, 0.0)), "24T_OnePiece", "darkorange"),
+            (p24.solid.translate((36.0, 0.0, 0.0)), "24T_TwoPiece_Half", "darkorange"),
         ]

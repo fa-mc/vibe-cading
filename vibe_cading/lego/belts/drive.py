@@ -50,9 +50,14 @@ class TechnicBeltDrive(TimingBeltDrive):
         mating_pins: bool = True,
         profile: ProfileSpec = None,
         spec: BeltProfileSpec | None = None,
-        one_piece: bool = True,
+        one_piece: bool = False,
     ) -> TechnicBeltDrive:
-        """Create a matched two-pulley Lego Technic drive spaced by ``stud_distance`` studs."""
+        """Create a matched two-pulley Lego Technic drive spaced by ``stud_distance`` studs.
+
+        Defaults to ``one_piece=False`` (two-half pulleys with robust full-thickness
+        square flange rims); pass ``one_piece=True`` for single-piece beveled-flange
+        pulleys with zero glue/assembly.
+        """
         resolved_spec = (
             spec
             if spec is not None

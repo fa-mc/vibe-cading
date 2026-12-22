@@ -3,8 +3,8 @@
 """Assembled 1-stud Lego Technic timed belt drive.
 
 Thin assembly entry point delegating to :class:`vibe_cading.lego.belts.TechnicBeltDrive`.
-Defaults to support-free one-piece pulleys (``one_piece=True``); pass
-``one_piece=False`` for the two-half split pulleys. Use with
+Defaults to robust two-half pulleys (``one_piece=False``); pass
+``one_piece=True`` for support-free one-piece pulleys. Use with
 ``render_3d.py --assembly parts.technic_belt_drive.assembly`` or
 ``render_png.py --assembly parts.technic_belt_drive.assembly --sheet``.
 """
@@ -23,7 +23,7 @@ def assemble(
     pitch: float = 4.0,
     pretension: float = 0.01,
     profile: ProfileSpec = None,
-    one_piece: bool = True,
+    one_piece: bool = False,
 ) -> list[AssemblyPiece]:
     """Build the assembled Technic timing belt drive for preview."""
     drive = TechnicBeltDrive.create(

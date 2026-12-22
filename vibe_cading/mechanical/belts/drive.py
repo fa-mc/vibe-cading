@@ -48,9 +48,14 @@ class TimingBeltDrive:
         mating_pins: bool = True,
         profile: ProfileSpec = None,
         spec: BeltProfileSpec | None = None,
-        one_piece: bool = True,
+        one_piece: bool = False,
     ) -> TimingBeltDrive:
-        """Create a matched two-pulley drive from tooth counts and center distance (mm)."""
+        """Create a matched two-pulley drive from tooth counts and center distance (mm).
+
+        Defaults to ``one_piece=False`` (two-half pulleys with robust full-thickness
+        square flange rims); pass ``one_piece=True`` for single-piece beveled-flange
+        pulleys with zero glue/assembly.
+        """
         resolved_spec = (
             spec
             if spec is not None
