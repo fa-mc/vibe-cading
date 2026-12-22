@@ -6,8 +6,9 @@
 #
 # Inside the container the usual commands work directly:
 #   python3 vibe_cading/tools/export.py --list
-#   python3 vibe_cading/tools/render_png.py <module.path.ClassName> --sheet
 #   python3 vibe_cading/tools/render_3d.py <module.path.ClassName>
+#   # Optional VTK shaded PNGs require the `--target cadquery` Docker stage:
+#   # python3 vibe_cading/tools/render_png.py <module.path.ClassName> --sheet
 
 # Knobs, all optional. Compose reads them from `docker/.env` (NOT the repo-root
 # .env, which is this project's PRINT_PROFILE / GH_TOKEN file — a different file

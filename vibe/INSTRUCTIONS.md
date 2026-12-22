@@ -28,7 +28,7 @@ Canonical, provider-neutral instruction set for AI coding agents working in `vib
   - Avoid multi-line inline code in shell (`python3 -c` / `bash -c` script bodies) — write a `tmp/` script instead.
   - Edit tracked files with native editing tools (never bash `cat >` / `sed -i`). Never delete/modify `.env` or user config under `local/` unless asked.
   - Kill processes by exact PID or port (`fuser -k <port>/tcp`), never broad wildcards (`pkill python`).
-  - Reuse `vibe_cading/geometry/`, `vibe_cading/tools/`, and `vibe_cading/cq_utils.py` instead of duplicating helpers.
+  - Reuse `vibe_cading/geometry/`, `vibe_cading/tools/`, and `vibe_cading/_b123d_utils.py` instead of duplicating helpers.
 
 ---
 
@@ -67,7 +67,7 @@ Overview: [docs/agentic-workflow.md](../docs/agentic-workflow.md).
 
 ## 5. Project Conventions (Vibe-Cading)
 
-- **Stack & Units:** Backend-agnostic OCCT engine behind `vibe_cading.geometry.Solid`. Prefer **`build123d`** for new models (CadQuery is planned for deprecation). Use system `python3` directly (no virtualenv creation). All units are **mm** (never scale exports); Lego Technic aligns to the **8 mm grid** (`vibe_cading/lego/constants.py`).
+- **Stack & Units:** Backend-agnostic OCCT engine behind `vibe_cading.geometry.Solid`, with native **`build123d`** as the default CAD backend (zero CadQuery required; import lazily via `vibe_cading._b123d_utils.require_build123d`). Use system `python3` directly (no virtualenv creation). All units are **mm** (never scale exports); Lego Technic aligns to the **8 mm grid** (`vibe_cading/lego/constants.py`).
 - **Component API & Tolerances:** Public geometry returns `vibe_cading.geometry.Solid` (never raw backend shapes); contracts live in `vibe_cading/protocols.py` (`.solid -> Solid`, `.to_cutter(profile: ProfileSpec = None) -> Solid`, joints `.male(overlap) -> Solid`, no `.female()`). Derive dimensions from parameters/constants, anchor `(0, 0, 0)` cleanly, resolve clearances via `vibe_cading.print_settings.resolve_profile(profile)` (never magic floats), and assert `result.solid_count == 1` on monolithic parts. Prefer 2D sketch extrusions over deep 3D boolean chains, and extend cutters into waste/void only. Evaluate shared abstractions on both internal callers and external OSS contributors (prefer repairing contracts over removing seams).
 - **Backend Isolation & CI Guards:** Keep `design/`, `geometry/`, `protocols.py`, `print_settings.py`, `tools/`, `mcp/`, and package `__init__.py` (PEP 562 lazy re-exports) free of `cadquery`/`build123d` — and `design/`, `geometry/glb.py`, `print_settings.py`, `lego/constants.py`, and `mechanical/screws/constants.py` free of `OCP`/`trimesh`/`manifold3d` (`check_backend_isolation.py`). Never add `ocp_vscode` imports or `if __name__ == "__main__":` blocks under `vibe_cading/` (excl. `vibe_cading/tools/`) or `parts/` (CI-enforced).
 - **On-Demand Previews & Exports:** Visual renders (`render_png.py`, `render_3d.py`, `preview.py`) are **on-demand**, not required after every geometry change (see [viewer-and-demos.md](references/viewer-and-demos.md)). Model exports default to the active profile (`PRINT_PROFILE` → `.env` → `fdm_standard`) and state the profile used in the summary; stop only if the user names an unrecognized profile. Never add `[presets.<id>]` entries to root [build.toml](../build.toml) without approval (personal presets go in git-ignored `local/presets.toml`).

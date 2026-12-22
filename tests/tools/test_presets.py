@@ -39,6 +39,7 @@ model = "vibe_cading.lego.technic_beam.LegoTechnicBeam"
 description = "My custom beam"
 tags = ["lego", "mine"]
 format = "stl"
+backend = "cadquery"
 [presets.beam.params]
 length_in_studs = 7
 profile = "bambu_p1s__petg"
@@ -57,10 +58,12 @@ tags = ["enclosure"]
     assert set(merged) == {"beam", "esc", "clip"}
     assert merged["beam"]["source"] == "local"
     assert merged["beam"]["format"] == "stl"
+    assert merged["beam"]["backend"] == "cadquery"
     assert merged["beam"]["params"]["length_in_studs"] == 7
     assert merged["beam"]["profile"] is None
     assert merged["beam"]["pinned_profile"] == "bambu_p1s__petg"
     assert merged["esc"]["source"] == "public"
+    assert merged["esc"]["backend"] == "build123d"
     assert merged["esc"]["profile"] is None
     assert merged["esc"]["pinned_profile"] == "petg"
     assert merged["clip"]["backend"] == "build123d"
@@ -75,7 +78,10 @@ tags = ["enclosure"]
     assert [e["id"] for e in local_only] == ["beam", "clip"]
 
     bd_only = presets.list_presets(backend="build123d", public_path=pub, user_path=usr)
-    assert [e["id"] for e in bd_only] == ["clip"]
+    assert [e["id"] for e in bd_only] == ["clip", "esc"]
+
+    cq_only = presets.list_presets(backend="cadquery", public_path=pub, user_path=usr)
+    assert [e["id"] for e in cq_only] == ["beam"]
 
     tag_hit = presets.list_presets(tag="MINE", public_path=pub, user_path=usr)
     assert [e["id"] for e in tag_hit] == ["beam"]

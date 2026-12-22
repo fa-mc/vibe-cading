@@ -233,7 +233,8 @@ def test_cli_out_file_path_with_format_both_writes_siblings(tmp_path):
 
 def test_preview_and_render_png_demo_html_glb_and_mutual_exclusion(tmp_path, monkeypatch):
     """preview.py supports --demo/--format html|glb/--export; --demo --assembly errors cleanly."""
-    pytest.importorskip("cadquery")
+    pytest.importorskip("build123d")
+    import importlib.util
 
     from vibe_cading.tools import preview, render_png
 
@@ -286,19 +287,20 @@ def test_preview_and_render_png_demo_html_glb_and_mutual_exclusion(tmp_path, mon
     preview.main()
     assert (prev_out / "MetricMachineScrew.glb").is_file()
 
-    # render_png.py --demo --sheet
-    png_out = tmp_path / "png_demo"
-    rc = render_png.main([
-        "vibe_cading.mechanical.screws.metric.MetricMachineScrew",
-        "--demo",
-        "--sheet",
-        "--out",
-        str(png_out),
-        "--size",
-        "160",
-    ])
-    assert rc == 0
-    assert (png_out / "MetricMachineScrew_sheet.png").is_file()
+    # render_png.py --demo --sheet (requires VTK)
+    if importlib.util.find_spec("vtk") is not None:
+        png_out = tmp_path / "png_demo"
+        rc = render_png.main([
+            "vibe_cading.mechanical.screws.metric.MetricMachineScrew",
+            "--demo",
+            "--sheet",
+            "--out",
+            str(png_out),
+            "--size",
+            "160",
+        ])
+        assert rc == 0
+        assert (png_out / "MetricMachineScrew_sheet.png").is_file()
 
 
 def test_compound_step_export_preserves_touching_bodies(tmp_path):
@@ -316,7 +318,7 @@ def test_compound_step_export_preserves_touching_bodies(tmp_path):
 
 def test_cli_multi_target_demo_and_assembly_exports(tmp_path):
     """CLI handles multi-target, --demo, --assembly, and --export STEP compounds."""
-    pytest.importorskip("cadquery")
+    pytest.importorskip("build123d")
 
     from vibe_cading.lego_adapters.servos.sg90.servo_mount import (
         ServoMountBase,

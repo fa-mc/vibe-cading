@@ -1,6 +1,6 @@
 # Contributing to vibe-cading
 
-Welcome! `vibe-cading` is an open-source Python Code-CAD engine and engineering-skills toolkit **built for AI agents**, with a backend-agnostic public geometry boundary (`vibe_cading.geometry.Solid` over OpenCASCADE). Most existing library models are backed by [CadQuery](https://github.com/CadQuery/cadquery) — which **we plan to deprecate in favor of [`build123d`](https://github.com/gumyr/build123d)** — so **new models should target `build123d`** whenever practical.
+Welcome! `vibe-cading` is an open-source Python Code-CAD engine and engineering-skills toolkit **built for AI agents**, with a backend-agnostic public geometry boundary (`vibe_cading.geometry.Solid` over OpenCASCADE) powered natively by [`build123d`](https://github.com/gumyr/build123d).
 
 The primary goal is a robust, generic Code-CAD toolkit for mechanical design (fasteners, joints, enclosures), with practical examples showing how to interface domain-specific ecosystems like **RC (radio-controlled) components** and **Lego Technic**.
 
@@ -29,7 +29,7 @@ For non-trivial geometry changes, please open an issue first describing the use 
 
 ## 🛠️ 3. Dev Setup
 
-The repo ships a multi-stage Docker environment ([`docker/Dockerfile`](docker/Dockerfile) + [`docker/compose.yaml`](docker/compose.yaml)) with Python 3.11 + `gh` — defaulting to a dual-backend transition stage (`cadquery==2.8.0` + co-installed `build123d==0.12.0` preserving `cadquery-ocp`/VTK during Waves 1–5 so unmigrated CadQuery models calling migrated `build123d` helpers work out of the box), plus a zero-CadQuery `build123d` stage (`docker build --target build123d -f docker/Dockerfile -t vibe-cading:build123d .`). You can also develop directly against a local Python 3.11+ environment with `build123d` or dual-backend co-install (see [README.md > Quick start](README.md#quick-start)).
+The repo ships a multi-stage Docker environment ([`docker/Dockerfile`](docker/Dockerfile) + [`docker/compose.yaml`](docker/compose.yaml)) with Python 3.11 + `gh` — defaulting to the zero-CadQuery `build123d` stage (`build123d==0.12.0`), plus an opt-in `cadquery` stage (`docker build --target cadquery -f docker/Dockerfile -t vibe-cading:cadquery .`) when you also need VTK PNG rendering (`render_png.py`) or legacy CadQuery interop. You can also develop directly against a local Python 3.11+ environment (see [README.md > Quick start](README.md#quick-start)).
 
 **Clone and start the container:**
 
@@ -75,7 +75,7 @@ We hold the codebase to a high standard of structural quality and mathematical r
 - **Fundamental Geometry over Hacky Patches:** No arbitrary translations, clipping boxes, or brute-force boolean intersections to "make it look right" for one parameter set. Anchor geometry to logical origins (e.g. center a gear on `(0, 0, 0)`) and scale cleanly via parameters.
 - **No Magic Numbers:** Derive dimensions from fundamental parameters (`self.length = holes * 8.0`) or import from centralized constants ([`vibe_cading.lego.constants`](vibe_cading/lego/constants.py)).
 - **The 8 mm Technic Standard:** All Lego-compatible models align with the 8 mm stud grid. Use standard values for Technic pin holes (4.8 mm), axles (4.78 mm solid / 4.80 mm hole tip-to-tip), and beam thickness (7.8 mm). See [docs/lego-technic.md](docs/lego-technic.md).
-- **Generic Tooling:** Shared CadQuery-backend internal helpers (fillets, rounded boxes, sweeps) live in [`vibe_cading/cq_utils.py`](vibe_cading/cq_utils.py) while backend-neutral public geometry lives in [`vibe_cading/geometry/`](vibe_cading/geometry/) — avoid copy-pasting across models.
+- **Generic Tooling:** Shared internal `build123d` helpers (`require_build123d`, `rounded_box_b123d`, `axle_cross_section_b123d`, `engraved_labels_b123d`) live in [`vibe_cading/_b123d_utils.py`](vibe_cading/_b123d_utils.py) while backend-neutral public geometry lives in [`vibe_cading/geometry/`](vibe_cading/geometry/) — avoid copy-pasting across models.
 - **Tolerances via Profiles, Not Magic Floats:** Never hardcode a clearance like `+ 0.2` in a boolean cut. Accept `profile: ProfileSpec = None` and resolve it with `vibe_cading.print_settings.resolve_profile(profile)`. See [docs/print-tolerances.md](docs/print-tolerances.md).
 - **All units in millimeters (mm).**
 
@@ -164,7 +164,7 @@ If the engine-api gate fails, run `python3 vibe_cading/tools/gen_engine_api.py` 
 1. **Pick the right home:**
    - **Reusable, project-agnostic library classes** (screws, gears, joints, Lego primitives, Lego adapters, RC building blocks) live under [`vibe_cading/`](vibe_cading/) in an appropriate subpackage.
    - **Project- or vehicle-specific parts** (an ESC mount tied to one chassis) live under [`parts/<vehicle_or_project>/`](parts/).
-2. **Define a class** (preferring `build123d` for new models as CadQuery moves toward deprecation) with a `.solid` property returning a [`vibe_cading.geometry.Solid`](vibe_cading/geometry/solid.py) (wrapping native backend geometry via `Solid.from_native(...)` at the return boundary), and `.to_cutter(profile: ProfileSpec = None) -> Solid` if it is a cutter producer. Optionally attach a declarative `DESIGN: DesignSpec` ([`vibe_cading/design/`](vibe_cading/design/)) for UI/Platform schema discovery. Use strict type hints on public parameters and add a top-level docstring stating what `(0, 0, 0)` represents.
+2. **Define a class** (in `build123d` via lazy `require_build123d` from `vibe_cading._b123d_utils`) with a `.solid` property returning a [`vibe_cading.geometry.Solid`](vibe_cading/geometry/solid.py) (wrapping native backend geometry via `Solid.from_native(...)` at the return boundary), and `.to_cutter(profile: ProfileSpec = None) -> Solid` if it is a cutter producer. Optionally attach a declarative `DESIGN: DesignSpec` ([`vibe_cading/design/`](vibe_cading/design/)) for UI/Platform schema discovery. Use strict type hints on public parameters and add a top-level docstring stating what `(0, 0, 0)` represents.
 3. **Add the `# SPDX-License-Identifier: Apache-2.0` header** to your new file.
 4. **Validate:** `dfam_check.py`, `render_png.py --sheet` / `render_3d.py`, `section_slicer.py` (if internal features), and profile-driven tolerances.
 5. **Regenerate vibe_cading/engine_api.json:** `python3 vibe_cading/tools/gen_engine_api.py` — commit the diff alongside your class.
@@ -206,7 +206,7 @@ The validator hard-fails on `schema_version` mismatch so the bump is forced to b
 The full release-number policy and cut-a-release workflow live in [docs/releasing.md](docs/releasing.md). In short:
 
 - The package follows **SemVer**. `pyproject.toml` `[project].version` is the single source of truth, re-exported as `vibe_cading.__version__`. While pre-1.0, a **minor** bump signals a breaking public-surface change and a **patch** bump an additive/backward-compatible one.
-- **Bump the version in the same PR** that changes the public surface (model class signatures, `geometry/`, `design/`, `protocols.py`, `cq_utils`, `print_settings`, nominal `constants.py`, `tools/` CLIs, `engine_api.json`, the top-level re-export set). An absent-or-wrong bump is a blocking review finding — same discipline as `schema_version` above.
+- **Bump the version in the same PR** that changes the public surface (model class signatures, `geometry/`, `design/`, `protocols.py`, `print_settings`, nominal `constants.py`, `tools/` CLIs, `engine_api.json`, the top-level re-export set). An absent-or-wrong bump is a blocking review finding — same discipline as `schema_version` above.
 - `vibe_cading.__commit__` (40-char git SHA, injected by `hatch_build.py`) is **build provenance**, distinct from the version — never hand-edited.
 - Releases are cut by tagging `vX.Y.Z` on `main`; PyPI publication stays gated (see [docs/releasing.md](docs/releasing.md)).
 

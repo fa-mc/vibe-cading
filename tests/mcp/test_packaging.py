@@ -31,9 +31,10 @@ def test_mcp_extra_declared_and_pinned():
 def test_mcp_not_in_mandatory_dependencies():
     cfg = _load()
     deps = cfg["project"]["dependencies"]
-    # mandatory deps are untouched — exactly cadquery, no mcp / ASGI stack.
-    assert deps == ["cadquery"]
+    # Mandatory deps default to native build123d only — zero cadquery, zero mcp / ASGI stack.
+    assert deps == ["build123d>=0.12,<1.0"]
     joined = " ".join(deps).lower()
+    assert "cadquery" not in joined
     assert "mcp" not in joined
     for leaked in ("starlette", "uvicorn", "sse-starlette", "pydantic"):
         assert leaked not in joined
