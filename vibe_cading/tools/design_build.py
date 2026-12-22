@@ -36,7 +36,7 @@ from typing import Any
 
 MANIFEST_VERSION: str = "1.0"
 COORDINATE_FRAME: str = "cad_z_up_mm"
-SUPPORTED_FORMATS: frozenset[str] = frozenset({"stl", "glb", "step"})
+SUPPORTED_FORMATS: frozenset[str] = frozenset({"stl", "glb", "step", "3mf"})
 
 _UNSET = object()
 
@@ -423,6 +423,7 @@ def _base_manifest(
     assets_sha256: str | None = None,
     kernel_versions: dict[str, str] | None = None,
     geometry_block: dict[str, Any] | None = None,
+    manufacturing_intent: dict[str, Any] | None = None,
     artifacts: dict[str, dict[str, Any]] | None = None,
     errors: list[dict[str, Any]] | None = None,
     status: str = "error",
@@ -444,6 +445,7 @@ def _base_manifest(
             "kernel_versions": kernel_versions if kernel_versions is not None else {},
         },
         "geometry": geometry_block,
+        "manufacturing_intent": manufacturing_intent,
         "parts": None,
         "artifacts": artifacts if artifacts is not None else {},
         "errors": errors if errors is not None else [],
@@ -463,6 +465,7 @@ def _emit_error_and_exit(
     assets_sha256: str | None = None,
     kernel_versions: dict[str, str] | None = None,
     geometry_block: dict[str, Any] | None = None,
+    manufacturing_intent: dict[str, Any] | None = None,
     artifacts: dict[str, dict[str, Any]] | None = None,
 ) -> int:
     if out_dir is not None:
@@ -476,6 +479,7 @@ def _emit_error_and_exit(
             assets_sha256=assets_sha256,
             kernel_versions=kernel_versions,
             geometry_block=geometry_block,
+            manufacturing_intent=manufacturing_intent,
             artifacts=artifacts,
             errors=errors,
             status="error",
@@ -589,7 +593,17 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--formats",
         default="stl,glb",
-        help="Comma-separated output formats (supported: stl, glb, step; default: stl,glb).",
+        help="Comma-separated output formats (supported: stl, glb, step, 3mf; default: stl,glb).",
+    )
+    parser.add_argument(
+        "--embed-step",
+        action="store_true",
+        help="With '3mf' in --formats, also bundle Metadata/source.step inside the 3MF archive.",
+    )
+    parser.add_argument(
+        "--intent-sidecar",
+        action="store_true",
+        help="Write a sibling <slug>.intent.json sidecar artifact alongside the outputs.",
     )
     parser.add_argument(
         "--out",
@@ -802,6 +816,22 @@ def _run_with_args(args: argparse.Namespace) -> int:
                     "FORMAT_UNSUPPORTED",
                     f"Unsupported B-Rep output format(s): {', '.join(unsupported)} "
                     f"(supported: {', '.join(sorted(SUPPORTED_FORMATS))})",
+                )
+            ],
+            out_dir=out_dir,
+            engine_version=engine_version,
+            engine_commit_sha=engine_commit_sha,
+            design_block=design_block,
+            assets_sha256=assets_sha256,
+            kernel_versions=_collect_kernel_versions(),
+        )
+
+    if args.embed_step and "3mf" not in formats:
+        return _emit_error_and_exit(
+            [
+                _make_error(
+                    "FORMAT_UNSUPPORTED",
+                    "--embed-step requires '3mf' in --formats",
                 )
             ],
             out_dir=out_dir,
@@ -1285,12 +1315,67 @@ def _run_with_args(args: argparse.Namespace) -> int:
         ),
     }
 
-    # 15. Write requested format artifacts (preserving diagnostic outputs even if non-watertight).
+    # 15. Synthesize ManufacturingIntent and write requested format artifacts
+    # (preserving diagnostic outputs even if non-watertight).
+    from vibe_cading.design.intent import synthesize_intent, write_intent_sidecar
+    from vibe_cading.design.protocol import get_manufacturing_intent
+    from vibe_cading.geometry.threemf import pack_3mf_bytes
+
     out_dir.mkdir(parents=True, exist_ok=True)
     slug = str(design_block["slug"])
     display_name = str(design_block["name"])
+
+    try:
+        declared_intent = get_manufacturing_intent(instance)
+    except Exception as exc:
+        return _emit_error_and_exit(
+            [
+                _make_error(
+                    "INVALID_DESIGN",
+                    f"Failed to read manufacturing intent from {args.design!r}: {exc}",
+                    detail=traceback.format_exc(),
+                )
+            ],
+            out_dir=out_dir,
+            engine_version=engine_version,
+            engine_commit_sha=engine_commit_sha,
+            design_block=design_block,
+            profile_block=profile_block,
+            params_sha256=params_canonical_sha256,
+            profile_sha256=profile_sha256,
+            assets_sha256=assets_sha256,
+            kernel_versions=kernel_versions,
+            geometry_block=geometry_block,
+        )
+
+    primary_src_fmt = (
+        "3mf"
+        if "3mf" in formats
+        else ("step" if "step" in formats else ("stl" if "stl" in formats else "other"))
+    )
+    intent_obj = synthesize_intent(
+        declared=declared_intent,
+        part_name=slug,
+        title=display_name,
+        summary=spec.meta.summary if spec is not None else "",
+        bbox_mm=(
+            (bbox.xmin, bbox.ymin, bbox.zmin),
+            (bbox.xmax, bbox.ymax, bbox.zmax),
+        ),
+        body_count=max(1, solid_count),
+        source_format=primary_src_fmt,  # type: ignore[arg-type]
+        profile_name=profile_block.get("name") if profile_block else None,
+        profile_applied=profile_applied,
+        profile_grades=profile_block.get("grades") if (profile_block and profile_applied) else None,
+        generator_version=engine_version,
+        model_fqn=args.design,
+        params_sha256=params_canonical_sha256,
+    )
+    intent_dict = intent_obj.to_dict()
+
     artifacts: dict[str, dict[str, Any]] = {}
     errors: list[dict[str, Any]] = []
+    cached_step_bytes: bytes | None = None
 
     for fmt in formats:
         rel_name = f"{slug}.{fmt}"
@@ -1300,8 +1385,13 @@ def _run_with_args(args: argparse.Namespace) -> int:
                 solid.export_stl(dest)
                 size, digest = _sha256_file(dest)
             elif fmt == "step":
-                solid.export_step(dest)
-                size, digest = _sha256_file(dest)
+                if cached_step_bytes is not None:
+                    dest.write_bytes(cached_step_bytes)
+                else:
+                    solid.export_step(dest, intent=intent_obj)
+                    cached_step_bytes = dest.read_bytes()
+                size = len(cached_step_bytes)
+                digest = _sha256_bytes(cached_step_bytes)
             elif fmt == "glb":
                 glb_bytes, _meta = pack_glb_bytes(
                     [
@@ -1317,6 +1407,35 @@ def _run_with_args(args: argparse.Namespace) -> int:
                 dest.write_bytes(glb_bytes)
                 size = len(glb_bytes)
                 digest = _sha256_bytes(glb_bytes)
+            elif fmt == "3mf":
+                step_companion: bytes | None = None
+                if args.embed_step:
+                    if cached_step_bytes is not None:
+                        step_companion = cached_step_bytes
+                    else:
+                        import tempfile
+
+                        with tempfile.TemporaryDirectory() as tmp_step_dir:
+                            tmp_step_path = Path(tmp_step_dir) / f"{slug}.step"
+                            solid.export_step(tmp_step_path, intent=intent_obj)
+                            step_companion = tmp_step_path.read_bytes()
+                            cached_step_bytes = step_companion
+                threemf_bytes, _meta = pack_3mf_bytes(
+                    [
+                        (
+                            vertices,
+                            triangles,
+                            display_name,
+                            resolve_color("royalblue"),
+                            bbox,
+                        )
+                    ],
+                    intent=intent_obj,
+                    source_step_bytes=step_companion,
+                )
+                dest.write_bytes(threemf_bytes)
+                size = len(threemf_bytes)
+                digest = _sha256_bytes(threemf_bytes)
             else:  # pragma: no cover - guarded upfront
                 errors.append(
                     _make_error("FORMAT_UNSUPPORTED", f"Unsupported format: {fmt}")
@@ -1335,6 +1454,17 @@ def _run_with_args(args: argparse.Namespace) -> int:
                     detail=traceback.format_exc(),
                 )
             )
+
+    if args.intent_sidecar:
+        sidecar_rel = f"{slug}.intent.json"
+        sidecar_dest = out_dir / sidecar_rel
+        write_intent_sidecar(sidecar_dest, intent_obj)
+        s_size, s_digest = _sha256_file(sidecar_dest)
+        artifacts["intent"] = {
+            "path": sidecar_rel,
+            "bytes": s_size,
+            "sha256": s_digest,
+        }
 
     # 16. Enforce watertightness gate (reject both False and None / 0-shell outputs).
     if is_watertight is not True:
@@ -1364,6 +1494,7 @@ def _run_with_args(args: argparse.Namespace) -> int:
             assets_sha256=assets_sha256,
             kernel_versions=kernel_versions,
             geometry_block=geometry_block,
+            manufacturing_intent=intent_dict,
             artifacts=artifacts,
         )
 
@@ -1377,6 +1508,7 @@ def _run_with_args(args: argparse.Namespace) -> int:
         assets_sha256=assets_sha256,
         kernel_versions=kernel_versions,
         geometry_block=geometry_block,
+        manufacturing_intent=intent_dict,
         artifacts=artifacts,
         errors=[],
         status="ok",

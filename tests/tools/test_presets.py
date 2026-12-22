@@ -47,6 +47,7 @@ profile = "bambu_p1s__petg"
 [presets.clip]
 model = "vibe_cading.mechanical.enclosures.cable_clip.CableClip"
 backend = "build123d"
+format = "3mf"
 profile = "bambu_p1s__tpu72d"
 tags = ["enclosure"]
 """.lstrip(),
