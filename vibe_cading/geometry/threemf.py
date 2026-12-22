@@ -43,6 +43,14 @@ _WELD_QUANT_DP: int = 6
 
 
 def _xml_escape(text: str) -> str:
+    for ch in text:
+        code = ord(ch)
+        if (code < 0x20 and ch not in ("\t", "\n", "\r")) or code == 0x7F or (
+            0xD800 <= code <= 0xDFFF
+        ) or code in (0xFFFE, 0xFFFF):
+            raise ValueError(
+                f"XML 1.0 forbids control/non-character U+{code:04X} in {text!r}"
+            )
     return (
         text.replace("&", "&amp;")
         .replace("<", "&lt;")
@@ -130,6 +138,9 @@ def _weld_and_filter_mesh(
         raise ValueError("Mesh has no vertices or triangles")
 
     n_verts = len(vertices)
+    for v in vertices:
+        if len(v) != 3 or not all(math.isfinite(float(c)) for c in v):
+            raise ValueError("Mesh contains non-finite vertex coordinate(s)")
     welded_index: dict[tuple[float, float, float], int] = {}
     out_verts: list[tuple[float, float, float]] = []
     out_tris: list[tuple[int, int, int]] = []
@@ -342,8 +353,8 @@ def pack_3mf_bytes(
         resolved_title = processed[0][1]
     meta_entries["Title"] = str(resolved_title)
     if metadata:
-        for k, v in metadata.items():
-            meta_entries[str(k)] = str(v)
+        for k in sorted(metadata.keys(), key=str):
+            meta_entries[str(k)] = str(metadata[k])
 
     for k, v in meta_entries.items():
         model_lines.append(
@@ -486,6 +497,20 @@ def read_3mf_source_step(source: Path | str | bytes) -> bytes | None:
         return zf.read(THREEMF_SOURCE_STEP_PATH)
 
 
+def _resolve_3mf_model_path(zf: zipfile.ZipFile, entries: Sequence[str]) -> str:
+    """Resolve the primary 3D model entry via ``_rels/.rels`` (OPC standard)."""
+    if "_rels/.rels" in entries:
+        rels_root = ET.fromstring(zf.read("_rels/.rels"))
+        for rel in rels_root.findall(f"{{{_NS_RELS}}}Relationship"):
+            if rel.attrib.get("Type") == _REL_TYPE_3DMODEL:
+                target = rel.attrib.get("Target", "").lstrip("/")
+                if target in entries:
+                    return target
+    if "3D/3dmodel.model" in entries:
+        return "3D/3dmodel.model"
+    raise ValueError("Invalid 3MF archive: missing primary 3D model part")
+
+
 def inspect_3mf(source: Path | str | bytes) -> dict[str, Any]:
     """Inspect structure, objects, mesh counts, and embedded metadata in a 3MF archive."""
     if isinstance(source, (bytes, bytearray)):
@@ -494,9 +519,8 @@ def inspect_3mf(source: Path | str | bytes) -> dict[str, Any]:
         zf_ctx = zipfile.ZipFile(Path(source), "r")
     with zf_ctx as zf:
         entries = list(zf.namelist())
-        if "3D/3dmodel.model" not in entries:
-            raise ValueError("Invalid 3MF archive: missing '3D/3dmodel.model'")
-        model_xml = zf.read("3D/3dmodel.model")
+        model_path = _resolve_3mf_model_path(zf, entries)
+        model_xml = zf.read(model_path)
 
     root = ET.fromstring(model_xml)
     ns = {"m": _NS_CORE}

@@ -923,7 +923,6 @@ class MaterialIntent:
             raise IntentValidationError(
                 f"{field}.excluded must be a list", field=f"{field}.excluded"
             )
-        gates_raw = obj.get("printer_gates")
         return cls(
             recommended=tuple(
                 MaterialRecommendation.from_dict(r, field=f"{field}.recommended[{i}]")
@@ -934,8 +933,10 @@ class MaterialIntent:
                 for i, e in enumerate(exc_raw)
             ),
             printer_gates=(
-                PrinterGates.from_dict(gates_raw, field=f"{field}.printer_gates")
-                if gates_raw is not None
+                PrinterGates.from_dict(
+                    obj["printer_gates"], field=f"{field}.printer_gates"
+                )
+                if "printer_gates" in obj
                 else None
             ),
         )
@@ -1121,8 +1122,8 @@ class GeometryRef:
     def to_dict(self) -> dict[str, Any]:
         return {
             "bbox_mm": {
-                "min": [round(float(c), 4) for c in self.bbox_min_mm],
-                "max": [round(float(c), 4) for c in self.bbox_max_mm],
+                "min": [float(c) for c in self.bbox_min_mm],
+                "max": [float(c) for c in self.bbox_max_mm],
             },
             "body_count": self.body_count,
             "source_format": self.source_format,
@@ -1234,10 +1235,18 @@ class ToleranceGradesSpec:
         """Convert a :class:`vibe_cading.print_settings.ToleranceProfile` or grade dict."""
         if isinstance(profile, Mapping):
             def _grade(entry: Mapping[str, Any]) -> FitGradeSpec:
+                radial = entry["radial_mm"] if "radial_mm" in entry else entry["radial"]
+                axial = entry["axial_mm"] if "axial_mm" in entry else entry["axial"]
+                if "slot_mm" in entry:
+                    slot = entry["slot_mm"]
+                elif "slot" in entry:
+                    slot = entry["slot"]
+                else:
+                    slot = 0.0
                 return FitGradeSpec(
-                    radial_mm=float(entry.get("radial_mm", entry["radial"])),
-                    axial_mm=float(entry.get("axial_mm", entry["axial"])),
-                    slot_mm=float(entry.get("slot_mm", entry.get("slot", 0.0))),
+                    radial_mm=float(radial),
+                    axial_mm=float(axial),
+                    slot_mm=float(slot),
                 )
 
             return cls(
@@ -1439,7 +1448,6 @@ class ToleranceContract:
         prof_name = obj.get("profile_name")
         applied_raw = obj.get("applied")
         grades_raw = obj.get("grades")
-        assump_raw = obj.get("design_assumptions")
         return cls(
             baked_in=baked_in,
             process=_check_enum(
@@ -1462,9 +1470,9 @@ class ToleranceContract:
             ),
             design_assumptions=(
                 DesignAssumptions.from_dict(
-                    assump_raw, field=f"{field}.design_assumptions"
+                    obj["design_assumptions"], field=f"{field}.design_assumptions"
                 )
-                if assump_raw is not None
+                if "design_assumptions" in obj
                 else None
             ),
             xy_compensation_policy=_check_enum(
@@ -1498,9 +1506,9 @@ class ToleranceContract:
         resolved_process: Literal["fdm", "sla", "sls", "cnc", "other"]
         if process is not None:
             resolved_process = process
-        elif isinstance(name, str) and "resin" in name.lower():
+        elif name == "resin_precise":
             resolved_process = "sla"
-        elif isinstance(name, str) and name.lower().startswith("cnc"):
+        elif name == "cnc":
             resolved_process = "cnc"
         else:
             resolved_process = "fdm"
@@ -1766,7 +1774,7 @@ class RegionRequirement:
         return cls(
             min_wall_loops=(
                 _check_int(obj["min_wall_loops"], f"{field}.min_wall_loops", min_val=1)
-                if obj.get("min_wall_loops") is not None
+                if "min_wall_loops" in obj
                 else None
             ),
             min_wall_thickness_mm=(
@@ -1776,7 +1784,7 @@ class RegionRequirement:
                     min_val=0.0,
                     strict_min=True,
                 )
-                if obj.get("min_wall_thickness_mm") is not None
+                if "min_wall_thickness_mm" in obj
                 else None
             ),
             min_infill_pct=(
@@ -1786,12 +1794,12 @@ class RegionRequirement:
                     min_val=0.0,
                     max_val=100.0,
                 )
-                if obj.get("min_infill_pct") is not None
+                if "min_infill_pct" in obj
                 else None
             ),
             solid=(
                 _check_bool(obj["solid"], f"{field}.solid")
-                if obj.get("solid") is not None
+                if "solid" in obj
                 else None
             ),
         )
@@ -2213,19 +2221,19 @@ class LayerHeightRange:
         return cls(
             min_mm=(
                 _check_float(obj["min"], f"{field}.min", min_val=0.0, strict_min=True)
-                if obj.get("min") is not None
+                if "min" in obj
                 else None
             ),
             target_mm=(
                 _check_float(
                     obj["target"], f"{field}.target", min_val=0.0, strict_min=True
                 )
-                if obj.get("target") is not None
+                if "target" in obj
                 else None
             ),
             max_mm=(
                 _check_float(obj["max"], f"{field}.max", min_val=0.0, strict_min=True)
-                if obj.get("max") is not None
+                if "max" in obj
                 else None
             ),
         )
@@ -2381,43 +2389,43 @@ class SlicingHints:
                     min_val=0.0,
                     strict_min=True,
                 )
-                if obj.get("max_nozzle_mm") is not None
+                if "max_nozzle_mm" in obj
                 else None
             ),
             layer_height_mm=(
                 LayerHeightRange.from_dict(
                     obj["layer_height_mm"], field=f"{field}.layer_height_mm"
                 )
-                if obj.get("layer_height_mm") is not None
+                if "layer_height_mm" in obj
                 else None
             ),
             supports=(
                 SupportHint.from_dict(obj["supports"], field=f"{field}.supports")
-                if obj.get("supports") is not None
+                if "supports" in obj
                 else None
             ),
             seam_policy=(
                 _check_enum(
                     obj["seam_policy"], SEAM_POLICIES, f"{field}.seam_policy"
                 )
-                if obj.get("seam_policy") is not None
+                if "seam_policy" in obj
                 else None
             ),  # type: ignore[arg-type]
             wall_generator=(
                 _check_enum(
                     obj["wall_generator"], WALL_GENERATORS, f"{field}.wall_generator"
                 )
-                if obj.get("wall_generator") is not None
+                if "wall_generator" in obj
                 else None
             ),  # type: ignore[arg-type]
             wall_order=(
                 _check_enum(obj["wall_order"], WALL_ORDERS, f"{field}.wall_order")
-                if obj.get("wall_order") is not None
+                if "wall_order" in obj
                 else None
             ),  # type: ignore[arg-type]
             cooling_note=(
                 _check_str(obj["cooling_note"], f"{field}.cooling_note")
-                if obj.get("cooling_note") is not None
+                if "cooling_note" in obj
                 else None
             ),
         )
@@ -2467,12 +2475,12 @@ class PostProcessingStep:
             ),
             z_mm=(
                 _check_float(obj["z_mm"], f"{field}.z_mm")
-                if obj.get("z_mm") is not None
+                if "z_mm" in obj
                 else None
             ),
             selector=(
                 selector_from_dict(obj["selector"], field=f"{field}.selector")
-                if obj.get("selector") is not None
+                if "selector" in obj
                 else None
             ),
         )
@@ -2572,7 +2580,7 @@ class Provenance:
             ),
             notes=(
                 _check_str(obj["notes"], f"{field}.notes")
-                if obj.get("notes") is not None
+                if "notes" in obj
                 else None
             ),
         )
@@ -2778,6 +2786,10 @@ class ManufacturingIntent:
             raise IntentValidationError(
                 "Missing required field 'schema_version'", field="schema_version"
             )
+        if "coordinate_frame" not in obj:
+            raise IntentValidationError(
+                "Missing required field 'coordinate_frame'", field="coordinate_frame"
+            )
         if "part" not in obj:
             raise IntentValidationError("Missing required field 'part'", field="part")
         if "tolerances" not in obj:
@@ -2793,10 +2805,9 @@ class ManufacturingIntent:
             raise IntentValidationError(
                 "post_processing must be a list", field="post_processing"
             )
-        ext_raw = obj.get("extensions")
         ext_pairs: tuple[tuple[str, dict[str, Any]], ...] = ()
-        if ext_raw is not None:
-            ext_map = _require_mapping(ext_raw, "extensions")
+        if "extensions" in obj:
+            ext_map = _require_mapping(obj["extensions"], "extensions")
             pairs: list[tuple[str, dict[str, Any]]] = []
             for k, v in ext_map.items():
                 if not isinstance(k, str):
@@ -2815,35 +2826,35 @@ class ManufacturingIntent:
                 obj["schema_version"], "schema_version", non_empty=True
             ),
             coordinate_frame=_check_str(
-                obj.get("coordinate_frame", COORDINATE_FRAME),
+                obj["coordinate_frame"],
                 "coordinate_frame",
                 non_empty=True,
             ),
             part=PartIdentity.from_dict(obj["part"], field="part"),
             geometry_ref=(
                 GeometryRef.from_dict(obj["geometry_ref"], field="geometry_ref")
-                if obj.get("geometry_ref") is not None
+                if "geometry_ref" in obj
                 else None
             ),
             tolerances=ToleranceContract.from_dict(obj["tolerances"], field="tolerances"),
             environment=(
                 ServiceEnvironment.from_dict(obj["environment"], field="environment")
-                if obj.get("environment") is not None
+                if "environment" in obj
                 else None
             ),
             material=(
                 MaterialIntent.from_dict(obj["material"], field="material")
-                if obj.get("material") is not None
+                if "material" in obj
                 else None
             ),
             orientation=(
                 OrientationIntent.from_dict(obj["orientation"], field="orientation")
-                if obj.get("orientation") is not None
+                if "orientation" in obj
                 else None
             ),
             structural=(
                 StructuralIntent.from_dict(obj["structural"], field="structural")
-                if obj.get("structural") is not None
+                if "structural" in obj
                 else None
             ),
             features=tuple(
@@ -2852,7 +2863,7 @@ class ManufacturingIntent:
             ),
             slicing_hints=(
                 SlicingHints.from_dict(obj["slicing_hints"], field="slicing_hints")
-                if obj.get("slicing_hints") is not None
+                if "slicing_hints" in obj
                 else None
             ),
             post_processing=tuple(
@@ -2861,7 +2872,7 @@ class ManufacturingIntent:
             ),
             provenance=(
                 Provenance.from_dict(obj["provenance"], field="provenance")
-                if obj.get("provenance") is not None
+                if "provenance" in obj
                 else None
             ),
             extensions=ext_pairs,
@@ -2936,9 +2947,9 @@ def synthesize_intent(
         slug = slugify_part_name(part_name)
         baked_in = True if profile_applied is not False else False
         process: Literal["fdm", "sla", "sls", "cnc", "other"] = "fdm"
-        if isinstance(profile_name, str) and "resin" in profile_name.lower():
+        if profile_name == "resin_precise":
             process = "sla"
-        elif isinstance(profile_name, str) and profile_name.lower().startswith("cnc"):
+        elif profile_name == "cnc":
             process = "cnc"
         return ManufacturingIntent(
             part=PartIdentity(
@@ -2953,7 +2964,7 @@ def synthesize_intent(
                 process=process,
                 profile_name=profile_name,
                 applied=profile_applied,
-                grades=resolved_grades,
+                grades=resolved_grades if baked_in else None,
                 xy_compensation_policy=(
                     "preserve_zero" if baked_in else "slicer_managed"
                 ),
@@ -2973,12 +2984,32 @@ def synthesize_intent(
         )
 
     dt = declared.tolerances
+    if dt.baked_in:
+        if profile_applied is True:
+            merged_prof_name = profile_name if profile_name is not None else dt.profile_name
+            merged_grades = resolved_grades if resolved_grades is not None else dt.grades
+            merged_applied: bool | None = True
+        else:
+            # Never overwrite a model's declared baked-in profile/grades with an
+            # unread ambient profile when runtime observed zero profile reads.
+            merged_prof_name = dt.profile_name
+            merged_grades = dt.grades
+            if dt.applied is not None or dt.grades is not None or dt.profile_name is not None:
+                merged_applied = dt.applied
+            else:
+                merged_applied = profile_applied
+    else:
+        # Nominal CAD model (baked_in=False): never stamp runtime applied=True or grades.
+        merged_prof_name = dt.profile_name
+        merged_grades = dt.grades
+        merged_applied = dt.applied if dt.applied is not None else False
+
     merged_tol = ToleranceContract(
         baked_in=dt.baked_in,
         process=dt.process,
-        profile_name=profile_name if (dt.baked_in and profile_name is not None) else dt.profile_name,
-        applied=profile_applied if profile_applied is not None else dt.applied,
-        grades=resolved_grades if (dt.baked_in and resolved_grades is not None) else dt.grades,
+        profile_name=merged_prof_name,
+        applied=merged_applied,
+        grades=merged_grades,
         design_assumptions=dt.design_assumptions,
         xy_compensation_policy=dt.xy_compensation_policy,
         elephant_foot_relief_modeled=dt.elephant_foot_relief_modeled,
@@ -3548,42 +3579,126 @@ def _escape_step_comment_json(payload_json: str) -> str:
     return payload_json.replace("*/", r"\u002a/")
 
 
-def _find_step_intent_and_data_lines(
-    lines: Sequence[str],
-) -> tuple[int | None, int | None, int | None]:
-    """Locate ``(begin_idx, end_idx, data_idx)`` in STEP lines before ``DATA;``."""
-    begin_idx: int | None = None
-    end_idx: int | None = None
-    data_idx: int | None = None
-    in_intent = False
-    in_other_comment = False
+_STEP_INTENT_END_MARKER = STEP_INTENT_END[:-2].rstrip()  # "MANUFACTURING_INTENT_V1_END"
+_DATA_TOKEN_RE = re.compile(r"DATA[ \t]*;")
 
-    for idx, line in enumerate(lines):
-        stripped = line.strip()
-        if in_intent:
-            if stripped == STEP_INTENT_END:
-                end_idx = idx
-                in_intent = False
-            continue
-        if in_other_comment:
-            if "*/" in line:
-                in_other_comment = False
-            continue
-        if stripped == STEP_INTENT_BEGIN and begin_idx is None:
-            begin_idx = idx
-            in_intent = True
-            continue
-        if stripped == "DATA;":
-            data_idx = idx
-            break
-        if "/*" in line and "*/" not in line[line.find("/*") + 2 :]:
-            in_other_comment = True
 
-    if in_intent:
+def _scan_step_header(
+    line_iter: Any,
+) -> tuple[list[tuple[int, int, str]], int | None, str]:
+    """Scan ISO 10303-21 lines up to top-level ``DATA;`` (streaming-safe).
+
+    Properly handles ISO 10303-21 single-quoted string literals (with ``''``
+    escapes), single- and multi-line ``/* ... */`` comments (including multiple
+    comments and ``*/ DATA;`` on one line), and fenced
+    ``/* MANUFACTURING_INTENT_V1_BEGIN ... MANUFACTURING_INTENT_V1_END */``
+    blocks.
+
+    Returns ``(intent_spans, data_offset, scanned_header_text)`` where each
+    entry in *intent_spans* is ``(start_offset, end_offset, json_payload)``
+    relative to *scanned_header_text*.
+    """
+    state = "NORMAL"  # NORMAL | IN_STRING | IN_COMMENT | IN_INTENT
+    chunks: list[str] = []
+    offset = 0
+    intent_spans: list[tuple[int, int, str]] = []
+    intent_start = 0
+    intent_buf: list[str] = []
+    data_offset: int | None = None
+
+    for raw_line in line_iter:
+        chunks.append(raw_line)
+        line_base = offset
+        n = len(raw_line)
+        pos = 0
+
+        while pos < n:
+            if state == "IN_STRING":
+                q = raw_line.find("'", pos)
+                if q == -1:
+                    pos = n
+                elif q + 1 < n and raw_line[q + 1] == "'":
+                    pos = q + 2  # ISO 10303-21 doubled quote escape
+                else:
+                    pos = q + 1
+                    state = "NORMAL"
+                continue
+
+            if state == "IN_COMMENT":
+                close = raw_line.find("*/", pos)
+                if close == -1:
+                    pos = n
+                else:
+                    pos = close + 2
+                    state = "NORMAL"
+                continue
+
+            if state == "IN_INTENT":
+                close = raw_line.find("*/", pos)
+                if close == -1:
+                    intent_buf.append(raw_line[pos:])
+                    pos = n
+                else:
+                    intent_buf.append(raw_line[pos:close])
+                    raw_body = "".join(intent_buf)
+                    rstripped = raw_body.rstrip(" \t\r\n")
+                    if not rstripped.endswith(_STEP_INTENT_END_MARKER):
+                        raise IntentValidationError(
+                            f"Malformed {STEP_INTENT_BEGIN!r} block: missing "
+                            f"{_STEP_INTENT_END_MARKER!r} before closing '*/'"
+                        )
+                    payload = rstripped[: -len(_STEP_INTENT_END_MARKER)].strip("\r\n")
+                    end_offset = line_base + close + 2
+                    intent_spans.append((intent_start, end_offset, payload))
+                    intent_buf.clear()
+                    pos = close + 2
+                    state = "NORMAL"
+                continue
+
+            # state == "NORMAL"
+            ch = raw_line[pos]
+            if ch == "'":
+                state = "IN_STRING"
+                pos += 1
+                continue
+            if ch == "/" and pos + 1 < n and raw_line[pos + 1] == "*":
+                if raw_line.startswith(STEP_INTENT_BEGIN, pos):
+                    after_begin = pos + len(STEP_INTENT_BEGIN)
+                    # Accept either whitespace/newline or immediate end-of-line after marker.
+                    if after_begin == n or raw_line[after_begin] in (" ", "\t", "\r", "\n"):
+                        intent_start = line_base + pos
+                        state = "IN_INTENT"
+                        intent_buf.clear()
+                        # Skip marker and trailing spaces/newline on the opening line.
+                        rest_pos = after_begin
+                        while rest_pos < n and raw_line[rest_pos] in (" ", "\t"):
+                            rest_pos += 1
+                        if rest_pos < n and raw_line[rest_pos] == "\r":
+                            rest_pos += 1
+                        if rest_pos < n and raw_line[rest_pos] == "\n":
+                            rest_pos += 1
+                        pos = rest_pos
+                        continue
+                state = "IN_COMMENT"
+                pos += 2
+                continue
+            if ch == "D":
+                prev_char = raw_line[pos - 1] if pos > 0 else ""
+                if not (prev_char.isalnum() or prev_char == "_"):
+                    m = _DATA_TOKEN_RE.match(raw_line, pos)
+                    if m is not None:
+                        data_offset = line_base + pos
+                        offset += n
+                        return intent_spans, data_offset, "".join(chunks)
+            pos += 1
+
+        offset += n
+
+    if state == "IN_INTENT":
         raise IntentValidationError(
             f"Unterminated {STEP_INTENT_BEGIN!r} block in STEP header"
         )
-    return begin_idx, end_idx, data_idx
+    return intent_spans, data_offset, "".join(chunks)
 
 
 def embed_intent_in_step_text(
@@ -3592,26 +3707,42 @@ def embed_intent_in_step_text(
 ) -> str:
     """Embed *intent* into ISO 10303-21 *step_text* before ``DATA;`` (idempotent)."""
     validated = coerce_intent(intent)
-    payload_json = _escape_step_comment_json(validated.to_json(indent=2).rstrip("\n"))
-    block_lines = [
-        f"{STEP_INTENT_BEGIN}\n",
-        *[f"{ln}\n" for ln in payload_json.splitlines()],
-        f"{STEP_INTENT_END}\n",
-    ]
-
     lines = step_text.splitlines(keepends=True)
-    begin_idx, end_idx, data_idx = _find_step_intent_and_data_lines(lines)
-    if data_idx is None:
+    intent_spans, data_offset, scanned = _scan_step_header(lines)
+    if data_offset is None:
         raise ValueError(
             "Invalid STEP text: missing top-level 'DATA;' section marker"
         )
 
-    # Replace existing intent block in-place if present; otherwise insert before DATA;.
-    if begin_idx is not None and end_idx is not None:
-        new_lines = lines[:begin_idx] + block_lines + lines[end_idx + 1 :]
-    else:
-        new_lines = lines[:data_idx] + block_lines + lines[data_idx:]
-    return "".join(new_lines)
+    newline = "\r\n" if "\r\n" in scanned else "\n"
+    payload_json = _escape_step_comment_json(validated.to_json(indent=2).rstrip("\n"))
+    block_text = (
+        f"{STEP_INTENT_BEGIN}{newline}"
+        + newline.join(payload_json.splitlines())
+        + f"{newline}{STEP_INTENT_END}{newline}"
+    )
+
+    # Strip any existing intent block(s) in the prefix before DATA;, preserving surrounding text.
+    prefix = step_text[:data_offset]
+    suffix = step_text[data_offset:]
+    if intent_spans:
+        pieces: list[str] = []
+        cursor = 0
+        for start, end, _payload in intent_spans:
+            pieces.append(prefix[cursor:start])
+            # Consume a single trailing newline right after the removed block.
+            next_pos = end
+            if prefix.startswith("\r\n", next_pos):
+                next_pos += 2
+            elif prefix.startswith("\n", next_pos):
+                next_pos += 1
+            cursor = next_pos
+        pieces.append(prefix[cursor:])
+        prefix = "".join(pieces)
+
+    if prefix and not prefix.endswith("\n"):
+        prefix = prefix + newline
+    return prefix + block_text + suffix
 
 
 def embed_intent_in_step_file(
@@ -3628,46 +3759,30 @@ def embed_intent_in_step_file(
 
 def extract_intent_from_step_text(step_text: str) -> ManufacturingIntent | None:
     """Extract and validate a fenced ``ManufacturingIntent`` block from STEP text."""
-    lines = step_text.splitlines()
-    begin_idx, end_idx, _data_idx = _find_step_intent_and_data_lines(lines)
-    if begin_idx is None or end_idx is None:
+    intent_spans, _data_offset, _scanned = _scan_step_header(
+        step_text.splitlines(keepends=True)
+    )
+    if not intent_spans:
         return None
-    payload = "\n".join(lines[begin_idx + 1 : end_idx])
-    return ManufacturingIntent.from_json(payload)
+    if len(intent_spans) > 1:
+        raise IntentValidationError(
+            f"Found {len(intent_spans)} duplicate {STEP_INTENT_BEGIN!r} blocks in STEP header"
+        )
+    return ManufacturingIntent.from_json(intent_spans[0][2])
 
 
 def extract_intent_from_step_file(step_path: Path | str) -> ManufacturingIntent | None:
     """Stream a STEP header until ``DATA;`` and extract any embedded intent."""
     path = Path(step_path)
-    in_intent = False
-    in_other_comment = False
-    buf: list[str] = []
-
     with path.open("r", encoding="utf-8", errors="replace") as fh:
-        for line in fh:
-            stripped = line.strip()
-            if in_intent:
-                if stripped == STEP_INTENT_END:
-                    return ManufacturingIntent.from_json("\n".join(buf))
-                buf.append(line.rstrip("\r\n"))
-                continue
-            if in_other_comment:
-                if "*/" in line:
-                    in_other_comment = False
-                continue
-            if stripped == STEP_INTENT_BEGIN:
-                in_intent = True
-                continue
-            if stripped == "DATA;":
-                return None
-            if "/*" in line and "*/" not in line[line.find("/*") + 2 :]:
-                in_other_comment = True
-
-    if in_intent:
+        intent_spans, _data_offset, _scanned = _scan_step_header(fh)
+    if not intent_spans:
+        return None
+    if len(intent_spans) > 1:
         raise IntentValidationError(
-            f"Unterminated {STEP_INTENT_BEGIN!r} block in {path}"
+            f"Found {len(intent_spans)} duplicate {STEP_INTENT_BEGIN!r} blocks in {path}"
         )
-    return None
+    return ManufacturingIntent.from_json(intent_spans[0][2])
 
 
 def extract_intent_from_3mf(
@@ -3682,7 +3797,13 @@ def extract_intent_from_3mf(
         if THREEMF_INTENT_PATH not in zf.namelist():
             return None
         raw_bytes = zf.read(THREEMF_INTENT_PATH)
-    return ManufacturingIntent.from_json(raw_bytes.decode("utf-8"))
+    try:
+        text = raw_bytes.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise IntentValidationError(
+            f"Invalid UTF-8 in {THREEMF_INTENT_PATH}: {exc}"
+        ) from exc
+    return ManufacturingIntent.from_json(text)
 
 
 def sidecar_path_for(model_path: Path | str) -> Path:

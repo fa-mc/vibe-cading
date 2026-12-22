@@ -1157,7 +1157,7 @@ def test_cadquery_legacy_model_end_to_end_and_error_modes(monkeypatch, tmp_path)
         sidecar_path = out_3mf / m_3mf["artifacts"]["intent"]["path"]
         assert read_intent_file(sidecar_path) == read_3mf_intent(path_3mf)
 
-        # Truly unsupported format (e.g. 'obj') returns FORMAT_UNSUPPORTED and exits non-zero.
+        # Truly unsupported format (e.g. 'obj') and --embed-step without '3mf' fail FORMAT_UNSUPPORTED.
         out_obj = tmp_path / "cq_obj"
         rc_obj = DB.main(
             [
@@ -1176,6 +1176,26 @@ def test_cadquery_legacy_model_end_to_end_and_error_modes(monkeypatch, tmp_path)
         m_obj = json.loads((out_obj / "manifest.json").read_text(encoding="utf-8"))
         assert m_obj["status"] == "error"
         assert m_obj["errors"][0]["code"] == "FORMAT_UNSUPPORTED"
+
+        out_bad_embed = tmp_path / "cq_bad_embed"
+        rc_embed = DB.main(
+            [
+                "--design",
+                f"{mod_name}.LegacyCqBox",
+                "--allow-legacy",
+                "--params",
+                f"@{params_file}",
+                "--formats",
+                "stl",
+                "--embed-step",
+                "--out",
+                str(out_bad_embed),
+            ]
+        )
+        assert rc_embed == 1
+        m_embed = json.loads((out_bad_embed / "manifest.json").read_text(encoding="utf-8"))
+        assert m_embed["status"] == "error"
+        assert m_embed["errors"][0]["code"] == "FORMAT_UNSUPPORTED"
 
         # --strict-profile rejects unknown name, empty string, and malformed @profile.json.
         bad_prof = tmp_path / "bad_profile.json"

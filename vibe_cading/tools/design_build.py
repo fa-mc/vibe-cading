@@ -826,6 +826,22 @@ def _run_with_args(args: argparse.Namespace) -> int:
             kernel_versions=_collect_kernel_versions(),
         )
 
+    if args.embed_step and "3mf" not in formats:
+        return _emit_error_and_exit(
+            [
+                _make_error(
+                    "FORMAT_UNSUPPORTED",
+                    "--embed-step requires '3mf' in --formats",
+                )
+            ],
+            out_dir=out_dir,
+            engine_version=engine_version,
+            engine_commit_sha=engine_commit_sha,
+            design_block=design_block,
+            assets_sha256=assets_sha256,
+            kernel_versions=_collect_kernel_versions(),
+        )
+
     # 8. Parse raw --params JSON object.
     raw_params: dict[str, Any] = {}
     if args.params is not None:
@@ -1369,8 +1385,11 @@ def _run_with_args(args: argparse.Namespace) -> int:
                 solid.export_stl(dest)
                 size, digest = _sha256_file(dest)
             elif fmt == "step":
-                solid.export_step(dest, intent=intent_obj)
-                cached_step_bytes = dest.read_bytes()
+                if cached_step_bytes is not None:
+                    dest.write_bytes(cached_step_bytes)
+                else:
+                    solid.export_step(dest, intent=intent_obj)
+                    cached_step_bytes = dest.read_bytes()
                 size = len(cached_step_bytes)
                 digest = _sha256_bytes(cached_step_bytes)
             elif fmt == "glb":

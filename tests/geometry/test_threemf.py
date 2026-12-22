@@ -161,6 +161,27 @@ def test_pack_3mf_rejects_empty_or_invalid_inputs():
         bad_verts[0] = (float("nan"), 0.0, 0.0)
         pack_3mf_bytes([(bad_verts, tris, "Bad")])
 
+    # Unreferenced NaN vertex must also be rejected.
+    with pytest.raises(ValueError, match="non-finite"):
+        pack_3mf_bytes([([*verts, (float("inf"), 0.0, 0.0)], tris, "UnrefInf")])
+
+    # XML 1.0 illegal control char must raise ValueError instead of writing corrupt XML.
+    with pytest.raises(ValueError, match="XML 1.0 forbids"):
+        pack_3mf_bytes([(verts, tris, "Bad\x0bName")])
+
+    # XML-special characters escape cleanly and round-trip; metadata key order is deterministic.
+    b1, _ = pack_3mf_bytes(
+        [(verts, tris, 'Clip <M3> & "1/4"')],
+        metadata={"ZKey": "1", "AKey": "2"},
+    )
+    b2, _ = pack_3mf_bytes(
+        [(verts, tris, 'Clip <M3> & "1/4"')],
+        metadata={"AKey": "2", "ZKey": "1"},
+    )
+    assert b1 == b2
+    info = inspect_3mf(b1)
+    assert info["objects"][0]["name"] == 'Clip <M3> & "1/4"'
+
     with pytest.raises(ValueError, match="degenerate"):
         pack_3mf_bytes([([(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (2.0, 0.0, 0.0)], [(0, 1, 2)], "Flat")])
 
@@ -220,6 +241,20 @@ def test_solid_export_3mf_and_step_intent_roundtrip_with_occt(tmp_path):
     extracted_step.write_bytes(step_bytes)
     assert extract_intent_from_step_file(extracted_step) == intent
     assert import_step(extracted_step).volume == pytest.approx(orig_vol, rel=1e-4)
+
+
+    # 3. Invalid intent must fail BEFORE writing any partial STEP or 3MF file to disk.
+    from vibe_cading.design import IntentValidationError
+
+    bad_step_path = tmp_path / "should_not_exist.step"
+    with pytest.raises(IntentValidationError):
+        solid.export_step(bad_step_path, intent={"schema_version": "9.9"})
+    assert not bad_step_path.exists()
+
+    bad_3mf_path = tmp_path / "should_not_exist.3mf"
+    with pytest.raises(IntentValidationError):
+        solid.export_3mf(bad_3mf_path, intent={"schema_version": "9.9"})
+    assert not bad_3mf_path.exists()
 
 
 def test_threemf_module_imports_zero_cad_kernels():

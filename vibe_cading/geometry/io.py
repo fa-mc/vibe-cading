@@ -46,6 +46,12 @@ def export_step(
     if solid.is_empty:
         raise ValueError("Cannot export empty Solid to STEP")
 
+    validated_intent = None
+    if intent is not None:
+        from vibe_cading.design.intent import coerce_intent
+
+        validated_intent = coerce_intent(intent)
+
     out = Path(path)
     out.parent.mkdir(parents=True, exist_ok=True)
 
@@ -66,10 +72,10 @@ def export_step(
         raise GeometryError(
             f"STEPControl_Writer.Write failed for {out} (status={write_status})"
         )
-    if intent is not None:
+    if validated_intent is not None:
         from vibe_cading.design.intent import embed_intent_in_step_file
 
-        embed_intent_in_step_file(out, intent)
+        embed_intent_in_step_file(out, validated_intent)
     return out
 
 
@@ -97,6 +103,12 @@ def export_3mf(
     if solid.is_empty:
         raise ValueError("Cannot export empty Solid to 3MF")
 
+    validated_intent = None
+    if intent is not None:
+        from vibe_cading.design.intent import coerce_intent
+
+        validated_intent = coerce_intent(intent)
+
     out = Path(path)
     out.parent.mkdir(parents=True, exist_ok=True)
 
@@ -110,12 +122,12 @@ def export_3mf(
     if embed_step:
         with tempfile.TemporaryDirectory() as tmp_dir:
             tmp_step = Path(tmp_dir) / "source.step"
-            export_step(solid, tmp_step, intent=intent)
+            export_step(solid, tmp_step, intent=validated_intent)
             source_step_bytes = tmp_step.read_bytes()
 
     archive_bytes, _meta = pack_3mf_bytes(
         [(vertices, triangles, part_name, color, solid.bounding_box())],
-        intent=intent,
+        intent=validated_intent,
         source_step_bytes=source_step_bytes,
     )
     out.write_bytes(archive_bytes)

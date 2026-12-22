@@ -349,7 +349,58 @@ def test_export_3mf_and_step_manufacturing_intent(tmp_path, capsys):
     assert rc_bare == 0
     assert extract_intent_from_step_file(out_bare) is None
 
-    # 3. --embed-step on non-3mf fails cleanly.
+    # 3. --embed-step on non-3mf fails cleanly; --no-intent + --intent-sidecar fails cleanly.
     rc_err = export.main(["--preset", "cable_clip", "--format", "stl", "--embed-step", "--out", str(tmp_path / "x.stl")])
     assert rc_err == 1
     assert "--embed-step" in capsys.readouterr().err
+
+    with pytest.raises(SystemExit):
+        export.main(["--preset", "cable_clip", "--no-intent", "--intent-sidecar"])
+
+
+def test_export_preserves_declared_model_manufacturing_intent(tmp_path, monkeypatch):
+    """export.py merges a model's declared ManufacturingIntent without overwriting its profile."""
+    pytest.importorskip("build123d")
+    import sys
+    from vibe_cading.geometry.threemf import read_3mf_intent
+
+    mod_dir = tmp_path / "intent_mod"
+    mod_dir.mkdir()
+    mod_name = "_test_declared_intent_model"
+    (mod_dir / f"{mod_name}.py").write_text(
+        "from vibe_cading.design import (\n"
+        "    ManufacturingIntent, MaterialIntent, MaterialRecommendation,\n"
+        "    PartIdentity, ToleranceContract,\n"
+        ")\n"
+        "from vibe_cading.mechanical.enclosures.cable_clip import CableClip\n"
+        "class AnnotatedClip:\n"
+        "    @property\n"
+        "    def solid(self):\n"
+        "        return CableClip(profile='petg').solid\n"
+        "    def manufacturing_intent(self) -> ManufacturingIntent:\n"
+        "        return ManufacturingIntent(\n"
+        "            part=PartIdentity(name='annotated_clip', title='Annotated Clip'),\n"
+        "            tolerances=ToleranceContract(baked_in=False, xy_compensation_policy='slicer_managed'),\n"
+        "            material=MaterialIntent(\n"
+        "                recommended=(MaterialRecommendation(family='PETG', reason='Snap elasticity'),),\n"
+        "            ),\n"
+        "        )\n",
+        encoding="utf-8",
+    )
+    monkeypatch.syspath_prepend(str(mod_dir))
+    sys.modules.pop(mod_name, None)
+    try:
+        out_3mf = tmp_path / "annotated.3mf"
+        rc = export.main([f"{mod_name}.AnnotatedClip", "--out", str(out_3mf)])
+        assert rc == 0
+        loaded = read_3mf_intent(out_3mf)
+        assert loaded is not None
+        assert loaded.part.name == "annotated_clip"
+        assert loaded.material is not None
+        assert loaded.material.recommended[0].family == "PETG"
+        assert loaded.tolerances.baked_in is False
+        assert loaded.tolerances.applied is False
+        assert loaded.tolerances.grades is None
+        assert loaded.geometry_ref is not None
+    finally:
+        sys.modules.pop(mod_name, None)

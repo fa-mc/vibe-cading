@@ -319,10 +319,19 @@ def load_solid_with_profile_reads(
         instance = cls(**call_params)
         solid = resolve_solid(instance, missing=missing)
 
-    reads: list[Any] = list(observed_reads)
-    if injected_prof is not None and not any(
-        getattr(p, "name", None) == injected_prof.name for p in reads
-    ):
+    reads: list[Any] = []
+    seen_keys: set[tuple[Any, ...]] = set()
+    for p in observed_reads:
+        key = (
+            getattr(p, "name", None),
+            getattr(getattr(p, "free", None), "radial", None),
+            getattr(getattr(p, "slip", None), "radial", None),
+            getattr(getattr(p, "press", None), "radial", None),
+        )
+        if key not in seen_keys:
+            seen_keys.add(key)
+            reads.append(p)
+    if not reads and injected_prof is not None:
         reads.append(injected_prof)
     return instance, solid, reads
 

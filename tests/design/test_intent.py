@@ -107,7 +107,7 @@ def _full_sample_intent() -> ManufacturingIntent:
             ),
         ),
         geometry_ref=GeometryRef(
-            bbox_min_mm=(-42.0, -28.0, 0.0),
+            bbox_min_mm=(-42.123456, -28.0, 0.0),
             bbox_max_mm=(42.0, 28.0, 7.0),
             body_count=2,
             source_format="3mf",
@@ -565,3 +565,262 @@ def test_intent_module_imports_zero_cad_kernels():
         text=True,
     )
     assert proc.returncode == 0, proc.stderr
+
+
+def test_tolerance_grades_from_profile_variants_and_exact_process_mapping():
+    """from_profile handles *_mm dicts, radial/axial dicts, and ToleranceProfile objects."""
+    from vibe_cading.print_settings import FitGrade, ToleranceProfile
+
+    prof = get_profile("petg")
+    grades_from_obj = ToleranceGradesSpec.from_profile(prof)
+    # Must NOT raise KeyError when given a *_mm dict from to_dict().
+    grades_from_mm = ToleranceGradesSpec.from_profile(grades_from_obj.to_dict())
+    assert grades_from_mm == grades_from_obj
+
+    # Plain radial/axial dict (without optional 'slot') also works.
+    grades_from_plain = ToleranceGradesSpec.from_profile(
+        {
+            "free": {"radial": 0.20, "axial": 0.25},
+            "slip": {"radial": 0.15, "axial": 0.25, "slot": 0.15},
+            "press": {"radial": 0.06, "axial": 0.25},
+        }
+    )
+    assert grades_from_plain == grades_from_obj
+
+    # Exact shipped keys map to sla/cnc; user keys containing substrings stay fdm.
+    assert ToleranceContract.from_profile(get_profile("resin_precise")).process == "sla"
+    assert ToleranceContract.from_profile(get_profile("cnc")).process == "cnc"
+    custom_user = ToleranceProfile(
+        name="cnc_router_box__pla",
+        free=FitGrade(0.15, 0.20),
+        slip=FitGrade(0.05, 0.20),
+        press=FitGrade(0.04, 0.20),
+    )
+    assert ToleranceContract.from_profile(custom_user).process == "fdm"
+    resin_tray_user = ToleranceProfile(
+        name="resin_tray__petg",
+        free=FitGrade(0.20, 0.25),
+        slip=FitGrade(0.15, 0.25),
+        press=FitGrade(0.06, 0.25),
+    )
+    assert ToleranceContract.from_profile(resin_tray_user).process == "fdm"
+
+
+def test_json_schema_and_from_dict_strict_parity():
+    """JSON Schema Draft 2020-12 and ManufacturingIntent.from_dict() agree on all edge cases."""
+    import copy
+
+    base = _full_sample_intent().to_dict()
+    schema = manufacturing_intent_json_schema()
+
+    try:
+        import jsonschema
+
+        validator = jsonschema.Draft202012Validator(schema)
+    except ImportError:
+        validator = None
+
+    def _mutate(fn):
+        copy_d = copy.deepcopy(base)
+        fn(copy_d)
+        return copy_d
+
+    invalid_cases = [
+        ("missing_coordinate_frame", _mutate(lambda d: d.pop("coordinate_frame"))),
+        ("null_geometry_ref", _mutate(lambda d: d.__setitem__("geometry_ref", None))),
+        ("null_environment", _mutate(lambda d: d.__setitem__("environment", None))),
+        ("null_material", _mutate(lambda d: d.__setitem__("material", None))),
+        ("null_orientation", _mutate(lambda d: d.__setitem__("orientation", None))),
+        ("null_structural", _mutate(lambda d: d.__setitem__("structural", None))),
+        ("null_slicing_hints", _mutate(lambda d: d.__setitem__("slicing_hints", None))),
+        ("null_provenance", _mutate(lambda d: d.__setitem__("provenance", None))),
+        ("null_extensions", _mutate(lambda d: d.__setitem__("extensions", None))),
+        ("null_printer_gates", _mutate(lambda d: d["material"].__setitem__("printer_gates", None))),
+        (
+            "null_design_assumptions",
+            _mutate(lambda d: d["tolerances"].__setitem__("design_assumptions", None)),
+        ),
+        (
+            "null_region_min_loops",
+            _mutate(
+                lambda d: d["structural"]["reinforced_regions"][0]["requirement"].__setitem__(
+                    "min_wall_loops", None
+                )
+            ),
+        ),
+        (
+            "null_layer_height_min",
+            _mutate(lambda d: d["slicing_hints"]["layer_height_mm"].__setitem__("min", None)),
+        ),
+        (
+            "null_slicing_max_nozzle",
+            _mutate(lambda d: d["slicing_hints"].__setitem__("max_nozzle_mm", None)),
+        ),
+        (
+            "null_slicing_supports",
+            _mutate(lambda d: d["slicing_hints"].__setitem__("supports", None)),
+        ),
+        (
+            "null_slicing_seam",
+            _mutate(lambda d: d["slicing_hints"].__setitem__("seam_policy", None)),
+        ),
+        (
+            "null_pp_z_mm",
+            _mutate(lambda d: d["post_processing"][0].__setitem__("z_mm", None)),
+        ),
+        (
+            "null_pp_selector",
+            _mutate(lambda d: d["post_processing"][0].__setitem__("selector", None)),
+        ),
+        ("null_prov_notes", _mutate(lambda d: d["provenance"].__setitem__("notes", None))),
+    ]
+
+    for label, payload in invalid_cases:
+        with pytest.raises(IntentValidationError, match=r".+"):
+            ManufacturingIntent.from_dict(payload)
+        if validator is not None:
+            errs = list(validator.iter_errors(payload))
+            assert errs, f"JSON Schema unexpectedly accepted {label}"
+
+
+def test_synthesize_intent_preserves_declared_tolerance_provenance():
+    """Unread ambient runtime profile never corrupts declared baked-in or nominal contracts."""
+    petg = get_profile("petg")
+    fdm = get_profile("fdm_standard")
+
+    # Case 1: Model declares baked-in PETG, but runtime saw zero profile reads (ambient fdm_standard).
+    declared_baked = ManufacturingIntent(
+        part=PartIdentity(name="petg_mount"),
+        tolerances=ToleranceContract.from_profile(petg, baked_in=True, applied=True),
+    )
+    merged1 = synthesize_intent(
+        declared=declared_baked,
+        part_name="petg_mount",
+        profile_name="fdm_standard",
+        profile_applied=False,
+        profile_grades=None,
+    )
+    assert merged1.tolerances.profile_name == "petg"
+    assert merged1.tolerances.applied is True
+    assert merged1.tolerances.grades == ToleranceGradesSpec.from_profile(petg)
+
+    # Case 2: Model declares nominal CAD (baked_in=False), runtime saw profile_applied=True.
+    declared_nominal = ManufacturingIntent(
+        part=PartIdentity(name="nominal_bracket"),
+        tolerances=ToleranceContract(
+            baked_in=False,
+            xy_compensation_policy="slicer_managed",
+        ),
+    )
+    merged2 = synthesize_intent(
+        declared=declared_nominal,
+        part_name="nominal_bracket",
+        profile_name="fdm_standard",
+        profile_applied=True,
+        profile_grades=fdm,
+    )
+    assert merged2.tolerances.baked_in is False
+    assert merged2.tolerances.applied is False
+    assert merged2.tolerances.profile_name is None
+    assert merged2.tolerances.grades is None
+
+
+def test_step_scanner_iso10303_edge_cases_and_crlf(tmp_path):
+    """STEP scanner handles multi-comment lines, */ DATA;, strings with /*, duplicates, and CRLF."""
+    intent = ManufacturingIntent(
+        part=PartIdentity(name="edge_part", summary="Edge test"),
+        tolerances=ToleranceContract(),
+    )
+
+    # 1. Multi-comment line with DATA; inside multiline comment must NOT embed inside comment.
+    multi_comment = (
+        "ISO-10303-21;\n"
+        "HEADER;\n"
+        "/* c1 */ /* start multiline\n"
+        "DATA;\n"
+        "end multiline */\n"
+        "ENDSEC;\n"
+        "DATA;\n"
+        "#1=X();\n"
+        "ENDSEC;\n"
+        "END-ISO-10303-21;\n"
+    )
+    emb1 = embed_intent_in_step_text(multi_comment, intent)
+    assert emb1.index("end multiline */") < emb1.index("MANUFACTURING_INTENT_V1_BEGIN")
+    assert emb1.index("MANUFACTURING_INTENT_V1_END */") < emb1.rindex("DATA;")
+    assert extract_intent_from_step_text(emb1) == intent
+
+    # 2. Comment close followed by DATA; on the same line.
+    same_line_data = (
+        "ISO-10303-21;\n"
+        "HEADER;\n"
+        "ENDSEC;\n"
+        "/* trailing comment */ DATA;\n"
+        "#1=X();\n"
+        "ENDSEC;\n"
+        "END-ISO-10303-21;\n"
+    )
+    emb2 = embed_intent_in_step_text(same_line_data, intent)
+    assert extract_intent_from_step_text(emb2) == intent
+    p2 = tmp_path / "same_line.step"
+    p2.write_text(emb2, encoding="utf-8")
+    assert extract_intent_from_step_file(p2) == intent
+
+    # 3. '/*' inside single-quoted STEP string literal (with '' escape) does not hide intent.
+    str_literal = (
+        "ISO-10303-21;\n"
+        "HEADER;\n"
+        "FILE_DESCRIPTION(('path /* literal', 'it''s /* fine'),'2;1');\n"
+        "ENDSEC;\n"
+        "DATA;\n"
+        "#1=X();\n"
+        "ENDSEC;\n"
+        "END-ISO-10303-21;\n"
+    )
+    emb3 = embed_intent_in_step_text(str_literal, intent)
+    assert extract_intent_from_step_text(emb3) == intent
+    p3 = tmp_path / "str_lit.step"
+    p3.write_text(emb3, encoding="utf-8")
+    assert extract_intent_from_step_file(p3) == intent
+
+    # 4. Duplicate intent blocks rejected on extract, collapsed to 1 on embed.
+    block = (
+        "/* MANUFACTURING_INTENT_V1_BEGIN\n"
+        + intent.to_json(indent=2)
+        + "MANUFACTURING_INTENT_V1_END */\n"
+    )
+    dup_step = _MINIMAL_STEP.replace("DATA;\n", block + block + "DATA;\n", 1)
+    with pytest.raises(IntentValidationError, match="duplicate"):
+        extract_intent_from_step_text(dup_step)
+    p_dup = tmp_path / "dup.step"
+    p_dup.write_text(dup_step, encoding="utf-8")
+    with pytest.raises(IntentValidationError, match="duplicate"):
+        extract_intent_from_step_file(p_dup)
+    cleaned = embed_intent_in_step_text(dup_step, intent)
+    assert cleaned.count("MANUFACTURING_INTENT_V1_BEGIN") == 1
+    assert extract_intent_from_step_text(cleaned) == intent
+
+    # 5. Unterminated second intent block raises IntentValidationError.
+    unterm = _MINIMAL_STEP.replace(
+        "DATA;\n", block + "/* MANUFACTURING_INTENT_V1_BEGIN\n{}\nDATA;\n", 1
+    )
+    with pytest.raises(IntentValidationError, match="Unterminated"):
+        extract_intent_from_step_text(unterm)
+
+    # 6. CRLF preservation: no mixed LF inside a CRLF STEP file.
+    crlf_step = _MINIMAL_STEP.replace("\n", "\r\n")
+    emb_crlf = embed_intent_in_step_text(crlf_step, intent)
+    assert "\r\n" in emb_crlf
+    assert "\n" not in emb_crlf.replace("\r\n", "")
+    assert extract_intent_from_step_text(emb_crlf) == intent
+
+
+def test_extract_intent_from_3mf_invalid_utf8_raises_intent_error(tmp_path):
+    import zipfile
+    from vibe_cading.design import THREEMF_INTENT_PATH, extract_intent_from_3mf
+
+    bad_zip = tmp_path / "bad_utf8.3mf"
+    with zipfile.ZipFile(bad_zip, "w") as zf:
+        zf.writestr(THREEMF_INTENT_PATH, b"\xff\xfe\xfd")
+    with pytest.raises(IntentValidationError, match="Invalid UTF-8"):
+        extract_intent_from_3mf(bad_zip)
