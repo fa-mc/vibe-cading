@@ -67,6 +67,107 @@
       "design": null
     },
     {
+      "module": "parts.lego_42124.motor_370_bracket",
+      "name": "Motor370Bracket",
+      "fqn": "parts.lego_42124.motor_370_bracket.Motor370Bracket",
+      "doc": "Lego Technic 3x3 stud motor bracket with top/bottom zip-tie cradle.\n\nParameters\n----------\nmotor_diameter:\n    Nominal outer diameter of the cylindrical motor can (mm).\n    Defaults to ``24.4`` (Tamiya 54919 / Mabuchi RK-370 Torque-Tuned).\njaw_length:\n    Forward protrusion of the top & bottom clamping jaws along ``+Z``\n    past the 1-stud base plate (mm).  Default ``8.0`` (1 stud).\njaw_wall:\n    Radial wall thickness of the clamping jaws outside the front opening\n    bore (mm).  Default ``3.0`` (leaves ``>= 1.55 mm`` radial wall at the\n    zip-tie groove floor across shipped profiles even with tapered relief).\nbase_radial_relief:\n    Extra radial clearance added to the motor bore at the base\n    (``Z = 7.8 mm``), tapering linearly down to ``0`` at the front\n    opening (``Z = 7.8 + jaw_length``) so the rigid base is looser than\n    free fit while the flexible jaw tips grip at slip fit (mm).\n    Default ``0.35``.\nzip_tie_width:\n    Flat seat width of the recessed zip-tie channel (mm).  Default ``3.6``\n    (with the 45\u00b0 upper ramp, mouth width is ``4.6 mm``, fitting 2.5 mm,\n    3.6 mm, and standard 4.8 mm zip-ties).\nzip_tie_depth:\n    Radial depth of the recessed zip-tie channel (mm).  Default ``1.0``.\nholes_per_side:\n    Number of Lego Technic pin holes on each side face (``2`` at\n    ``Y = \u00b18 mm`` for maximum hollow wire clearance and pitching stiffness,\n    or ``3`` at ``Y = -8, 0, +8 mm``).  Default ``2``.\npin_fit:\n    Fit grade forwarded to :class:`TechnicPinHole`.  Default ``\"slip\"``.\nprofile:\n    Manufacturing tolerance profile (name, :class:`ToleranceProfile`, or\n    ``None`` to use the active environment/user default).",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "motor_diameter",
+              "type": "float",
+              "required": false,
+              "default": "RK370_DIAMETER",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "jaw_length",
+              "type": "float",
+              "required": false,
+              "default": "STUD_PITCH",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "jaw_wall",
+              "type": "float",
+              "required": false,
+              "default": "3.0",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "base_radial_relief",
+              "type": "float",
+              "required": false,
+              "default": "0.35",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "zip_tie_width",
+              "type": "float",
+              "required": false,
+              "default": "3.6",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "zip_tie_depth",
+              "type": "float",
+              "required": false,
+              "default": "1.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "holes_per_side",
+              "type": "int",
+              "required": false,
+              "default": "2",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "pin_fit",
+              "type": "str",
+              "required": false,
+              "default": "'slip'",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ],
+      "design": null
+    },
+    {
       "module": "parts.technic_belt_drive.diff_pulley_42124",
       "name": "DiffPulleyInnerHalf",
       "fqn": "parts.technic_belt_drive.diff_pulley_42124.DiffPulleyInnerHalf",
