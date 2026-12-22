@@ -48,6 +48,7 @@ class TimingBeltDrive:
         mating_pins: bool = True,
         profile: ProfileSpec = None,
         spec: BeltProfileSpec | None = None,
+        one_piece: bool = False,
     ) -> TimingBeltDrive:
         """Create a matched two-pulley drive from tooth counts and center distance (mm)."""
         resolved_spec = (
@@ -59,17 +60,11 @@ class TimingBeltDrive:
                 belt_backing_thickness=float(belt_backing_thickness),
             )
         )
-        layout = solve_two_pulley_drive(
-            teeth_a=teeth_a,
-            teeth_b=teeth_b,
-            center_distance_mm=center_distance_mm,
-            spec=resolved_spec,
-            pretension=pretension,
-        )
         pulley_a = TimingPulley(
             teeth=teeth_a,
             bore=bore_a,
             mating_pins=mating_pins,
+            one_piece=one_piece,
             profile=profile,
             spec=resolved_spec,
         )
@@ -77,8 +72,18 @@ class TimingBeltDrive:
             teeth=teeth_b,
             bore=bore_b,
             mating_pins=mating_pins,
+            one_piece=one_piece,
             profile=profile,
             spec=resolved_spec,
+        )
+        layout = solve_two_pulley_drive(
+            teeth_a=teeth_a,
+            teeth_b=teeth_b,
+            center_distance_mm=center_distance_mm,
+            spec=resolved_spec,
+            pretension=pretension,
+            flange_radius_a=pulley_a.flange_radius,
+            flange_radius_b=pulley_b.flange_radius,
         )
         printable_belt = TimingBelt(
             teeth=layout.belt_teeth,
@@ -173,19 +178,33 @@ class TimingBeltDrive:
 
     def assembly_pieces(self) -> list[AssemblyPiece]:
         """Return viewer/inspection pieces with phase-aligned pulleys and installed belt."""
-        a_bot, a_top = self.positioned_pulley_a_halves()
-        b_bot, b_top = self.positioned_pulley_b_halves()
-        return [
-            (a_bot, f"PulleyA_{self.layout.teeth_a}T_BottomHalf", "steelblue"),
-            (a_top, f"PulleyA_{self.layout.teeth_a}T_TopHalf", "cornflowerblue"),
-            (b_bot, f"PulleyB_{self.layout.teeth_b}T_BottomHalf", "darkorange"),
-            (b_top, f"PulleyB_{self.layout.teeth_b}T_TopHalf", "goldenrod"),
+        pieces: list[AssemblyPiece] = []
+        if getattr(self.pulley_a, "one_piece", False):
+            pieces.append(
+                (self.positioned_pulley_a(), f"PulleyA_{self.layout.teeth_a}T_OnePiece", "steelblue")
+            )
+        else:
+            a_bot, a_top = self.positioned_pulley_a_halves()
+            pieces.append((a_bot, f"PulleyA_{self.layout.teeth_a}T_BottomHalf", "steelblue"))
+            pieces.append((a_top, f"PulleyA_{self.layout.teeth_a}T_TopHalf", "cornflowerblue"))
+
+        if getattr(self.pulley_b, "one_piece", False):
+            pieces.append(
+                (self.positioned_pulley_b(), f"PulleyB_{self.layout.teeth_b}T_OnePiece", "darkorange")
+            )
+        else:
+            b_bot, b_top = self.positioned_pulley_b_halves()
+            pieces.append((b_bot, f"PulleyB_{self.layout.teeth_b}T_BottomHalf", "darkorange"))
+            pieces.append((b_top, f"PulleyB_{self.layout.teeth_b}T_TopHalf", "goldenrod"))
+
+        pieces.append(
             (
                 self.installed_belt_solid,
                 f"Belt_{self.layout.belt_teeth}T_Installed",
                 "dimgray",
-            ),
-        ]
+            )
+        )
+        return pieces
 
     @classmethod
     def demo(cls, **kwargs) -> list[AssemblyPiece]:

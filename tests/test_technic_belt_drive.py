@@ -122,3 +122,48 @@ def test_assemble_returns_five_pieces() -> None:
     for solid, name, _color in pieces:
         assert solid.solid_count == 1
         assert name
+
+
+def test_technic_one_piece_pulley_and_drive() -> None:
+    # Even compact 12T hubs (axle & pin_free) work cleanly under petg with one_piece=True
+    p12_axle = TechnicTimingPulley(teeth=12, bore="axle", one_piece=True, profile="petg")
+    p12_pin = TechnicTimingPulley(teeth=12, bore="pin_free", one_piece=True, profile="petg")
+    p20 = TechnicTimingPulley(teeth=20, bore="axle", one_piece=True, profile="petg")
+    p24 = TechnicTimingPulley(teeth=24, bore="axle", one_piece=True, profile="petg")
+
+    for p in (p12_axle, p12_pin, p20, p24):
+        assert p.solid.solid_count == 1
+        bb = p.solid.bounding_box()
+        assert bb.zmin == pytest.approx(0.0, abs=1e-4)
+        assert bb.zmax == pytest.approx(7.60, abs=1e-4)
+
+    # Real cross-axle passes cleanly through full 7.60 mm one-piece hub
+    axle = TechnicAxle(studs=3).solid.translate((0.0, 0.0, -4.0))
+    assert p20.solid.intersect(axle).volume < 1e-4
+    assert p20.solid.intersect(axle.rotate("Z", 20.0)).volume > 4.0
+
+    # All-one-piece 16T:24T drive @ 6 studs has zero belt interference
+    drive = TechnicBeltDrive.create(16, 24, stud_distance=6.0, one_piece=True, profile="petg")
+    assert len(drive.assembly_pieces()) == 3
+    pa = drive.positioned_pulley_a()
+    pb = drive.positioned_pulley_b()
+    belt = drive.installed_belt_solid
+    assert pa.intersect(belt).volume < 1e-4
+    assert pb.intersect(belt).volume < 1e-4
+    assert pa.rotate("Z", 180.0 / 16).intersect(belt).volume > 20.0
+    assert pb.rotate("Z", 180.0 / 24, origin=(48.0, 0.0, 0.0)).intersect(belt).volume > 20.0
+
+    # Mixed 1-piece 16T pinion + 2-piece 24T diff pulley @ 4 studs has zero belt interference
+    from vibe_cading.lego.belts import TechnicDiffTimingPulley
+
+    pinion_1p = TechnicTimingPulley(teeth=16, bore="axle", one_piece=True, profile="petg")
+    diff_2p = TechnicDiffTimingPulley(teeth=24, profile="petg")
+    mixed = TechnicBeltDrive.from_pulleys(pinion_1p, diff_2p, stud_distance=4.0)
+    assert len(mixed.assembly_pieces()) == 4
+    m_a = mixed.positioned_pulley_a()
+    m_b_a, m_b_b = mixed.positioned_pulley_b_halves()
+    m_belt = mixed.installed_belt_solid
+    for part in (m_a, m_b_a, m_b_b):
+        assert part.intersect(m_belt).volume < 1e-4
+    assert m_a.rotate("Z", 180.0 / 16).intersect(m_belt).volume > 20.0
+    assert m_b_a.rotate("Z", 180.0 / 24, origin=(32.0, 0.0, 0.0)).intersect(m_belt).volume > 10.0

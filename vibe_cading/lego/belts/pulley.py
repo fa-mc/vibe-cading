@@ -64,7 +64,14 @@ class TechnicTimingPulley(TimingPulley):
         ``None`` (default) auto-enables them when ``root_radius >= 12.0 mm``.
     mating_pins:
         Whether to add press-fit opposite-diagonal alignment pins and
-        glue-reservoir pockets on the mid-plane seam face. Default ``True``.
+        glue-reservoir pockets on the mid-plane seam face (ignored when
+        ``one_piece=True``). Default ``True``.
+    one_piece:
+        When ``False`` (default), builds one printable symmetric half (print
+        2x). When ``True``, builds a single monolithic pulley
+        (``Z in [0, total_width]``) with mirror-symmetric <= 45 deg beveled
+        flanges and short upper tooth-valley bridges (~2.7–3.0 mm chord at
+        4.0 mm pitch) compatible with the same belts.
     profile:
         Manufacturing tolerance profile. Defaults to active global profile.
     spec:
@@ -84,6 +91,7 @@ class TechnicTimingPulley(TimingPulley):
         mating_pins: bool = True,
         profile: ProfileSpec = None,
         spec: BeltProfileSpec | None = None,
+        one_piece: bool = False,
     ) -> None:
         if bore not in _VALID_TECHNIC_BORES:
             raise ValueError(
@@ -97,6 +105,7 @@ class TechnicTimingPulley(TimingPulley):
             bore=None,
             belt_backing_thickness=belt_backing_thickness,
             mating_pins=mating_pins,
+            one_piece=one_piece,
             profile=profile,
             spec=spec,
         )

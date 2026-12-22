@@ -14,7 +14,7 @@ from vibe_cading.mechanical.belts.spec import BeltProfileSpec
 from vibe_cading.print_settings import ProfileSpec
 from vibe_cading.protocols import AssemblyPiece
 
-from .belt import TechnicTimingBelt, solve_technic_belt_drive, technic_belt_for_pulleys
+from .belt import technic_belt_for_pulleys
 from .pulley import TechnicTimingPulley
 
 _VALUE_DOC = {
@@ -50,6 +50,7 @@ class TechnicBeltDrive(TimingBeltDrive):
         mating_pins: bool = True,
         profile: ProfileSpec = None,
         spec: BeltProfileSpec | None = None,
+        one_piece: bool = False,
     ) -> TechnicBeltDrive:
         """Create a matched two-pulley Lego Technic drive spaced by ``stud_distance`` studs."""
         resolved_spec = (
@@ -61,17 +62,11 @@ class TechnicBeltDrive(TimingBeltDrive):
                 belt_backing_thickness=float(belt_backing_thickness),
             )
         )
-        layout = solve_technic_belt_drive(
-            teeth_a=teeth_a,
-            teeth_b=teeth_b,
-            stud_distance=stud_distance,
-            spec=resolved_spec,
-            pretension=pretension,
-        )
         pulley_a = TechnicTimingPulley(
             teeth=teeth_a,
             bore=bore_a,
             mating_pins=mating_pins,
+            one_piece=one_piece,
             profile=profile,
             spec=resolved_spec,
         )
@@ -79,21 +74,15 @@ class TechnicBeltDrive(TimingBeltDrive):
             teeth=teeth_b,
             bore=bore_b,
             mating_pins=mating_pins,
+            one_piece=one_piece,
             profile=profile,
             spec=resolved_spec,
         )
-        printable_belt = TechnicTimingBelt(
-            teeth=layout.belt_teeth,
-            pretension=pretension,
-            printed_pitch_length=layout.printed_pitch_length_mm,
-            spec=resolved_spec,
-            layout=layout,
-        )
-        return cls(
-            layout=layout,
+        return cls.from_pulleys(
             pulley_a=pulley_a,
             pulley_b=pulley_b,
-            printable_belt=printable_belt,
+            stud_distance=stud_distance,
+            pretension=pretension,
         )
 
     @classmethod

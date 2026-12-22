@@ -173,14 +173,16 @@ class TimingBelt:
                 "pulley_a and pulley_b must expose '.teeth' and '.spec' attributes"
             )
         compat_spec = specs_are_belt_compatible(pulley_a.spec, pulley_b.spec)
+        fl_a = getattr(pulley_a, "flange_radius", pulley_a.spec.pulley_flange_radius(pulley_a.teeth))
+        fl_b = getattr(pulley_b, "flange_radius", pulley_b.spec.pulley_flange_radius(pulley_b.teeth))
         layout = solve_two_pulley_drive(
             teeth_a=pulley_a.teeth,
             teeth_b=pulley_b.teeth,
             center_distance_mm=center_distance_mm,
             spec=compat_spec,
             pretension=pretension,
-            flange_radius_a=pulley_a.spec.pulley_flange_radius(pulley_a.teeth),
-            flange_radius_b=pulley_b.spec.pulley_flange_radius(pulley_b.teeth),
+            flange_radius_a=fl_a,
+            flange_radius_b=fl_b,
         )
         return cls(
             teeth=layout.belt_teeth,
