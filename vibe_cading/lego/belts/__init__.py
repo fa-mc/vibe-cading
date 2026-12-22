@@ -18,10 +18,15 @@ if TYPE_CHECKING:
         solve_technic_belt_drive,
         technic_belt_for_pulleys,
     )
+    from .diff_pulley import TechnicDiffTimingPulley
     from .drive import TechnicBeltDrive
     from .pulley import TechnicTimingPulley
 
 _EXPORTS: dict[str, tuple[str, str]] = {
+    "TechnicDiffTimingPulley": (
+        "vibe_cading.lego.belts.diff_pulley",
+        "TechnicDiffTimingPulley",
+    ),
     "TechnicTimingPulley": ("vibe_cading.lego.belts.pulley", "TechnicTimingPulley"),
     "TechnicTimingBelt": ("vibe_cading.lego.belts.belt", "TechnicTimingBelt"),
     "solve_technic_belt_drive": (
@@ -36,6 +41,7 @@ _EXPORTS: dict[str, tuple[str, str]] = {
 }
 
 __all__ = [
+    "TechnicDiffTimingPulley",
     "TechnicTimingPulley",
     "TechnicTimingBelt",
     "solve_technic_belt_drive",

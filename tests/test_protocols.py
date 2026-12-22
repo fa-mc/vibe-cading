@@ -98,6 +98,8 @@ _CUTTER_CASES: list[tuple[str, str, object, str, str | None]] = [
      {"depth": 7.2}, "cutter", None),
     ("vibe_cading.lego.cutters.technic_axle_hole", "TechnicAxleHole",
      {"depth": 7.2}, "cutter", None),
+    ("vibe_cading.lego.cutters.technic_diff_65414_coupler", "TechnicDiff65414Coupler",
+     {}, "cutter", None),
     # Inserts — CutterProtocol
     ("vibe_cading.mechanical.inserts", "HeatSetInsert",
      {"top_diameter": 4.4, "bot_diameter": 4.0, "depth": 5.5},

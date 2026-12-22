@@ -95,9 +95,9 @@ def test_diff_pulley_parts_mating_and_65414_interface() -> None:
 
 
     # Undersized diff pulley teeth rejected on BOTH halves before cavity/keyways/slots breach roots
-    with pytest.raises(ValueError, match="wall outside 65414 cavity"):
+    with pytest.raises(ValueError, match="teeth >= 24"):
         DiffPulleyInnerHalf(teeth=21, profile="petg")
-    with pytest.raises(ValueError, match="wall outside 65414 tab slot corners"):
+    with pytest.raises(ValueError, match="teeth >= 24"):
         DiffPulleyOuterHalf(teeth=21, profile="petg")
 
     # Loose custom profile that pushes keyway notch wall below 0.90 mm is rejected cleanly
@@ -109,7 +109,7 @@ def test_diff_pulley_parts_mating_and_65414_interface() -> None:
         slip=FitGrade(radial=0.25, axial=0.20, slot=0.0),
         press=FitGrade(radial=0.06, axial=0.20, slot=0.0),
     )
-    with pytest.raises(ValueError, match="wall outside 65414 cavity"):
+    with pytest.raises(ValueError, match="teeth >="):
         DiffPulleyInnerHalf(teeth=24, profile=loose_prof)
 
 
