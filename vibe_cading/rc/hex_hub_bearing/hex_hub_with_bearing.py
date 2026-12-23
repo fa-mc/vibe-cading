@@ -98,6 +98,18 @@ class HexHubWithBearing:
         :class:`BearingHexHousing` for their bearing pockets.  Defaults
         to ``"press"`` so both bearings' outer races stay locked to the
         rotating hub; pass ``"free"`` or ``"slip"`` for looser seating.
+    rib_protrusion : float
+        Forwarded to :class:`HexHubNut`. Optional radial protrusion (mm) of
+        6 compliant flat ribs on the hex faces. Default ``0.0`` (disabled).
+    rib_radius : float
+        Forwarded to :class:`HexHubNut`. Revolved lobe radius (mm) for the
+        compliant flat ribs when ``rib_protrusion > 0``. Default ``1.2`` mm.
+    support_free : bool
+        Forwarded to :class:`HexHubNut`. When ``True``, adds 45-degree
+        external bottom and internal bearing-to-bore transitions so the
+        fused hub prints upright with zero supports (requires
+        ``housing_od >= 12.0`` mm so the 11.9 mm tapered nut base sits
+        inside the housing cylinder). Default ``False``.
     """
 
     def __init__(
@@ -113,7 +125,16 @@ class HexHubWithBearing:
         overlap_eps: float = 0.02,
         profile: ProfileSpec = None,
         bearing_fit: Literal["press", "free", "slip"] = "press",
+        rib_protrusion: float = 0.0,
+        rib_radius: float = 1.2,
+        support_free: bool = False,
     ) -> None:
+        if support_free and float(housing_od) < 12.0:
+            raise ValueError(
+                "HexHubWithBearing: support_free=True requires housing_od >= "
+                f"12.0 mm (got {housing_od}) so the tapered nut base clears "
+                "the housing cylinder without an overhang."
+            )
         self.overlap_eps = float(overlap_eps)
         # Forward the same `profile` argument (name, ToleranceProfile, or None)
         # to both components so they each resolve an identical ToleranceProfile
@@ -131,6 +152,9 @@ class HexHubWithBearing:
             hex_chamfer=hex_chamfer,
             profile=profile,
             bearing_fit=bearing_fit,
+            rib_protrusion=rib_protrusion,
+            rib_radius=rib_radius,
+            support_free=support_free,
         )
         self.housing = BearingHexHousing(
             housing_od=housing_od,
