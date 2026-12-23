@@ -109,7 +109,7 @@ def test_hex_hub_nut_bearing_pocket_wall_thickness_not_thin() -> None:
     nut = HexHubNut()
     hex_inradius = nut.hex_across_flats / 2.0
     wall = hex_inradius - nut._pocket_dia / 2.0
-    expected_wall = 12.0 / 2.0 - (8.0 + 2.0 * prof.free.radial) / 2.0
+    expected_wall = 12.0 / 2.0 - (8.0 + 2.0 * prof.press.radial) / 2.0
     assert wall == pytest.approx(expected_wall, abs=1e-9)
     # Comfortably clear of a typical multi-perimeter FDM thin-wall minimum.
     assert wall > 1.5
@@ -130,12 +130,78 @@ def test_hex_hub_nut_bearing_pocket_depth_matches_freespin_formula() -> None:
     checks the formula itself against independently-computed inputs."""
     prof = get_profile()
     nut = HexHubNut()
-    expected_depth = nut.bearing_width + prof.free.axial + 0.5
+    expected_depth = nut.bearing_width + prof.press.axial + 0.5
     assert expected_depth != pytest.approx(nut.bearing_width), (
-        "test is not falsifiable if free.axial resolves to 0.0 and the "
+        "test is not falsifiable if press.axial resolves to 0.0 and the "
         "+0.5 margin were accidentally dropped"
     )
     assert nut._pocket_depth == pytest.approx(expected_depth, abs=1e-9)
+
+
+def test_hex_hub_bearing_fit_configurable_and_validated() -> None:
+    """Default bearing_fit is 'press'; 'free' and 'slip' are selectable and
+    forwarded by HexHubWithBearing, and unknown fit names raise ValueError."""
+    prof = get_profile("fdm_standard")
+    fused_press = HexHubWithBearing(profile=prof)
+    fused_free = HexHubWithBearing(profile=prof, bearing_fit="free")
+    fused_slip = HexHubWithBearing(profile=prof, bearing_fit="slip")
+
+    assert fused_press.hex_nut.bearing_fit == "press"
+    assert fused_press.housing.bearing_fit == "press"
+    assert fused_free.hex_nut.bearing_fit == "free"
+    assert fused_free.housing.bearing_fit == "free"
+    assert fused_slip.hex_nut.bearing_fit == "slip"
+    assert fused_slip.housing.bearing_fit == "slip"
+    assert fused_press.hex_nut._pocket_dia == pytest.approx(
+        8.0 + 2.0 * prof.press.radial
+    )
+    assert fused_free.hex_nut._pocket_dia == pytest.approx(
+        8.0 + 2.0 * prof.free.radial
+    )
+    assert fused_slip.hex_nut._pocket_dia == pytest.approx(
+        8.0 + 2.0 * prof.slip.radial
+    )
+    # Press pocket is strictly tighter than free on fdm_standard (8.08 vs 8.30 mm)
+    assert fused_press.hex_nut._pocket_dia < fused_free.hex_nut._pocket_dia
+    # Through-bore stays free-fit regardless of bearing_fit
+    assert fused_press.hex_nut._bore_dia == pytest.approx(
+        6.0 + 2.0 * prof.free.radial
+    )
+
+    # Falsifiable B-Rep probes on actual solids (fdm_standard: press=8.08,
+    # slip=8.10, free=8.30 mm): distinguish all three fit grades on both
+    # BearingHexHousing and HexHubNut solids so a hardcoded fit cannot slip by.
+    def _iv(solid: Solid, probe: Solid) -> float:
+        return sum(s.volume for s in solid.intersect(probe).solids())
+
+    for label, fused, lo_clear_d, hi_hit_d in [
+        ("press", fused_press, 8.07, 8.09),
+        ("slip", fused_slip, 8.095, 8.105),
+        ("free", fused_free, 8.15, 8.31),
+    ]:
+        # Housing through-pocket (Z in [0, 2.5])
+        assert _iv(fused.housing.solid, _cylinder(lo_clear_d / 2.0, 2.5)) == pytest.approx(
+            0.0, abs=1e-6
+        ), f"housing {label} should clear {lo_clear_d} mm"
+        assert _iv(fused.housing.solid, _cylinder(hi_hit_d / 2.0, 2.5)) > 0.0, (
+            f"housing {label} should reject {hi_hit_d} mm"
+        )
+        # Nut blind pocket (Z in [thickness - pocket_depth, thickness])
+        p_depth = fused.hex_nut._pocket_depth
+        z0 = fused.hex_nut.thickness - p_depth
+        assert _iv(fused.hex_nut.solid, _cylinder(lo_clear_d / 2.0, p_depth, z0=z0)) == pytest.approx(
+            0.0, abs=1e-6
+        ), f"nut {label} should clear {lo_clear_d} mm"
+        assert _iv(fused.hex_nut.solid, _cylinder(hi_hit_d / 2.0, p_depth, z0=z0)) > 0.0, (
+            f"nut {label} should reject {hi_hit_d} mm"
+        )
+
+    with pytest.raises(ValueError, match="unknown fit"):
+        HexHubNut(bearing_fit="bogus")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="unknown fit"):
+        BearingHexHousing(bearing_fit="bogus")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="unknown fit"):
+        HexHubWithBearing(bearing_fit="bogus")  # type: ignore[arg-type]
 
 
 # ── Test 4 — BearingHexHousing single-solid topology ──────────────────────
@@ -160,10 +226,9 @@ def test_bearing_hex_housing_pocket_admits_nominal_bearing() -> None:
 
 def test_bearing_hex_housing_pocket_rejects_oversized_probe() -> None:
     """Positive control for the above: an oversized (8.40 mm) cylinder MUST
-    show interference, proving the probe can actually detect a collision.
-    (The pocket now uses ``free`` fit -- 8.30 mm nominal on ``fdm_standard``,
-    looser than the prior ``press`` grade's 8.08 mm -- so the oversized probe
-    must clear that wider printed diameter too.)"""
+    show interference, proving the probe can actually detect a collision
+    (clears the default ``press`` grade's 8.08 mm as well as ``free``'s
+    8.30 mm on ``fdm_standard``)."""
     housing = BearingHexHousing().solid
     oversized = _cylinder(8.40 / 2.0, 2.5)
     inter = housing.intersect(oversized)

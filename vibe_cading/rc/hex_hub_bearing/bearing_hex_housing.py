@@ -12,15 +12,14 @@ Centred at X = 0, Y = 0 on the shared rotation axis.
 
 Design intent
 -------------
-A plain cylinder sized to free-fit-house one MR85-2RS ball bearing
+A plain cylinder sized to house one MR85-2RS ball bearing
 (5 x 8 x 2.5 mm ID x OD x width), reusing
 :meth:`vibe_cading.mechanical.bearings.Bearing.outer_pocket` (design brief
-D4/D6) rather than hand-rolling a clearance-added circle.  Uses ``free`` fit
-grade (user-replaceable, drop-in/pop-out by hand) rather than ``press``, so
-this bearing matches the same fit as the hex-side pocket added to
-:class:`~vibe_cading.rc.hex_hub_bearing.hex_hub_nut.HexHubNut` — both ends of
-the assembly seat the identical bearing the same way.  No register/spigot
-feature — per the approved design brief
+D4/D6) rather than hand-rolling a clearance-added circle.  Defaults to
+``press`` fit grade (retains the steel outer race against creep inside a
+rotating hub) and accepts ``bearing_fit`` (``"press"``, ``"free"``, or
+``"slip"``) so both ends of the assembly seat the identical bearing the
+same way.  No register/spigot feature — per the approved design brief
 (``docs/design_plans/2026-08-25-rc-hex-hub-bearing_design.md``, D2a Round 2),
 this class is normally consumed as one half of
 :class:`~vibe_cading.rc.hex_hub_bearing.hex_hub_with_bearing.HexHubWithBearing`.
@@ -30,6 +29,8 @@ Assemblies rule.
 
 from __future__ import annotations
 
+from typing import Literal
+
 from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.mechanical.bearings import MR85_ID, MR85_OD, MR85_W, Bearing
@@ -37,7 +38,7 @@ from vibe_cading.print_settings import ProfileSpec, resolve_profile
 
 
 class BearingHexHousing:
-    """Cylindrical housing sized to free-fit-house one MR85-2RS bearing.
+    """Cylindrical housing sized to house one MR85-2RS bearing.
 
     Parameters
     ----------
@@ -58,12 +59,12 @@ class BearingHexHousing:
     profile : ProfileSpec
         Tolerance profile or profile name resolved via
         :func:`vibe_cading.print_settings.resolve_profile`. ``None``
-        uses the globally-configured default.  The bearing pocket uses
-        ``free`` fit grade, radial + axial — this bearing is intended to
-        be user-replaceable (drop-in/pop-out by hand), matching the same
-        fit grade as the hex-side bearing pocket added to
-        :class:`~vibe_cading.rc.hex_hub_bearing.hex_hub_nut.HexHubNut` so
-        both ends of the assembly seat the identical bearing the same way.
+        uses the globally-configured default.
+    bearing_fit : Literal["press", "free", "slip"]
+        Fit grade applied to the bearing pocket (radial + axial).
+        Defaults to ``"press"`` so the bearing's outer race stays locked
+        to the rotating hub; pass ``"free"`` or ``"slip"`` for looser
+        drop-in seating.
     """
 
     def __init__(
@@ -73,11 +74,13 @@ class BearingHexHousing:
         bearing_od: float = MR85_OD,
         bearing_width: float = MR85_W,
         profile: ProfileSpec = None,
+        bearing_fit: Literal["press", "free", "slip"] = "press",
     ) -> None:
         self.housing_od = float(housing_od)
         self.bearing_id = float(bearing_id)
         self.bearing_od = float(bearing_od)
         self.bearing_width = float(bearing_width)
+        self.bearing_fit: Literal["press", "free", "slip"] = bearing_fit
         self._prof = resolve_profile(profile)
         self._solid: Solid = self._build()
 
@@ -97,21 +100,21 @@ class BearingHexHousing:
             )
         )
 
-        # ── 2. Bearing pocket, free-fit clearance, through-cut ───────────
+        # ── 2. Bearing pocket, configurable fit-grade clearance, through-cut
         # Bearing.outer_pocket() extrudes one-sided from Z = 0 to
-        # Z = thickness + free.axial (bearings.py:110-116).  Applied
+        # Z = thickness + grade.axial (bearings.py:110-116).  Applied
         # directly to a housing also built from Z = 0, the cutter's
         # *bottom* face would be exactly coincident with the housing's
         # bottom face -- the "coincident planar face" pitfall (see project
         # Known Modelling Pitfalls: Blind Holes / Internal Geometry
         # Under-visibility).  Because this pocket is a through-cut (both
-        # faces are functionally entry faces), centre the free.axial
+        # faces are functionally entry faces), centre the grade's axial
         # overcut symmetrically across both faces by translating the
         # cutter down by half the axial allowance before cutting
         # (design brief D4).
-        pocket = bearing.outer_pocket(profile=self._prof, fit="free").translate(
-            (0.0, 0.0, -self._prof.free.axial / 2.0)
-        )
+        raw_pocket = bearing.outer_pocket(profile=self._prof, fit=self.bearing_fit)
+        axial_allowance = getattr(self._prof, self.bearing_fit).axial
+        pocket = raw_pocket.translate((0.0, 0.0, -axial_allowance / 2.0))
         housing = housing.cut(pocket)
 
         assert housing.solid_count == 1, (

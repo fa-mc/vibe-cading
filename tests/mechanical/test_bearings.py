@@ -1,9 +1,9 @@
 """Tests for the ``Bearing.blind_pocket_dims`` / ``Bearing.mr85`` consolidation
 refactor (TODO.md: "Consolidate blind bearing-pocket sizing").
 
-Covers the shared formula's own correctness plus a regression guard proving
-FreespinHexHub and HexHubNut still compute identical pocket dimensions after
-delegating to it, rather than their own hand-rolled formulas.
+Covers the shared formula's own correctness plus regression guards proving
+FreespinHexHub (``free`` fit) and HexHubNut (default ``press`` fit) both
+delegate cleanly to ``Bearing.blind_pocket_dims``.
 """
 
 from __future__ import annotations
@@ -100,5 +100,5 @@ def test_freespin_hex_hub_pocket_dims_match_shared_formula() -> None:
 def test_hex_hub_nut_pocket_dims_match_shared_formula() -> None:
     prof = get_profile()
     nut = HexHubNut(bearing_od=9.0, bearing_width=2.0)
-    assert nut._pocket_dia == pytest.approx(9.0 + 2.0 * prof.free.radial)
-    assert nut._pocket_depth == pytest.approx(2.0 + prof.free.axial + 0.5)
+    assert nut._pocket_dia == pytest.approx(9.0 + 2.0 * prof.press.radial)
+    assert nut._pocket_depth == pytest.approx(2.0 + prof.press.axial + 0.5)

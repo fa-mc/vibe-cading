@@ -162,6 +162,9 @@ _GROUP_E: dict[tuple[str, str, str], list[str]] = {
     ("PerpendicularHolesLiftarm", "__init__", "fit"): ["free", "slip", "press"],
     ("TechnicPinHoleBushing", "__init__", "fit"): ["free", "slip", "press"],
     ("TechnicPinHoleBushing", "__init__", "bore_fit"): ["free", "slip", "press"],
+    ("BearingHexHousing", "__init__", "bearing_fit"): ["press", "free", "slip"],
+    ("HexHubNut", "__init__", "bearing_fit"): ["press", "free", "slip"],
+    ("HexHubWithBearing", "__init__", "bearing_fit"): ["press", "free", "slip"],
 }
 
 # Group F — RC wheel presets (dict-key authority WHEEL_PRESETS → EQUALITY)
@@ -576,7 +579,7 @@ def test_artifact_matches_source_literal(site, artifact):
 def test_emitted_site_count(artifact):
     """The artifact emits exactly the Coverage-list emitted-site set.
 
-    53 emitted sites = Coverage Groups A(15)+B(7)+C(9)+D(2)+E(6)+F(8)+G(1)+H(2)+I(3);
+    56 emitted sites = Coverage Groups A(15)+B(7)+C(9)+D(2)+E(9)+F(8)+G(1)+H(2)+I(3);
     the keyword-only TechnicPinHole.standard.fit is NOT emitted.
     """
     emitted = {
@@ -588,7 +591,7 @@ def test_emitted_site_count(artifact):
         f"missing: {set(_ALL_EMITTED) - emitted}; "
         f"extra: {emitted - set(_ALL_EMITTED)}"
     )
-    assert len(emitted) == 53
+    assert len(emitted) == 56
 
 
 def test_standard_fit_kwonly_not_emitted(artifact):
