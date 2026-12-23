@@ -527,3 +527,121 @@ def test_export_multi_profile_warns_and_records_profiles_observed(tmp_path, monk
         assert [p["name"] for p in obs] == ["fdm_standard", "petg"]
     finally:
         sys.modules.pop(mod_name, None)
+
+
+def test_export_refreshes_stale_declared_source_sha256(tmp_path, monkeypatch):
+    """Fresh STL sidecar overwrites stale declared source_sha256; bare STEP/3MF clear it."""
+    pytest.importorskip("build123d")
+    import sys
+    from vibe_cading.design import (
+        extract_intent_from_step_file,
+        read_intent_file,
+        sidecar_path_for,
+    )
+    from vibe_cading.geometry.threemf import read_3mf_intent
+
+    mod_dir = tmp_path / "stale_sha_mod"
+    mod_dir.mkdir()
+    mod_name = "_test_stale_sha_export_model"
+    (mod_dir / f"{mod_name}.py").write_text(
+        "from vibe_cading.design import (\n"
+        "    GeometryRef, ManufacturingIntent, PartIdentity, ToleranceContract,\n"
+        ")\n"
+        "from vibe_cading.mechanical.enclosures.cable_clip import CableClip\n"
+        "class StaleShaClip:\n"
+        "    def __init__(self, fmt: str = 'stl'):\n"
+        "        self._solid = CableClip(profile='fdm_standard').solid\n"
+        "        self._fmt = fmt\n"
+        "    @property\n"
+        "    def solid(self):\n"
+        "        return self._solid\n"
+        "    def manufacturing_intent(self) -> ManufacturingIntent:\n"
+        "        bb = self._solid.bounding_box()\n"
+        "        return ManufacturingIntent(\n"
+        "            part=PartIdentity(name='stale_sha_clip'),\n"
+        "            geometry_ref=GeometryRef(\n"
+        "                bbox_min_mm=(bb.xmin, bb.ymin, bb.zmin),\n"
+        "                bbox_max_mm=(bb.xmax, bb.ymax, bb.zmax),\n"
+        "                body_count=1,\n"
+        "                source_format=self._fmt,\n"
+        "                source_sha256='0' * 64,\n"
+        "            ),\n"
+        "            tolerances=ToleranceContract(baked_in=True, profile_name='fdm_standard'),\n"
+        "        )\n",
+        encoding="utf-8",
+    )
+    monkeypatch.syspath_prepend(str(mod_dir))
+    sys.modules.pop(mod_name, None)
+    try:
+        # 1. STL export at two tolerances refreshes source_sha256 every time (never preserves '0'*64).
+        out_fine = tmp_path / "clip_fine.stl"
+        out_coarse = tmp_path / "clip_coarse.stl"
+        assert (
+            export.main(
+                [
+                    f"{mod_name}.StaleShaClip",
+                    "--out",
+                    str(out_fine),
+                    "--stl-tolerance",
+                    "0.02",
+                    "--intent-sidecar",
+                ]
+            )
+            == 0
+        )
+        assert (
+            export.main(
+                [
+                    f"{mod_name}.StaleShaClip",
+                    "--out",
+                    str(out_coarse),
+                    "--stl-tolerance",
+                    "0.25",
+                    "--intent-sidecar",
+                ]
+            )
+            == 0
+        )
+        sha_fine = read_intent_file(sidecar_path_for(out_fine)).geometry_ref.source_sha256
+        sha_coarse = read_intent_file(sidecar_path_for(out_coarse)).geometry_ref.source_sha256
+        assert sha_fine == hashlib.sha256(out_fine.read_bytes()).hexdigest()
+        assert sha_coarse == hashlib.sha256(out_coarse.read_bytes()).hexdigest()
+        assert sha_fine != "0" * 64
+        assert sha_fine != sha_coarse
+
+        # 2. Self-embedded STEP and unbundled 3MF clear stale declared source_sha256 to None.
+        out_step = tmp_path / "clip.step"
+        assert (
+            export.main(
+                [
+                    f"{mod_name}.StaleShaClip",
+                    "--params",
+                    "fmt=step",
+                    "--out",
+                    str(out_step),
+                ]
+            )
+            == 0
+        )
+        step_intent = extract_intent_from_step_file(out_step)
+        assert step_intent is not None and step_intent.geometry_ref is not None
+        assert step_intent.geometry_ref.source_sha256 is None
+
+        out_3mf = tmp_path / "clip.3mf"
+        assert (
+            export.main(
+                [
+                    f"{mod_name}.StaleShaClip",
+                    "--params",
+                    "fmt=3mf",
+                    "--out",
+                    str(out_3mf),
+                ]
+            )
+            == 0
+        )
+        intent_3mf = read_3mf_intent(out_3mf)
+        assert intent_3mf is not None and intent_3mf.geometry_ref is not None
+        assert intent_3mf.geometry_ref.source_sha256 is None
+    finally:
+        sys.modules.pop(mod_name, None)

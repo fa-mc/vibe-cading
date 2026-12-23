@@ -1429,6 +1429,16 @@ def test_design_build_3mf_embed_step_sha256_and_multi_solid_assembly(monkeypatch
     assert [o["name"] for o in info["objects"]] == ["base_plate", "top_cap"]
     assert info["objects"][1]["bbox_mm"]["min"][2] == pytest.approx(10.0, abs=0.05)
 
+    # Distinct per-body <basematerials> colors separate structural vs flexible bodies.
+    import xml.etree.ElementTree as ET
+    import zipfile
+
+    ns = {"m": "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"}
+    with zipfile.ZipFile(path_3mf, "r") as zf:
+        root = ET.fromstring(zf.read("3D/3dmodel.model"))
+    base_colors = [b.attrib["displaycolor"] for b in root.findall("./m:resources/m:basematerials/m:base", ns)]
+    assert base_colors == ["#4169E1FF", "#FF8C00FF"]
+
     embedded_step = read_3mf_source_step(path_3mf)
     assert embedded_step is not None
     assert embedded_step == path_step.read_bytes()
@@ -1444,3 +1454,147 @@ def test_design_build_3mf_embed_step_sha256_and_multi_solid_assembly(monkeypatch
     assert step_intent is not None
     assert step_intent.geometry_ref is not None
     assert step_intent.geometry_ref.source_sha256 is None
+
+
+def test_design_build_body_colors_same_role_mismatch_warning_and_stale_stl_sha(monkeypatch, tmp_path):
+    """design_build separates same-role bodies, warns on fused body mismatch, and refreshes stale STL SHA."""
+    pytest.importorskip("OCP")
+    import xml.etree.ElementTree as ET
+    import zipfile
+
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+    from OCP.gp import gp_Pnt
+
+    from vibe_cading.design import (
+        BodySpec,
+        GeometryRef,
+        ManufacturingIntent,
+        PartIdentity,
+        ToleranceContract,
+        read_intent_file,
+    )
+    from vibe_cading.geometry import Solid
+
+    class TwoStructuralBodies:
+        def __init__(self):
+            b1 = Solid(BRepPrimAPI_MakeBox(gp_Pnt(0.0, 0.0, 0.0), 8.0, 8.0, 4.0).Shape())
+            b2 = Solid(BRepPrimAPI_MakeBox(gp_Pnt(0.0, 0.0, 8.0), 8.0, 8.0, 4.0).Shape())
+            self._solid = Solid.compound([b1, b2])
+
+        @property
+        def solid(self):
+            return self._solid
+
+        def manufacturing_intent(self) -> ManufacturingIntent:
+            return ManufacturingIntent(
+                part=PartIdentity(
+                    name="two_structural",
+                    bodies=(
+                        BodySpec(id="a", name="left_half", role="structural"),
+                        BodySpec(id="b", name="right_half", role="structural"),
+                    ),
+                ),
+                tolerances=ToleranceContract(baked_in=True, profile_name="fdm_standard"),
+            )
+
+    class FusedMismatchAndStaleStl:
+        def __init__(self):
+            self._solid = Solid(BRepPrimAPI_MakeBox(gp_Pnt(0.0, 0.0, 0.0), 10.0, 10.0, 5.0).Shape())
+
+        @property
+        def solid(self):
+            return self._solid
+
+        def manufacturing_intent(self) -> ManufacturingIntent:
+            bb = self._solid.bounding_box()
+            return ManufacturingIntent(
+                part=PartIdentity(
+                    name="fused_stale",
+                    bodies=(
+                        BodySpec(id="a", name="body_a", role="structural"),
+                        BodySpec(id="b", name="body_b", role="flexible"),
+                    ),
+                ),
+                geometry_ref=GeometryRef(
+                    bbox_min_mm=(bb.xmin, bb.ymin, bb.zmin),
+                    bbox_max_mm=(bb.xmax, bb.ymax, bb.zmax),
+                    body_count=1,
+                    source_format="stl",
+                    source_sha256="0" * 64,
+                ),
+                tolerances=ToleranceContract(baked_in=True, profile_name="fdm_standard"),
+            )
+
+    mod_name = _register_temp_module(
+        monkeypatch,
+        "_test_db_issue143_mod",
+        {
+            "TwoStructuralBodies": TwoStructuralBodies,
+            "FusedMismatchAndStaleStl": FusedMismatchAndStaleStl,
+        },
+    )
+
+    # 1. Two same-role structural bodies still get distinct <basematerials> colors.
+    out_two = tmp_path / "two_struct"
+    assert (
+        DB.main(
+            [
+                "--design",
+                f"{mod_name}.TwoStructuralBodies",
+                "--allow-legacy",
+                "--formats",
+                "3mf",
+                "--out",
+                str(out_two),
+            ]
+        )
+        == 0
+    )
+    m_two = json.loads((out_two / "manifest.json").read_text(encoding="utf-8"))
+    ns = {"m": "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"}
+    with zipfile.ZipFile(out_two / m_two["artifacts"]["3mf"]["path"], "r") as zf:
+        root = ET.fromstring(zf.read("3D/3dmodel.model"))
+    colors = [b.attrib["displaycolor"] for b in root.findall("./m:resources/m:basematerials/m:base", ns)]
+    assert len(colors) == 2 and len(set(colors)) == 2
+
+    # 2. Single-solid model declaring 2 part.bodies warns on 3mf export.
+    out_fused = tmp_path / "fused_3mf"
+    with pytest.warns(UserWarning, match="Declared part.bodies count"):
+        assert (
+            DB.main(
+                [
+                    "--design",
+                    f"{mod_name}.FusedMismatchAndStaleStl",
+                    "--allow-legacy",
+                    "--formats",
+                    "3mf",
+                    "--out",
+                    str(out_fused),
+                ]
+            )
+            == 0
+        )
+
+    # 3. STL export overwrites stale declared source_sha256 with actual STL digest.
+    out_stl = tmp_path / "stale_stl"
+    assert (
+        DB.main(
+            [
+                "--design",
+                f"{mod_name}.FusedMismatchAndStaleStl",
+                "--allow-legacy",
+                "--formats",
+                "stl",
+                "--intent-sidecar",
+                "--out",
+                str(out_stl),
+            ]
+        )
+        == 0
+    )
+    m_stl = json.loads((out_stl / "manifest.json").read_text(encoding="utf-8"))
+    stl_sha = m_stl["artifacts"]["stl"]["sha256"]
+    assert stl_sha != "0" * 64
+    assert m_stl["manufacturing_intent"]["geometry_ref"]["source_sha256"] == stl_sha
+    sc_intent = read_intent_file(out_stl / m_stl["artifacts"]["intent"]["path"])
+    assert sc_intent.geometry_ref is not None and sc_intent.geometry_ref.source_sha256 == stl_sha

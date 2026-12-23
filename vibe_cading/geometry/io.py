@@ -87,6 +87,7 @@ def tessellate_solid_parts(
     name: str = "part",
     color: tuple[float, float, float] | None = None,
     body_names: Sequence[str] | None = None,
+    body_colors: Sequence[tuple[float, float, float] | None] | None = None,
 ) -> list[
     tuple[
         list[tuple[float, float, float]],
@@ -101,38 +102,90 @@ def tessellate_solid_parts(
     When ``solid.solid_count > 1``, each sub-solid from :meth:`Solid.solids`
     is tessellated into its own named entry (using *body_names* when lengths
     match, otherwise ``<name>_1``, ``<name>_2``, ...). Single-solid shapes
-    produce one entry named *name*.
+    produce one entry named ``body_names[0]`` when ``len(body_names) == 1``,
+    otherwise *name*.
+
+    Emits a :class:`UserWarning` when non-empty *body_names* disagrees with
+    the compound's solid count or when any sub-solid tessellates empty and is
+    skipped. Optional *body_colors* assigns per-body ``(r, g, b)`` colors by
+    index, falling back to *color*.
     """
+    import warnings
+
     sub_solids = solid.solids() if solid.solid_count > 1 else ()
     if len(sub_solids) > 1:
-        use_declared = body_names is not None and len(body_names) == len(sub_solids)
+        has_declared_names = body_names is not None and len(body_names) > 0
+        if has_declared_names and body_names is not None and len(body_names) != len(sub_solids):
+            warnings.warn(
+                f"Declared part.bodies count ({len(body_names)}) does not match "
+                f"solid_count ({len(sub_solids)}) for {name!r}; falling back to "
+                f"sequential body names ({name}_1, ...). Ensure Solid.solids() "
+                "iteration order and count match intent.part.bodies.",
+                UserWarning,
+                stacklevel=2,
+            )
+            use_declared = False
+        else:
+            use_declared = has_declared_names
+
         parts = []
+        skipped_indices: list[int] = []
         for idx, sub in enumerate(sub_solids):
             verts, tris = sub.tessellate(
                 tolerance=tolerance,
                 angular_tolerance=angular_tolerance,
             )
             if not verts or not tris:
+                skipped_indices.append(idx)
                 continue
             b_name = (
                 str(body_names[idx])
                 if use_declared and body_names is not None
                 else f"{name}_{idx + 1}"
             )
-            parts.append((verts, tris, b_name, color, sub.bounding_box()))
+            b_color = (
+                body_colors[idx]
+                if body_colors is not None
+                and idx < len(body_colors)
+                and body_colors[idx] is not None
+                else color
+            )
+            parts.append((verts, tris, b_name, b_color, sub.bounding_box()))
+        if skipped_indices:
+            warnings.warn(
+                f"Skipped {len(skipped_indices)} empty sub-solid(s) at index(es) "
+                f"{skipped_indices} while tessellating {name!r} "
+                f"(exported {len(parts)} of {len(sub_solids)} solids).",
+                UserWarning,
+                stacklevel=2,
+            )
         if parts:
             return parts
+
+    if len(sub_solids) <= 1 and body_names is not None and len(body_names) > 1:
+        warnings.warn(
+            f"Declared part.bodies count ({len(body_names)}) does not match "
+            f"solid_count ({solid.solid_count}) for {name!r}; exporting single "
+            f"mesh named {name!r}.",
+            UserWarning,
+            stacklevel=2,
+        )
 
     part_name = (
         str(body_names[0])
         if body_names is not None and len(body_names) == 1
         else name
     )
+    part_color = (
+        body_colors[0]
+        if body_colors is not None and len(body_colors) >= 1 and body_colors[0] is not None
+        else color
+    )
     vertices, triangles = solid.tessellate(
         tolerance=tolerance,
         angular_tolerance=angular_tolerance,
     )
-    return [(vertices, triangles, part_name, color, solid.bounding_box())]
+    return [(vertices, triangles, part_name, part_color, solid.bounding_box())]
 
 
 def export_3mf(
@@ -157,9 +210,9 @@ def export_3mf(
 
     When *intent* is provided, embeds ``Metadata/manufacturing_intent.json``.
     When *embed_step* is ``True`` (or *source_step_bytes* is supplied), embeds
-    the B-Rep STEP geometry at ``Metadata/source.step`` and populates
-    ``geometry_ref.source_sha256`` in the 3MF intent copy when
-    ``intent.geometry_ref`` is present and has ``source_sha256 is None``.
+    the B-Rep STEP geometry at ``Metadata/source.step`` and sets
+    ``geometry_ref.source_sha256`` in the 3MF intent copy to the SHA-256 of
+    ``Metadata/source.step`` whenever ``intent.geometry_ref`` is present.
     """
     import hashlib
     import tempfile
@@ -218,10 +271,6 @@ def export_3mf(
         step_bytes is not None
         and threemf_intent is not None
         and threemf_intent.geometry_ref is not None
-        and (
-            source_step_bytes is None
-            or threemf_intent.geometry_ref.source_sha256 is None
-        )
     ):
         step_sha = hashlib.sha256(step_bytes).hexdigest()
         threemf_intent = replace(

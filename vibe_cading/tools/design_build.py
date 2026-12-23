@@ -38,6 +38,61 @@ MANIFEST_VERSION: str = "1.0"
 COORDINATE_FRAME: str = "cad_z_up_mm"
 SUPPORTED_FORMATS: frozenset[str] = frozenset({"stl", "glb", "step", "3mf"})
 
+_BODY_ROLE_COLORS: dict[str, str] = {
+    "structural": "royalblue",
+    "flexible": "darkorange",
+    "cosmetic": "mediumseagreen",
+    "hardware_clearance": "crimson",
+    "other": "slateblue",
+}
+
+_MULTI_BODY_PALETTE: tuple[str, ...] = (
+    "royalblue",
+    "darkorange",
+    "mediumseagreen",
+    "goldenrod",
+    "mediumpurple",
+    "tomato",
+    "lightseagreen",
+    "orchid",
+)
+
+
+def _resolve_body_colors(
+    solid_count: int,
+    bodies: Sequence[Any],
+    resolve_color_fn: Any,
+) -> list[tuple[float, float, float]]:
+    """Pick visually distinct RGB colors per body for multi-body ``.3mf`` exports."""
+    count = max(1, int(solid_count))
+    if count == 1:
+        if len(bodies) == 1:
+            role = getattr(bodies[0], "role", "structural")
+            return [resolve_color_fn(_BODY_ROLE_COLORS.get(str(role), "royalblue"))]
+        return [resolve_color_fn("royalblue")]
+
+    palette_rgbs = [resolve_color_fn(name) for name in _MULTI_BODY_PALETTE]
+    colors: list[tuple[float, float, float]] = []
+    used: set[tuple[float, float, float]] = set()
+    aligned = len(bodies) == count
+
+    for idx in range(count):
+        if aligned:
+            role = getattr(bodies[idx], "role", "structural")
+            candidate = resolve_color_fn(_BODY_ROLE_COLORS.get(str(role), "royalblue"))
+            if candidate in used:
+                next_free = next((c for c in palette_rgbs if c not in used), None)
+                candidate = (
+                    next_free
+                    if next_free is not None
+                    else palette_rgbs[idx % len(palette_rgbs)]
+                )
+        else:
+            candidate = palette_rgbs[idx % len(palette_rgbs)]
+        colors.append(candidate)
+        used.add(candidate)
+    return colors
+
 _UNSET = object()
 
 
@@ -1383,6 +1438,7 @@ def _run_with_args(args: argparse.Namespace) -> int:
     artifacts: dict[str, dict[str, Any]] = {}
     errors: list[dict[str, Any]] = []
     cached_step_bytes: bytes | None = None
+    embed_step_failed = False
     step_intent = base_intent
     if (
         step_intent.geometry_ref is not None
@@ -1392,7 +1448,7 @@ def _run_with_args(args: argparse.Namespace) -> int:
             step_intent,
             geometry_ref=replace(step_intent.geometry_ref, source_sha256=None),
         )
-    intent_obj = base_intent
+    intent_obj = step_intent
 
     if "3mf" in formats and args.embed_step:
         import tempfile
@@ -1411,6 +1467,7 @@ def _run_with_args(args: argparse.Namespace) -> int:
                     ),
                 )
         except Exception as exc:
+            embed_step_failed = True
             errors.append(
                 _make_error(
                     "GEOMETRY_ERROR",
@@ -1450,9 +1507,14 @@ def _run_with_args(args: argparse.Namespace) -> int:
                 size = len(glb_bytes)
                 digest = _sha256_bytes(glb_bytes)
             elif fmt == "3mf":
-                if args.embed_step and cached_step_bytes is None:
+                if args.embed_step and (embed_step_failed or cached_step_bytes is None):
                     continue
                 step_companion: bytes | None = cached_step_bytes if args.embed_step else None
+                body_colors = _resolve_body_colors(
+                    solid_count,
+                    intent_obj.part.bodies,
+                    resolve_color,
+                )
                 if solid_count > 1:
                     from vibe_cading.geometry.io import tessellate_solid_parts
 
@@ -1466,8 +1528,20 @@ def _run_with_args(args: argparse.Namespace) -> int:
                         name=display_name,
                         color=resolve_color("royalblue"),
                         body_names=body_names,
+                        body_colors=body_colors,
                     )
                 else:
+                    if len(intent_obj.part.bodies) > 1:
+                        import warnings
+
+                        warnings.warn(
+                            f"Declared part.bodies count ({len(intent_obj.part.bodies)}) "
+                            f"does not match solid_count ({solid_count}) for "
+                            f"{display_name!r}; exporting single mesh named "
+                            f"{display_name!r}.",
+                            UserWarning,
+                            stacklevel=2,
+                        )
                     single_name = (
                         intent_obj.part.bodies[0].name
                         if len(intent_obj.part.bodies) == 1
@@ -1478,7 +1552,7 @@ def _run_with_args(args: argparse.Namespace) -> int:
                             vertices,
                             triangles,
                             single_name,
-                            resolve_color("royalblue"),
+                            body_colors[0],
                             bbox,
                         )
                     ]
@@ -1515,7 +1589,6 @@ def _run_with_args(args: argparse.Namespace) -> int:
         primary_src_fmt == "stl"
         and "stl" in artifacts
         and intent_obj.geometry_ref is not None
-        and intent_obj.geometry_ref.source_sha256 is None
     ):
         intent_obj = replace(
             intent_obj,

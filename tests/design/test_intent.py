@@ -555,8 +555,17 @@ def test_protocol_and_synthesize_intent_merge():
     assert baseline.geometry_ref is not None
     assert baseline.geometry_ref.bbox_max_mm == (40.0, 3.9, 7.8)
     assert baseline.geometry_ref.source_sha256 == _VALID_SHA256
-    # Single observed profile does not clutter extensions.
+    # Single observed profile (or duplicated identical reads) does not clutter extensions.
     assert baseline.extensions == ()
+    dup_only = synthesize_intent(
+        declared=None,
+        part_name="LegoTechnicBeam",
+        profile_name=prof.name,
+        profile_applied=True,
+        profile_grades=prof,
+        profiles_observed=(prof, prof),
+    )
+    assert dup_only.extensions == ()
 
     # Synthesize merge preserves author environment/material/features/extensions while updating runtime facts.
     alt_sha = "abcdef0123456789" * 4
@@ -570,8 +579,8 @@ def test_protocol_and_synthesize_intent_merge():
         profile_name="fdm_standard",
         profile_applied=True,
         profile_grades=prof,
-        profiles_observed=(prof, petg_prof),
-        generator_version="0.17.2",
+        profiles_observed=(prof, petg_prof, prof),
+        generator_version="0.18.1",
     )
     assert merged.part == declared.part
     assert merged.material == declared.material
