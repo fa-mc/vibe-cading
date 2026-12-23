@@ -1,0 +1,402 @@
+# SPDX-License-Identifier: Apache-2.0
+
+"""Comprehensive tests for the 1-piece, glue-free SG90/A370 LEGO Technic servo mount.
+
+Covers:
+1. Single-solid manifold validity, ``PartProtocol`` conformance, exact print-frame
+   (``.solid``) and assembled-frame (``.assembled_solid()``) bounding boxes,
+   parameter validation guards (including screw/slope containment), and
+   ``profile`` propagation across ``fdm_standard``, ``petg``, and ``resin_precise``.
+2. Exact geometry verification: 45 deg rear buttress profile (``Z = 22.8 - Y``
+   from ``Y = 6.4, Z = 16.4`` down to ``Y = 16.8, Z = 6.0``), ``1.00 mm`` spring
+   ceiling (``Z = 20.20 -> 21.20 mm``) + ``R = 3.75 mm`` top exit bore, all 4
+   top Technic pin holes + 4 top axle holes (``Z = 13.2 -> 21.2 mm``), 2 side
+   Technic pin holes per X side (``Z = 9.2 mm``, 1 stud deep, outer counterbore
+   only), and both front (``Y = -14.3, depth = 9.0``) & rear (``Y = +13.5,
+   depth = 6.0``) countersunk servo-tab screw holes at ``Z = 0.0``.
+3. Automated DfAM-FDM verification (``run_dfam_check`` on print-ready ``.solid``)
+   across ``fdm_standard`` and ``petg`` with a positive control on the legacy
+   2-piece ``ServoMountBase`` (flipped upside-down on its flat top face per its
+   docstring): ``topology.ok == True``, exact C2 failure set restricted solely to
+   the 4 documented bed-opening LEGO pin counterbore seats (``interior_free_edge``
+   at ``Z = 1.0 mm``, zero ``unsupported_cantilever`` ceilings, all 8 top blind
+   hole roofs passing), exact C1 non-bridge overhang set restricted solely to the
+   4 circular horizontal side-wall LEGO pin bores (zero ``PLANE`` overhangs from
+   the 45 deg rear buttress), ``c3b.ok == True``, and zero floating islands in
+   ``c5``.
+4. Positive-controlled kinematic interference sweep across ``theta in [0..60] deg``
+   confirming zero boolean overlap (``< 1e-4 mm^3``) between
+   ``ServoMountOnePiece.assembled_solid()`` and ``Sg90Servo``, ``ShaftCrown``,
+   ``ShaftBody``, ``SpringSeatWasher``, and rigid ``Shaft``, plus ``demo()`` and
+   ``shaft_with_saver.assemble(..., include_mount=True, mount_style="one_piece")``.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from tests._geom_probe import SolidProbe, is_valid_solid
+from vibe_cading.geometry import Solid
+from vibe_cading.lego.constants import PIN_HOLE_DIAMETER, STUD_PITCH
+from vibe_cading.lego_adapters.servos.cam_utils import cam_v_lift_for_angle
+from vibe_cading.lego_adapters.servos.sg90.servo_mount import (
+    ServoMountBase,
+    ServoMountOnePiece,
+)
+from vibe_cading.lego_adapters.servos.shaft import Shaft
+from vibe_cading.lego_adapters.servos.shaft_body import ShaftBody
+from vibe_cading.lego_adapters.servos.shaft_crown import ShaftCrown
+from vibe_cading.lego_adapters.servos.shaft_with_saver import (
+    SERVO_COLLAR_TOP_Z,
+    assemble,
+)
+from vibe_cading.lego_adapters.servos.spring_seat_washer import SpringSeatWasher
+from vibe_cading.print_settings import resolve_profile
+from vibe_cading.protocols import PartProtocol
+from vibe_cading.rc.servo.sg90 import Sg90Servo
+from vibe_cading.tools.dfam_check import run_dfam_check
+
+
+# ── 1. Manifold validity, bboxes, parameter guards & profile propagation ─────
+
+
+@pytest.mark.parametrize("profile", ["fdm_standard", "petg", "resin_precise"])
+def test_servo_mount_one_piece_valid_and_exact_bboxes(profile: str):
+    """ServoMountOnePiece builds a valid single-solid manifold with exact bboxes."""
+    prof = resolve_profile(profile)
+    mount = ServoMountOnePiece(profile=profile)
+    assert isinstance(mount, PartProtocol)
+    assert mount.profile.name == prof.name
+
+    s_print = mount.solid
+    s_asm = mount.assembled_solid()
+    for s in (s_print, s_asm):
+        assert isinstance(s, Solid)
+        assert s.solid_count == 1
+        assert s.volume > 0.0
+        assert is_valid_solid(s)
+    assert s_print.volume == pytest.approx(s_asm.volume, rel=1e-6)
+
+    # Print orientation (.solid): flat top LEGO face on Z=0, servo cavity opening UP.
+    bb_p = s_print.bounding_box()
+    assert bb_p.xmin == pytest.approx(-12.0, abs=1e-4)
+    assert bb_p.xmax == pytest.approx(12.0, abs=1e-4)
+    assert bb_p.ymin == pytest.approx(-16.8, abs=1e-4)
+    assert bb_p.ymax == pytest.approx(17.6, abs=1e-4)
+    assert bb_p.zmin == pytest.approx(0.0, abs=1e-4)
+    assert bb_p.zmax == pytest.approx(21.2, abs=1e-4)
+
+    # Assembled orientation (.assembled_solid()): matches ServoMountBase frame.
+    bb_a = s_asm.bounding_box()
+    assert bb_a.xmin == pytest.approx(-12.0, abs=1e-4)
+    assert bb_a.xmax == pytest.approx(12.0, abs=1e-4)
+    assert bb_a.ymin == pytest.approx(-17.6, abs=1e-4)
+    assert bb_a.ymax == pytest.approx(16.8, abs=1e-4)
+    assert bb_a.zmin == pytest.approx(0.0, abs=1e-4)
+    assert bb_a.zmax == pytest.approx(21.2, abs=1e-4)
+
+    # Verify side-wall Technic pin hole bore radius tracks profile.slip.radial.
+    expected_bore_r = PIN_HOLE_DIAMETER / 2.0 + prof.slip.radial
+    probe = SolidProbe(s_asm)
+    # Ray along +Z from centre of +X side pin hole at (X=9.0, Y=2.4, Z=9.2) inside the bore.
+    z_ivs = probe.ray_intervals((9.0, 2.4, 9.2), (0.0, 0.0, 1.0), 0.0, 4.0)
+    assert len(z_ivs) >= 1
+    assert z_ivs[0][0] == pytest.approx(expected_bore_r, abs=1e-3)
+
+
+def test_servo_mount_one_piece_profile_volume_ordering_and_guards():
+    """Looser profiles widen LEGO bores cleanly; invalid dimensions raise ValueError."""
+    v_petg = ServoMountOnePiece(profile="petg").solid.volume
+    v_fdm = ServoMountOnePiece(profile="fdm_standard").solid.volume
+    v_resin = ServoMountOnePiece(profile="resin_precise").solid.volume
+    assert v_petg < v_fdm < v_resin
+
+    with pytest.raises(ValueError, match="SPRING_CEILING_Z"):
+        ServoMountOnePiece(total_height=19.0)
+    with pytest.raises(ValueError, match="outer_size"):
+        ServoMountOnePiece(outer_size=0.0)
+    with pytest.raises(ValueError, match="top_plate_z"):
+        ServoMountOnePiece(top_plate_z=21.2)
+    with pytest.raises(ValueError, match="rear_y_max"):
+        ServoMountOnePiece(rear_y_max=6.4)
+    with pytest.raises(ValueError, match="rear_block_height"):
+        ServoMountOnePiece(rear_block_height=0.0)
+    with pytest.raises(ValueError, match="buttress"):
+        ServoMountOnePiece(rear_block_height=12.0)  # 12.0 + 10.4 = 22.4 > 21.2
+    with pytest.raises(ValueError, match="corner_r"):
+        ServoMountOnePiece(corner_r=12.0)
+    with pytest.raises(ValueError, match="rear screw countersink"):
+        ServoMountOnePiece(rear_y_max=14.8)  # 13.5 + 1.43 = 14.93 >= 14.8
+    with pytest.raises(ValueError, match="rear screw bore depth"):
+        ServoMountOnePiece(rear_block_height=3.0)  # slope Z = 5.5 <= 6.0 at rear bore edge
+    with pytest.raises(ValueError, match="front screw countersink"):
+        ServoMountOnePiece(outer_size=18.0)  # front_y_min=-14.6, screw edge=-15.73
+
+    # Verify derived front/rear screw Y and top axle positions track servo_center_y.
+    shifted = ServoMountOnePiece(
+        servo_center_y=-4.6,
+        rear_y_max=17.8,
+        pin_hole_ys=(3.4, -12.6),
+        top_pin_positions=((8.0, 3.4), (-8.0, 3.4), (8.0, -12.6), (-8.0, -12.6)),
+        profile="fdm_standard",
+    )
+    assert shifted.front_screw_y == pytest.approx(-13.3)
+    assert shifted.rear_screw_y == pytest.approx(14.5)
+    expected_axles = ((0.0, 3.4), (0.0, -12.6), (-8.0, -4.6), (8.0, -4.6))
+    for got, exp in zip(shifted.top_axle_positions, expected_axles):
+        assert got == pytest.approx(exp)
+    assert shifted.solid.solid_count == 1 and is_valid_solid(shifted.solid)
+
+
+# ── 2. Exact feature geometry: 45 deg buttress, holes, ceiling & screw bores ─
+
+
+def test_servo_mount_one_piece_buttress_holes_and_screws():
+    """Verify 45 deg rear buttress, spring ceiling, LEGO holes, and both tab screw holes."""
+    mount = ServoMountOnePiece(profile="fdm_standard")
+    s_asm = mount.assembled_solid()
+    s_print = mount.solid
+    probe_asm = SolidProbe(s_asm)
+    probe_print = SolidProbe(s_print)
+    cy = mount.SERVO_CENTER_Y  # -5.6
+
+    # Positive control on orientation: .solid really is flipped 180 deg about X.
+    # In assembled frame, servo body cavity is open at Z=1.0, (0, 0) -> air; top plate at Z=19.0, (11, 0) -> solid.
+    # In print frame, Z=20.2, (0, 0) is open servo cavity (air); Z=2.2, (11, 0) is solid top wall.
+    assert not probe_asm.contains((0.0, 0.0, 1.0))
+    assert probe_asm.contains((11.0, 0.0, 19.0))
+    assert not probe_print.contains((0.0, 0.0, 20.2))
+    assert probe_print.contains((11.0, 0.0, 2.2))
+
+    # 1. 45 deg rear buttress slope Z(Y) = 22.8 - Y across Y in [6.4, 16.8], plus
+    #    4.8 mm vertical rear wall (Z=16.4..21.2) and 6.0 mm rear block (Z=0..6.0).
+    z_front_of_wall = probe_asm.ray_intervals((0.0, 6.2, 0.0), (0.0, 0.0, 1.0), 0.0, 22.0)
+    assert z_front_of_wall[-1][1] == pytest.approx(21.2, abs=1e-3)
+    for y in (6.5, 8.0, 10.0, 12.0, 15.0, 16.7):
+        ivs = probe_asm.ray_intervals((0.0, y, 0.0), (0.0, 0.0, 1.0), 0.0, 22.0)
+        assert len(ivs) >= 1
+        assert ivs[-1][1] == pytest.approx(22.8 - y, abs=1e-3), (
+            f"Expected 45 deg slope Z={22.8 - y:.3f} at Y={y}, got {ivs[-1][1]:.3f}"
+        )
+    # Above the 45 deg slope at Y=10.0, Z=13.5 must be open air.
+    assert not probe_asm.contains((0.0, 10.0, 13.5))
+
+    # 2. Spring pocket ceiling at Z = 20.20 mm (1.00 mm = 5-layer roof up to Z = 21.20 mm).
+    z_ceil = probe_asm.ray_intervals((4.45, cy, 0.0), (0.0, 0.0, 1.0), 15.0, 21.5)
+    assert len(z_ceil) == 1
+    assert z_ceil[0][0] == pytest.approx(20.20, abs=1e-3)
+    assert z_ceil[0][1] == pytest.approx(21.20, abs=1e-3)
+
+    # 3. Top shaft exit bore at R = 3.75 mm and spring pocket at R = 5.15 mm.
+    x_exit = probe_asm.ray_intervals((0.0, cy, 20.70), (1.0, 0.0, 0.0), 0.0, 8.0)
+    assert len(x_exit) >= 1
+    assert x_exit[0][0] == pytest.approx(3.75, abs=1e-3)
+    assert (x_exit[0][1] - x_exit[0][0]) >= 1.70
+
+    x_pocket = probe_asm.ray_intervals((0.0, cy, 16.0), (1.0, 0.0, 0.0), 0.0, 8.0)
+    assert len(x_pocket) >= 1
+    assert x_pocket[0][0] == pytest.approx(5.15, abs=1e-3)
+
+    # 4. All 4 top LEGO pin holes + 4 top axle holes open Z = 13.2 -> 21.2 mm.
+    for x, y in mount.TOP_PIN_POSITIONS:
+        assert not probe_asm.contains((x, y, 13.5)), f"Top pin hole ({x}, {y}) blocked at bottom"
+        assert not probe_asm.contains((x, y, 17.0)), f"Top pin hole ({x}, {y}) blocked mid-depth"
+        assert not probe_asm.contains((x, y, 21.0)), f"Top pin hole ({x}, {y}) mouth blocked"
+    for x, y in mount.top_axle_positions:
+        assert not probe_asm.contains((x, y, 13.5)), f"Top axle hole ({x}, {y}) blocked at bottom"
+        assert not probe_asm.contains((x, y, 17.0)), f"Top axle hole ({x}, {y}) blocked mid-depth"
+        assert not probe_asm.contains((x, y, 21.0)), f"Top axle hole ({x}, {y}) mouth blocked"
+
+    # 5. Side-wall LEGO pin holes (2 per side at Y = 2.4, -13.6; Z = 9.2; 1 stud = 8 mm deep;
+    #    outer counterbore R = 3.1 mm only, no inner counterbore).
+    for y in mount.PIN_HOLE_YS:
+        for sign in (-1.0, 1.0):
+            # Inside bore along X (|X| in [4.1, 11.9]) -> open air.
+            assert not probe_asm.contains((sign * 11.5, y, 9.2))
+            assert not probe_asm.contains((sign * 4.5, y, 9.2))
+            # Outer counterbore annulus (R = 2.8 mm from bore center) open at |X| = 11.5, solid at |X| = 10.5.
+            assert not probe_asm.contains((sign * 11.5, y, 9.2 + 2.8))
+            assert probe_asm.contains((sign * 10.5, y, 9.2 + 2.8))
+            # No inner counterbore at |X| = 4.5 (R = 2.8 mm stays solid).
+            assert probe_asm.contains((sign * 4.5, y, 9.2 + 2.8))
+            # Blind termination at 1 stud (8.0 mm inward -> |X| = 4.0): solid wall at |X| = 3.5 for Y=-13.6.
+            if y < 0.0:
+                assert probe_asm.contains((sign * (12.0 - STUD_PITCH - 0.5), y, 9.2))
+
+    # 6. Front & rear countersunk servo tab screw holes at Z = 0.0.
+    # Front screw: (0, -14.3, 0), bore_r=0.80, bore_depth=9.0, cs_r=1.43, cs_depth=0.50.
+    assert not probe_asm.contains((0.0, -14.3, 0.25))
+    assert not probe_asm.contains((0.95, -14.3, 0.15))   # inside countersink cone
+    assert probe_asm.contains((0.95, -14.3, 1.0))        # outside bore R=0.80 below CS
+    assert not probe_asm.contains((0.0, -14.3, 8.8))     # open to bore_depth=9.0
+    assert probe_asm.contains((0.0, -14.3, 9.2))         # blind floor intact above 9.0
+
+    # Rear screw: (0, +13.5, 0), bore_r=0.80, bore_depth=6.0, cs_r=1.43, cs_depth=0.50.
+    assert not probe_asm.contains((0.0, 13.5, 0.25))
+    assert not probe_asm.contains((0.95, 13.5, 0.15))    # inside countersink cone
+    assert probe_asm.contains((0.95, 13.5, 1.0))         # outside bore R=0.80 below CS
+    assert not probe_asm.contains((0.0, 13.5, 5.8))      # open to bore_depth=6.0
+    assert probe_asm.contains((0.0, 13.5, 6.2))          # solid cap above blind floor (6.0..9.3)
+    assert not probe_asm.contains((0.0, 13.5, 9.6))      # air above 45 deg slope (Z=9.3)
+
+
+# ── 3. Automated DfAM-FDM verification with positive control on legacy base ──
+
+
+@pytest.mark.parametrize("profile", ["fdm_standard", "petg"])
+def test_dfam_servo_mount_one_piece_exact_deviations_and_zero_cantilevers(profile: str):
+    """Exact DfAM audit: zero cantilevers/planar overhangs/islands; only documented OH5/OH3 pin faces."""
+    mount = ServoMountOnePiece(profile=profile)
+    report = run_dfam_check(mount.solid, checks=["topology", "c1", "c2", "c3b", "c5"])
+    checks = report["checks"]
+
+    assert checks["topology"]["ok"], checks["topology"]
+    assert checks["topology"]["solids"] == 1
+
+    # C2: Assert the EXACT failure set so any new cantilever, bridge span violation, or
+    # unexpected interior_free_edge breaks this test loudly.
+    # Only the 4 documented OH5 bed-opening top TechnicPinHole counterbore steps
+    # at Z_print = 1.0 mm (at print XY = (x, -y) of TOP_PIN_POSITIONS) may fail C2.
+    expected_cb_centers = {(x, -y) for x, y in mount.TOP_PIN_POSITIONS}
+    failed_c2 = [c for c in checks["c2"]["ceilings"] if not c["ok"]]
+    assert len(failed_c2) == 4, f"Expected exactly 4 OH5 pin-counterbore C2 items, got: {failed_c2}"
+    observed_cb_centers = set()
+    for c in failed_c2:
+        assert c["reason"] == "interior_free_edge", f"Unexpected C2 failure reason: {c}"
+        assert c["z"] == pytest.approx(1.0, abs=1e-3), f"Unexpected C2 failure Z: {c}"
+        observed_cb_centers.add((round(c["center"]["x"], 1), round(c["center"]["y"], 1)))
+    assert observed_cb_centers == expected_cb_centers, (
+        f"OH5 counterbore centers {observed_cb_centers} != {expected_cb_centers}"
+    )
+
+    # All remaining C2 ceilings (the 8 top blind-hole roofs: 4 axle at Z=8.0, 4 pin at Z=8.01) pass.
+    passed_c2 = [c for c in checks["c2"]["ceilings"] if c["ok"]]
+    assert len(passed_c2) == 8, f"Expected 8 passing top blind-hole ceilings, got {passed_c2}"
+    assert all(c["z"] >= 7.9 for c in passed_c2), passed_c2
+
+    # C1: Every non-bridge overhang region must be strictly a horizontal side-wall pin-hole
+    # CYLINDER (documented OH3 deviation near Z_print = 21.2 - 9.2 + R ≈ 14.2-14.9 mm);
+    # zero PLANE/CONE/other overhangs anywhere (confirming the 45 deg rear buttress is clean).
+    non_bridge_c1 = [r for r in checks["c1"]["regions"] if r["type"] != "horizontal_ceiling"]
+    assert len(non_bridge_c1) > 0, "Positive control: expected horizontal side pin-hole CYLINDER faces"
+    for r in non_bridge_c1:
+        assert r["type"] == "CYLINDER", f"Unexpected non-cylinder overhang in C1: {r}"
+        assert 13.5 <= r["z"] <= 15.5, f"Unexpected CYLINDER overhang outside side pin-hole Z band: {r}"
+
+    # C3b & C5: Zero small-hole flags and zero floating islands.
+    assert checks["c3b"]["ok"], checks["c3b"]
+    assert checks["c5"]["ok"], checks["c5"]
+    assert checks["c5"]["islands_z"] == []
+
+
+def test_dfam_positive_control_legacy_base_has_cantilevers():
+    """Positive control: legacy ServoMountBase in its documented upside-down print orientation
+    (flat top face Z=21.2 on bed per module docstring) triggers >= 2 unsupported_cantilever ceilings
+    at Z_print=15.2 (Z_asm=6.0 back-corner step), proving C2 catches cantilevered steps."""
+    legacy_c2 = run_dfam_check(
+        ServoMountBase().solid,
+        rotate_xyz=(180.0, 0.0, 0.0),
+        checks=["c2"],
+    )["checks"]["c2"]
+    legacy_cantilevers = [
+        c for c in legacy_c2["ceilings"] if c["reason"] == "unsupported_cantilever"
+    ]
+    assert len(legacy_cantilevers) >= 2, (
+        f"Positive control failed: expected >=2 unsupported cantilevers on legacy base, got {legacy_c2}"
+    )
+
+
+# ── 4. Full kinematic sweep, rigid Shaft & assemble() integration ────────────
+
+
+@pytest.mark.parametrize("profile", ["fdm_standard", "petg"])
+def test_servo_mount_one_piece_kinematic_sweep_and_positive_controls(profile: str):
+    """Zero interference against Sg90Servo, 3-piece saver (theta=0..60 deg), and rigid Shaft."""
+    mount = ServoMountOnePiece(profile=profile)
+    m_asm = mount.assembled_solid()
+    servo_ref = Sg90Servo()
+    crown = ShaftCrown(servo_profile="SG90", profile=profile)
+    body = ShaftBody(profile=profile)
+    washer = SpringSeatWasher(profile=profile)
+    rigid_shaft = Shaft()
+
+    cy = mount.servo_center_y
+    z_servo_shift = -(servo_ref.tab_z_bottom + servo_ref.tab_thickness)
+    servo_world = servo_ref.solid.translate((0.0, cy, z_servo_shift))
+    crown_world = crown.assembled_solid().translate((0.0, cy, SERVO_COLLAR_TOP_Z))
+    shaft_world = rigid_shaft.solid.translate((0.0, cy, SERVO_COLLAR_TOP_Z))
+
+    z_body_rest = SERVO_COLLAR_TOP_Z + crown.disc_height  # 10.30 mm
+    z_washer_bot_rest = SpringSeatWasher.SEATED_Z_BOTTOM  # 13.40 mm
+    body_asm = body.assembled_solid()
+    washer_asm = washer.assembled_solid()
+
+    # Positive controls (must produce substantial positive boolean overlap):
+    assert m_asm.intersect(servo_world.translate((1.0, 0.0, 0.0))).volume > 50.0
+    assert m_asm.intersect(servo_world.translate((0.0, 0.0, 1.0))).volume > 100.0
+    assert m_asm.intersect(body_asm.translate((0.50, cy, z_body_rest))).volume > 0.5
+    assert m_asm.intersect(washer_asm.translate((0.0, cy, mount.SPRING_CEILING_Z - 0.2))).volume > 5.0
+    assert m_asm.intersect(rigid_shaft.solid.translate((0.50, cy, SERVO_COLLAR_TOP_Z))).volume > 0.5
+
+    # Seated zero-interference checks:
+    assert m_asm.intersect(servo_world).volume == pytest.approx(0.0, abs=1e-4)
+    assert m_asm.intersect(crown_world).volume == pytest.approx(0.0, abs=1e-4)
+    assert m_asm.intersect(shaft_world).volume == pytest.approx(0.0, abs=1e-4)
+
+    # Deflection sweep theta in [0, 10, ..., 60] deg:
+    for theta_deg in range(0, 70, 10):
+        lift = cam_v_lift_for_angle(theta_deg, cam_lift=crown.cam_lift, lobes=crown.cam_lobes)
+        b_w = body_asm.rotate("Z", float(theta_deg)).translate((0.0, cy, z_body_rest + lift))
+        w_w = washer_asm.translate((0.0, cy, z_washer_bot_rest + lift))
+        assert m_asm.intersect(b_w).volume < 1e-4, f"Body-Mount clash at theta={theta_deg}"
+        assert m_asm.intersect(w_w).volume < 1e-4, f"Washer-Mount clash at theta={theta_deg}"
+
+
+def test_servo_mount_one_piece_demo_and_assemble_integration():
+    """demo() and shaft_with_saver.assemble(..., mount_style='one_piece') work cleanly."""
+    demo_pieces = ServoMountOnePiece.demo()
+    assert len(demo_pieces) == 1
+    sol, label, _color = demo_pieces[0]
+    assert label == "ServoMountOnePiece"
+    assert sol.solid_count == 1 and is_valid_solid(sol)
+    assert sol.bounding_box().ymin == pytest.approx(-16.8, abs=1e-4)
+
+    # Default include_mount=True preserves backward-compatible ServoMountBase.
+    pieces_base = assemble(include_mount=True)
+    assert [name for _, name, _ in pieces_base] == [
+        "ShaftCrown",
+        "ShaftBody",
+        "SpringSeatWasher",
+        "ServoMountBase",
+    ]
+
+    # mount_style="one_piece" places ServoMountOnePiece in assembled world coordinates.
+    pieces_1p = assemble(
+        servo_profile="SPMSA370",
+        profile="petg",
+        deflection_deg=30.0,
+        include_mount=True,
+        mount_style="one_piece",
+        include_servo=True,
+    )
+    assert [name for _, name, _ in pieces_1p] == [
+        "ShaftCrown",
+        "ShaftBody",
+        "SpringSeatWasher",
+        "ServoMountOnePiece",
+        "Sg90Servo",
+    ]
+    mount_sol = pieces_1p[3][0]
+    bb = mount_sol.bounding_box()
+    assert bb.ymin == pytest.approx(-17.6, abs=1e-4)
+    assert bb.ymax == pytest.approx(16.8, abs=1e-4)
+    for idx in (0, 1, 2, 4):
+        other_sol = pieces_1p[idx][0]
+        assert other_sol.solid_count == 1 and is_valid_solid(other_sol)
+        assert mount_sol.intersect(other_sol).volume < 1e-4, (
+            f"Mount clashed with {pieces_1p[idx][1]} in assemble(mount_style='one_piece')"
+        )
+
+    # Invalid mount_style fails loudly even when include_mount=False.
+    with pytest.raises(ValueError, match="mount_style"):
+        assemble(mount_style="unknown")

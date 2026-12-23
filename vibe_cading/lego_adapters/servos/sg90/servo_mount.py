@@ -68,7 +68,12 @@ from vibe_cading.lego_adapters.servos.shaft import Shaft
 from vibe_cading.rc.servo.sg90 import Sg90Servo
 from vibe_cading.lego_adapters._wall_helpers import orient_to_neg_x, orient_to_pos_x
 from vibe_cading.mechanical.holes import CounterboreHole
-from vibe_cading.print_settings import ToleranceProfile, FitGrade
+from vibe_cading.print_settings import (
+    FitGrade,
+    ProfileSpec,
+    ToleranceProfile,
+    resolve_profile,
+)
 from vibe_cading.protocols import AssemblyPiece
 
 
@@ -667,5 +672,417 @@ class ServoMountAssembly:
     @property
     def solid(self) -> Solid:
         return self._solid
+
+
+class ServoMountOnePiece:
+    """One-piece, glue-free SG90 / Spektrum A370 LEGO Technic servo mount.
+
+    Combines :class:`ServoMountBase` and :class:`ServoMountClamp` into a single
+    monolithic ``24.0 x 34.4 x 21.2 mm`` shell bridged by a 45 deg
+    self-supporting rear buttress from ``(Y = +6.4, Z = 16.4)`` down to
+    ``(Y = +16.8, Z = 6.0)`` (leaving a ``4.8 mm`` vertical rear wall below the
+    top face and a full ``6.0 mm`` solid rear tab mounting block).  Eliminates
+    dovetail joints, glue, and the cantilevered ``Z = 6.0`` rear corner step of
+    the legacy 2-piece mount.
+
+    Print orientation (``.solid``) & DfAM notes
+    -------------------------------------------
+    Flipped 180 deg around X and shifted to ``Z_print in [0.0, total_height]``:
+    the flat top LEGO Technic face (``Z_asm = 21.2``) sits on the build plate
+    (``Z_print = 0.0``), the open servo cavity and both countersunk tab screw
+    holes open UP (``Z_print = 21.2``), and the 45 deg rear buttress rises
+    upward and outward with zero planar overhangs (C1), zero cantilevered
+    ceilings (C2), and zero floating islands (C5).
+
+    Documented accepted DfAM deviations (inherited verbatim from standard LEGO
+    Technic hole geometry on :class:`ServoMountBase` so pins seat flush without
+    post-print drilling, printable on FDM without slicer supports):
+
+    * **OH5 (bed-opening pin counterbores):** the 4 top corner
+      :class:`TechnicPinHole` counterbores (``Ø 6.2 mm``, ``1.0 mm`` deep) open
+      toward the build plate, leaving a ``~0.55-0.65 mm`` annular collar seat at
+      ``Z_print = 1.0 mm`` (reported as 4 ``interior_free_edge`` ceilings in C2).
+    * **OH3 (horizontal side pin bores):** the 4 side-wall
+      :class:`TechnicPinHole` bores (``Z_asm = 9.2 mm``) stay circular rather
+      than teardrop to preserve standard LEGO pin engagement (reported as curved
+      ``CYLINDER`` tops in C1).
+    * **C3 (front-corner counterbore grazing):** the front side pin-hole
+      ``Ø 6.2 mm`` counterbore at ``Y = -13.6`` grazes the ``R = 4.0 mm`` outer
+      front corner fillet near ``(±11.0, -16.2)`` (identical to
+      :class:`ServoMountBase`).
+
+    Assembled orientation (``.assembled_solid()``)
+    ----------------------------------------------
+    Matches :class:`ServoMountBase` exactly:
+
+    * Shaft axis at ``(X = 0.0, Y = -5.6)``
+    * ``Z = 0.0`` is the servo mounting-tab underside plane
+    * ``Z = 21.2`` is the flat top LEGO Technic face
+    * Outer footprint ``X in [-12.0, +12.0]``, ``Y in [-17.6, +16.8]``
+      (``24.0 x 34.4 mm``, vertical corner fillets ``R = 4.0 mm``)
+
+    Parameters
+    ----------
+    outer_size : float
+        Outer X width and base square Y span around the shaft (mm). Default 24.0.
+    rear_y_max : float
+        Outer rear (+Y) face of the monolithic rear tab block in assembled
+        coordinates (mm). Default 16.8 (total Y length 34.4 mm).
+    total_height : float
+        Full height from servo tab underside (``Z = 0``) to flat top LEGO face
+        (mm). Default 21.2.
+    corner_r : float
+        Vertical outer corner fillet radius on all 4 corners (mm). Default 4.0.
+    rear_block_height : float
+        Solid Z thickness of the rear servo-tab mounting block at ``rear_y_max``
+        (mm). Default 6.0.
+    servo_center_y : float
+        Y position of the servo shaft axis in assembled coordinates (mm).
+        Default -5.6.
+    pin_hole_ys : tuple[float, ...]
+        Y centres of the side-wall LEGO Technic pin holes (mm).
+        Default (2.4, -13.6).
+    pin_hole_z : float
+        Z height of side-wall LEGO Technic pin hole centres in assembled
+        coordinates (mm). Default 9.2.
+    top_plate_z : float
+        Assembled Z where the 8 mm top LEGO Technic plate begins (mm).
+        Default 13.2.
+    top_pin_positions : tuple[tuple[float, float], ...]
+        ``(x, y)`` centres of the four top-face LEGO Technic pin holes (mm).
+        Default ``((8.0, 2.4), (-8.0, 2.4), (8.0, -13.6), (-8.0, -13.6))``.
+    profile : ProfileSpec
+        Manufacturing tolerance profile resolved via
+        :func:`~vibe_cading.print_settings.resolve_profile` and forwarded to
+        all LEGO Technic pin and axle hole cutters. Defaults to ``None``
+        (active profile).
+    """
+
+    OUTER_SIZE: float = ServoMountBase.OUTER_SIZE           # 24.0 mm
+    REAR_Y_MAX: float = 16.8                                # matches ServoMountClamp +Y face
+    TOTAL_HEIGHT: float = ServoMountBase.TOTAL_HEIGHT       # 21.2 mm
+    CORNER_R: float = ServoMountBase.CORNER_R               # 4.0 mm
+    REAR_BLOCK_HEIGHT: float = 6.0                          # matches ServoMountClamp thickness
+    SERVO_CENTER_Y: float = ServoMountBase.SERVO_CENTER_Y   # -5.6 mm
+
+    PIN_HOLE_YS: tuple[float, ...] = ServoMountBase.PIN_HOLE_YS  # (2.4, -13.6)
+    PIN_HOLE_Z: float = ServoMountBase.PIN_HOLE_Z                # 9.2 mm
+
+    # Internal servo-saver spring pocket & top shaft exit bore (identical to ServoMountBase)
+    SPRING_CEILING_Z: float = ServoMountBase.SPRING_CEILING_Z    # 20.2 mm (1.00 mm = 5-layer roof)
+    SHAFT_EXIT_R: float = ServoMountBase.SHAFT_EXIT_R            # 3.75 mm (clears R=3.60 ShaftBody)
+
+    # Front & rear servo tab countersunk screw holes at Z = 0.0
+    BOTTOM_SCREW_Y: float = ServoMountBase.BOTTOM_SCREW_Y             # -14.3 mm
+    BOTTOM_SCREW_R: float = ServoMountBase.BOTTOM_SCREW_R             # 0.80 mm
+    BOTTOM_SCREW_CS_R: float = ServoMountBase.BOTTOM_SCREW_CS_R       # 1.43 mm
+    BOTTOM_SCREW_CS_DEPTH: float = ServoMountBase.BOTTOM_SCREW_CS_DEPTH  # 0.50 mm
+    BOTTOM_SCREW_DEPTH: float = ServoMountBase.BOTTOM_SCREW_DEPTH     # 9.0 mm
+    REAR_SCREW_Y: float = 13.5                                        # 19.1 - 5.6 (matches ServoMountClamp)
+    REAR_SCREW_DEPTH: float = 6.0                                     # matches ServoMountClamp
+
+    TOP_PLATE_Z: float = ServoMountBase.TOP_PLATE_Z                   # 13.2 mm
+    TOP_PIN_POSITIONS: tuple[tuple[float, float], ...] = ServoMountBase.TOP_PIN_POSITIONS
+    TOP_AXLE_POSITIONS: tuple[tuple[float, float], ...] = (
+        (0.0, 2.4),
+        (0.0, -13.6),
+        (-8.0, -5.6),
+        (8.0, -5.6),
+    )
+
+    def __init__(
+        self,
+        outer_size: float = OUTER_SIZE,
+        rear_y_max: float = REAR_Y_MAX,
+        total_height: float = TOTAL_HEIGHT,
+        corner_r: float = CORNER_R,
+        rear_block_height: float = REAR_BLOCK_HEIGHT,
+        servo_center_y: float = SERVO_CENTER_Y,
+        pin_hole_ys: tuple[float, ...] = PIN_HOLE_YS,
+        pin_hole_z: float = PIN_HOLE_Z,
+        top_plate_z: float = TOP_PLATE_Z,
+        top_pin_positions: tuple[tuple[float, float], ...] = TOP_PIN_POSITIONS,
+        profile: ProfileSpec = None,
+    ) -> None:
+        self.profile: ToleranceProfile = resolve_profile(profile)
+        self.outer_size = outer_size
+        self.rear_y_max = rear_y_max
+        self.total_height = total_height
+        self.corner_r = corner_r
+        self.rear_block_height = rear_block_height
+        self.servo_center_y = servo_center_y
+        self.pin_hole_ys = pin_hole_ys
+        self.pin_hole_z = pin_hole_z
+        self.top_plate_z = top_plate_z
+        self.top_pin_positions = top_pin_positions
+
+        if self.outer_size <= 0.0:
+            raise ValueError(f"outer_size must be > 0, got {self.outer_size}")
+        if self.total_height <= self.SPRING_CEILING_Z:
+            raise ValueError(
+                f"total_height ({self.total_height}) must be > SPRING_CEILING_Z ({self.SPRING_CEILING_Z})"
+            )
+        if not (0.0 < self.top_plate_z < self.total_height):
+            raise ValueError(
+                f"top_plate_z ({self.top_plate_z}) must lie in (0, total_height={self.total_height})"
+            )
+        if self.rear_y_max <= self.base_rear_y:
+            raise ValueError(
+                f"rear_y_max ({self.rear_y_max}) must be > base_rear_y ({self.base_rear_y})"
+            )
+        if self.rear_block_height <= 0.0:
+            raise ValueError(
+                f"rear_block_height must be > 0, got {self.rear_block_height}"
+            )
+        if self.buttress_top_z > self.total_height:
+            raise ValueError(
+                f"45 deg buttress top Z ({self.buttress_top_z}) exceeds total_height ({self.total_height})"
+            )
+        if self.corner_r < 0.0 or 2.0 * self.corner_r >= min(self.outer_size, self.outer_length_y):
+            raise ValueError(
+                f"corner_r ({self.corner_r}) must lie in [0, min(width, length)/2)"
+            )
+        if self.front_screw_y - self.BOTTOM_SCREW_CS_R <= self.front_y_min:
+            raise ValueError(
+                f"front screw countersink (y={self.front_screw_y}, cs_r={self.BOTTOM_SCREW_CS_R}) "
+                f"breaks through front_y_min ({self.front_y_min})"
+            )
+        if self.rear_screw_y + self.BOTTOM_SCREW_CS_R >= self.rear_y_max:
+            raise ValueError(
+                f"rear screw countersink (y={self.rear_screw_y}, cs_r={self.BOTTOM_SCREW_CS_R}) "
+                f"breaks through rear_y_max ({self.rear_y_max})"
+            )
+        rear_slope_z_at_bore = self.buttress_top_z - (
+            (self.rear_screw_y + self.BOTTOM_SCREW_R) - self.base_rear_y
+        )
+        if rear_slope_z_at_bore <= self.REAR_SCREW_DEPTH:
+            raise ValueError(
+                f"rear screw bore depth ({self.REAR_SCREW_DEPTH}) breaks through 45 deg rear "
+                f"buttress slope (Z={rear_slope_z_at_bore:.2f} at rear bore edge)"
+            )
+
+        self._assembled_solid: Solid = self._build_assembled()
+        self._solid: Solid = self._to_print_orientation(self._assembled_solid)
+
+    # ── derived datums ───────────────────────────────────────────────────────
+
+    @property
+    def _half(self) -> float:
+        return self.outer_size / 2.0  # 12.0
+
+    @property
+    def front_y_min(self) -> float:
+        """Front (-Y) outer boundary in assembled coordinates (-17.6 mm)."""
+        return self.servo_center_y - self._half
+
+    @property
+    def base_rear_y(self) -> float:
+        """Rear (+Y) face of the upper vertical LEGO block (+6.4 mm)."""
+        return self.servo_center_y + self._half
+
+    @property
+    def outer_length_y(self) -> float:
+        """Full monolithic Y span from front face to rear tab block (34.4 mm)."""
+        return self.rear_y_max - self.front_y_min
+
+    @property
+    def shell_center_y(self) -> float:
+        """Y centre of the monolithic outer shell (-0.4 mm)."""
+        return 0.5 * (self.front_y_min + self.rear_y_max)
+
+    @property
+    def buttress_top_z(self) -> float:
+        """Assembled Z where the 45 deg rear buttress meets the vertical wall at ``base_rear_y`` (16.4 mm)."""
+        return self.rear_block_height + (self.rear_y_max - self.base_rear_y)
+
+    @property
+    def front_screw_y(self) -> float:
+        """Assembled Y of the front servo-tab screw hole, tracking ``servo_center_y`` (-14.3 mm)."""
+        return self.servo_center_y + (self.BOTTOM_SCREW_Y - self.SERVO_CENTER_Y)
+
+    @property
+    def rear_screw_y(self) -> float:
+        """Assembled Y of the rear servo-tab screw hole, tracking ``servo_center_y`` (+13.5 mm)."""
+        return self.servo_center_y + (self.REAR_SCREW_Y - self.SERVO_CENTER_Y)
+
+    @property
+    def top_axle_positions(self) -> tuple[tuple[float, float], ...]:
+        """Top-face LEGO Technic axle hole centres around ``(0, servo_center_y)``."""
+        cy = self.servo_center_y
+        return (
+            (0.0, cy + STUD_PITCH),
+            (0.0, cy - STUD_PITCH),
+            (-STUD_PITCH, cy),
+            (STUD_PITCH, cy),
+        )
+
+    # ── build pipeline ───────────────────────────────────────────────────────
+
+    def _build_assembled(self) -> Solid:
+        part = self._outer_shell()
+        part = self._trim_rear_buttress(part)
+        part = self._cut_shaft_hole(part)
+        part = self._cut_servo_cavity(part)
+        part = self._cut_pin_holes(part)
+        part = self._cut_bottom_screws(part)
+        part = self._cut_top_holes(part)
+
+        assert part.solid_count == 1, f"Expected single solid, got {part.solid_count}"
+        return part
+
+    def _to_print_orientation(self, assembled: Solid) -> Solid:
+        """Flip 180 deg around X and seat the flat top LEGO face on ``Z = 0``."""
+        return assembled.rotate("X", 180.0).translate((0.0, 0.0, self.total_height))
+
+    def _outer_shell(self) -> Solid:
+        """Monolithic 24.0 x 34.4 x 21.2 mm rounded box with R = 4.0 vertical fillets."""
+        return rounded_box_b123d(
+            self.outer_size,
+            self.outer_length_y,
+            self.total_height,
+            self.corner_r,
+            center=(0.0, self.shell_center_y, 0.0),
+        )
+
+    def _trim_rear_buttress(self, part: Solid) -> Solid:
+        """Trim upper-rear prism above the 45 deg slope (Y=6.4, Z=16.4) -> (Y=16.8, Z=6.0).
+
+        Continuing the 45 deg slope slightly past ``rear_y_max`` into exterior
+        waste air avoids a coincident vertex at ``(rear_y_max, rear_block_height)``
+        while defining the exact same half-space inside ``Y <= rear_y_max``.
+        """
+        bd = require_build123d("ServoMountOnePiece")
+        y0 = self.base_rear_y
+        z0 = self.buttress_top_z
+        y_over = self.rear_y_max + 1.7
+        z_over = self.total_height + 1.0
+        # Continue exact 45 deg slope into exterior waste (Y > rear_y_max) so no
+        # coincident corner/sliver forms on the rear outer face at Z = rear_block_height.
+        z_slope_far = self.rear_block_height - (y_over - self.rear_y_max)
+        x_start = -(self._half + 1.0)
+        x_span = self.outer_size + 2.0
+
+        wire = bd.Wire.make_polygon(
+            [
+                (x_start, y0, z_over),
+                (x_start, y0, z0),
+                (x_start, y_over, z_slope_far),
+                (x_start, y_over, z_over),
+            ],
+            close=True,
+        )
+        prism = Solid.from_native(
+            bd.extrude(bd.Face(wire), amount=x_span, dir=(1.0, 0.0, 0.0))
+        )
+        return part.cut(prism)
+
+    def _cut_shaft_hole(self, part: Solid) -> Solid:
+        """Cut clearance void for the servo saver spring pocket and top shaft exit bore."""
+        bd = require_build123d("ServoMountOnePiece")
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
+        cy = self.servo_center_y
+
+        spring_r = Shaft.OUTER_R + 0.15  # 5.15 mm
+        spring_clearance = Solid.from_native(
+            bd.Pos(0.0, cy, 8.0)
+            * bd.Cylinder(radius=spring_r, height=self.SPRING_CEILING_Z - 8.0, align=align_min)
+        )
+        part = part.cut(spring_clearance)
+
+        ceiling_clearance = Solid.from_native(
+            bd.Pos(0.0, cy, self.SPRING_CEILING_Z - 0.1)
+            * bd.Cylinder(
+                radius=self.SHAFT_EXIT_R,
+                height=(self.total_height + 0.1) - (self.SPRING_CEILING_Z - 0.1),
+                align=align_min,
+            )
+        )
+        return part.cut(ceiling_clearance)
+
+    def _cut_servo_cavity(self, part: Solid) -> Solid:
+        """Cut the SG90 / A370 servo body, collar, gear boss, and shaft stub pocket."""
+        servo_ref = Sg90Servo()
+        z_shift = -(servo_ref.tab_z_bottom + servo_ref.tab_thickness)
+        servo_cutter = servo_ref.to_cutter().translate((0.0, self.servo_center_y, z_shift))
+        return part.cut(servo_cutter)
+
+    def _cut_pin_holes(self, part: Solid) -> Solid:
+        """Cut two profile-resolved Technic pin holes per X side (1 stud deep, outer CB only)."""
+        h = self._half
+        hz = self.pin_hole_z
+        # Outer counterbore only ("entry") prevents scarring the inner servo collar cavity.
+        cutter = TechnicPinHole.standard(
+            depth=STUD_PITCH,
+            profile=self.profile,
+            counterbore_ends="entry",
+        ).to_cutter()
+
+        for y in self.pin_hole_ys:
+            part = part.cut(orient_to_neg_x(cutter, -h, y, hz))
+            part = part.cut(orient_to_pos_x(cutter, h, y, hz))
+        return part
+
+    def _cut_bottom_screws(self, part: Solid) -> Solid:
+        """Cut both front (-14.3) and rear (+13.5) countersunk servo-tab screw holes at Z = 0."""
+        front_cutter = _build_countersunk_screw_cutter(
+            bore_r=self.BOTTOM_SCREW_R,
+            bore_depth=self.BOTTOM_SCREW_DEPTH,
+            cs_r=self.BOTTOM_SCREW_CS_R,
+            cs_depth=self.BOTTOM_SCREW_CS_DEPTH,
+            center=(0.0, self.front_screw_y, 0.0),
+        )
+        rear_cutter = _build_countersunk_screw_cutter(
+            bore_r=self.BOTTOM_SCREW_R,
+            bore_depth=self.REAR_SCREW_DEPTH,
+            cs_r=self.BOTTOM_SCREW_CS_R,
+            cs_depth=self.BOTTOM_SCREW_CS_DEPTH,
+            center=(0.0, self.rear_screw_y, 0.0),
+        )
+        part = part.cut(front_cutter)
+        return part.cut(rear_cutter)
+
+    def _cut_top_holes(self, part: Solid) -> Solid:
+        """Cut 4 corner Technic pin holes + 4 mid-edge Technic axle holes on the top face."""
+        bd = require_build123d("ServoMountOnePiece")
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
+
+        z0 = self.top_plate_z
+        depth = self.total_height - z0
+
+        # Overcut past Z = total_height (waste air) to eliminate coincident top-face artifacts.
+        axle_cutter = TechnicAxleHole(depth=depth + 1.0, profile=self.profile).to_cutter()
+        base_pin = TechnicPinHole.standard(depth=depth, profile=self.profile).to_cutter()
+        top_cb_overcut = Solid.from_native(
+            bd.Pos(0.0, 0.0, depth)
+            * bd.Cylinder(
+                radius=TECHNIC_PIN_CB_DIAMETER / 2.0,
+                height=2.0,
+                align=align_min,
+            )
+        )
+        pin_cutter = base_pin.union(top_cb_overcut)
+
+        for x, y in self.top_pin_positions:
+            part = part.cut(pin_cutter.translate((x, y, z0)))
+        for x, y in self.top_axle_positions:
+            part = part.cut(axle_cutter.translate((x, y, z0)))
+        return part
+
+    # ── public API ───────────────────────────────────────────────────────────
+
+    @property
+    def solid(self) -> Solid:
+        """Print-ready solid (flat top LEGO face on bed ``Z = 0``, servo cavity UP)."""
+        return self._solid
+
+    def assembled_solid(self) -> Solid:
+        """Upright assembled solid (``Z = 0`` tab underside, ``Z = 21.2`` top LEGO face)."""
+        return self._assembled_solid
+
+    @classmethod
+    def demo(cls, **kwargs) -> list[AssemblyPiece]:
+        """Show ServoMountOnePiece in print-ready orientation (flat top face on bed)."""
+        mount = cls(**kwargs)
+        return [(mount.solid, "ServoMountOnePiece", "steelblue")]
 
 

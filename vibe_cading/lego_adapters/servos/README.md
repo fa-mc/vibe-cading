@@ -50,13 +50,10 @@ python3 vibe_cading/tools/render_3d.py --assembly vibe_cading.lego_adapters.serv
 
 ## Servo Housings (`sg90/`)
 
-| File | Description |
+| File / Class | Description |
 |---|---|
-| `sg90/servo_mount.py` | Full two-piece mount (`ServoMountBase`, `ServoMountClamp`, `ServoMountAssembly`) capturing both servo tabs via vertical dovetail locks. |
-| `sg90/servo_mount_half.py` | Single-piece loose-fit housing (`ServoCase`). |
+| `sg90/servo_mount.py` / `ServoMountOnePiece` | **Recommended 1-piece, glue-free** SG90 / Spektrum A370 housing (`24.0 × 34.4 × 21.2 mm`, `R = 4.0 mm` corner fillets) bridging the main body to the `6.0 mm` rear tab block with a self-supporting **45° rear buttress** (`(Y=+6.4, Z=16.4) -> (Y=+16.8, Z=6.0)`), eliminating dovetails, glue, and the legacy cantilevered `Z = 6.0` corner step (zero planar overhangs, zero cantilevered ceilings, zero floating islands). Accepts `profile: ProfileSpec = None` for all LEGO Technic pin/axle bores, captures both front (`Y = -14.3`) and rear (`Y = +13.5`) countersunk servo-tab screw holes, ships print-ready upside-down via `.solid` (flat top LEGO face on bed `Z = 0`, servo cavity UP), and exposes upright assembly coordinates via `.assembled_solid()`. Accepted FDM deviations inherited verbatim from standard LEGO Technic hole geometry on `ServoMountBase`: 4 bed-opening top pin counterbore steps (`0.55–0.65 mm` OH5 collar seat at `Z_print = 1.0 mm`), 4 circular horizontal side pin bores (OH3), and front-corner side counterbore grazing against the `R = 4.0 mm` fillet (C3) — all print cleanly without slicer supports. Select in `shaft_with_saver.assemble(..., include_mount=True, mount_style="one_piece")`. |
+| `sg90/servo_mount.py` / `ServoMountBase`, `ServoMountClamp`, `ServoMountAssembly` | Legacy two-piece mount capturing both servo tabs via vertical dovetail locks + glue (`24 × 24 × 21.2 mm` base + `6 mm` clamp arm). Retained for backward compatibility. |
+| `sg90/servo_mount_half.py` / `ServoCase` | Single-piece loose-fit housing (`24 × 24 × 21.2 mm`, front screw tab only). |
 
-Both housings share the `24 × 24 × 21.2 mm` outer shell, all side-wall and
-top-face 8 mm LEGO Technic pin/axle holes (top holes `Z = 13.2 -> 21.2 mm`),
-and the updated internal shaft pocket (`Z = 20.20 mm` spring ceiling -> `1.00 mm`
-/ 5-layer roof, `R = 3.75 mm` top exit bore clearing the `R = 3.60 mm`
-`ShaftBody` barrel).
+All housings share the `21.2 mm` total height, side-wall (`Y = 2.4, -13.6`, `Z = 9.2`, 1 stud deep with outer counterbore only) and top-face 8 mm LEGO Technic pin/axle holes (top holes `Z = 13.2 -> 21.2 mm`), and the updated internal shaft pocket (`Z = 20.20 mm` spring ceiling -> `1.00 mm` / 5-layer roof, `R = 3.75 mm` top exit bore clearing the `R = 3.60 mm` `ShaftBody` barrel).

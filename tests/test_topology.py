@@ -3,10 +3,10 @@
 """Multi-backend topology regression suite (migrated from ``build.py --check-topology``).
 
 Covers:
-1. All 15 unique classes / 19 parameterizations from the pre-migration
-   ``build.toml`` manifest (with the 3 documented multi-body allowlist
-   overrides: ``ServoMountAssembly=1``, ``SlipperGearSteep=5``,
-   ``PrintInPlaceHinge=1``).
+1. All 16 unique classes / 20 parameterizations from the core library target
+   manifest (15 legacy ``build.toml`` classes + ``ServoMountOnePiece``, with
+   the 3 documented multi-body allowlist overrides: ``ServoMountAssembly=1``,
+   ``SlipperGearSteep=5``, ``PrintInPlaceHinge=1``).
 2. Every public preset registered in root ``build.toml`` (auto-loaded via
    ``vibe_cading.tools.presets.load_presets(include_local=False)`` and
    deduplicated by ``(model, canonical_params_json)`` so overlapping entries
@@ -35,7 +35,7 @@ _IGNORE_OVERRIDES: dict[str, int] = {
     "vibe_cading.mechanical.hinge.PrintInPlaceHinge": 1,
 }
 
-# All 19 legacy build.toml parameterizations (15 unique classes), backend-tagged.
+# All 20 core library parameterizations (16 unique classes), backend-tagged.
 _LEGACY_TARGETS: tuple[tuple[str, dict[str, Any], str], ...] = (
     (
         "vibe_cading.lego_adapters.technic_axle_to_bearing_sleeve.TechnicAxleToBearingSleeve",
@@ -100,6 +100,11 @@ _LEGACY_TARGETS: tuple[tuple[str, dict[str, Any], str], ...] = (
     ),
     (
         "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountAssembly",
+        {},
+        "build123d",
+    ),
+    (
+        "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountOnePiece",
         {},
         "build123d",
     ),
