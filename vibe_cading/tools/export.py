@@ -417,7 +417,22 @@ def main(argv: list[str] | None = None) -> int:
     sidecar_intent = intent_obj
     try:
         if fmt == "step":
-            solid.export_step(out_path, intent=intent_obj)
+            step_intent = intent_obj
+            if (
+                step_intent is not None
+                and step_intent.geometry_ref is not None
+                and step_intent.geometry_ref.source_sha256 is not None
+            ):
+                from dataclasses import replace
+
+                step_intent = replace(
+                    step_intent,
+                    geometry_ref=replace(
+                        step_intent.geometry_ref, source_sha256=None
+                    ),
+                )
+                sidecar_intent = step_intent
+            solid.export_step(out_path, intent=step_intent)
         elif fmt == "3mf":
             source_step_bytes: bytes | None = None
             threemf_intent = intent_obj
@@ -450,6 +465,20 @@ def main(argv: list[str] | None = None) -> int:
                         ),
                     )
                     sidecar_intent = threemf_intent
+            elif (
+                threemf_intent is not None
+                and threemf_intent.geometry_ref is not None
+                and threemf_intent.geometry_ref.source_sha256 is not None
+            ):
+                from dataclasses import replace
+
+                threemf_intent = replace(
+                    threemf_intent,
+                    geometry_ref=replace(
+                        threemf_intent.geometry_ref, source_sha256=None
+                    ),
+                )
+                sidecar_intent = threemf_intent
             solid.export_3mf(
                 out_path,
                 tolerance=args.stl_tolerance,
@@ -464,7 +493,6 @@ def main(argv: list[str] | None = None) -> int:
                 args.intent_sidecar
                 and sidecar_intent is not None
                 and sidecar_intent.geometry_ref is not None
-                and sidecar_intent.geometry_ref.source_sha256 is None
             ):
                 from dataclasses import replace
 

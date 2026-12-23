@@ -420,6 +420,88 @@ def test_multi_solid_compound_3mf_components_and_source_sha256(tmp_path):
     assert info_unnamed["is_assembly"] is True
     assert [o["name"] for o in info_unnamed["objects"]] == ["DualPart_1", "DualPart_2"]
 
+    # Direct caller supplying source_step_bytes overwrites any stale source_sha256.
+    stale_intent = ManufacturingIntent(
+        part=intent.part,
+        geometry_ref=GeometryRef(
+            bbox_min_mm=(bb.xmin, bb.ymin, bb.zmin),
+            bbox_max_mm=(bb.xmax, bb.ymax, bb.zmax),
+            body_count=2,
+            source_format="3mf",
+            source_sha256="0" * 64,
+        ),
+        tolerances=intent.tolerances,
+    )
+    out_stale = tmp_path / "dual_stale.3mf"
+    comp.export_3mf(
+        out_stale,
+        name="DualMount",
+        intent=stale_intent,
+        source_step_bytes=step_bytes,
+    )
+    refreshed_intent = read_3mf_intent(out_stale)
+    assert refreshed_intent is not None and refreshed_intent.geometry_ref is not None
+    assert refreshed_intent.geometry_ref.source_sha256 == expected_sha
+
+
+def test_tessellate_solid_parts_mismatch_warnings_empty_subsolid_and_body_colors():
+    """tessellate_solid_parts warns on part.bodies mismatch / empty sub-solids and applies body_colors."""
+    pytest.importorskip("OCP")
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+    from OCP.gp import gp_Pnt
+
+    from vibe_cading.geometry import Solid
+    from vibe_cading.geometry.io import tessellate_solid_parts
+
+    box_a = Solid(BRepPrimAPI_MakeBox(gp_Pnt(0.0, 0.0, 0.0), 10.0, 8.0, 4.0).Shape())
+    box_b = Solid(BRepPrimAPI_MakeBox(gp_Pnt(0.0, 0.0, 10.0), 6.0, 6.0, 5.0).Shape())
+    comp = Solid.compound([box_a, box_b])
+
+    # 1. Multi-solid compound with mismatched declared body_names warns and falls back.
+    with pytest.warns(UserWarning, match="Declared part.bodies count"):
+        parts_mis = tessellate_solid_parts(
+            comp,
+            name="Dual",
+            body_names=("a", "b", "c"),
+            body_colors=[(1.0, 0.0, 0.0), (0.0, 1.0, 0.0)],
+        )
+    assert [p[2] for p in parts_mis] == ["Dual_1", "Dual_2"]
+    assert [p[3] for p in parts_mis] == [(1.0, 0.0, 0.0), (0.0, 1.0, 0.0)]
+
+    # 2. Single-solid shape with >1 declared body_names warns (catches accidental fusion).
+    with pytest.warns(UserWarning, match="Declared part.bodies count"):
+        parts_fused = tessellate_solid_parts(
+            box_a,
+            name="FusedPart",
+            body_names=("plate", "bumper"),
+        )
+    assert len(parts_fused) == 1
+    assert parts_fused[0][2] == "FusedPart"
+
+    # 3. Skipping an empty sub-solid mid-loop emits a UserWarning.
+    verts, tris = _split_face_box_mesh()
+
+    class _StubSub:
+        def __init__(self, empty: bool):
+            self._empty = empty
+
+        def tessellate(self, **_kw):
+            return ([], []) if self._empty else (verts, tris)
+
+        def bounding_box(self):
+            return BBox(0, 0, 0, 2, 4, 6)
+
+    class _StubCompound:
+        solid_count = 2
+
+        def solids(self):
+            return (_StubSub(False), _StubSub(True))
+
+    with pytest.warns(UserWarning, match="Skipped 1 empty sub-solid"):
+        parts_skip = tessellate_solid_parts(_StubCompound(), name="Partial")  # type: ignore[arg-type]
+    assert len(parts_skip) == 1
+    assert parts_skip[0][2] == "Partial_1"
+
 
 def test_threemf_module_imports_zero_cad_kernels():
     env = dict(os.environ)

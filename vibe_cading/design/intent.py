@@ -3008,6 +3008,7 @@ def _serialize_observed_profiles(
     if not profiles_observed or len(profiles_observed) <= 1:
         return None
     out: list[dict[str, Any]] = []
+    seen: set[str] = set()
     for entry in profiles_observed:
         if isinstance(entry, Mapping):
             name = entry.get("name")
@@ -3017,16 +3018,18 @@ def _serialize_observed_profiles(
                 if grades_raw is not None
                 else None
             )
-            out.append({"name": str(name) if name is not None else None, "grades": grades})
+            item = {"name": str(name) if name is not None else None, "grades": grades}
         else:
             name = getattr(entry, "name", None)
-            out.append(
-                {
-                    "name": str(name) if isinstance(name, str) else None,
-                    "grades": ToleranceGradesSpec.from_profile(entry).to_dict(),
-                }
-            )
-    return out
+            item = {
+                "name": str(name) if isinstance(name, str) else None,
+                "grades": ToleranceGradesSpec.from_profile(entry).to_dict(),
+            }
+        key = json.dumps(item, sort_keys=True, separators=(",", ":"), allow_nan=False)
+        if key not in seen:
+            seen.add(key)
+            out.append(item)
+    return out if len(out) > 1 else None
 
 
 def _merge_vibe_extensions(

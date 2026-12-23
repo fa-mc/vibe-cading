@@ -28,7 +28,10 @@ All carriers transmit the exact same UTF-8 JSON document (`allow_nan=false`):
 
 ### Multi-Body `.3mf` Assemblies
 
-When an exported `Solid` contains multiple disconnected solids (`solid.solid_count > 1`), `export_3mf()` and `design_build.py` split it via `Solid.solids()` into separate named `<object>` meshes (matching `intent.part.bodies[i].name` when aligned, otherwise `<name>_1`, `<name>_2`, ...) and group them under a single 3MF Core `<components>` assembly parent (`<build><item objectid="assembly" /></build>`). Grouping under `<components>` keeps sub-bodies rigidly locked in their assembled coordinates during bed-drop and `--arrange` while still exposing each child `<object>` for per-body extruder/AMS/material overrides.
+When an exported `Solid` contains multiple disconnected solids (`solid.solid_count > 1`), `export_3mf()` and `design_build.py` split it via `Solid.solids()` into separate named `<object>` meshes (matching `intent.part.bodies[i].name` when aligned, otherwise `<name>_1`, `<name>_2`, ...) and group them under a single 3MF Core `<components>` assembly parent (`<build><item objectid="assembly" /></build>`). Grouping under `<components>` keeps sub-bodies rigidly locked in their assembled coordinates during bed-drop and `--arrange` while still exposing each child `<object>` for per-body extruder/AMS/material overrides. `design_build.py` also assigns distinct per-body `<basematerials>` colors (keyed by `BodySpec.role` with a deterministic fallback palette) to visually separate bodies in slicer viewports.
+
+- **Ordering & count contract:** `part.bodies[i]` relies on `Solid.solids()` iteration order matching the declared `part.bodies` sequence. If a non-empty `part.bodies` declaration disagrees with the exported `solid_count`, `tessellate_solid_parts()` emits a `UserWarning` and falls back to sequential names (`<name>_1`, `<name>_2`, ...) rather than silently misaligning body selectors; skipping an empty sub-solid during tessellation also emits a `UserWarning`.
+- **OrcaSlicer `<components>` child-name quirk (verified on OrcaSlicer `v2.5.4`):** OrcaSlicer imports all `<components>` children as distinct `<part>` volumes inside one composite `<object>` and preserves their Z stacking and alignment across `--arrange 1`, **but** its generic 3MF importer ignores child `<object name="...">` strings and writes sequential part names derived from the parent assembly in `Metadata/model_settings.config` (e.g. `part id="1"` -> `name="DualMount"`, `source_volume_id="0"`; `part id="2"` -> `name="DualMount_2"`, `source_volume_id="1"`). Downstream slicer bridges resolving `BodySelector(name)` or `BodySpec.material_override` must therefore correlate `part.bodies[i]` by `<components>` child order / `source_volume_id` index (or populate `Metadata/model_settings.config` pre-slice), while `vibe-cading` keeps its `.3mf` output strictly slicer-neutral 3MF Core.
 
 ### Downstream `.gcode.3mf` Provenance Preservation
 
@@ -78,8 +81,8 @@ python3 vibe_cading/tools/export.py --preset technic_beam_5stud --format 3mf --e
 # Secondary CAD format: .step with fenced MANUFACTURING_INTENT_V1 header comment
 python3 vibe_cading/tools/export.py --preset technic_beam_5stud --format step --out tmp/exports/beam.step
 
-# Offline sandbox runner (.3mf + manifest["manufacturing_intent"])
-python3 vibe_cading/tools/design_build.py --design vibe_cading.mechanical.enclosures.cable_clip.CableClip --allow-legacy --formats 3mf,step --out tmp/out
+# Offline sandbox runner (.3mf + embedded STEP + sidecar + manifest["manufacturing_intent"])
+python3 vibe_cading/tools/design_build.py --design vibe_cading.mechanical.enclosures.cable_clip.CableClip --allow-legacy --formats 3mf,step --embed-step --intent-sidecar --out tmp/out
 ```
 
 Pass `--no-intent` to `export.py` to emit bare `.3mf` or `.step` geometry without embedded metadata.
