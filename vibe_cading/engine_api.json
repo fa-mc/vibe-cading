@@ -2922,6 +2922,24 @@
               "units": "mm",
               "allowed_values": null,
               "value_doc": null
+            },
+            {
+              "name": "neck_r",
+              "type": "float",
+              "required": false,
+              "default": "NECK_R",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "neck_height",
+              "type": "float",
+              "required": false,
+              "default": "NECK_HEIGHT",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
             }
           ]
         }
@@ -2937,7 +2955,7 @@
       "module": "vibe_cading.lego_adapters.servos.shaft_body",
       "name": "ShaftBody",
       "fqn": "vibe_cading.lego_adapters.servos.shaft_body.ShaftBody",
-      "doc": "Part 2 \u2014 Body: driven by the sinusoidal cam joint; outputs a Lego axle.\n\nThe bottom face carries sinusoidal valley recesses that are the exact\ncomplement of the ShaftCrown ramp \u2014 both use the same depth function\n(``phase=0``).  The crown cuts downward from its top face; the body cuts\nupward from its bottom face.  This ensures the two surfaces nest flush\nat every angle with zero gap.\n\nThe valley annular zone matches the crown ramp zone exactly\n(r = CAM_R_INNER \u2192 CAM_R_OUTER).\n\nAxial layout (Z = 0 at bottom face = cam-valley opening):\n\n=========  =======  =====================================================\nZ range    Height   Zone\n=========  =======  =====================================================\n0 \u2192 5.0    5.0 mm   Cam base disc / spring seat (r = 5.0 mm)\n5.0 \u2192 10.0 5.0 mm   Thin shaft (spring wraps here)\n=========  =======  =====================================================\n\nTotal body height: 10.0 mm.\nCam valleys are carved downward from the cam-base top (Z = cam_lift)\ntoward the bottom face (Z = 0) using ``cut_sinusoidal_cam``.\n\nAssembled offset: ShaftBody Z = 0 sits at world Z = ShaftCrown.DISC_HEIGHT\n(2.0 mm).  Assembly total = 2.0 + 10.0 = **12.0 mm**.\n\nParameters\n----------\nshaft_r\n    Radius of the thin shaft (mm). Default 3.4 (clears AX31009 spring ID).\nshaft_height\n    Height of the thin shaft section (mm). Default 5.0.\ncam_lift\n    Peak-to-trough cam lift (mm). Must match ShaftCrown. Default 2.5.\n    Also determines the valley cutout height.\ncam_base_thickness\n    Minimum thickness of the cam base disc at the valley thorough (mm). Default 2.5.\ncam_r_inner\n    Inner radius of the cam annular zone (mm). Default 3.5.\ncam_r_outer\n    Outer radius of the cam annular zone / disc (mm). Default 5.0.\ncam_steps\n    Angular segments for the BSpline point grid. Default 72.",
+      "doc": "Part 2 \u2014 Body: driven by the 3-lobe cam joint; outputs a Lego Technic axle.\n\nAssembled axial layout (``Z_asm = 0`` at cam peak tips = world ``Z = 10.30 mm``):\n\n============  =======  =====================================================\nZ_asm range   Height   Zone\n============  =======  =====================================================\n0.00 -> 1.40  1.40 mm  3-lobe 36 deg mating cam valleys (r = pilot_bore -> 4.95)\n1.40 -> 2.20  0.80 mm  Straight outer rim R = 4.95 mm (wall >= 1.45 mm in PETG)\n2.20 -> 3.60  1.40 mm  44 deg self-supporting conical flare (R = 4.95 -> 3.60 mm)\n3.60 -> 10.60 7.00 mm  Thickened shaft barrel R = 3.60 mm (1.05-1.15 mm tip wall)\n0.00 -> 2.20  2.20 mm  Pilot bore (R = crown_pilot_r + free.radial)\n2.20 -> 3.20  1.00 mm  <= 45 deg internal transition cone to cross-axle tips\n3.20 -> 10.60 7.40 mm  TechnicAxleHole(profile=prof) cross-axle bore (rot 45 deg)\n============  =======  =====================================================\n\n:attr:`solid` returns the **print-ready** orientation (flipped 180 deg about X\nand shifted to ``Z_print in [0.00, 10.60]``: axle face on bed, cam facing UP).\nCall :meth:`assembled_solid` for the upright assembled orientation\n(``Z_asm in [0.00, 10.60]``, cam valleys opening downward).\n\nParameters\n----------\nshaft_r\n    Outer radius of the thickened upper shaft barrel (mm). Default 3.60.\nshaft_height\n    Height of the cylindrical shaft barrel above the 44 deg flare (mm).\n    Default 7.00 (gives total height 10.60 mm = 53 x 0.20 mm layers).\ncam_lift\n    Peak-to-trough cam lift (mm). Must match :class:`ShaftCrown`. Default 1.40.\ncam_base_thickness\n    Straight outer rim thickness above cam valley floors (mm). Default 0.80.\ncam_r_inner\n    Nominal inner radius of the annular cam zone (mm). Default 3.50.\ncam_r_outer\n    Outer radius of the cam rim / flare base (mm). Default 4.95.\ncam_steps\n    Kept for API compatibility (exact ruled V-cam ignores step sampling).\nflare_height\n    Axial span of the self-supporting conical flare from ``cam_r_outer`` to\n    ``shaft_r`` (mm). Default 1.40 (43.96 deg from vertical).\npilot_bore_depth\n    Axial depth of the cylindrical pilot bore from ``Z_asm = 0`` (mm).\n    Default 2.20 (2.00 mm Crown pilot protrusion + 0.20 mm clearance).\npilot_cone_height\n    Axial span of the internal cone transitioning from pilot bore to\n    cross-axle tips (mm). Default 1.00 (<= 45 deg across all shipped profiles).\ncrown_pilot_r\n    Nominal outer radius of the mating :class:`ShaftCrown` pilot (mm).\n    Default 3.30.\nbed_chamfer\n    B1 elephant's-foot chamfer (45 deg) on the axle-output print-bed edge\n    (mm). Default 0.15 (preserves >= 0.90 mm wall around PETG axle tips on\n    layer 1).\ncam_lobes\n    Number of symmetric cam lobes. Default 3.\nprofile\n    Manufacturing tolerance profile resolved via :func:`resolve_profile`\n    (drives both the pilot bore ``free.radial`` clearance and the\n    :class:`TechnicAxleHole` cross-axle clearances).",
       "constructors": [
         {
           "kind": "init",
@@ -3006,6 +3024,69 @@
               "units": null,
               "allowed_values": null,
               "value_doc": null
+            },
+            {
+              "name": "flare_height",
+              "type": "float",
+              "required": false,
+              "default": "FLARE_HEIGHT",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "pilot_bore_depth",
+              "type": "float",
+              "required": false,
+              "default": "PILOT_BORE_DEPTH",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "pilot_cone_height",
+              "type": "float",
+              "required": false,
+              "default": "PILOT_CONE_HEIGHT",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "crown_pilot_r",
+              "type": "float",
+              "required": false,
+              "default": "CROWN_PILOT_R",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "bed_chamfer",
+              "type": "float",
+              "required": false,
+              "default": "BED_CHAMFER",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "cam_lobes",
+              "type": "int",
+              "required": false,
+              "default": "CAM_LOBES",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
             }
           ]
         }
@@ -3020,7 +3101,7 @@
       "module": "vibe_cading.lego_adapters.servos.shaft_crown",
       "name": "ShaftCrown",
       "fqn": "vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown",
-      "doc": "Part 1 \u2014 Crown: press-fits onto the SG90 21T servo spline; drives the\nsinusoidal cam joint.\n\nThe spline socket is a smooth cylindrical bore (\u00d8 4.6 mm) slightly smaller\nthan the 4.8 mm spline OD.  When pressed onto the servo, the metal spline\nself-taps into the printed plastic for a secure, zero-backlash grip.\n\nThe cam surface is the **annular top face** of the disc \u2014 an annular ring\n(r = CAM_R_INNER \u2192 CAM_R_OUTER) whose height varies sinusoidally::\n\n    Z_top(\u03b8) = DISC_HEIGHT + (CAM_LIFT / 2) \u00b7 (1 \u2212 cos(2\u03b8))\n\nPeaks at \u03b8 = 90\u00b0 and 270\u00b0; troughs (Z = DISC_HEIGHT) at \u03b8 = 0\u00b0 and 180\u00b0.\n\nAxial layout (Z = 0 at servo spline tip plane, +Z toward Lego axle):\n\n=========  ========  ====================================================\nZ range    Height    Zone\n=========  ========  ====================================================\n0 \u2192 2.75   2.75 mm   Spline socket (cylindrical press-fit bore \u00d8 4.6 mm)\n0 \u2192 4.05   4.05 mm   Solid inner base (r < 3.5 mm)\n2.0 \u2192 4.5  2.5 mm    Sinusoidal cam ramp (annular, r = 3.5 \u2192 5.0 mm)\n=========  ========  ====================================================\n\nTotal assembly height = DISC_HEIGHT (2.0) + ShaftBody height (10.0) = **12.0 mm**.\n\nParameters\n----------\ndisc_r\n    Outer radius of the disc (mm). Default 5.0.\ninner_disk_height\n    Z of the solid inner boss over the socket (mm). Default 4.05.\ndisc_height\n    Z of the cam trough = top of solid base (mm). Default 2.0.\nspline_socket_depth\n    Depth of the cylindrical press-fit socket from Z=0 (mm). Default 2.75.\nspline_bore_r\n    Radius of the press-fit bore (mm). Default 2.3 (\u00d8 4.6 mm).\nshaft_bore_r\n    Central through-bore radius (mm). Default 1.5.\ncam_lift\n    Peak-to-trough height of the sinusoidal cam ramp (mm). Default 2.5.\ncam_r_inner\n    Inner radius of the cam annular zone (mm). Default 3.5.\ncam_r_outer\n    Outer radius of the cam annular zone (mm). Default 5.0.\ncam_steps\n    Angular segments for the BSpline point grid. Default 72 (= 5\u00b0).",
+      "doc": "Part 1 \u2014 Crown: press-fits onto the servo spline and drives the 3-lobe cam.\n\nAxial layout (``Z = 0`` at servo collar top / print bed, ``+Z`` toward Lego axle):\n\n===========  ========  ====================================================\nZ range      Height    Zone\n===========  ========  ====================================================\n0.00 -> 1.80 1.80 mm   Solid base (R = 4.95 mm; 0.40 x 45 deg B1 bed chamfer)\n1.80 -> 3.20 1.40 mm   3-lobe 36 deg rounded-apex V-cam (r = 3.50 -> 4.95 mm)\n0.00 -> 3.80 3.80 mm   Centering pilot cylinder (R = 3.30 mm; +0.60 mm engaged at max lift)\n3.80 -> 4.20 0.40 mm   45 deg pilot lead-in nose (R = 3.30 -> 2.90 mm; 0.80 mm screw roof)\n0.00 -> 2.60 2.60 mm   Spline socket bore (0.40 x 45 deg mouth lead-in)\n2.60 -> 3.40 0.80 mm   45 deg internal cone to R = 1.50 mm screw through-bore\n===========  ========  ====================================================\n\nAssembled world datum inside :class:`ServoMountBase`: ``Z = 0`` rests on the\nservo collar top at world ``Z = 8.50 mm`` (cam troughs at world ``Z = 10.30 mm``).\n\nRetaining-screw note: above the ``Z = 4.20 mm`` pilot nose top there is\n``0.80 mm`` of axial clearance before ``ShaftBody``'s cross-axle ribs begin.\nInside :class:`ServoMountBase`, the crown is retained axially by the\npress-fit spline plus compression spring without a screw, or with a 90 deg\nflat countersunk M2 screw / ultra-low wafer head (``H <= 0.80 mm``); tall\nstock pan-head servo horn screws (``H ~ 1.3-1.6 mm``) are not intended here.\n\nParameters\n----------\nservo_profile\n    Named servo spline bore preset (``\"SG90\"`` -> R = 2.30 mm,\n    ``\"SPMSA370\"`` -> R = 2.25 mm). Ignored if *spline_bore_r* is explicit.\nspline_bore_r\n    Explicit press-fit spline bore radius (mm). Overrides *servo_profile*.\ndisc_r\n    Outer radius of the crown base and cam (mm). Default 4.95.\ninner_disk_height\n    Top Z of the full-diameter cylindrical centering pilot (mm). Default 3.80.\ndisc_height\n    Z of the cam trough = top of solid base (mm). Default 1.80.\nspline_socket_depth\n    Depth of the cylindrical spline socket from Z = 0 (mm). Default 2.60.\nshaft_bore_r\n    Central screw clearance through-bore radius (mm). Default 1.50.\ncam_lift\n    Peak-to-trough cam lift height (mm). Default 1.40 (7 x 0.2 mm layers).\ncam_r_inner\n    Nominal inner radius of the annular cam zone (mm). Default 3.50.\ncam_r_outer\n    Outer radius of the annular cam zone (mm). Default 4.95.\ncam_steps\n    Kept for API compatibility (exact ruled V-cam ignores step sampling).\npilot_r\n    Outer radius of the centering pilot cylinder (mm). Default 3.30.\npilot_nose_chamfer\n    45 deg nose chamfer height added atop the cylindrical pilot (mm) so the\n    M2 screw roof above the 45 deg internal socket cone is >= 0.80 mm (4h)\n    while nesting cleanly inside ``ShaftBody``'s 45 deg internal cone.\n    Default 0.40.\nbed_chamfer\n    B1 elephant's-foot chamfer (45 deg) on bottom outer & spline-mouth edges\n    (mm). Default 0.40.\ncam_lobes\n    Number of symmetric cam lobes. Default 3.\nprofile\n    Manufacturing tolerance profile resolved via :func:`resolve_profile`.\n    Ensures the annular pilot-to-cam relief clears ``pilot_r + free.radial``.",
       "constructors": [
         {
           "kind": "init",
@@ -3122,6 +3203,134 @@
               "type": "int",
               "required": false,
               "default": "CAM_STEPS",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "pilot_r",
+              "type": "float",
+              "required": false,
+              "default": "PILOT_R",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "pilot_nose_chamfer",
+              "type": "float",
+              "required": false,
+              "default": "PILOT_NOSE_CHAMFER",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "bed_chamfer",
+              "type": "float",
+              "required": false,
+              "default": "BED_CHAMFER",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "cam_lobes",
+              "type": "int",
+              "required": false,
+              "default": "CAM_LOBES",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ],
+      "design": null
+    },
+    {
+      "module": "vibe_cading.lego_adapters.servos.spring_seat_washer",
+      "name": "SpringSeatWasher",
+      "fqn": "vibe_cading.lego_adapters.servos.spring_seat_washer.SpringSeatWasher",
+      "doc": "Part 3 \u2014 Conical-seat spring washer for the 3-lobe FDM servo saver.\n\nPrint-frame cross-section (``Z_print = 0`` = flat spring seat on bed):\n\n- Outer cylinder: ``R = 4.95 mm`` (clears ``ServoMountBase`` ``R = 5.15 mm``\n  pocket by 0.20 mm even in PETG), height ``1.00 mm`` (5 x 0.20 mm layers).\n- Inner bore: ``R = 3.90 mm`` (clears ``ShaftBody`` ``R = 3.60 mm`` barrel\n  by 0.30 mm and supports 100% of ``OD 10 / ID 8.0-8.2 mm`` spring coils),\n  cylindrical height ``0.80 mm`` (4 x 0.20 mm layers -> satisfies DfAM floor\n  ``>= 4h`` everywhere).\n- Mating inner cone: ``Z_print = 0.80 -> 1.00 mm``, widening from ``R = 3.90``\n  to ``R = 4.085 mm`` (~43 deg, self-centering on ``ShaftBody``'s 44 deg\n  flare while leaving a sturdy flat rim with zero feather-edge sliver).\n\nAssembled world datum inside :class:`ServoMountBase`:\ncall :meth:`assembled_solid` and translate to world ``Z = 13.40 mm``\n(bottom rim at ``13.40 mm``, dead-flat spring seat at ``Z = 14.40 mm``).\n\nParameters\n----------\nouter_r\n    Outer radius of the washer (mm). Default ``CAM_R_OUTER`` (4.95).\ninner_bore_r\n    Minimum inner bore radius at the flat spring-seat face (mm). Default 3.90.\ncone_outer_r\n    Outer radius of the mating inner cone at the rim face (mm). Default 4.085.\nheight\n    Total axial height of the washer (mm). Default 1.00 (5 x 0.20 mm layers).\ncone_height\n    Axial height of the mating inner cone (mm). Default 0.20 (leaving 0.80 mm\n    cylindrical bore floor).\nshaft_r\n    Nominal outer radius of the mating :class:`ShaftBody` barrel (mm).\n    Default 3.60.\nprofile\n    Manufacturing tolerance profile resolved via :func:`resolve_profile`\n    (guarantees ``effective_inner_bore_r >= shaft_r + free.radial``).",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "outer_r",
+              "type": "float",
+              "required": false,
+              "default": "OUTER_R",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "inner_bore_r",
+              "type": "float",
+              "required": false,
+              "default": "INNER_BORE_R",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "cone_outer_r",
+              "type": "float",
+              "required": false,
+              "default": "CONE_OUTER_R",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "height",
+              "type": "float",
+              "required": false,
+              "default": "HEIGHT",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "cone_height",
+              "type": "float",
+              "required": false,
+              "default": "CONE_HEIGHT",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "shaft_r",
+              "type": "float",
+              "required": false,
+              "default": "SHAFT_R",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
               "units": null,
               "allowed_values": null,
               "value_doc": null

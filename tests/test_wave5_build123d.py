@@ -35,6 +35,7 @@ _WAVE5_MODULES: tuple[str, ...] = (
     "vibe_cading.lego_adapters.servos.shaft_body",
     "vibe_cading.lego_adapters.servos.shaft_crown",
     "vibe_cading.lego_adapters.servos.shaft_with_saver",
+    "vibe_cading.lego_adapters.servos.spring_seat_washer",
     "vibe_cading.lego_adapters.technic_axle_to_bearing_sleeve",
     "vibe_cading.lego_adapters.technic_pin_hole_bushing",
 )
@@ -50,7 +51,7 @@ def _subprocess_env() -> dict[str, str]:
 
 
 def test_wave5_module_imports_load_zero_cad_kernels():
-    """Importing all 23 Wave 5 modules leaves cadquery, build123d, and OCP unloaded."""
+    """Importing all 24 Wave 5 modules leaves cadquery, build123d, and OCP unloaded."""
     imports = "; ".join(f"__import__({m!r})" for m in _WAVE5_MODULES)
     probe = (
         f"import sys; {imports}; "
@@ -109,6 +110,8 @@ from vibe_cading.lego_adapters.servos.sg90.servo_mount_half import ServoCase
 from vibe_cading.lego_adapters.servos.shaft import Shaft
 from vibe_cading.lego_adapters.servos.shaft_body import ShaftBody
 from vibe_cading.lego_adapters.servos.shaft_crown import ShaftCrown
+from vibe_cading.lego_adapters.servos.shaft_with_saver import assemble as assemble_saver
+from vibe_cading.lego_adapters.servos.spring_seat_washer import SpringSeatWasher
 from vibe_cading.lego_adapters.technic_axle_to_bearing_sleeve import (
     TechnicAxleToBearingSleeve,
 )
@@ -131,11 +134,13 @@ single_solids = [
     cut_sinusoidal_cam(cam_blank, 6.0, CAM_R_INNER, CAM_R_OUTER, CAM_LIFT, profile="sinusoidal"),
     cut_sinusoidal_cam(cam_blank, 6.0, CAM_R_INNER, CAM_R_OUTER, CAM_LIFT, profile="v-shape"),
     cut_sinusoidal_cam(cam_blank, 6.0, CAM_R_INNER, CAM_R_OUTER, CAM_LIFT, profile="linear-smoothed"),
+    cut_sinusoidal_cam(cam_blank, 6.0, CAM_R_INNER, CAM_R_OUTER, CAM_LIFT, profile="rounded-v"),
     shaft.solid,
     shaft.to_cutter(profile="fdm_standard"),
     ShaftCrown(servo_profile="SG90").solid,
     ShaftCrown(servo_profile="SPMSA370").solid,
     ShaftBody().solid,
+    SpringSeatWasher().solid,
     ServoCase().solid,
     ServoMountBase().solid,
     ServoMountClamp().solid,
@@ -156,6 +161,7 @@ assert isinstance(mount_asm, Solid) and mount_asm.solid_count == 2 and mount_asm
 for pieces, expected_len in (
     (ServoMountBase.demo(), 2),
     (assemble(profile="fdm_standard"), 4),
+    (assemble_saver(profile="fdm_standard"), 3),
 ):
     assert len(pieces) == expected_len
     for piece, _label, _color in pieces:
@@ -197,6 +203,7 @@ def test_design_build_infers_build123d_for_all_wave5_classes():
     from vibe_cading.lego_adapters.servos.shaft import Shaft
     from vibe_cading.lego_adapters.servos.shaft_body import ShaftBody
     from vibe_cading.lego_adapters.servos.shaft_crown import ShaftCrown
+    from vibe_cading.lego_adapters.servos.spring_seat_washer import SpringSeatWasher
     from vibe_cading.lego_adapters.technic_axle_to_bearing_sleeve import (
         TechnicAxleToBearingSleeve,
     )
@@ -213,6 +220,7 @@ def test_design_build_infers_build123d_for_all_wave5_classes():
         Shaft,
         ShaftCrown,
         ShaftBody,
+        SpringSeatWasher,
         ServoCase,
         ServoMountBase,
         ServoMountClamp,
