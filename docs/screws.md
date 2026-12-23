@@ -113,6 +113,7 @@ from vibe_cading.print_settings import ToleranceProfile, FitGrade
 
 snug = ToleranceProfile(
     name="snug",
+    process="fdm",
     free=FitGrade(radial=0.05, axial=0.05),
     slip=FitGrade(radial=0.02, axial=0.0),
     press=FitGrade(radial=-0.02, axial=0.0),

@@ -594,6 +594,7 @@ def test_protocol_and_synthesize_intent_merge():
     assert ext_vibe["custom_flag"] is True
     assert ext_vibe["score"] == 42
     assert [p["name"] for p in ext_vibe["profiles_observed"]] == ["fdm_standard", "petg"]
+    assert [p["process"] for p in ext_vibe["profiles_observed"]] == ["fdm", "fdm"]
     assert ext_vibe["profiles_observed"][1]["grades"]["free"]["radial_mm"] == pytest.approx(0.20)
 
     # source_sha256 also updates declared.geometry_ref even when bbox_mm is omitted.
@@ -646,11 +647,66 @@ def test_tolerance_grades_from_profile_variants_and_exact_process_mapping():
     )
     assert grades_from_plain == grades_from_obj
 
-    # Exact shipped keys map to sla/cnc; user keys containing substrings stay fdm.
+    # Process comes from ToleranceProfile.process (never hardcoded name sniffing).
     assert ToleranceContract.from_profile(get_profile("resin_precise")).process == "sla"
     assert ToleranceContract.from_profile(get_profile("cnc")).process == "cnc"
+    assert ToleranceContract.from_profile(get_profile("fdm_standard")).process == "fdm"
+    assert ToleranceContract.from_profile(get_profile("petg")).process == "fdm"
+
+    custom_sla = ToleranceProfile(
+        name="elegoo_saturn4__resin_tough",
+        process="sla",
+        free=FitGrade(0.05, 0.05),
+        slip=FitGrade(0.03, 0.05),
+        press=FitGrade(0.02, 0.05),
+    )
+    assert ToleranceContract.from_profile(custom_sla).process == "sla"
+    assert (
+        synthesize_intent(
+            declared=None,
+            part_name="mini_bracket",
+            profile_name=custom_sla.name,
+            profile_applied=True,
+            profile_grades=custom_sla,
+        ).tolerances.process
+        == "sla"
+    )
+
+    custom_cnc = ToleranceProfile(
+        name="haas_mini__al6061",
+        process="cnc",
+        free=FitGrade(0.02, 0.0),
+        slip=FitGrade(0.01, 0.0),
+        press=FitGrade(0.0, 0.0),
+    )
+    assert ToleranceContract.from_profile(custom_cnc).process == "cnc"
+    assert (
+        synthesize_intent(
+            declared=None,
+            part_name="al_plate",
+            profile_name=custom_cnc.name,
+            profile_applied=True,
+            profile_grades=custom_cnc,
+        ).tolerances.process
+        == "cnc"
+    )
+
+    # Explicit profile_process kwarg works even when profile_grades is a plain dict or None.
+    assert (
+        synthesize_intent(
+            declared=None,
+            part_name="sls_clip",
+            profile_name="formlabs_fuse1__pa12",
+            profile_process="sls",
+            profile_applied=False,
+        ).tolerances.process
+        == "sls"
+    )
+
+    # Profile names containing "cnc" or "resin" still honor their declared process="fdm".
     custom_user = ToleranceProfile(
         name="cnc_router_box__pla",
+        process="fdm",
         free=FitGrade(0.15, 0.20),
         slip=FitGrade(0.05, 0.20),
         press=FitGrade(0.04, 0.20),
@@ -658,11 +714,109 @@ def test_tolerance_grades_from_profile_variants_and_exact_process_mapping():
     assert ToleranceContract.from_profile(custom_user).process == "fdm"
     resin_tray_user = ToleranceProfile(
         name="resin_tray__petg",
+        process="fdm",
         free=FitGrade(0.20, 0.25),
         slip=FitGrade(0.15, 0.25),
         press=FitGrade(0.06, 0.25),
     )
     assert ToleranceContract.from_profile(resin_tray_user).process == "fdm"
+    assert (
+        synthesize_intent(
+            declared=None,
+            part_name="drip_tray",
+            profile_name=resin_tray_user.name,
+            profile_applied=True,
+            profile_grades=resin_tray_user,
+        ).tolerances.process
+        == "fdm"
+    )
+
+    # Explicit process= kwarg overrides profile.process; mapping with/without process works.
+    assert ToleranceContract.from_profile(custom_sla, process="other").process == "other"
+    assert ToleranceContract.from_profile(None).process == "fdm"
+    assert (
+        ToleranceContract.from_profile(
+            {
+                "name": "mapped_sls",
+                "process": "sls",
+                "free": {"radial": 0.1, "axial": 0.1},
+                "slip": {"radial": 0.05, "axial": 0.1},
+                "press": {"radial": 0.02, "axial": 0.1},
+            }
+        ).process
+        == "sls"
+    )
+    assert (
+        ToleranceContract.from_profile(
+            {
+                "free": {"radial": 0.1, "axial": 0.1},
+                "slip": {"radial": 0.05, "axial": 0.1},
+                "press": {"radial": 0.02, "axial": 0.1},
+            }
+        ).process
+        == "fdm"
+    )
+
+    # Invalid process on profile, kwarg, or synthesize_intent raises IntentValidationError.
+    with pytest.raises(IntentValidationError, match="tolerances.process"):
+        ToleranceContract.from_profile(custom_sla, process="laser")  # type: ignore[arg-type]
+    with pytest.raises(IntentValidationError, match="tolerances.process"):
+        ToleranceContract.from_profile(
+            {
+                "process": "laser",
+                "free": {"radial": 0.1, "axial": 0.1},
+                "slip": {"radial": 0.05, "axial": 0.1},
+                "press": {"radial": 0.02, "axial": 0.1},
+            }
+        )
+    with pytest.raises(IntentValidationError, match="tolerances.process"):
+        synthesize_intent(
+            declared=None,
+            part_name="bad_proc",
+            profile_name="x",
+            profile_process="laser",  # type: ignore[arg-type]
+        )
+    # Explicit null process in raw mapping is rejected uniformly across all entry points.
+    null_proc_map = {
+        "process": None,
+        "free": {"radial": 0.1, "axial": 0.1},
+        "slip": {"radial": 0.05, "axial": 0.1},
+        "press": {"radial": 0.02, "axial": 0.1},
+    }
+    with pytest.raises(IntentValidationError, match="tolerances.process"):
+        ToleranceContract.from_profile(null_proc_map)
+    with pytest.raises(IntentValidationError, match="tolerances.process"):
+        synthesize_intent(
+            declared=None,
+            part_name="null_proc",
+            profile_name="x",
+            profile_grades=null_proc_map,
+        )
+    with pytest.raises(IntentValidationError, match="profiles_observed.process"):
+        synthesize_intent(
+            declared=None,
+            part_name="null_obs",
+            profile_name="x",
+            profiles_observed=(
+                {"name": "p1", "process": None, "grades": grades_from_obj.to_dict()},
+                {"name": "p2", "process": "fdm", "grades": grades_from_obj.to_dict()},
+            ),
+        )
+
+    # Multi-profile observed list preserves distinct process values.
+    multi = synthesize_intent(
+        declared=None,
+        part_name="hybrid_part",
+        profile_name=custom_sla.name,
+        profile_applied=True,
+        profile_grades=custom_sla,
+        profiles_observed=(custom_sla, custom_cnc),
+    )
+    obs_multi = multi.extensions_dict()["x-vibe-cading"]["profiles_observed"]
+    assert [(p["name"], p["process"]) for p in obs_multi] == [
+        ("elegoo_saturn4__resin_tough", "sla"),
+        ("haas_mini__al6061", "cnc"),
+    ]
 
     # Bool coercion and missing keys must raise IntentValidationError (never float(True)=1.0 or KeyError).
     with pytest.raises(IntentValidationError):

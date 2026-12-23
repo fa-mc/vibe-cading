@@ -77,6 +77,7 @@ from vibe_cading.print_settings import ToleranceProfile, FitGrade
 # ``CounterboreHole`` profile inflation to preserve geometry parity.
 _ZERO_TOL = ToleranceProfile(
     name="zero",
+    process="other",
     free=FitGrade(radial=0.0, axial=0.0),
     slip=FitGrade(radial=0.0, axial=0.0),
     press=FitGrade(radial=0.0, axial=0.0),

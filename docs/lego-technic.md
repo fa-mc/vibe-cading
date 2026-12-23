@@ -294,7 +294,7 @@ constant:
    values into your gitignored `local/print_profiles_user.json` (field-level
    deep-merged over `print_profiles.json`), e.g.:
 
-       { "bambu_p1s__pla": { "slip": { "radial": 0.05, "slot": 0.10 } } }
+       { "bambu_p1s__pla": { "process": "fdm", "slip": { "radial": 0.05, "slot": 0.10 } } }
 
    You can then select that profile globally via `PRINT_PROFILE` in `.env` or
    per build via `profile = "bambu_p1s__pla"` in `local/presets.toml`.

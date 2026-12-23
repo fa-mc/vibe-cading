@@ -3,9 +3,12 @@
 """Manufacturing tolerance profiles for printed / machined parts.
 
 The public surface is the two dataclasses ``FitGrade`` and
-``ToleranceProfile``, plus the ``get_profile()`` resolver.  A profile
-carries three fit grades — ``free``, ``slip``, ``press`` — each of which
-is a ``FitGrade(radial, axial, slot)`` triple.
+``ToleranceProfile``, the canonical process vocabulary (``PROCESS_TYPES`` /
+``ProcessType``), plus the ``get_profile()`` / ``resolve_profile()`` /
+``load_profile_file()`` resolvers.  A profile carries a required manufacturing
+``process`` (one of ``"fdm"``, ``"sla"``, ``"sls"``, ``"cnc"``, ``"other"``)
+and three fit grades — ``free``, ``slip``, ``press`` — each of which is a
+``FitGrade(radial, axial, slot)`` triple.
 
 * ``radial`` is the half-extra material added (or removed, when
   negative) on diameter — i.e. add ``radial`` mm to a hole radius for a
@@ -24,6 +27,18 @@ The split is FDM-aware: print-direction asymmetry means radial and
 axial tolerances can diverge — large axial clearance for layer-line
 sag, small radial clearance for tight fits.  Resin / CNC profiles
 typically use small or zero axial values.
+
+Required ``process`` field
+--------------------------
+
+Every profile entry must specify a valid ``process`` in :data:`PROCESS_TYPES`
+(``"fdm"``, ``"sla"``, ``"sls"``, ``"cnc"``, or ``"other"``) — in
+``print_profiles.json``, ``print_profiles_user.json``, and ``@profile.json``
+snapshots.  Single-leaf overrides of a **shipped** profile key in
+``print_profiles_user.json`` automatically inherit ``"process"`` from the
+shipped default via recursive deep-merge; custom user-defined profile keys
+without a shipped parent must declare ``"process"`` explicitly (omitting it
+raises ``ValueError``).
 
 Resolution order at runtime
 ---------------------------
@@ -49,9 +64,9 @@ User-defined profile keys are recommended (not enforced) to follow the
 ``__`` (double underscore) as the separator — shell-glob-safe and
 collision-free against hyphenated machine names.  Examples::
 
-    "bambu_p1s__pla_overture": { ... }
-    "ender3__petg_polymaker": { ... }
-    "prusa_mk4__pla":          { ... }
+    "bambu_p1s__pla_overture": { "process": "fdm", ... }
+    "ender3__petg_polymaker":  { "process": "fdm", ... }
+    "prusa_mk4__pla":          { "process": "fdm", ... }
 
 The convention is purely documentary — the loader treats every
 top-level key as an opaque profile name and does not decompose it.
@@ -63,19 +78,20 @@ Field-level deep-merge
 ----------------------
 
 User overrides merge recursively onto the shipped defaults, leaf-wins.
-This means a user can override exactly one numeric field without
-restating the rest of a fit grade::
+This means a user can override exactly one numeric field on a shipped
+profile without restating ``process`` or the rest of a fit grade::
 
     # print_profiles.json (shipped)
-    {"fdm_standard": {"slip": {"radial": 0.05, "axial": 0.20, "slot": 0.10}}}
+    {"fdm_standard": {"process": "fdm", "slip": {"radial": 0.05, "axial": 0.20, "slot": 0.10}}}
 
     # print_profiles_user.json (user override — calibrate one knob)
     {"fdm_standard": {"slip": {"radial": 0.11}}}
 
-    # Resolved ToleranceProfile.slip:
-    #   radial = 0.11   ← user override
-    #   axial  = 0.20   ← inherited from shipped
-    #   slot   = 0.10   ← inherited from shipped
+    # Resolved ToleranceProfile:
+    #   process     = "fdm" ← inherited from shipped
+    #   slip.radial = 0.11  ← user override
+    #   slip.axial  = 0.20  ← inherited from shipped
+    #   slip.slot   = 0.10  ← inherited from shipped
 
 A ``null`` (JSON null / Python ``None``) at any leaf override raises
 ``ValueError`` — silent "reset to default" via ``null`` is too easy a
@@ -97,7 +113,7 @@ import warnings
 from collections.abc import Iterator
 from pathlib import Path
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from vibe_cading._env import load_env_file
 from vibe_cading._user_config import (
@@ -115,6 +131,9 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
 
 # Seed environment from REPO_ROOT/.env if present (shared parser; see vibe_cading._env).
 load_env_file()
+
+PROCESS_TYPES: frozenset[str] = frozenset({"fdm", "sla", "sls", "cnc", "other"})
+ProcessType = Literal["fdm", "sla", "sls", "cnc", "other"]
 
 
 # --------------------------------------------------------------------------
@@ -186,18 +205,28 @@ class FitGrade:
 
 @dataclass
 class ToleranceProfile:
-    """A named bundle of three fit grades, one per fit kind.
+    """A named bundle of manufacturing process and three fit grades, one per fit kind.
 
-    The four mandatory fields (``name``, ``free``, ``slip``, ``press``)
-    cover every call site in the library: cutters pick whichever grade
-    their fit demands.  ``ClearanceHole`` consumes ``profile.free``;
+    The five mandatory fields (``name``, ``process``, ``free``, ``slip``,
+    ``press``) cover every call site in the library: cutters pick whichever
+    grade their fit demands (``ClearanceHole`` consumes ``profile.free``;
     ``Bearing.outer_pocket`` consumes ``profile.press``;
-    ``Bearing.shaft_cutter`` consumes ``profile.slip``; etc.
+    ``Bearing.shaft_cutter`` consumes ``profile.slip``; etc.), while
+    ``process`` explicitly declares the manufacturing process
+    (``"fdm"``, ``"sla"``, ``"sls"``, ``"cnc"``, or ``"other"``).
     """
     name: str
+    process: ProcessType
     free: FitGrade
     slip: FitGrade
     press: FitGrade
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.process, str) or self.process not in PROCESS_TYPES:
+            raise ValueError(
+                f"Invalid profile process {self.process!r}; "
+                f"expected one of {sorted(PROCESS_TYPES)}"
+            )
 
 
 def _fitgrade_from_dict(
@@ -219,8 +248,24 @@ def _fitgrade_from_dict(
 
 def _profile_from_nested(name: str, data: dict) -> ToleranceProfile:
     """Build a ``ToleranceProfile`` from a nested-schema dict."""
+    if not isinstance(data, dict):
+        raise ValueError(
+            f"Profile {name!r} must be a JSON object, got {type(data).__name__}"
+        )
+    if "process" not in data:
+        raise ValueError(
+            f"Profile {name!r} is missing required field 'process'; "
+            f"expected one of {sorted(PROCESS_TYPES)}"
+        )
+    raw_process = data["process"]
+    if not isinstance(raw_process, str) or raw_process not in PROCESS_TYPES:
+        raise ValueError(
+            f"Profile {name!r} has invalid process {raw_process!r}; "
+            f"expected one of {sorted(PROCESS_TYPES)}"
+        )
     return ToleranceProfile(
         name=name,
+        process=raw_process,  # type: ignore[arg-type]
         free=_fitgrade_from_dict(
             data.get("free", {}), default_radial=0.15, default_axial=0.20, default_slot=0.0,
         ),
@@ -440,10 +485,11 @@ def _load_json_profiles(ignore_user_profiles: bool = False) -> dict:
     """Load profiles from the shipped + user JSON files.
 
     Returns a dict keyed by profile name; each value is a nested-schema
-    dict (``{"free": {...}, "slip": {...}, "press": {...}}``).  User overrides
-    are merged onto the shipped defaults via :func:`_deep_merge_profiles`
-    (field-level recursive leaf-wins) — a user override of a single leaf
-    inherits its sibling fields from the shipped grade.
+    dict (``{"process": "...", "free": {...}, "slip": {...}, "press": {...}}``).
+    User overrides are merged onto the shipped defaults via
+    :func:`_deep_merge_profiles` (field-level recursive leaf-wins) — a user
+    override of a single leaf on a shipped profile inherits ``"process"`` and
+    its sibling grade fields from the shipped entry.
 
     When *ignore_user_profiles* is ``True``, skips ambient ``local/``, cwd,
     repo-root, and XDG user-profile files while still honoring an explicitly
@@ -492,6 +538,7 @@ def _load_json_profiles(ignore_user_profiles: bool = False) -> dict:
 
 _FALLBACK_PROFILES: dict[str, dict] = {
     "fdm_standard": {
+        "process": "fdm",
         "free":  {"radial": 0.15, "axial": 0.20},
         # ``slip.slot`` mirrors the shipped print_profiles.json — the
         # conservative narrow-slot floor for FDM cross axle holes.
@@ -499,11 +546,13 @@ _FALLBACK_PROFILES: dict[str, dict] = {
         "press": {"radial": 0.04, "axial": 0.20},
     },
     "resin_precise": {
+        "process": "sla",
         "free":  {"radial": 0.05, "axial": 0.05},
         "slip":  {"radial": 0.03, "axial": 0.05},
         "press": {"radial": 0.02, "axial": 0.05},
     },
     "cnc": {
+        "process": "cnc",
         "free":  {"radial": 0.02, "axial": 0.0},
         "slip":  {"radial": 0.01, "axial": 0.0},
         "press": {"radial": 0.0,  "axial": 0.0},
@@ -514,6 +563,7 @@ _FALLBACK_PROFILES: dict[str, dict] = {
         # if given PLA-grade clearances. Press fits get a smaller radial
         # bump than free/slip since PETG's own flexibility already
         # tolerates a snugger fit without cracking (unlike brittle PLA).
+        "process": "fdm",
         "free":  {"radial": 0.20, "axial": 0.25},
         "slip":  {"radial": 0.15, "axial": 0.25, "slot": 0.15},
         "press": {"radial": 0.06, "axial": 0.25},
@@ -617,13 +667,15 @@ def load_profile_file(path: Path | str) -> ToleranceProfile:
 
     Supports two explicit layouts for immutable replay (``--profile @file.json``):
     1. Unwrapped single-profile object:
-       ``{"name": "...", "free": {...}, "slip": {...}, "press": {...}}``
+       ``{"name": "...", "process": "...", "free": {...}, "slip": {...}, "press": {...}}``
     2. Single-key profile mapping:
-       ``{"<name>": {"free": {...}, "slip": {...}, "press": {...}}}``
+       ``{"<name>": {"process": "...", "free": {...}, "slip": {...}, "press": {...}}}``
 
-    Every grade must provide finite non-bool ``radial`` and ``axial`` values
-    (optional ``slot`` defaults to ``0.0``). Raises :class:`ValueError` on
-    missing/unreadable files, extra keys, multi-key mappings, or invalid values.
+    ``process`` must be a valid string in :data:`PROCESS_TYPES`, and every grade
+    must provide finite non-bool ``radial`` and ``axial`` values (optional
+    ``slot`` defaults to ``0.0``). Raises :class:`ValueError` on missing or
+    unreadable files, missing/invalid ``process``, extra keys, multi-key
+    mappings, or invalid grade values.
     """
     file_path = Path(path)
     if not file_path.is_file():
@@ -637,11 +689,18 @@ def load_profile_file(path: Path | str) -> ToleranceProfile:
         raise ValueError("Profile snapshot JSON must be a non-empty object")
 
     grade_keys = {"free", "slip", "press"}
+    required_entry_keys = {"process"} | grade_keys
+    required_unwrapped_keys = {"name", "process"} | grade_keys
     if "name" in raw and grade_keys.issubset(raw.keys()):
-        extra = set(raw.keys()) - ({"name"} | grade_keys)
+        extra = set(raw.keys()) - required_unwrapped_keys
         if extra:
             raise ValueError(
                 f"Profile snapshot contains unexpected top-level key(s): {sorted(extra)}"
+            )
+        if "process" not in raw:
+            raise ValueError(
+                "Profile snapshot missing required key 'process'; "
+                f"expected one of {sorted(PROCESS_TYPES)}"
             )
         name = raw["name"]
         grades_obj: object = raw
@@ -651,10 +710,15 @@ def load_profile_file(path: Path | str) -> ToleranceProfile:
             raise ValueError(
                 f"Profile snapshot entry {name!r} must be a JSON object"
             )
-        extra = set(grades_obj.keys()) - grade_keys
+        extra = set(grades_obj.keys()) - required_entry_keys
         if extra:
             raise ValueError(
                 f"Profile snapshot {name!r} contains unexpected key(s): {sorted(extra)}"
+            )
+        if "process" not in grades_obj:
+            raise ValueError(
+                f"Profile snapshot {name!r} missing required key 'process'; "
+                f"expected one of {sorted(PROCESS_TYPES)}"
             )
         missing = grade_keys - set(grades_obj.keys())
         if missing:
@@ -664,15 +728,24 @@ def load_profile_file(path: Path | str) -> ToleranceProfile:
     else:
         raise ValueError(
             "Profile snapshot must be either an unwrapped single-profile object "
-            "with {'name', 'free', 'slip', 'press'} or a single-key mapping {'<name>': {...}}"
+            "with {'name', 'process', 'free', 'slip', 'press'} or a single-key "
+            "mapping {'<name>': {...}}"
         )
 
     if not isinstance(name, str) or not name.strip():
         raise ValueError("Profile snapshot name must be a non-empty string")
 
     assert isinstance(grades_obj, dict)
+    raw_process = grades_obj["process"]
+    if not isinstance(raw_process, str) or raw_process not in PROCESS_TYPES:
+        raise ValueError(
+            f"Profile snapshot {name!r} has invalid process {raw_process!r}; "
+            f"expected one of {sorted(PROCESS_TYPES)}"
+        )
+
     return ToleranceProfile(
         name=name,
+        process=raw_process,  # type: ignore[arg-type]
         free=_parse_strict_grade("free", grades_obj["free"]),
         slip=_parse_strict_grade("slip", grades_obj["slip"]),
         press=_parse_strict_grade("press", grades_obj["press"]),

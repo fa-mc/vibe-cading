@@ -104,6 +104,7 @@ class MotorMountPlate:
         # diameter, so we must avoid the default ``free.radial`` inflation.
         prof = ToleranceProfile(
             name="legacy",
+            process="other",
             free=FitGrade(radial=0.0, axial=0.0),
             slip=FitGrade(radial=0.0, axial=0.0),
             press=FitGrade(radial=0.0, axial=0.0),

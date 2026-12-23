@@ -44,6 +44,7 @@ if str(_REPO_ROOT) not in sys.path:
 from vibe_cading._user_config import resolve_user_config_dir  # noqa: E402
 from vibe_cading.mechanical.screws.constants import METRIC_SIZES  # noqa: E402
 from vibe_cading.print_settings import (  # noqa: E402
+    PROCESS_TYPES,
     _resolve_user_file,
     get_default_profile_name,
 )
@@ -75,6 +76,7 @@ Back-solves radial allowances against live M3 nominals:
   free.radial  = (D_free  - 3.20)    / 2
 
 Optional flags:
+  --process P            manufacturing process (cnc, fdm, other, sla, sls)
   --axial A              explicitly write free/slip/press.axial (warns if < 0.20 mm)
   --slot S               write slip.slot from TechnicAxleFitGauge S+ row
   --slot-built-radial R  slip.radial used when printing S+ row (default: 0.05 mm)
@@ -109,10 +111,10 @@ def _load_shipped_profiles() -> dict[str, dict[str, Any]]:
     except (OSError, json.JSONDecodeError):
         pass
     return {
-        "fdm_standard": {"slip": {"radial": 0.05, "axial": 0.20, "slot": 0.10}},
-        "resin_precise": {"slip": {"radial": 0.03, "axial": 0.05}},
-        "cnc": {"slip": {"radial": 0.01, "axial": 0.00}},
-        "petg": {"slip": {"radial": 0.15, "axial": 0.25, "slot": 0.15}},
+        "fdm_standard": {"process": "fdm", "slip": {"radial": 0.05, "axial": 0.20, "slot": 0.10}},
+        "resin_precise": {"process": "sla", "slip": {"radial": 0.03, "axial": 0.05}},
+        "cnc": {"process": "cnc", "slip": {"radial": 0.01, "axial": 0.00}},
+        "petg": {"process": "fdm", "slip": {"radial": 0.15, "axial": 0.25, "slot": 0.15}},
     }
 
 
@@ -291,6 +293,12 @@ def _build_parser() -> argparse.ArgumentParser:
         help="slip.radial (mm) used when printing the Technic S+ gauge (default: 0.05).",
     )
     parser.add_argument(
+        "--process",
+        choices=sorted(PROCESS_TYPES),
+        default=None,
+        help="Manufacturing process for the target profile (defaults to 'fdm' on fresh custom profiles).",
+    )
+    parser.add_argument(
         "--profile",
         type=str,
         default=None,
@@ -361,13 +369,16 @@ def main(argv: list[str] | None = None) -> int:
     axial = args.axial
     slot = args.slot
     slot_built_radial = args.slot_built_radial
+    process_arg = args.process
 
-    any_flag = any(v is not None for v in (press_d, slip_d, free_d, axial, slot))
+    any_flag = any(
+        v is not None for v in (press_d, slip_d, free_d, axial, slot, process_arg)
+    )
     if not any_flag:
         if args.yes:
             print(
-                "ERROR: --yes requires at least one measurement flag "
-                "(--press-diameter, --slip-diameter, --free-diameter, --axial, or --slot).",
+                "ERROR: --yes requires at least one measurement flag or --process "
+                "(--press-diameter, --slip-diameter, --free-diameter, --axial, --slot, or --process).",
                 file=sys.stderr,
             )
             return 2
@@ -381,7 +392,7 @@ def main(argv: list[str] | None = None) -> int:
         slip_d = _prompt_optional_float("  Slip-fit hole diameter (smooth slide, zero play): ", positive=True)
         free_d = _prompt_optional_float("  Free-fit hole diameter (drops freely): ", positive=True)
         slot = _prompt_optional_float("  Optional Technic S+ slot offset [Enter to skip]: ")
-        if all(v is None for v in (press_d, slip_d, free_d, axial, slot)):
+        if all(v is None for v in (press_d, slip_d, free_d, axial, slot, process_arg)):
             print("No measurements entered; nothing written.")
             return 0
 
@@ -401,6 +412,20 @@ def main(argv: list[str] | None = None) -> int:
     if not isinstance(pre_entry, dict):
         pre_entry = {}
     after_entry = copy.deepcopy(pre_entry)
+
+    pre_process_raw = pre_entry.get("process")
+    pre_process: str | None = (
+        pre_process_raw
+        if isinstance(pre_process_raw, str) and pre_process_raw.strip()
+        else None
+    )
+    process_update: tuple[str | None, str] | None = None
+    if process_arg is not None:
+        after_entry["process"] = process_arg
+        process_update = (pre_process, process_arg)
+    elif pre_process is None and profile_name not in shipped_names:
+        after_entry["process"] = "fdm"
+        process_update = (None, "fdm")
 
     updates: list[tuple[str, str, float | None, float]] = []
     warnings_to_show: list[str] = []
@@ -490,6 +515,10 @@ def main(argv: list[str] | None = None) -> int:
         print(msg)
 
     print(f"Planned updates for {profile_name} ({profile_source}):")
+    if process_update is not None:
+        before_proc, after_proc = process_update
+        before_proc_str = before_proc if before_proc is not None else "(unset)"
+        print(f"  process: {before_proc_str} -> {after_proc}")
     for grade, field, before_val, after_val in updates:
         before_str = f"{_format_value(before_val)} mm" if before_val is not None else "(unset)"
         print(f"  {grade}.{field}: {before_str} -> {_format_value(after_val)} mm")
@@ -502,7 +531,8 @@ def main(argv: list[str] | None = None) -> int:
     new_raw = copy.deepcopy(raw)
     new_raw[profile_name] = after_entry
     _atomic_write_json(user_file, new_raw)
-    print(f"WROTE {len(updates)} field(s) to {user_file} under '{profile_name}'.")
+    total_updates = len(updates) + (1 if process_update is not None else 0)
+    print(f"WROTE {total_updates} field(s) to {user_file} under '{profile_name}'.")
 
     if not profile_existed and profile_name not in shipped_names:
         expected_fields = [

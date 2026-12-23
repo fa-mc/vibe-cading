@@ -7875,7 +7875,7 @@
       "module": "vibe_cading.print_settings",
       "name": "ToleranceProfile",
       "fqn": "vibe_cading.print_settings.ToleranceProfile",
-      "doc": "A named bundle of three fit grades, one per fit kind.\n\nThe four mandatory fields (``name``, ``free``, ``slip``, ``press``)\ncover every call site in the library: cutters pick whichever grade\ntheir fit demands.  ``ClearanceHole`` consumes ``profile.free``;\n``Bearing.outer_pocket`` consumes ``profile.press``;\n``Bearing.shaft_cutter`` consumes ``profile.slip``; etc.",
+      "doc": "A named bundle of manufacturing process and three fit grades, one per fit kind.\n\nThe five mandatory fields (``name``, ``process``, ``free``, ``slip``,\n``press``) cover every call site in the library: cutters pick whichever\ngrade their fit demands (``ClearanceHole`` consumes ``profile.free``;\n``Bearing.outer_pocket`` consumes ``profile.press``;\n``Bearing.shaft_cutter`` consumes ``profile.slip``; etc.), while\n``process`` explicitly declares the manufacturing process\n(``\"fdm\"``, ``\"sla\"``, ``\"sls\"``, ``\"cnc\"``, or ``\"other\"``).",
       "constructors": [
         {
           "kind": "init",
@@ -7885,6 +7885,14 @@
             {
               "name": "name",
               "type": "str",
+              "required": true,
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "process",
+              "type": "ProcessType",
               "required": true,
               "units": null,
               "allowed_values": null,

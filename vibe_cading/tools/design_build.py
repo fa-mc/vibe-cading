@@ -321,21 +321,26 @@ def _infer_legacy_backend(
 def _reconcile_profiles(
     *,
     requested_name: str | None,
+    requested_process: str | None = None,
     passed_to_ctor: Any | None,
     observed_reads: list[Any],
 ) -> tuple[dict[str, Any], str | None, bool]:
     """Deterministically reconcile passed & observed profiles into manifest + hash."""
     applied: list[Any] = []
-    seen_keys: set[tuple[str, str]] = set()
+    seen_keys: set[tuple[str, str, str]] = set()
 
     for prof in observed_reads:
-        key = (prof.name, _canonical_json(_grades_dict(prof)))
+        key = (prof.name, prof.process, _canonical_json(_grades_dict(prof)))
         if key not in seen_keys:
             seen_keys.add(key)
             applied.append(prof)
 
     if passed_to_ctor is not None:
-        key = (passed_to_ctor.name, _canonical_json(_grades_dict(passed_to_ctor)))
+        key = (
+            passed_to_ctor.name,
+            passed_to_ctor.process,
+            _canonical_json(_grades_dict(passed_to_ctor)),
+        )
         if key not in seen_keys:
             seen_keys.add(key)
             applied.append(passed_to_ctor)
@@ -344,6 +349,7 @@ def _reconcile_profiles(
         return (
             {
                 "name": requested_name,
+                "process": requested_process,
                 "applied": False,
                 "grades": None,
             },
@@ -357,25 +363,31 @@ def _reconcile_profiles(
         return (
             {
                 "name": prof0.name,
+                "process": prof0.process,
                 "applied": True,
                 "grades": g0,
             },
-            _sha256_canonical(g0),
+            _sha256_canonical({"process": prof0.process, "grades": g0}),
             True,
         )
 
     grades_list = [_grades_dict(p) for p in applied]
+    hash_payload = [
+        {"process": p.process, "grades": g}
+        for p, g in zip(applied, grades_list)
+    ]
     return (
         {
             "name": applied[0].name,
+            "process": applied[0].process,
             "applied": True,
             "grades": grades_list[0],
             "profiles_observed": [
-                {"name": p.name, "grades": g}
+                {"name": p.name, "process": p.process, "grades": g}
                 for p, g in zip(applied, grades_list)
             ],
         },
-        _sha256_canonical(grades_list),
+        _sha256_canonical(hash_payload),
         True,
     )
 
@@ -1297,6 +1309,7 @@ def _run_with_args(args: argparse.Namespace) -> int:
     )
     profile_block, profile_sha256, profile_applied = _reconcile_profiles(
         requested_name=resolved_profile.name,
+        requested_process=resolved_profile.process,
         passed_to_ctor=passed_profile,
         observed_reads=observed_reads,
     )
@@ -1425,6 +1438,7 @@ def _run_with_args(args: argparse.Namespace) -> int:
         body_count=max(1, solid_count),
         source_format=primary_src_fmt,  # type: ignore[arg-type]
         profile_name=profile_block.get("name") if profile_block else None,
+        profile_process=profile_block.get("process") if profile_block else None,
         profile_applied=profile_applied,
         profile_grades=profile_block.get("grades") if (profile_block and profile_applied) else None,
         profiles_observed=obs_profiles,

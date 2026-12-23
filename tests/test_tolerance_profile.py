@@ -26,9 +26,9 @@ This module asserts:
    keys pass through without shifting downstream tolerances.
 5. The deprecation-warning emitter — one stderr line + one
    ``DeprecationWarning`` per (process, key).
-6. The shipped-profile backward-compat snapshot — the three shipped
-   profiles resolve to their pinned 10-tuples bit-identically under
-   the new loader.
+6. The shipped-profile backward-compat snapshot — the shipped
+   profiles resolve to their pinned 11-tuples (name + process + 9 grades)
+   bit-identically under the new loader.
 """
 
 from __future__ import annotations
@@ -109,14 +109,16 @@ def test_fitgrade_slot_assignable():
 # --------------------------------------------------------------------------
 
 def test_tolerance_profile_nested_access():
-    """The four-field shape: name + three ``FitGrade`` slots."""
+    """The five-field shape: name + process + three ``FitGrade`` slots."""
     prof = ToleranceProfile(
         name="example",
+        process="fdm",
         free=FitGrade(radial=0.15, axial=0.20),
         slip=FitGrade(radial=0.05, axial=0.10),
         press=FitGrade(radial=-0.04, axial=0.05),
     )
     # Nested access pattern that every cutter callsite uses.
+    assert prof.process == "fdm"
     assert prof.free.radial == 0.15
     assert prof.free.axial == 0.20
     assert prof.slip.radial == 0.05
@@ -130,12 +132,14 @@ def test_profile_from_nested_dict():
     prof = _profile_from_nested(
         "fdm_test",
         {
+            "process": "fdm",
             "free": {"radial": 0.15, "axial": 0.20},
             "slip": {"radial": 0.05, "axial": 0.20},
             "press": {"radial": -0.04, "axial": 0.20},
         },
     )
     assert prof.name == "fdm_test"
+    assert prof.process == "fdm"
     assert prof.free.radial == 0.15
     assert prof.slip.radial == 0.05
     assert prof.press.radial == -0.04
@@ -155,6 +159,7 @@ def test_profile_from_nested_dict_omitting_slot_defaults_zero():
     prof = _profile_from_nested(
         "no_slot",
         {
+            "process": "fdm",
             "free": {"radial": 0.15, "axial": 0.20},
             "slip": {"radial": 0.05, "axial": 0.20},
             "press": {"radial": 0.04, "axial": 0.20},
@@ -170,6 +175,7 @@ def test_profile_from_nested_dict_reads_slot():
     prof = _profile_from_nested(
         "with_slot",
         {
+            "process": "fdm",
             "free": {"radial": 0.15, "axial": 0.20},
             "slip": {"radial": 0.05, "axial": 0.20, "slot": 0.10},
             "press": {"radial": 0.04, "axial": 0.20},
@@ -356,13 +362,14 @@ def test_deep_merge_typo_does_not_shift_tolerance():
     (the typo is preserved in the merged dict but ignored downstream),
     not a silent tolerance shift.
     """
-    base = {"fdm_standard": {"slip": {"radial": 0.05, "axial": 0.20, "slot": 0.10}}}
+    base = {"fdm_standard": {"process": "fdm", "slip": {"radial": 0.05, "axial": 0.20, "slot": 0.10}}}
     override = {"fdm_standard": {"slip": {"radail": 0.11}}}  # typo!
     merged = _deep_merge_profiles(base, override)
     # The typo lands in the merged dict — visible in test output.
     assert merged["fdm_standard"]["slip"]["radail"] == 0.11
     # But the resolved profile's slip.radial still equals the BASE value.
     prof = _profile_from_nested("fdm_standard", merged["fdm_standard"])
+    assert prof.process == "fdm"
     assert prof.slip.radial == 0.05  # unchanged by typo — base value wins
     assert prof.slip.axial == 0.20  # untouched
     assert prof.slip.slot == 0.10  # untouched
@@ -431,6 +438,7 @@ def test_loader_prefers_new_shipped_filename(tmp_path, monkeypatch, capsys):
     mod = _import_print_settings_against(tmp_path, monkeypatch)
     (tmp_path / "print_profiles.json").write_text(json.dumps({
         "fdm_standard": {
+            "process": "fdm",
             "free":  {"radial": 0.15, "axial": 0.20},
             "slip":  {"radial": 0.05, "axial": 0.20, "slot": 0.10},
             "press": {"radial": 0.04, "axial": 0.20},
@@ -481,7 +489,7 @@ def test_resolvers_return_canonical_paths_or_none(tmp_path, monkeypatch):
 def test_backward_compat_snapshot(tmp_path, monkeypatch):
     """T9 (FR9, NFC backward-compat floor, Domain integrity).
 
-    Snapshot the resolved 10-tuple for the maintainer's actual current
+    Snapshot the resolved 11-tuple for the maintainer's actual current
     user-file shape — a full-grade override of a new top-level profile
     key (``bambu_p1s``).  Under the new loader the merge is branch-(b):
     the new top-level key flows through verbatim because the base does
@@ -492,24 +500,28 @@ def test_backward_compat_snapshot(tmp_path, monkeypatch):
     # Shipped: today's print_profiles.json content (verbatim).
     (tmp_path / "print_profiles.json").write_text(json.dumps({
         "fdm_standard": {
+            "process": "fdm",
             "free":  {"radial": 0.15, "axial": 0.20, "slot": 0.00},
             "slip":  {"radial": 0.05, "axial": 0.20, "slot": 0.10},
             "press": {"radial": 0.04, "axial": 0.20, "slot": 0.00},
         },
         "resin_precise": {
+            "process": "sla",
             "free":  {"radial": 0.05, "axial": 0.05},
             "slip":  {"radial": 0.03, "axial": 0.05},
             "press": {"radial": 0.02, "axial": 0.05},
         },
         "cnc": {
+            "process": "cnc",
             "free":  {"radial": 0.02, "axial": 0.00},
             "slip":  {"radial": 0.01, "axial": 0.00},
             "press": {"radial": 0.00, "axial": 0.00},
         },
     }))
-    # User: today's maintainer print_profiles_user.json content (verbatim).
+    # User: maintainer print_profiles_user.json content with required process.
     (tmp_path / "print_profiles_user.json").write_text(json.dumps({
         "bambu_p1s": {
+            "process": "fdm",
             "free":  {"radial": 0.15, "axial": 0.20},
             "slip":  {"radial": 0.11, "axial": 0.20, "slot": 0.10},
             "press": {"radial": 0.04, "axial": 0.20},
@@ -518,6 +530,7 @@ def test_backward_compat_snapshot(tmp_path, monkeypatch):
     prof = mod.get_profile("bambu_p1s")
     resolved = (
         prof.name,
+        prof.process,
         prof.free.radial, prof.free.axial, prof.free.slot,
         prof.slip.radial, prof.slip.axial, prof.slip.slot,
         prof.press.radial, prof.press.axial, prof.press.slot,
@@ -525,41 +538,34 @@ def test_backward_compat_snapshot(tmp_path, monkeypatch):
     # Pinned snapshot — the maintainer's bambu_p1s profile resolved under
     # the new loader.  Branch (b) of the merge takes the user dict verbatim;
     # _fitgrade_from_dict defaults free.slot and press.slot to 0.0.
-    assert resolved == ("bambu_p1s", 0.15, 0.20, 0.0, 0.11, 0.20, 0.10, 0.04, 0.20, 0.0)
+    assert resolved == ("bambu_p1s", "fdm", 0.15, 0.20, 0.0, 0.11, 0.20, 0.10, 0.04, 0.20, 0.0)
 
 
 def test_shipped_profiles_pinned_tuples(tmp_path, monkeypatch):
     """T9b (FR9, NFC backward-compat floor, Domain integrity).
 
     Snapshot the new loader's resolution of each shipped profile name in
-    ``_FALLBACK_PROFILES``.  The pinned tuples below are transcribed
-    verbatim from the design's Data Contract §8 table.  A regression
-    (e.g. accidentally zeroing ``fdm_standard.slip.slot``, dropping a
-    profile, or mis-routing the deep-merge) will fail at least one of
-    these 27 leaf-float equalities loudly.
-
-    These values are derived from ``_FALLBACK_PROFILES`` data passed
-    through ``_profile_from_nested``'s per-field defaults — so
-    ``free.slot`` and ``press.slot`` resolve to ``0.0`` (no explicit
-    ``slot`` key in the JSON entry; ``_fitgrade_from_dict.default_slot
-    = 0.0``), and ``slip.slot`` resolves to ``0.10`` only for
-    ``fdm_standard`` (explicit in the entry) and ``0.0`` for
-    ``resin_precise`` / ``cnc``.
+    ``_FALLBACK_PROFILES``.  The pinned tuples below include each profile's
+    required ``process`` plus all 9 leaf-float grades (36 floats total).
+    A regression (e.g. accidentally zeroing ``fdm_standard.slip.slot``,
+    changing a ``process``, dropping a profile, or mis-routing deep-merge)
+    will fail loudly.
     """
     # Exercise the loader against an empty repo root so no JSON files exist
     # — get_profile() must then hit the hardcoded _FALLBACK_PROFILES path
     # via _fallback_profile().  This is the disaster-recovery floor.
     mod = _import_print_settings_against(tmp_path, monkeypatch)
     expected = {
-        "fdm_standard":  ("fdm_standard",  0.15, 0.20, 0.0,  0.05, 0.20, 0.10, 0.04, 0.20, 0.0),
-        "resin_precise": ("resin_precise", 0.05, 0.05, 0.0,  0.03, 0.05, 0.0,  0.02, 0.05, 0.0),
-        "cnc":           ("cnc",           0.02, 0.0,  0.0,  0.01, 0.0,  0.0,  0.0,  0.0,  0.0),
-        "petg":          ("petg",          0.20, 0.25, 0.0,  0.15, 0.25, 0.15, 0.06, 0.25, 0.0),
+        "fdm_standard":  ("fdm_standard",  "fdm", 0.15, 0.20, 0.0,  0.05, 0.20, 0.10, 0.04, 0.20, 0.0),
+        "resin_precise": ("resin_precise", "sla", 0.05, 0.05, 0.0,  0.03, 0.05, 0.0,  0.02, 0.05, 0.0),
+        "cnc":           ("cnc",           "cnc", 0.02, 0.0,  0.0,  0.01, 0.0,  0.0,  0.0,  0.0,  0.0),
+        "petg":          ("petg",          "fdm", 0.20, 0.25, 0.0,  0.15, 0.25, 0.15, 0.06, 0.25, 0.0),
     }
     for name, expected_tuple in expected.items():
         prof = mod.get_profile(name)
         resolved = (
             prof.name,
+            prof.process,
             prof.free.radial, prof.free.axial, prof.free.slot,
             prof.slip.radial, prof.slip.axial, prof.slip.slot,
             prof.press.radial, prof.press.axial, prof.press.slot,
@@ -1050,6 +1056,7 @@ def test_load_profile_file_strict_layouts_and_rejections(tmp_path):
         json.dumps(
             {
                 "name": "snapshot_unwrapped",
+                "process": "fdm",
                 "free": {"radial": 0.18, "axial": 0.22},
                 "slip": {"radial": 0.06, "axial": 0.20, "slot": 0.11},
                 "press": {"radial": 0.03, "axial": 0.18},
@@ -1059,6 +1066,7 @@ def test_load_profile_file_strict_layouts_and_rejections(tmp_path):
     )
     prof_u = load_profile_file(unwrapped)
     assert prof_u.name == "snapshot_unwrapped"
+    assert prof_u.process == "fdm"
     assert prof_u.free.radial == pytest.approx(0.18)
     assert prof_u.free.slot == pytest.approx(0.0)
     assert prof_u.slip.slot == pytest.approx(0.11)
@@ -1069,6 +1077,7 @@ def test_load_profile_file_strict_layouts_and_rejections(tmp_path):
         json.dumps(
             {
                 "snapshot_mapped": {
+                    "process": "sla",
                     "free": {"radial": 0.12, "axial": 0.14},
                     "slip": {"radial": 0.04, "axial": 0.14},
                     "press": {"radial": 0.02, "axial": 0.14},
@@ -1079,16 +1088,81 @@ def test_load_profile_file_strict_layouts_and_rejections(tmp_path):
     )
     prof_m = load_profile_file(mapped)
     assert prof_m.name == "snapshot_mapped"
+    assert prof_m.process == "sla"
     assert prof_m.press.radial == pytest.approx(0.02)
     assert prof_m.press.slot == pytest.approx(0.0)
 
-    # 3. Malformed snapshots rejected loudly.
+    # 3. Missing 'process' on unwrapped object raises a clear error mentioning 'process'.
+    missing_proc_unwrapped = tmp_path / "missing_proc_unwrapped.json"
+    missing_proc_unwrapped.write_text(
+        json.dumps(
+            {
+                "name": "no_proc_unwrapped",
+                "free": {"radial": 0.1, "axial": 0.1},
+                "slip": {"radial": 0.1, "axial": 0.1},
+                "press": {"radial": 0.1, "axial": 0.1},
+            }
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="process"):
+        load_profile_file(missing_proc_unwrapped)
+
+    # Missing 'process' on single-key mapping raises a clear error mentioning 'process'.
+    missing_proc_mapped = tmp_path / "missing_proc_mapped.json"
+    missing_proc_mapped.write_text(
+        json.dumps(
+            {
+                "no_proc_mapped": {
+                    "free": {"radial": 0.1, "axial": 0.1},
+                    "slip": {"radial": 0.1, "axial": 0.1},
+                    "press": {"radial": 0.1, "axial": 0.1},
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="process"):
+        load_profile_file(missing_proc_mapped)
+
+    # 4. Malformed snapshots rejected loudly.
     bad_payloads = [
         # Missing grade
-        {"name": "bad", "free": {"radial": 0.1, "axial": 0.1}, "slip": {"radial": 0.1, "axial": 0.1}},
+        {
+            "name": "bad",
+            "process": "fdm",
+            "free": {"radial": 0.1, "axial": 0.1},
+            "slip": {"radial": 0.1, "axial": 0.1},
+        },
+        # Invalid process string (unwrapped)
+        {
+            "name": "bad_proc",
+            "process": "laser",
+            "free": {"radial": 0.1, "axial": 0.1},
+            "slip": {"radial": 0.1, "axial": 0.1},
+            "press": {"radial": 0.1, "axial": 0.1},
+        },
+        # Null process (unwrapped)
+        {
+            "name": "null_proc",
+            "process": None,
+            "free": {"radial": 0.1, "axial": 0.1},
+            "slip": {"radial": 0.1, "axial": 0.1},
+            "press": {"radial": 0.1, "axial": 0.1},
+        },
+        # Non-str process (single-key)
+        {
+            "int_proc": {
+                "process": 42,
+                "free": {"radial": 0.1, "axial": 0.1},
+                "slip": {"radial": 0.1, "axial": 0.1},
+                "press": {"radial": 0.1, "axial": 0.1},
+            }
+        },
         # Bool instead of float
         {
             "name": "bad_bool",
+            "process": "fdm",
             "free": {"radial": True, "axial": 0.1},
             "slip": {"radial": 0.1, "axial": 0.1},
             "press": {"radial": 0.1, "axial": 0.1},
@@ -1096,11 +1170,13 @@ def test_load_profile_file_strict_layouts_and_rejections(tmp_path):
         # Multi-key mapping
         {
             "p1": {
+                "process": "fdm",
                 "free": {"radial": 0.1, "axial": 0.1},
                 "slip": {"radial": 0.1, "axial": 0.1},
                 "press": {"radial": 0.1, "axial": 0.1},
             },
             "p2": {
+                "process": "sla",
                 "free": {"radial": 0.2, "axial": 0.2},
                 "slip": {"radial": 0.2, "axial": 0.2},
                 "press": {"radial": 0.2, "axial": 0.2},
@@ -1109,10 +1185,21 @@ def test_load_profile_file_strict_layouts_and_rejections(tmp_path):
         # Extra top-level key on unwrapped object
         {
             "name": "bad_extra",
+            "process": "fdm",
             "free": {"radial": 0.1, "axial": 0.1},
             "slip": {"radial": 0.1, "axial": 0.1},
             "press": {"radial": 0.1, "axial": 0.1},
             "unexpected": 1,
+        },
+        # Extra key on single-key mapping
+        {
+            "bad_mapped_extra": {
+                "process": "cnc",
+                "free": {"radial": 0.1, "axial": 0.1},
+                "slip": {"radial": 0.1, "axial": 0.1},
+                "press": {"radial": 0.1, "axial": 0.1},
+                "unexpected": 1,
+            }
         },
     ]
     for idx, payload in enumerate(bad_payloads):
@@ -1124,7 +1211,7 @@ def test_load_profile_file_strict_layouts_and_rejections(tmp_path):
     # NaN / Inf rejected (raw text because stdlib json.loads parses NaN/Infinity).
     nan_file = tmp_path / "bad_nan.json"
     nan_file.write_text(
-        '{"name": "nan_prof", '
+        '{"name": "nan_prof", "process": "fdm", '
         '"free": {"radial": NaN, "axial": 0.1}, '
         '"slip": {"radial": 0.1, "axial": 0.1}, '
         '"press": {"radial": 0.1, "axial": 0.1}}',
@@ -1148,6 +1235,7 @@ def test_ignore_user_profiles_skips_ambient_but_honors_explicit_env(tmp_path, mo
         json.dumps(
             {
                 "ambient_only": {
+                    "process": "fdm",
                     "free": {"radial": 0.99, "axial": 0.99},
                     "slip": {"radial": 0.99, "axial": 0.99},
                     "press": {"radial": 0.99, "axial": 0.99},
@@ -1161,6 +1249,7 @@ def test_ignore_user_profiles_skips_ambient_but_honors_explicit_env(tmp_path, mo
         json.dumps(
             {
                 "explicit_only": {
+                    "process": "sla",
                     "free": {"radial": 0.42, "axial": 0.42},
                     "slip": {"radial": 0.42, "axial": 0.42},
                     "press": {"radial": 0.42, "axial": 0.42},
@@ -1192,7 +1281,9 @@ def test_ignore_user_profiles_skips_ambient_but_honors_explicit_env(tmp_path, mo
     # Explicit VIBE_PRINT_PROFILES_USER_PATH is still honored under both mechanisms.
     monkeypatch.setenv("VIBE_PRINT_PROFILES_USER_PATH", str(explicit_user))
     assert ps._resolve_user_file() == explicit_user
-    assert get_profile("explicit_only", strict=True, ignore_user_profiles=True).free.radial == pytest.approx(0.42)
+    exp_prof = get_profile("explicit_only", strict=True, ignore_user_profiles=True)
+    assert exp_prof.free.radial == pytest.approx(0.42)
+    assert exp_prof.process == "sla"
 
 
 def test_track_profile_reads_propagates_default_and_avoids_double_recording():
@@ -1201,6 +1292,7 @@ def test_track_profile_reads_propagates_default_and_avoids_double_recording():
 
     snap = ToleranceProfile(
         name="custom_snap",
+        process="sls",
         free=FitGrade(0.21, 0.22, 0.0),
         slip=FitGrade(0.08, 0.20, 0.12),
         press=FitGrade(0.03, 0.20, 0.0),
@@ -1222,3 +1314,162 @@ def test_track_profile_reads_propagates_default_and_avoids_double_recording():
 
     # Outside context, override is cleanly reset.
     assert get_profile().name != "custom_snap"
+
+
+# --------------------------------------------------------------------------
+# Required `process` validation, inheritance, and vocabulary parity
+# --------------------------------------------------------------------------
+
+def test_process_types_parity_with_manufacturing_intent():
+    """print_settings.PROCESS_TYPES must stay bit-identical to intent.PROCESS_TYPES."""
+    from vibe_cading.design import intent as intent_mod
+
+    assert print_settings_module.PROCESS_TYPES == intent_mod.PROCESS_TYPES
+    assert print_settings_module.PROCESS_TYPES == frozenset(
+        {"fdm", "sla", "sls", "cnc", "other"}
+    )
+
+
+def test_tolerance_profile_process_validation_and_required():
+    """ToleranceProfile requires a valid process in PROCESS_TYPES."""
+    for valid_proc in sorted(print_settings_module.PROCESS_TYPES):
+        prof = ToleranceProfile(
+            name=f"ok_{valid_proc}",
+            process=valid_proc,  # type: ignore[arg-type]
+            free=FitGrade(0.1),
+            slip=FitGrade(0.05),
+            press=FitGrade(0.02),
+        )
+        assert prof.process == valid_proc
+
+    # Omitting required process raises TypeError.
+    with pytest.raises(TypeError):
+        ToleranceProfile(  # type: ignore[call-arg]
+            name="missing_proc",
+            free=FitGrade(0.1),
+            slip=FitGrade(0.05),
+            press=FitGrade(0.02),
+        )
+
+    # Invalid / non-str / None process raises ValueError.
+    for bad_proc in ("laser", "", "FDM", None, 123, True):
+        with pytest.raises(ValueError, match="Invalid profile process"):
+            ToleranceProfile(
+                name="bad_proc",
+                process=bad_proc,  # type: ignore[arg-type]
+                free=FitGrade(0.1),
+                slip=FitGrade(0.05),
+                press=FitGrade(0.02),
+            )
+
+
+def test_profile_from_nested_requires_and_validates_process():
+    """_profile_from_nested rejects non-dict, missing process, and invalid process."""
+    with pytest.raises(ValueError, match="must be a JSON object"):
+        _profile_from_nested("comment_entry", "not a dict")  # type: ignore[arg-type]
+
+    with pytest.raises(ValueError, match="missing required field 'process'"):
+        _profile_from_nested(
+            "custom_missing",
+            {"free": {"radial": 0.15, "axial": 0.20}},
+        )
+
+    for bad_proc in ("laser", None, 42, ""):
+        with pytest.raises(ValueError, match="invalid process"):
+            _profile_from_nested(
+                "custom_bad",
+                {"process": bad_proc, "free": {"radial": 0.15, "axial": 0.20}},
+            )
+
+
+def test_deep_merge_inherits_process_for_shipped_override_but_rejects_custom_without_process(
+    tmp_path, monkeypatch
+):
+    """Shipped overrides inherit 'process'; custom profiles without 'process' raise ValueError."""
+    mod = _import_print_settings_against(tmp_path, monkeypatch)
+    (tmp_path / "print_profiles.json").write_text(
+        json.dumps(
+            {
+                "fdm_standard": {
+                    "process": "fdm",
+                    "free": {"radial": 0.15, "axial": 0.20, "slot": 0.00},
+                    "slip": {"radial": 0.05, "axial": 0.20, "slot": 0.10},
+                    "press": {"radial": 0.04, "axial": 0.20, "slot": 0.00},
+                },
+                "resin_precise": {
+                    "process": "sla",
+                    "free": {"radial": 0.05, "axial": 0.05},
+                    "slip": {"radial": 0.03, "axial": 0.05},
+                    "press": {"radial": 0.02, "axial": 0.05},
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    (tmp_path / "print_profiles_user.json").write_text(
+        json.dumps(
+            {
+                # Single-leaf override of shipped key — inherits process="fdm"
+                "fdm_standard": {"slip": {"radial": 0.11}},
+                # Single-leaf override of shipped resin_precise — inherits process="sla"
+                "resin_precise": {"free": {"radial": 0.06}},
+                # Custom key with valid process loads cleanly
+                "saturn4__abs_like": {
+                    "process": "sla",
+                    "free": {"radial": 0.04, "axial": 0.05},
+                    "slip": {"radial": 0.02, "axial": 0.05},
+                    "press": {"radial": 0.01, "axial": 0.05},
+                },
+                # Custom key omitting process must raise ValueError
+                "custom_no_process": {
+                    "free": {"radial": 0.15, "axial": 0.20},
+                    "slip": {"radial": 0.05, "axial": 0.20},
+                    "press": {"radial": 0.04, "axial": 0.20},
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    fdm = mod.get_profile("fdm_standard", strict=True)
+    assert fdm.process == "fdm"
+    assert fdm.slip.radial == pytest.approx(0.11)
+    assert fdm.slip.slot == pytest.approx(0.10)
+
+    sla = mod.get_profile("resin_precise", strict=True)
+    assert sla.process == "sla"
+    assert sla.free.radial == pytest.approx(0.06)
+
+    custom_sla = mod.get_profile("saturn4__abs_like", strict=True)
+    assert custom_sla.process == "sla"
+
+    with pytest.raises(ValueError, match="custom_no_process.*missing required field 'process'"):
+        mod.get_profile("custom_no_process", strict=True)
+
+
+def test_shipped_print_profiles_json_and_example_load_cleanly():
+    """Tracked print_profiles.json and print_profiles.json.example carry valid required process."""
+    from pathlib import Path
+
+    repo_root = Path(__file__).resolve().parents[1]
+    shipped = json.loads(
+        (repo_root / "vibe_cading" / "print_profiles.json").read_text(encoding="utf-8")
+    )
+    assert shipped["fdm_standard"]["process"] == "fdm"
+    assert shipped["resin_precise"]["process"] == "sla"
+    assert shipped["cnc"]["process"] == "cnc"
+    assert shipped["petg"]["process"] == "fdm"
+    for name, data in shipped.items():
+        prof = _profile_from_nested(name, data)
+        assert prof.process == data["process"]
+
+    example = json.loads(
+        (repo_root / "print_profiles.json.example").read_text(encoding="utf-8")
+    )
+    assert example["bambu_p1s__pla_overture"]["process"] == "fdm"
+    assert example["saturn3_ultra__abs_like_resin"]["process"] == "sla"
+    for name, data in example.items():
+        if name.startswith("_"):
+            continue
+        prof = _profile_from_nested(name, data)
+        assert prof.process == data["process"]

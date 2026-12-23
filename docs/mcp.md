@@ -197,9 +197,10 @@ pointers** (path + anchor — never inlined prose).
 ```json
 {
   "tool_contract_version": "1.3",
-  "schema_version": "1.1",
+  "schema_version": "1.2",
   "tolerance_profile": {
     "name": "fdm_standard",
+    "process": "fdm",
     "free":  { "radial": 0.0, "axial": 0.0, "slot": 0.0 },
     "slip":  { "radial": 0.0, "axial": 0.0, "slot": 0.0 },
     "press": { "radial": 0.0, "axial": 0.0, "slot": 0.0 }
@@ -407,7 +408,7 @@ exactly what changed:
 |---|---|---|
 | `tool_contract_version` (`1.3`) | The **tool surface** — names, argument schemas, result shapes. | Every result. |
 | `engine_api_schema_version` | The **class-record schema** that introspection reads. | `list_engine_classes`, `query_engine_class`. |
-| `schema_version` (`1.1`) | The **`get_design_context` payload** shape. | `get_design_context`. |
+| `schema_version` (`1.2`) | The **`get_design_context` payload** shape. | `get_design_context`. |
 
 Each follows the same additive-vs-breaking discipline: an **additive** change
 (new optional arg with a default, new tool, new result field, new constant in the

@@ -80,6 +80,7 @@ from vibe_cading.protocols import AssemblyPiece
 # cutters read different grades depending on cut type.
 _ZERO_TOL = ToleranceProfile(
     name="zero",
+    process="other",
     free=FitGrade(radial=0.0, axial=0.0),
     slip=FitGrade(radial=0.0, axial=0.0),
     press=FitGrade(radial=0.0, axial=0.0),

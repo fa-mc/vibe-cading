@@ -403,6 +403,7 @@ def main(argv: list[str] | None = None) -> int:
             body_count=max(1, int(solid.solid_count)),
             source_format=fmt,  # type: ignore[arg-type]
             profile_name=effective_prof.name,
+            profile_process=effective_prof.process,
             profile_applied=profile_applied,
             profile_grades=effective_prof if profile_applied else None,
             profiles_observed=observed_reads if len(observed_reads) > 1 else None,
