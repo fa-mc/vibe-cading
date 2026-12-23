@@ -37,7 +37,8 @@ Side-face M2 mounting screws (2 per side, X direction)
 
 Top plate with servo shaft opening
     8 mm solid plate (Z = 13.2 to 21.2) with a central stepped shaft clearance hole
-    (R = 3.55 mm to 5.16 mm).
+    (R = 3.75 mm exit bore through the 1.00 mm ceiling Z = 20.2-21.2, opening to
+    the R = 5.15 mm spring pocket below Z = 20.2).
 
 Top Face LEGO holes (Technic pin and axle grid)
     The top face (Z = 21.2) is perfectly flat, allowing the piece to be 3D printed
@@ -205,6 +206,9 @@ class ServoMountBase:
     PIN_RECESS_DEPTH: float = 1.0
 
     SHAFT_HOLE_R: float = 4.8
+    # Internal servo-saver spring pocket & top shaft exit bore (snapped to 0.20 mm grid)
+    SPRING_CEILING_Z: float = 20.2  # 1.00 mm (5-layer) ceiling below TOTAL_HEIGHT=21.2
+    SHAFT_EXIT_R: float = 3.75      # Ø 7.50 mm clears R=3.60 ShaftBody barrel (+0.15 mm)
     # Clearances for single precision cuts
     COLLAR_R: float = 6.5           # main collar clearance
     GEAR_BOSS_R: float = 2.7        # secondary boss clearance
@@ -275,6 +279,11 @@ class ServoMountBase:
         self.top_plate_z = top_plate_z
         self.arm_inner_x = arm_inner_x
         self.top_pin_positions = top_pin_positions
+
+        if self.total_height <= self.SPRING_CEILING_Z:
+            raise ValueError(
+                f"total_height ({self.total_height}) must be > SPRING_CEILING_Z ({self.SPRING_CEILING_Z})"
+            )
 
         self._solid: Solid = self._build()
 
@@ -369,23 +378,28 @@ class ServoMountBase:
         align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         cy = self.servo_center_y
 
-        # The spring max compressed height reaches Z=20.5 absolute.
-        # Spring radius is ~5.015. With 0.15 clearance -> 5.165.
+        # Spring pocket: OD 10.0 mm spring / R = 4.95 mm cam & washer with clearance.
+        # Shaft.OUTER_R = 5.00 mm -> spring_r = 5.15 mm (0.20 mm radial clearance to cam/washer).
         spring_r = Shaft.OUTER_R + 0.15
 
-        # We start the cut down inside the servo cavity (Z=8.0) and push up to the 20.5mm ceiling.
+        # Start inside the servo cavity (Z = 8.0) up to the 20.20 mm ceiling
+        # (1.00 mm = 5 layers below TOTAL_HEIGHT = 21.20 mm).
         spring_clearance = Solid.from_native(
             bd.Pos(0.0, cy, 8.0)
-            * bd.Cylinder(radius=spring_r, height=20.5 - 8.0, align=align_min)
+            * bd.Cylinder(radius=spring_r, height=self.SPRING_CEILING_Z - 8.0, align=align_min)
         )
         part = part.cut(spring_clearance)
 
-        # Ceiling clearance bore for the rigid shaft / lego axle
-        # to poke out through the top (Z = 20.4 to Z = 21.3)
-        # Shaft top core radius is 3.4. Clearance 0.15 -> 3.55.
+        # Ceiling clearance bore for the R = 3.60 mm ShaftBody barrel to exit cleanly
+        # through the top plate (Z = 20.1 to Z = 21.3; R = 3.75 mm leaves 1.70-1.80 mm
+        # wall to the four surrounding top Technic axle holes).
         ceiling_clearance = Solid.from_native(
-            bd.Pos(0.0, cy, 20.4)
-            * bd.Cylinder(radius=3.55, height=21.3 - 20.4, align=align_min)
+            bd.Pos(0.0, cy, self.SPRING_CEILING_Z - 0.1)
+            * bd.Cylinder(
+                radius=self.SHAFT_EXIT_R,
+                height=(self.total_height + 0.1) - (self.SPRING_CEILING_Z - 0.1),
+                align=align_min,
+            )
         )
         return part.cut(ceiling_clearance)
 

@@ -212,6 +212,7 @@ LAYER_B_MODULES: tuple[str, ...] = (
     "vibe_cading.lego_adapters.servos.shaft_body",
     "vibe_cading.lego_adapters.servos.shaft_crown",
     "vibe_cading.lego_adapters.servos.shaft_with_saver",
+    "vibe_cading.lego_adapters.servos.spring_seat_washer",
     "vibe_cading.lego_adapters.technic_axle_to_bearing_sleeve",
     "vibe_cading.lego_adapters.technic_pin_hole_bushing",
 )

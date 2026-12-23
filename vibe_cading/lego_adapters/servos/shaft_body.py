@@ -1,17 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 
-"""ShaftBody — Part 2 of the servo-saver shaft assembly.
+"""ShaftBody — Part 2 of the FDM-optimized 3-lobe servo-saver assembly.
 
-Printed orientation: cam-valley face (bottom) flat on the print bed.
-No supports needed.
+Driven by the mating 3-lobe rounded-apex V-cam on :class:`ShaftCrown` and
+outputs torque to a standard Lego Technic cross axle.
 
-The spring (Ø 10.03 OD / Ø 6.9 ID / 6 mm free height, AX31009) wraps
-around the thin shaft section, pre-compressed 1 mm between the flange and
-the underside of the servo case wall.
+Print orientation (``.solid``)
+------------------------------
+Flipped 180 deg around X relative to the assembled orientation: the flat Lego
+axle-output face sits on the print bed (``Z_print = 0``), the 44 deg conical
+flare prints self-supporting, and the 3-lobe cam valleys face UP (``+Z``) with
+zero overhangs and zero OH5 ceilings.
 
-The cam valleys on the bottom face are the exact inverse of the sinusoidal
-ramp on ShaftCrown: when deflected, the crown peaks slide into the body's
-valleys, compressing the spring; on release the spring restores alignment.
+Assembled orientation (``.assembled_solid()``)
+----------------------------------------------
+``Z_asm = 0`` at the cam tooth tips (resting at world ``Z = 10.30 mm`` on
+``ShaftCrown``'s cam troughs inside :class:`ServoMountBase`), rising to
+``Z_asm = 10.60 mm`` (world ``Z = 20.90 mm``, recessed 0.30 mm inside the
+21.20 mm mount top while engaging 0.70 mm of the mount's R = 3.75 mm exit
+guide bore).
 
 Preview via::
 
@@ -22,68 +29,92 @@ from __future__ import annotations
 
 from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
+from vibe_cading.lego.cutters.technic_axle_hole import TechnicAxleHole
 from vibe_cading.lego_adapters.servos.cam_utils import (
-    cut_sinusoidal_cam,
     CAM_LIFT,
+    CAM_LOBES,
     CAM_R_INNER,
     CAM_R_OUTER,
     CAM_STEPS,
+    cut_v_cam,
 )
-from vibe_cading.lego.cutters.technic_axle_hole import TechnicAxleHole
+from vibe_cading.print_settings import ProfileSpec, ToleranceProfile, resolve_profile
 from vibe_cading.protocols import AssemblyPiece
 
 
 class ShaftBody:
-    """Part 2 — Body: driven by the sinusoidal cam joint; outputs a Lego axle.
+    """Part 2 — Body: driven by the 3-lobe cam joint; outputs a Lego Technic axle.
 
-    The bottom face carries sinusoidal valley recesses that are the exact
-    complement of the ShaftCrown ramp — both use the same depth function
-    (``phase=0``).  The crown cuts downward from its top face; the body cuts
-    upward from its bottom face.  This ensures the two surfaces nest flush
-    at every angle with zero gap.
+    Assembled axial layout (``Z_asm = 0`` at cam peak tips = world ``Z = 10.30 mm``):
 
-    The valley annular zone matches the crown ramp zone exactly
-    (r = CAM_R_INNER → CAM_R_OUTER).
+    ============  =======  =====================================================
+    Z_asm range   Height   Zone
+    ============  =======  =====================================================
+    0.00 -> 1.40  1.40 mm  3-lobe 36 deg mating cam valleys (r = pilot_bore -> 4.95)
+    1.40 -> 2.20  0.80 mm  Straight outer rim R = 4.95 mm (wall >= 1.45 mm in PETG)
+    2.20 -> 3.60  1.40 mm  44 deg self-supporting conical flare (R = 4.95 -> 3.60 mm)
+    3.60 -> 10.60 7.00 mm  Thickened shaft barrel R = 3.60 mm (1.05-1.15 mm tip wall)
+    0.00 -> 2.20  2.20 mm  Pilot bore (R = crown_pilot_r + free.radial)
+    2.20 -> 3.20  1.00 mm  <= 45 deg internal transition cone to cross-axle tips
+    3.20 -> 10.60 7.40 mm  TechnicAxleHole(profile=prof) cross-axle bore (rot 45 deg)
+    ============  =======  =====================================================
 
-    Axial layout (Z = 0 at bottom face = cam-valley opening):
-
-    =========  =======  =====================================================
-    Z range    Height   Zone
-    =========  =======  =====================================================
-    0 → 5.0    5.0 mm   Cam base disc / spring seat (r = 5.0 mm)
-    5.0 → 10.0 5.0 mm   Thin shaft (spring wraps here)
-    =========  =======  =====================================================
-
-    Total body height: 10.0 mm.
-    Cam valleys are carved downward from the cam-base top (Z = cam_lift)
-    toward the bottom face (Z = 0) using ``cut_sinusoidal_cam``.
-
-    Assembled offset: ShaftBody Z = 0 sits at world Z = ShaftCrown.DISC_HEIGHT
-    (2.0 mm).  Assembly total = 2.0 + 10.0 = **12.0 mm**.
+    :attr:`solid` returns the **print-ready** orientation (flipped 180 deg about X
+    and shifted to ``Z_print in [0.00, 10.60]``: axle face on bed, cam facing UP).
+    Call :meth:`assembled_solid` for the upright assembled orientation
+    (``Z_asm in [0.00, 10.60]``, cam valleys opening downward).
 
     Parameters
     ----------
     shaft_r
-        Radius of the thin shaft (mm). Default 3.4 (clears AX31009 spring ID).
+        Outer radius of the thickened upper shaft barrel (mm). Default 3.60.
     shaft_height
-        Height of the thin shaft section (mm). Default 5.0.
+        Height of the cylindrical shaft barrel above the 44 deg flare (mm).
+        Default 7.00 (gives total height 10.60 mm = 53 x 0.20 mm layers).
     cam_lift
-        Peak-to-trough cam lift (mm). Must match ShaftCrown. Default 2.5.
-        Also determines the valley cutout height.
+        Peak-to-trough cam lift (mm). Must match :class:`ShaftCrown`. Default 1.40.
     cam_base_thickness
-        Minimum thickness of the cam base disc at the valley thorough (mm). Default 2.5.
+        Straight outer rim thickness above cam valley floors (mm). Default 0.80.
     cam_r_inner
-        Inner radius of the cam annular zone (mm). Default 3.5.
+        Nominal inner radius of the annular cam zone (mm). Default 3.50.
     cam_r_outer
-        Outer radius of the cam annular zone / disc (mm). Default 5.0.
+        Outer radius of the cam rim / flare base (mm). Default 4.95.
     cam_steps
-        Angular segments for the BSpline point grid. Default 72.
+        Kept for API compatibility (exact ruled V-cam ignores step sampling).
+    flare_height
+        Axial span of the self-supporting conical flare from ``cam_r_outer`` to
+        ``shaft_r`` (mm). Default 1.40 (43.96 deg from vertical).
+    pilot_bore_depth
+        Axial depth of the cylindrical pilot bore from ``Z_asm = 0`` (mm).
+        Default 2.20 (2.00 mm Crown pilot protrusion + 0.20 mm clearance).
+    pilot_cone_height
+        Axial span of the internal cone transitioning from pilot bore to
+        cross-axle tips (mm). Default 1.00 (<= 45 deg across all shipped profiles).
+    crown_pilot_r
+        Nominal outer radius of the mating :class:`ShaftCrown` pilot (mm).
+        Default 3.30.
+    bed_chamfer
+        B1 elephant's-foot chamfer (45 deg) on the axle-output print-bed edge
+        (mm). Default 0.15 (preserves >= 0.90 mm wall around PETG axle tips on
+        layer 1).
+    cam_lobes
+        Number of symmetric cam lobes. Default 3.
+    profile
+        Manufacturing tolerance profile resolved via :func:`resolve_profile`
+        (drives both the pilot bore ``free.radial`` clearance and the
+        :class:`TechnicAxleHole` cross-axle clearances).
     """
 
-    SHAFT_R: float            = 3.4
-    SHAFT_HEIGHT: float       = 5.0
+    SHAFT_R: float            = 3.6
+    SHAFT_HEIGHT: float       = 7.0
+    CAM_LOBES: int            = CAM_LOBES
     CAM_LIFT: float           = CAM_LIFT
-    CAM_BASE_THICKNESS: float = 2.5
+    CAM_BASE_THICKNESS: float = 0.8
+    FLARE_HEIGHT: float       = 1.4
+    PILOT_BORE_DEPTH: float   = 2.2
+    PILOT_CONE_HEIGHT: float  = 1.0
+    CROWN_PILOT_R: float      = 3.3
+    BED_CHAMFER: float        = 0.15
     CAM_R_INNER: float        = CAM_R_INNER
     CAM_R_OUTER: float        = CAM_R_OUTER
     CAM_STEPS: int            = CAM_STEPS
@@ -97,135 +128,158 @@ class ShaftBody:
         cam_r_inner: float        = CAM_R_INNER,
         cam_r_outer: float        = CAM_R_OUTER,
         cam_steps: int            = CAM_STEPS,
+        flare_height: float       = FLARE_HEIGHT,
+        pilot_bore_depth: float   = PILOT_BORE_DEPTH,
+        pilot_cone_height: float  = PILOT_CONE_HEIGHT,
+        crown_pilot_r: float      = CROWN_PILOT_R,
+        bed_chamfer: float        = BED_CHAMFER,
+        cam_lobes: int            = CAM_LOBES,
+        profile: ProfileSpec      = None,
     ) -> None:
+        self.profile: ToleranceProfile = resolve_profile(profile)
         self.shaft_r            = shaft_r
         self.shaft_height       = shaft_height
         self.cam_lift           = cam_lift
         self.cam_base_thickness = cam_base_thickness
+        self.flare_height       = flare_height
+        self.pilot_bore_depth   = pilot_bore_depth
+        self.pilot_cone_height  = pilot_cone_height
+        self.crown_pilot_r      = crown_pilot_r
+        self.bed_chamfer        = bed_chamfer
+        self.cam_lobes          = cam_lobes
         self.cam_r_inner        = cam_r_inner
         self.cam_r_outer        = cam_r_outer
         self.cam_steps          = cam_steps
-        self._solid: Solid = self._build()
 
-    # ── derived Z positions ────────────────────────────────────────────────────
+        self._assembled_solid: Solid = self._build_assembled()
+        self._solid: Solid = self._to_print_orientation(self._assembled_solid)
+
+    # ── derived Z positions (assembled coordinates) ───────────────────────────
+
+    @property
+    def flare_bottom_z(self) -> float:
+        """Assembled Z where the straight outer rim meets the 44 deg flare (2.20 mm)."""
+        return self.cam_lift + self.cam_base_thickness
+
+    @property
+    def flare_top_z(self) -> float:
+        """Assembled Z where the 44 deg flare meets the R = 3.60 mm barrel (3.60 mm)."""
+        return self.flare_bottom_z + self.flare_height
 
     @property
     def _shaft_base_z(self) -> float:
-        return self.cam_lift + self.cam_base_thickness               # 2.5 + 2.5 = 5.0
+        return self.flare_top_z
+
+    @property
+    def total_height(self) -> float:
+        """Total axial height of ShaftBody (10.60 mm = 53 x 0.20 mm layers)."""
+        return self.flare_top_z + self.shaft_height
 
     @property
     def _total_height(self) -> float:
-        return self._shaft_base_z + self.shaft_height                # 5.0 + 5.0 = 10.0
+        return self.total_height
 
-    # ── build pipeline ─────────────────────────────────────────────────────────
+    @property
+    def pilot_bore_r(self) -> float:
+        """Resolved cylindrical pilot bore radius (``crown_pilot_r + free.radial``)."""
+        return self.crown_pilot_r + self.profile.free.radial
 
-    def _build(self) -> Solid:
+    @property
+    def cone_top_z(self) -> float:
+        """Assembled Z where the internal 45 deg cone meets the Technic axle bore (3.20 mm)."""
+        return self.pilot_bore_depth + self.pilot_cone_height
+
+    # ── build pipeline ────────────────────────────────────────────────────────
+
+    def _build_assembled(self) -> Solid:
         part = self._main_body()
         part = self._cut_cam_valleys(part)
-        part = self._cut_clearance_bore(part)
-        part = self._cut_axle_hole(part)
+        part = self._cut_internal_bores(part)
+        assert part.solid_count == 1, f"Expected single solid, got {part.solid_count}"
         return part
 
-    # ── 1. Main body (cam base + shaft) ──────────────────────────────────────
+    def _to_print_orientation(self, assembled: Solid) -> Solid:
+        """Flip 180 deg around X and seat axle-output face at ``Z = 0`` (cam facing +Z)."""
+        return assembled.rotate("X", 180.0).translate((0.0, 0.0, self.total_height))
 
     def _main_body(self) -> Solid:
-        """Build the body as stacked cylinders unioned together.
+        """Revolved outer profile with -0.5 mm bottom waste overcut and B1 top bed chamfer.
 
-        The cam base disc (r = cam_r_outer, h = cam_lift + cam_base_thickness) doubles as the
-        spring-seat flange.  The sinusoidal valleys are carved from it in
-        the next step.
+        Extending the blank 0.5 mm below ``Z_asm = 0`` guarantees the V-cam cutter
+        slices cleanly with zero tangential grazing at the tooth tips.
         """
         bd = require_build123d("ShaftBody")
-        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
-        # Cam base disc (also the spring seat)
-        body = Solid.from_native(
-            bd.Cylinder(radius=self.cam_r_outer, height=self._shaft_base_z, align=align_min)
-        )
-        # Thin shaft (spring wraps around this)
-        shaft = Solid.from_native(
-            bd.Pos(0.0, 0.0, self._shaft_base_z)
-            * bd.Cylinder(radius=self.shaft_r, height=self.shaft_height, align=align_min)
-        )
-        return body.union(shaft)
-
-    # ── 2. Sinusoidal cam valleys (bottom face) ───────────────────────────────
+        h_tot = self.total_height
+        ch = min(self.bed_chamfer, self.shaft_height * 0.25)
+        pts = [
+            (0.0, -0.5),
+            (self.cam_r_outer, -0.5),
+            (self.cam_r_outer, self.flare_bottom_z),
+            (self.shaft_r, self.flare_top_z),
+        ]
+        if ch > 1e-6:
+            pts.extend([(self.shaft_r, h_tot - ch), (self.shaft_r - ch, h_tot)])
+        else:
+            pts.append((self.shaft_r, h_tot))
+        pts.append((0.0, h_tot))
+        wire = bd.Wire.make_polygon([(r, 0.0, z) for r, z in pts], close=True)
+        return Solid.from_native(bd.revolve(bd.Face(wire), axis=bd.Axis.Z))
 
     def _cut_cam_valleys(self, part: Solid) -> Solid:
-        """Carve sinusoidal valleys into the cam base disc.
-
-        Uses ``phase=0`` (same as the crown) so the valley profile is the
-        exact complement of the crown ramp — surfaces nest flush at every
-        angle.  ``cut_upward=False`` removes material **below** the
-        sinusoidal surface, carving valleys that open downward.
-        """
-        return cut_sinusoidal_cam(
+        """Carve the exact 3-lobe mating cam valleys opening along ``-Z_asm``."""
+        return cut_v_cam(
             part,
             face_z=self.cam_lift,
-            r_inner=self.cam_r_inner,
+            r_inner=min(self.cam_r_inner, self.pilot_bore_r),
             r_outer=self.cam_r_outer,
             cam_lift=self.cam_lift,
-            steps=self.cam_steps,
+            lobes=self.cam_lobes,
             phase=0.0,
             cut_upward=False,
-            profile="linear-smoothed",
         )
 
-    # ── 3. Clearance bore for Crown inner disk ───────────────────────────
-
-    def _cut_clearance_bore(self, part: Solid) -> Solid:
-        """Remove the central cylinder to avoid collision with Crown's inner disk.
-
-        The ShaftCrown now has an inner disk up to Z=4.05 mm (in its coords).
-        Given the base offset of 2.0 mm, this sticks up 2.05 mm into the body.
-        The bore has radius 3.0 (sufficient for Crown's r=2.9 disk) and reaches a bit above Z=2.05.
-        """
+    def _cut_internal_bores(self, part: Solid) -> Solid:
+        """Cut pilot bore, <= 45 deg transition cone, and profile-resolved Technic axle bore."""
         bd = require_build123d("ShaftBody")
-        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
-        bore = Solid.from_native(
-            bd.Pos(0.0, 0.0, -0.1)
-            * bd.Cylinder(radius=3.0, height=2.05 + 0.2, align=align_min)
-        )
-        return part.cut(bore)
+        axle_start_z = self.cone_top_z
+        axle_depth = (self.total_height - axle_start_z) + 0.5
+        axle_hole = TechnicAxleHole(depth=axle_depth, profile=self.profile)
 
-    # ── 4. Lego Technic axle cross-hole ───────────────────────────────────────
+        # Match the cone top radius to the axle cross-tip radius so the four + tips
+        # never overhang past the cone (eliminates micro-ceilings in print orientation).
+        r_cone_top = min(self.pilot_bore_r, axle_hole.TIP_TO_TIP / 2.0)
 
-    def _cut_axle_hole(self, part: Solid) -> Solid:
-        """Bore a Lego Technic cross-axle hole along −Z from the top face.
+        bore_pts = [
+            (0.0, -1.0),
+            (self.pilot_bore_r, -1.0),
+            (self.pilot_bore_r, self.pilot_bore_depth),
+            (r_cone_top, axle_start_z),
+            (0.0, axle_start_z),
+        ]
+        bore_wire = bd.Wire.make_polygon([(r, 0.0, z) for r, z in bore_pts], close=True)
+        bore_cut = Solid.from_native(bd.revolve(bd.Face(bore_wire), axis=bd.Axis.Z))
+        part = part.cut(bore_cut)
 
-        The Lego axle inserts from the top face of the shaft downward. The hole
-        is 8 mm deep (= 1 Lego stud), reaching Z = 0.0 mm.  The cutter is
-        rotated 45° about Z so its cross arms land at 45°/135°/225°/315°,
-        between the cam valleys which peak at 90°/270°.  The 45° arms and the
-        90°/270° valleys are 45° apart — no interference with the cam surface.
-        """
-        hole_depth = 8.0   # mm — 1 Lego stud
-        top_z = self._total_height  # 8.0 mm
-
-        axle_hole = TechnicAxleHole(depth=hole_depth)
-        # 45° rotation → arms at 45°/135°/225°/315°, clear of cam valleys at 90°/270°
-        cutter = (
-            axle_hole.solid
+        axle_cutter = (
+            axle_hole.to_cutter()
             .rotate("Z", 45.0)
-            .translate((0.0, 0.0, top_z - hole_depth))
+            .translate((0.0, 0.0, axle_start_z))
         )
-        return part.cut(cutter)
+        return part.cut(axle_cutter)
 
-    # ── public API ─────────────────────────────────────────────────────────────
+    # ── public API ────────────────────────────────────────────────────────────
 
     @property
     def solid(self) -> Solid:
+        """Print-ready solid (axle-output face on bed ``Z = 0``, 3-lobe cam UP)."""
         return self._solid
+
+    def assembled_solid(self) -> Solid:
+        """Assembled-orientation solid (cam tooth tips at ``Z = 0``, axle UP at ``total_height``)."""
+        return self._assembled_solid
 
     @classmethod
     def demo(cls, **kwargs) -> list[AssemblyPiece]:
-        """Show a default ShaftBody (lower half of the servo-saver assembly).
-
-        Note: the prior `__main__` printed the bounding box for diagnostics;
-        that print is dropped here.  Reproduce with::
-
-            python3 -c "from vibe_cading.lego_adapters.servos.shaft_body import ShaftBody; \\
-                bb = ShaftBody().solid.bounding_box(); \\
-                print(bb.xmin, bb.xmax, bb.ymin, bb.ymax, bb.zmin, bb.zmax)"
-        """
-        body = cls()
+        """Show ShaftBody in print-ready orientation (axle face on bed, cam UP)."""
+        body = cls(**kwargs)
         return [(body.solid, "ShaftBody", "royalblue")]

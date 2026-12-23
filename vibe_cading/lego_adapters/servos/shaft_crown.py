@@ -1,13 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 
-"""ShaftCrown — Part 1 of the servo-saver shaft assembly.
+"""ShaftCrown — Part 1 of the FDM-optimized 3-lobe servo-saver assembly.
 
-Design is based on the sinusoidal helical-ramp cam found in the AX31009
-servo-saver kit.  The cam is a continuous annular ramp: its top surface
-traces a sinusoid as a function of angle, with two peaks at 90° and 270°.
+Press-fits onto a 9g micro-servo spline (Spektrum A370 ``SPMSA370`` or generic
+``SG90``) and drives a symmetric 3-lobe (120 deg) rounded-apex V-cam with
+``alpha ~ 36 deg`` ramp angle at mean radius ``r_m = 4.225 mm``.
 
-Printed orientation: spline-socket face (Z=0) on the print bed.
-No supports needed.
+Print orientation: spline-socket face (``Z = 0``) flat on the print bed,
+3-lobe cam facing UP (``+Z``). 100% support-free, zero OH5 horizontal
+ceilings (45 deg internal socket-to-screw cone), B1 0.40 mm x 45 deg bed
+chamfers, and all horizontal datums snapped to the 0.20 mm FDM layer grid.
 
 Preview via::
 
@@ -16,89 +18,120 @@ Preview via::
 
 from __future__ import annotations
 
+import math
+
 from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
 from vibe_cading.lego_adapters.servos.cam_utils import (  # noqa: F401 — re-exported
+    CAM_LIFT,
+    CAM_LOBES,
+    CAM_R_INNER,
+    CAM_R_OUTER,
+    CAM_STEPS,
+    SPRING_FREE_HEIGHT,
+    SPRING_GAP,
+    SPRING_ID,
+    SPRING_OD,
+    SPRING_PRELOAD,
     cut_sinusoidal_cam,
-    SPRING_OD, SPRING_ID, SPRING_FREE_HEIGHT, SPRING_PRELOAD, SPRING_GAP,
-    CAM_LIFT, CAM_R_INNER, CAM_R_OUTER, CAM_STEPS,
+    cut_v_cam,
 )
+from vibe_cading.print_settings import ProfileSpec, ToleranceProfile, resolve_profile
 from vibe_cading.protocols import AssemblyPiece
 
 
-# ── ShaftCrown ────────────────────────────────────────────────────────────────
-
 class ShaftCrown:
-    """Part 1 — Crown: press-fits onto the SG90 21T servo spline; drives the
-    sinusoidal cam joint.
+    """Part 1 — Crown: press-fits onto the servo spline and drives the 3-lobe cam.
 
-    The spline socket is a smooth cylindrical bore (Ø 4.6 mm) slightly smaller
-    than the 4.8 mm spline OD.  When pressed onto the servo, the metal spline
-    self-taps into the printed plastic for a secure, zero-backlash grip.
+    Axial layout (``Z = 0`` at servo collar top / print bed, ``+Z`` toward Lego axle):
 
-    The cam surface is the **annular top face** of the disc — an annular ring
-    (r = CAM_R_INNER → CAM_R_OUTER) whose height varies sinusoidally::
+    ===========  ========  ====================================================
+    Z range      Height    Zone
+    ===========  ========  ====================================================
+    0.00 -> 1.80 1.80 mm   Solid base (R = 4.95 mm; 0.40 x 45 deg B1 bed chamfer)
+    1.80 -> 3.20 1.40 mm   3-lobe 36 deg rounded-apex V-cam (r = 3.50 -> 4.95 mm)
+    0.00 -> 3.80 3.80 mm   Centering pilot cylinder (R = 3.30 mm; +0.60 mm engaged at max lift)
+    3.80 -> 4.20 0.40 mm   45 deg pilot lead-in nose (R = 3.30 -> 2.90 mm; 0.80 mm screw roof)
+    0.00 -> 2.60 2.60 mm   Spline socket bore (0.40 x 45 deg mouth lead-in)
+    2.60 -> 3.40 0.80 mm   45 deg internal cone to R = 1.50 mm screw through-bore
+    ===========  ========  ====================================================
 
-        Z_top(θ) = DISC_HEIGHT + (CAM_LIFT / 2) · (1 − cos(2θ))
+    Assembled world datum inside :class:`ServoMountBase`: ``Z = 0`` rests on the
+    servo collar top at world ``Z = 8.50 mm`` (cam troughs at world ``Z = 10.30 mm``).
 
-    Peaks at θ = 90° and 270°; troughs (Z = DISC_HEIGHT) at θ = 0° and 180°.
-
-    Axial layout (Z = 0 at servo spline tip plane, +Z toward Lego axle):
-
-    =========  ========  ====================================================
-    Z range    Height    Zone
-    =========  ========  ====================================================
-    0 → 2.75   2.75 mm   Spline socket (cylindrical press-fit bore Ø 4.6 mm)
-    0 → 4.05   4.05 mm   Solid inner base (r < 3.5 mm)
-    2.0 → 4.5  2.5 mm    Sinusoidal cam ramp (annular, r = 3.5 → 5.0 mm)
-    =========  ========  ====================================================
-
-    Total assembly height = DISC_HEIGHT (2.0) + ShaftBody height (10.0) = **12.0 mm**.
+    Retaining-screw note: above the ``Z = 4.20 mm`` pilot nose top there is
+    ``0.80 mm`` of axial clearance before ``ShaftBody``'s cross-axle ribs begin.
+    Inside :class:`ServoMountBase`, the crown is retained axially by the
+    press-fit spline plus compression spring without a screw, or with a 90 deg
+    flat countersunk M2 screw / ultra-low wafer head (``H <= 0.80 mm``); tall
+    stock pan-head servo horn screws (``H ~ 1.3-1.6 mm``) are not intended here.
 
     Parameters
     ----------
-    disc_r
-        Outer radius of the disc (mm). Default 5.0.
-    inner_disk_height
-        Z of the solid inner boss over the socket (mm). Default 4.05.
-    disc_height
-        Z of the cam trough = top of solid base (mm). Default 2.0.
-    spline_socket_depth
-        Depth of the cylindrical press-fit socket from Z=0 (mm). Default 2.75.
+    servo_profile
+        Named servo spline bore preset (``"SG90"`` -> R = 2.30 mm,
+        ``"SPMSA370"`` -> R = 2.25 mm). Ignored if *spline_bore_r* is explicit.
     spline_bore_r
-        Radius of the press-fit bore (mm). Default 2.3 (Ø 4.6 mm).
+        Explicit press-fit spline bore radius (mm). Overrides *servo_profile*.
+    disc_r
+        Outer radius of the crown base and cam (mm). Default 4.95.
+    inner_disk_height
+        Top Z of the full-diameter cylindrical centering pilot (mm). Default 3.80.
+    disc_height
+        Z of the cam trough = top of solid base (mm). Default 1.80.
+    spline_socket_depth
+        Depth of the cylindrical spline socket from Z = 0 (mm). Default 2.60.
     shaft_bore_r
-        Central through-bore radius (mm). Default 1.5.
+        Central screw clearance through-bore radius (mm). Default 1.50.
     cam_lift
-        Peak-to-trough height of the sinusoidal cam ramp (mm). Default 2.5.
+        Peak-to-trough cam lift height (mm). Default 1.40 (7 x 0.2 mm layers).
     cam_r_inner
-        Inner radius of the cam annular zone (mm). Default 3.5.
+        Nominal inner radius of the annular cam zone (mm). Default 3.50.
     cam_r_outer
-        Outer radius of the cam annular zone (mm). Default 5.0.
+        Outer radius of the annular cam zone (mm). Default 4.95.
     cam_steps
-        Angular segments for the BSpline point grid. Default 72 (= 5°).
+        Kept for API compatibility (exact ruled V-cam ignores step sampling).
+    pilot_r
+        Outer radius of the centering pilot cylinder (mm). Default 3.30.
+    pilot_nose_chamfer
+        45 deg nose chamfer height added atop the cylindrical pilot (mm) so the
+        M2 screw roof above the 45 deg internal socket cone is >= 0.80 mm (4h)
+        while nesting cleanly inside ``ShaftBody``'s 45 deg internal cone.
+        Default 0.40.
+    bed_chamfer
+        B1 elephant's-foot chamfer (45 deg) on bottom outer & spline-mouth edges
+        (mm). Default 0.40.
+    cam_lobes
+        Number of symmetric cam lobes. Default 3.
+    profile
+        Manufacturing tolerance profile resolved via :func:`resolve_profile`.
+        Ensures the annular pilot-to-cam relief clears ``pilot_r + free.radial``.
     """
 
-    DISC_R: float              = CAM_R_OUTER          # 5.0 mm
-    INNER_DISK_HEIGHT: float   = 4.05                 # Z of solid inner boss
-    DISC_HEIGHT: float         = 2.0                  # cam trough Z = assembly offset
-    SPLINE_SOCKET_DEPTH: float = 2.75                 # socket depth (mm)
-    DEFAULT_SPLINE_BORE_R: float = 2.3                # Ø 4.6 mm press-fit bore
-    SHAFT_BORE_R: float        = 1.5                  # central through-bore
-    CAM_LIFT: float            = CAM_LIFT             # 2.5 mm
-    CAM_R_INNER: float         = CAM_R_INNER          # 3.5 mm
-    CAM_R_OUTER: float         = CAM_R_OUTER          # 5.0 mm
-    CAM_STEPS: int             = CAM_STEPS            # 72 wedges
+    DISC_R: float                = CAM_R_OUTER   # 4.95 mm
+    INNER_DISK_HEIGHT: float     = 3.8           # cylindrical pilot top (protrudes 2.00 mm above trough)
+    DISC_HEIGHT: float           = 1.8           # cam trough Z = assembly offset above servo collar
+    SPLINE_SOCKET_DEPTH: float   = 2.6           # clears 2.50 mm metal spline (+0.10 mm)
+    DEFAULT_SPLINE_BORE_R: float = 2.3           # Ø 4.6 mm SG90 self-tapping bore
+    SHAFT_BORE_R: float          = 1.5           # central M2 screw clearance bore
+    PILOT_R: float               = 3.3           # centering pilot OD radius
+    PILOT_NOSE_CHAMFER: float    = 0.4           # 45 deg nose -> Z_top = 4.20 mm (0.80 mm roof over 3.40 cone)
+    BED_CHAMFER: float           = 0.4           # B1 0.40 x 45 deg elephant's-foot relief
+    CAM_LOBES: int               = CAM_LOBES     # 3 symmetric lobes
+    CAM_LIFT: float              = CAM_LIFT      # 1.40 mm
+    CAM_R_INNER: float           = CAM_R_INNER   # 3.50 mm
+    CAM_R_OUTER: float           = CAM_R_OUTER   # 4.95 mm
+    CAM_STEPS: int               = CAM_STEPS     # 180
 
     SERVO_PROFILES = {
-        "SG90": 2.3,            # Generic 9g micro servo (21T, ~4.8mm OD) -> Ø 4.6 mm bore
-        "SPMSA370": 2.25,       # Spektrum A370 (20T, ~3.9mm OD) calibrated to Ø 4.5 mm bore for PETG tolerance
+        "SG90": 2.3,       # Generic 9g micro servo (21T, ~4.8 mm OD) -> Ø 4.6 mm self-tapping bore
+        "SPMSA370": 2.25,  # Spektrum A370 (9g metal-gear digital) calibrated to Ø 4.5 mm bore
     }
 
     def __init__(
         self,
         servo_profile: str | None  = "SG90",
-        spline_bore_r: float | None= None,
+        spline_bore_r: float | None = None,
         disc_r: float              = DISC_R,
         inner_disk_height: float   = INNER_DISK_HEIGHT,
         disc_height: float         = DISC_HEIGHT,
@@ -108,13 +141,18 @@ class ShaftCrown:
         cam_r_inner: float         = CAM_R_INNER,
         cam_r_outer: float         = CAM_R_OUTER,
         cam_steps: int             = CAM_STEPS,
+        pilot_r: float             = PILOT_R,
+        pilot_nose_chamfer: float  = PILOT_NOSE_CHAMFER,
+        bed_chamfer: float         = BED_CHAMFER,
+        cam_lobes: int             = CAM_LOBES,
+        profile: ProfileSpec       = None,
     ) -> None:
+        self.profile: ToleranceProfile = resolve_profile(profile)
         self.disc_r              = disc_r
         self.inner_disk_height   = inner_disk_height
         self.disc_height         = disc_height
         self.spline_socket_depth = spline_socket_depth
 
-        # Resolve spline bore radius
         if spline_bore_r is not None:
             self.spline_bore_r = spline_bore_r
         elif servo_profile and servo_profile in self.SERVO_PROFILES:
@@ -122,141 +160,161 @@ class ShaftCrown:
         else:
             self.spline_bore_r = self.DEFAULT_SPLINE_BORE_R
 
-        self.shaft_bore_r        = shaft_bore_r
-        self.cam_lift            = cam_lift
-        self.cam_r_inner         = cam_r_inner
-        self.cam_r_outer         = cam_r_outer
-        self.cam_steps           = cam_steps
+        self.shaft_bore_r       = shaft_bore_r
+        self.pilot_r            = pilot_r
+        if pilot_nose_chamfer < 0.0:
+            raise ValueError(f"pilot_nose_chamfer must be >= 0, got {pilot_nose_chamfer}")
+        self.pilot_nose_chamfer = pilot_nose_chamfer
+        self.bed_chamfer        = bed_chamfer
+        self.cam_lobes          = cam_lobes
+        self.cam_lift           = cam_lift
+        # Ensure cam inner bore always clears a mating ShaftBody pilot bore at this profile.
+        self.cam_r_inner        = max(cam_r_inner, pilot_r + self.profile.free.radial)
+        self.cam_r_outer        = cam_r_outer
+        self.cam_steps          = cam_steps
         self._solid: Solid = self._build()
 
-    # ── build pipeline ─────────────────────────────────────────────────────────
+    # ── derived geometry ──────────────────────────────────────────────────────
+
+    @property
+    def _has_pilot_nose(self) -> bool:
+        return (
+            self.pilot_nose_chamfer > 1e-6
+            and (self.pilot_r - self.pilot_nose_chamfer) > self.shaft_bore_r
+        )
+
+    @property
+    def pilot_top_z(self) -> float:
+        """Total Z height at the flat tip of the pilot (including 45 deg nose when active)."""
+        return self.inner_disk_height + (self.pilot_nose_chamfer if self._has_pilot_nose else 0.0)
+
+    @property
+    def internal_cone_top_z(self) -> float:
+        """Top Z of the 45 deg internal transition cone from socket to screw bore (mm)."""
+        dr = max(0.0, self.spline_bore_r - self.shaft_bore_r)
+        # Snap upward to 0.20 mm FDM layer grid so angle is strictly <= 45 deg.
+        cone_h = math.ceil(dr / 0.2 - 1e-9) * 0.2 if dr > 1e-9 else 0.0
+        return self.spline_socket_depth + cone_h
+
+    # ── build pipeline ────────────────────────────────────────────────────────
 
     def _build(self) -> Solid:
         part = self._full_body()
         part = self._cut_cam_ramp(part)
         part = self._cut_cam_bore(part)
         part = self._restore_inner_disk(part)
-        part = self._cut_spline_socket(part)
-        part = self._cut_shaft_bore(part)
+        part = self._cut_internal_bores(part)
+        assert part.solid_count == 1, f"Expected single solid, got {part.solid_count}"
         return part
 
-    # ── 1. Full cylinder ───────────────────────────────────────────────────────
-
     def _full_body(self) -> Solid:
-        """Solid cylinder from Z = 0 to cam peak height."""
-        bd = require_build123d("ShaftCrown")
-        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
-        # Only extrude up to the top of the cam. The inner disk is added later.
-        return Solid.from_native(
-            bd.Cylinder(
-                radius=self.disc_r,
-                height=self.disc_height + self.cam_lift,
-                align=align_min,
-            )
-        )
+        """Revolved base cylinder with B1 bed chamfer and +0.5 mm top waste overcut.
 
-    # ── 2. Sinusoidal cam ramp (carved from top) ──────────────────────────────
+        Extending the blank 0.5 mm above the cam crest plane ensures the V-cam
+        cutter slices cleanly through solid material with zero tangential grazing
+        against the blank top face.
+        """
+        bd = require_build123d("ShaftCrown")
+        ch = min(self.bed_chamfer, self.disc_height * 0.5)
+        z_blank_top = self.disc_height + self.cam_lift + 0.5
+        pts = [(0.0, 0.0)]
+        if ch > 1e-6:
+            pts.extend([(self.disc_r - ch, 0.0), (self.disc_r, ch)])
+        else:
+            pts.append((self.disc_r, 0.0))
+        pts.extend([(self.disc_r, z_blank_top), (0.0, z_blank_top)])
+        wire = bd.Wire.make_polygon([(r, 0.0, z) for r, z in pts], close=True)
+        return Solid.from_native(bd.revolve(bd.Face(wire), axis=bd.Axis.Z))
 
     def _cut_cam_ramp(self, part: Solid) -> Solid:
-        """Carve the sinusoidal ramp from the cylinder top face.
-
-        Removes material **above** the sinusoidal surface (cut_upward=True),
-        leaving peaks at 90° / 270° and troughs at 0° / 180°.
-        """
-        return cut_sinusoidal_cam(
+        """Carve the exact 3-lobe rounded-apex V-cam from the top of the blank."""
+        return cut_v_cam(
             part,
             face_z=self.disc_height + self.cam_lift,
             r_inner=self.cam_r_inner,
             r_outer=self.cam_r_outer,
             cam_lift=self.cam_lift,
-            steps=self.cam_steps,
+            lobes=self.cam_lobes,
             phase=0.0,
             cut_upward=True,
-            profile="linear-smoothed",
         )
-
-    # ── 3. Inner bore above inner_disk_height ──────────────────────────────────
-
-    def _restore_inner_disk(self, part: Solid) -> Solid:
-        """Restore the inner disk area that may have been overcut by the cam ramp."""
-        bd = require_build123d("ShaftCrown")
-        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
-        inner_core = Solid.from_native(
-            bd.Cylinder(
-                radius=2.9,  # Small enough to fit inside the ShaftBody shaft
-                height=self.inner_disk_height,
-                align=align_min,
-            )
-        )
-        return part.union(inner_core)
 
     def _cut_cam_bore(self, part: Solid) -> Solid:
-        """Remove centre material above disc_height (r < cam_r_inner).
-
-        This carves away the solid center down to the disc_height, leaving only the
-        inner_disk (r=2.9) up to inner_disk_height.
-        """
-        # First, remove EVERYTHING inside cam_r_inner down to disc_height
-        cut_depth = (self.disc_height + self.cam_lift) - self.disc_height
-        if cut_depth > 0:
-            bd = require_build123d("ShaftCrown")
-            align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
-            bore = Solid.from_native(
-                bd.Pos(0.0, 0.0, self.disc_height)
-                * bd.Cylinder(
-                    radius=self.cam_r_inner,
-                    height=cut_depth + 1.0,
-                    align=align_min,
-                )
-            )
-            part = part.cut(bore)
-
-        return part
-
-    def _cut_spline_socket(self, part: Solid) -> Solid:
-        """Cylindrical press-fit bore from the bottom face (Z=0)."""
+        """Remove centre material above ``disc_height`` inside ``cam_r_inner``."""
         bd = require_build123d("ShaftCrown")
         align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
-        socket = Solid.from_native(
-            bd.Pos(0.0, 0.0, -0.1)
-            * bd.Cylinder(
-                radius=self.spline_bore_r,
-                height=self.spline_socket_depth + 0.1,
-                align=align_min,
-            )
-        )
-        return part.cut(socket)
-
-    # ── 5. Central through-bore ────────────────────────────────────────────────
-
-    def _cut_shaft_bore(self, part: Solid) -> Solid:
-        """Thin central through-bore through the full height of the crown."""
-        bd = require_build123d("ShaftCrown")
-        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
-        max_h = max(self.disc_height + self.cam_lift, self.inner_disk_height)
         bore = Solid.from_native(
-            bd.Pos(0.0, 0.0, -0.1)
+            bd.Pos(0.0, 0.0, self.disc_height)
             * bd.Cylinder(
-                radius=self.shaft_bore_r,
-                height=max_h + 0.2,
+                radius=self.cam_r_inner,
+                height=self.cam_lift + 1.5,
                 align=align_min,
             )
         )
         return part.cut(bore)
 
-    # ── public API ─────────────────────────────────────────────────────────────
+    def _restore_inner_disk(self, part: Solid) -> Solid:
+        """Add the centering pilot cylinder + 45 deg self-centering top nose."""
+        bd = require_build123d("ShaftCrown")
+        z_cyl = self.inner_disk_height
+        z_top = self.pilot_top_z
+        r_top = self.pilot_r - self.pilot_nose_chamfer
+        pts = [
+            (0.0, 0.0),
+            (self.pilot_r, 0.0),
+            (self.pilot_r, z_cyl),
+        ]
+        if self._has_pilot_nose:
+            pts.append((r_top, z_top))
+            pts.append((0.0, z_top))
+        else:
+            pts.append((0.0, z_cyl))
+        wire = bd.Wire.make_polygon([(r, 0.0, z) for r, z in pts], close=True)
+        pilot = Solid.from_native(bd.revolve(bd.Face(wire), axis=bd.Axis.Z))
+        return part.union(pilot)
+
+    def _cut_internal_bores(self, part: Solid) -> Solid:
+        """Cut spline socket (with B1 mouth lead-in), 45 deg internal cone, and screw bore."""
+        bd = require_build123d("ShaftCrown")
+        z_top_overcut = max(self.disc_height + self.cam_lift, self.pilot_top_z) + 0.5
+        ch = min(self.bed_chamfer, self.spline_socket_depth * 0.5)
+        cone_top = min(self.internal_cone_top_z, self.pilot_top_z - 0.2)
+
+        pts = [(0.0, -0.2)]
+        if ch > 1e-6:
+            pts.extend([
+                (self.spline_bore_r + ch + 0.2, -0.2),
+                (self.spline_bore_r, ch),
+            ])
+        else:
+            pts.append((self.spline_bore_r, -0.2))
+
+        pts.append((self.spline_bore_r, self.spline_socket_depth))
+        if cone_top > self.spline_socket_depth + 1e-6 and self.spline_bore_r > self.shaft_bore_r:
+            pts.append((self.shaft_bore_r, cone_top))
+        else:
+            pts.append((self.shaft_bore_r, self.spline_socket_depth))
+        pts.extend([
+            (self.shaft_bore_r, z_top_overcut),
+            (0.0, z_top_overcut),
+        ])
+        wire = bd.Wire.make_polygon([(r, 0.0, z) for r, z in pts], close=True)
+        cutter = Solid.from_native(bd.revolve(bd.Face(wire), axis=bd.Axis.Z))
+        return part.cut(cutter)
+
+    # ── public API ────────────────────────────────────────────────────────────
 
     @property
     def solid(self) -> Solid:
+        """Printable & assembled solid (spline-socket face at ``Z = 0``, cam UP)."""
+        return self._solid
+
+    def assembled_solid(self) -> Solid:
+        """Return solid in assembled orientation (identical to :attr:`solid`)."""
         return self._solid
 
     @classmethod
     def demo(cls, **kwargs) -> list[AssemblyPiece]:
-        """Show a default ShaftCrown (top cam half of the servo-saver assembly).
-
-        Note: the prior `__main__` printed the bounding box for diagnostics;
-        that print is dropped here — reproduce with a one-line
-        `python3 -c` against `cls().solid.bounding_box()` if needed.
-        """
-        crown = cls()
+        """Show default ShaftCrown (3-lobe cam driving half)."""
+        crown = cls(**kwargs)
         return [(crown.solid, "ShaftCrown", "gold")]

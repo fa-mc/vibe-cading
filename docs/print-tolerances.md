@@ -70,7 +70,7 @@ Each `FitGrade` carries three orthogonal numeric fields (see [`FitGrade`](../vib
 | `BarMagnet.to_cutter`                                                                          | `slip`  | [`magnets.py:106`](../vibe_cading/mechanical/magnets.py#L106)                                    |
 | `HexStandoff.to_cutter`                                                                        | `free`  | [`standoffs.py`](../vibe_cading/mechanical/standoffs.py)                                         |
 | `CableClip` (cable saddle bore, ear teardrop bores, and `to_cutter()`)                         | `free`  | [`cable_clip.py:299`](../vibe_cading/mechanical/enclosures/cable_clip.py#L299)                   |
-| `Shaft.to_cutter` (servo shaft bore cutter; explicit `clearance=` overrides `free.radial`)     | `free`  | [`shaft.py:102`](../vibe_cading/lego_adapters/servos/shaft.py#L102)                              |
+| `Shaft.to_cutter` (servo shaft bore cutter; explicit `clearance=` overrides `free.radial`)     | `free`  | [`shaft.py:135`](../vibe_cading/lego_adapters/servos/shaft.py#L135)                              |
 | `PrintInPlaceHinge` (clearance + face gap)                                                     | `free`  | [`hinge.py:69`](../vibe_cading/mechanical/hinge.py#L69)                                          |
 | `TechnicAxleHole` (`TIP_TO_TIP` cross envelope; chooses grade by `fit=` kwarg)                 | `slip`* | [`technic_axle_hole.py`](../vibe_cading/lego/cutters/technic_axle_hole.py)                       |
 | `TechnicPinHole.standard` (round pin socket bore; chooses grade by `fit=` kwarg; counterbore stays at nominal) | `slip`* | [`technic_pin_hole.py`](../vibe_cading/lego/cutters/technic_pin_hole.py)                         |
