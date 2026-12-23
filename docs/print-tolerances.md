@@ -74,10 +74,11 @@ Each `FitGrade` carries three orthogonal numeric fields (see [`FitGrade`](../vib
 | `PrintInPlaceHinge` (clearance + face gap)                                                     | `free`  | [`hinge.py:69`](../vibe_cading/mechanical/hinge.py#L69)                                          |
 | `TechnicAxleHole` (`TIP_TO_TIP` cross envelope; chooses grade by `fit=` kwarg)                 | `slip`* | [`technic_axle_hole.py`](../vibe_cading/lego/cutters/technic_axle_hole.py)                       |
 | `TechnicPinHole.standard` (round pin socket bore; chooses grade by `fit=` kwarg; counterbore stays at nominal) | `slip`* | [`technic_pin_hole.py`](../vibe_cading/lego/cutters/technic_pin_hole.py)                         |
-| `FreespinHexHub` / `HexHubNut` (blind bearing pocket lateral inflation; direct boolean cut, formula shared via `Bearing.blind_pocket_dims`, not `Bearing.outer_pocket`) | `free`  | [`bearings.py:123`](../vibe_cading/mechanical/bearings.py#L123)                                  |
-| `BearingHexHousing` (shaft-side bearing pocket, calls `Bearing.outer_pocket(fit="free")`)      | `free`  | [`bearing_hex_housing.py`](../vibe_cading/rc/hex_hub_bearing/bearing_hex_housing.py)              |
+| `FreespinHexHub` (deprecated; blind bearing pocket lateral inflation via `Bearing.blind_pocket_dims`) | `free`  | [`bearings.py:123`](../vibe_cading/mechanical/bearings.py#L123)                                  |
+| `HexHubNut` (hex-side blind bearing pocket via `Bearing.blind_pocket_dims`; chooses grade by `bearing_fit=` kwarg, default `"press"`) | `press`*| [`hex_hub_nut.py`](../vibe_cading/rc/hex_hub_bearing/hex_hub_nut.py)                             |
+| `BearingHexHousing` (shaft-side bearing pocket, calls `Bearing.outer_pocket(fit=self.bearing_fit)`, default `"press"`) | `press`*| [`bearing_hex_housing.py`](../vibe_cading/rc/hex_hub_bearing/bearing_hex_housing.py)              |
 
-\* `TechnicAxleHole` and `TechnicPinHole` both default to `slip` but accept `fit="free"` / `fit="press"`; the grade selection happens at construction. `Bearing.outer_pocket` similarly defaults to `press` but accepts `fit="free"` — `BearingHexHousing` is the first `free`-grade caller (see the two new rows above).
+\* `TechnicAxleHole` and `TechnicPinHole` both default to `slip` but accept `fit="free"` / `fit="press"`; the grade selection happens at construction. `Bearing.outer_pocket` similarly defaults to `press` and accepts `fit="free"` / `fit="slip"`, and `HexHubNut` / `BearingHexHousing` / `HexHubWithBearing` default to `bearing_fit="press"` while accepting `"free"` or `"slip"`.
 
 ### 2.2 `axial` — extra material along the cut axis (typically Z)
 
@@ -100,8 +101,9 @@ Each `FitGrade` carries three orthogonal numeric fields (see [`FitGrade`](../vib
 | `DiscMagnet.to_cutter` (depth clearance)                                                       | `slip`  | [`magnets.py:36`](../vibe_cading/mechanical/magnets.py#L36)                                      |
 | `BarMagnet.to_cutter` (Z clearance)                                                            | `slip`  | [`magnets.py:106`](../vibe_cading/mechanical/magnets.py#L106)                                    |
 | `HexStandoff.to_cutter` (depth allowance)                                                      | `free`  | [`standoffs.py`](../vibe_cading/mechanical/standoffs.py)                                         |
-| `FreespinHexHub` / `HexHubNut` (bearing pocket axial — `prof.free.axial + proud_margin`, `proud_margin=0.5` default; formula shared via `Bearing.blind_pocket_dims`) | `free`  | [`bearings.py:123`](../vibe_cading/mechanical/bearings.py#L123)                                  |
-| `BearingHexHousing` (depth clearance, calls `Bearing.outer_pocket(fit="free")`)                | `free`  | [`bearing_hex_housing.py`](../vibe_cading/rc/hex_hub_bearing/bearing_hex_housing.py)              |
+| `FreespinHexHub` (deprecated; bearing pocket axial — `prof.free.axial + proud_margin`, `proud_margin=0.5` default via `Bearing.blind_pocket_dims`) | `free`  | [`bearings.py:123`](../vibe_cading/mechanical/bearings.py#L123)                                  |
+| `HexHubNut` (bearing pocket axial — `grade.axial + proud_margin` via `Bearing.blind_pocket_dims`; chooses grade by `bearing_fit=` kwarg, default `"press"`) | `press`*| [`hex_hub_nut.py`](../vibe_cading/rc/hex_hub_bearing/hex_hub_nut.py)                             |
+| `BearingHexHousing` (depth clearance, calls `Bearing.outer_pocket(fit=self.bearing_fit)`, default `"press"`) | `press`*| [`bearing_hex_housing.py`](../vibe_cading/rc/hex_hub_bearing/bearing_hex_housing.py)              |
 
 Most through-hole consumers (`ClearanceHole`, `TeardropHole`, `CableClip.to_cutter`, etc.) do *not* read `axial` — they bake a fixed 100 mm overcut on both ends instead (see [`holes.py:29`](../vibe_cading/mechanical/holes.py#L29)).
 

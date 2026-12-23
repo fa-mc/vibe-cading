@@ -29,20 +29,22 @@ shrink/growth.
 
 A single continuous through passage runs the length of the fused body: a
 6 mm-nominal (6.30 mm printed on ``fdm_standard``) free-running-clearance
-bore through the nut region, and an 8 mm-nominal (8.30 mm printed, ``free``
-fit) bearing pocket through the housing region.  Per design brief D8
-(Round 4) these serve a single uniform 5 mm-nominal stub axle throughout --
-the printed diameters differ because the two regions serve different
-features (an axle-clearance hole vs. a bearing-OD pocket), not because the
-axle itself steps in diameter.
+bore through the nut region, and an 8 mm-nominal (8.08 mm printed on
+``fdm_standard``, default ``press`` fit) bearing pocket through the
+housing region.  Per design brief D8 (Round 4) these serve a single
+uniform 5 mm-nominal stub axle throughout -- the printed diameters differ
+because the two regions serve different features (an axle-clearance hole
+vs. a bearing-OD pocket), not because the axle itself steps in diameter.
 
 The nut region also carries its own blind bearing pocket, sunk into its
 outward (top, wheel-facing) face, sized for the identical MR85-2RS bearing
-seated on the shaft side -- both bearings use ``free`` fit grade, so the
-fused body seats two user-replaceable bearings the same way at each end.
+seated on the shaft side -- both bearings share ``bearing_fit`` (default
+``"press"`` so the outer races stay locked to the rotating hub).
 """
 
 from __future__ import annotations
+
+from typing import Literal
 
 from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
@@ -91,6 +93,11 @@ class HexHubWithBearing:
         Tolerance profile or profile name forwarded to both component
         classes so the whole fused body reads one consistent tolerance
         profile. ``None`` uses the globally-configured default.
+    bearing_fit : Literal["press", "free", "slip"]
+        Fit grade forwarded to both :class:`HexHubNut` and
+        :class:`BearingHexHousing` for their bearing pockets.  Defaults
+        to ``"press"`` so both bearings' outer races stay locked to the
+        rotating hub; pass ``"free"`` or ``"slip"`` for looser seating.
     """
 
     def __init__(
@@ -105,6 +112,7 @@ class HexHubWithBearing:
         bearing_width: float = 2.5,
         overlap_eps: float = 0.02,
         profile: ProfileSpec = None,
+        bearing_fit: Literal["press", "free", "slip"] = "press",
     ) -> None:
         self.overlap_eps = float(overlap_eps)
         # Forward the same `profile` argument (name, ToleranceProfile, or None)
@@ -122,6 +130,7 @@ class HexHubWithBearing:
             bearing_width=bearing_width,
             hex_chamfer=hex_chamfer,
             profile=profile,
+            bearing_fit=bearing_fit,
         )
         self.housing = BearingHexHousing(
             housing_od=housing_od,
@@ -129,6 +138,7 @@ class HexHubWithBearing:
             bearing_od=bearing_od,
             bearing_width=bearing_width,
             profile=profile,
+            bearing_fit=bearing_fit,
         )
         self._solid: Solid = self._build()
 

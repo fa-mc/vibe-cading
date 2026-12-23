@@ -33,6 +33,7 @@ Assemblies rule.
 from __future__ import annotations
 
 import math
+from typing import Literal
 
 from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
@@ -81,12 +82,14 @@ class HexHubNut:
     profile : ProfileSpec
         Tolerance profile or profile name resolved via
         :func:`vibe_cading.print_settings.resolve_profile`. ``None``
-        uses the globally-configured default.  The through-bore and the
-        bearing pocket both use ``free`` fit grade — the shaft/axle passes
-        through loosely (design brief D5), and the bearing drops in/pops
-        out by hand rather than being press-fit, matching the shaft-side
-        bearing's fit grade so both ends of the assembly seat the
-        identical bearing the same way.
+        uses the globally-configured default.  The through-bore always
+        uses ``free`` fit grade so the shaft/axle passes through loosely
+        (design brief D5); the bearing pocket uses ``bearing_fit``.
+    bearing_fit : Literal["press", "free", "slip"]
+        Fit grade applied to the hex-side blind bearing pocket (radial +
+        axial).  Defaults to ``"press"`` so the bearing's outer race
+        stays locked to the rotating hub; pass ``"free"`` or ``"slip"``
+        for looser drop-in seating.
     """
 
     def __init__(
@@ -98,6 +101,7 @@ class HexHubNut:
         bearing_width: float = MR85_W,
         hex_chamfer: float = 0.5,
         profile: ProfileSpec = None,
+        bearing_fit: Literal["press", "free", "slip"] = "press",
     ) -> None:
         self.hex_across_flats = float(hex_across_flats)
         self.thickness = float(thickness)
@@ -105,6 +109,7 @@ class HexHubNut:
         self.bearing_od = float(bearing_od)
         self.bearing_width = float(bearing_width)
         self.hex_chamfer = float(hex_chamfer)
+        self.bearing_fit: Literal["press", "free", "slip"] = bearing_fit
         self._prof = resolve_profile(profile)
         self._solid: Solid = self._build()
 
@@ -134,20 +139,20 @@ class HexHubNut:
         """(diameter, depth) for the hex-side bearing pocket, in mm.
 
         Delegates to :meth:`~vibe_cading.mechanical.bearings.Bearing.blind_pocket_dims`
-        (``free`` fit, default 0.5 mm proud margin) — the shared formula
-        also used by :class:`~vibe_cading.rc.freespin_hex_hub.FreespinHexHub`.
-        ``free.radial`` gives ~0.3 mm total diameter play on ``fdm_standard``
-        so the bearing drops in and pops out by hand; ``free.axial`` plus
-        the proud margin prevent the bearing face from binding against the
-        pocket floor.
+        with ``fit=self.bearing_fit`` (default ``"press"``, default 0.5 mm
+        proud margin) — the shared formula also used by
+        :class:`~vibe_cading.rc.freespin_hex_hub.FreespinHexHub`.
         """
         return Bearing.blind_pocket_dims(
-            self.bearing_od, self.bearing_width, profile=self._prof
+            self.bearing_od,
+            self.bearing_width,
+            profile=self._prof,
+            fit=self.bearing_fit,
         )
 
     @property
     def _pocket_dia(self) -> float:
-        """Hex-side bearing pocket diameter after ``free`` radial clearance (mm)."""
+        """Hex-side bearing pocket diameter after ``bearing_fit`` radial clearance (mm)."""
         return self._pocket_dims[0]
 
     @property
@@ -188,7 +193,7 @@ class HexHubNut:
         )
         part = part.cut(bore)
 
-        # ── 3. Hex-side bearing pocket, blind, free-fit clearance ────────
+        # ── 3. Hex-side bearing pocket, blind, configurable fit clearance ──
         # Cut *after* the through-bore (narrower) so the pocket (wider)
         # swallows the bore's top opening, leaving the bore's end as a
         # smaller-diameter step centred in the pocket floor.
