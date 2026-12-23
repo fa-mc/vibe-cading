@@ -29,12 +29,13 @@ def test_help_is_fast_and_zero_cadquery():
     assert "--slip-diameter" in proc.stdout
     assert "--free-diameter" in proc.stdout
     assert "--slot" in proc.stdout
+    assert "--process" in proc.stdout
 
 
 def test_one_shot_profile_update_direct_flags_and_positional(tmp_path, monkeypatch, capsys):
     user_file = tmp_path / "print_profiles_user.json"
     user_file.write_text(
-        json.dumps({"other_profile": {"free": {"radial": 0.12}}}),
+        json.dumps({"other_profile": {"process": "fdm", "free": {"radial": 0.12}}}),
         encoding="utf-8",
     )
     monkeypatch.setattr(calibrate_mod, "_USER_FILE", user_file)
@@ -47,10 +48,14 @@ def test_one_shot_profile_update_direct_flags_and_positional(tmp_path, monkeypat
         "--yes",
     ])
     assert rc == 0
+    out = capsys.readouterr().out
+    assert "process: (unset) -> fdm" in out
     data = json.loads(user_file.read_text(encoding="utf-8"))
     # Untouched profile preserved
     assert data["other_profile"]["free"]["radial"] == 0.12
+    assert data["other_profile"]["process"] == "fdm"
     prof = data["bambu_p1s__tpu72d"]
+    assert prof["process"] == "fdm"
     assert prof["press"]["radial"] == -0.05
     assert prof["slip"]["radial"] == 0.025
     assert prof["free"]["radial"] == 0.05
@@ -65,6 +70,7 @@ def test_one_shot_profile_update_direct_flags_and_positional(tmp_path, monkeypat
     ])
     assert rc2 == 0
     data2 = json.loads(user_file.read_text(encoding="utf-8"))
+    assert data2["bambu_p1s__tpu72d"]["process"] == "fdm"
     assert data2["bambu_p1s__tpu72d"]["press"]["radial"] == 0.025
     # Previous slip/free preserved on partial update
     assert data2["bambu_p1s__tpu72d"]["slip"]["radial"] == 0.025
@@ -183,3 +189,89 @@ def test_blank_profile_flag_and_whitespace_env_handled_safely(tmp_path, monkeypa
     data = json.loads(user_file.read_text(encoding="utf-8"))
     assert "" not in data
     assert "fdm_standard" in data
+
+
+def test_process_flag_defaults_preservation_and_roundtrip_get_profile(
+    tmp_path, monkeypatch, capsys
+):
+    """--process standalone/combined, fresh default 'fdm', preservation, and shipped inheritance."""
+    from vibe_cading.print_settings import get_profile
+
+    user_file = tmp_path / "print_profiles_user.json"
+    monkeypatch.setattr(calibrate_mod, "_USER_FILE", user_file)
+    monkeypatch.setenv("VIBE_PRINT_PROFILES_USER_PATH", str(user_file))
+
+    # 1. Fresh non-shipped profile without --process defaults to 'fdm' and loads cleanly.
+    rc1 = calibrate_mod.main([
+        "--slip-diameter", "3.10",
+        "--profile", "bambu_p1s__petg_hf",
+        "--yes",
+    ])
+    assert rc1 == 0
+    out1 = capsys.readouterr().out
+    assert "process: (unset) -> fdm" in out1
+    loaded_fdm = get_profile("bambu_p1s__petg_hf", strict=True)
+    assert loaded_fdm.process == "fdm"
+    assert loaded_fdm.slip.radial == 0.05
+
+    # 2. Fresh custom SLA profile with --process sla combined with diameter flag.
+    rc2 = calibrate_mod.main([
+        "--process", "sla",
+        "--free-diameter", "3.30",
+        "--profile", "saturn4__tough_resin",
+        "--yes",
+    ])
+    assert rc2 == 0
+    out2 = capsys.readouterr().out
+    assert "process: (unset) -> sla" in out2
+    loaded_sla = get_profile("saturn4__tough_resin", strict=True)
+    assert loaded_sla.process == "sla"
+    assert loaded_sla.free.radial == 0.05
+
+    # 3. Subsequent partial update omitting --process preserves existing custom 'sla'.
+    rc3 = calibrate_mod.main([
+        "--press-diameter", "3.04",
+        "--profile", "saturn4__tough_resin",
+        "--yes",
+    ])
+    assert rc3 == 0
+    out3 = capsys.readouterr().out
+    assert "process:" not in out3
+    loaded_sla2 = get_profile("saturn4__tough_resin", strict=True)
+    assert loaded_sla2.process == "sla"
+    assert loaded_sla2.press.radial == 0.02
+
+    # 4. Standalone --process updates an existing profile without measurement flags.
+    rc4 = calibrate_mod.main([
+        "--process", "sls",
+        "--profile", "saturn4__tough_resin",
+        "--yes",
+    ])
+    assert rc4 == 0
+    out4 = capsys.readouterr().out
+    assert "process: sla -> sls" in out4
+    assert get_profile("saturn4__tough_resin", strict=True).process == "sls"
+
+    # 5. Updating a shipped profile without --process omits 'process' (inherits from shipped).
+    rc5 = calibrate_mod.main([
+        "--slip-diameter", "3.06",
+        "--profile", "resin_precise",
+        "--yes",
+    ])
+    assert rc5 == 0
+    raw = json.loads(user_file.read_text(encoding="utf-8"))
+    assert "process" not in raw["resin_precise"]
+    assert get_profile("resin_precise", strict=True).process == "sla"
+
+    # 6. Updating a legacy custom entry missing 'process' repairs it to 'fdm'.
+    raw["legacy_custom"] = {"slip": {"radial": 0.06}}
+    user_file.write_text(json.dumps(raw), encoding="utf-8")
+    rc6 = calibrate_mod.main([
+        "--free-diameter", "3.40",
+        "--profile", "legacy_custom",
+        "--yes",
+    ])
+    assert rc6 == 0
+    out6 = capsys.readouterr().out
+    assert "process: (unset) -> fdm" in out6
+    assert get_profile("legacy_custom", strict=True).process == "fdm"

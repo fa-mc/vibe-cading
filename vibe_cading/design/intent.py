@@ -1539,15 +1539,28 @@ class ToleranceContract:
         | None = None,
         elephant_foot_relief_modeled: bool = False,
     ) -> ToleranceContract:
-        """Build a :class:`ToleranceContract` from a ``ToleranceProfile`` object."""
-        name = getattr(profile, "name", None)
+        """Build a :class:`ToleranceContract` from a ``ToleranceProfile`` object or mapping."""
+        if isinstance(profile, Mapping):
+            name = profile.get("name")
+        else:
+            name = getattr(profile, "name", None)
         resolved_process: Literal["fdm", "sla", "sls", "cnc", "other"]
         if process is not None:
-            resolved_process = process
-        elif name == "resin_precise":
-            resolved_process = "sla"
-        elif name == "cnc":
-            resolved_process = "cnc"
+            resolved_process = _check_enum(
+                process, PROCESS_TYPES, "tolerances.process"
+            )  # type: ignore[assignment]
+        elif profile is not None:
+            _missing = object()
+            if isinstance(profile, Mapping):
+                raw_proc = profile["process"] if "process" in profile else _missing
+            else:
+                raw_proc = getattr(profile, "process", _missing)
+            if raw_proc is not _missing:
+                resolved_process = _check_enum(
+                    raw_proc, PROCESS_TYPES, "tolerances.process"
+                )  # type: ignore[assignment]
+            else:
+                resolved_process = "fdm"
         else:
             resolved_process = "fdm"
         policy = xy_compensation_policy or (
@@ -3007,24 +3020,38 @@ def _serialize_observed_profiles(
 ) -> list[dict[str, Any]] | None:
     if not profiles_observed or len(profiles_observed) <= 1:
         return None
+    _missing = object()
     out: list[dict[str, Any]] = []
     seen: set[str] = set()
     for entry in profiles_observed:
         if isinstance(entry, Mapping):
             name = entry.get("name")
+            proc = entry["process"] if "process" in entry else _missing
             grades_raw = entry.get("grades")
             grades = (
                 ToleranceGradesSpec.from_profile(grades_raw).to_dict()
                 if grades_raw is not None
                 else None
             )
-            item = {"name": str(name) if name is not None else None, "grades": grades}
+            item: dict[str, Any] = {
+                "name": str(name) if name is not None else None,
+            }
+            if proc is not _missing:
+                item["process"] = _check_enum(
+                    proc, PROCESS_TYPES, "profiles_observed.process"
+                )
+            item["grades"] = grades
         else:
             name = getattr(entry, "name", None)
+            proc = getattr(entry, "process", _missing)
             item = {
                 "name": str(name) if isinstance(name, str) else None,
-                "grades": ToleranceGradesSpec.from_profile(entry).to_dict(),
             }
+            if proc is not _missing:
+                item["process"] = _check_enum(
+                    proc, PROCESS_TYPES, "profiles_observed.process"
+                )
+            item["grades"] = ToleranceGradesSpec.from_profile(entry).to_dict()
         key = json.dumps(item, sort_keys=True, separators=(",", ":"), allow_nan=False)
         if key not in seen:
             seen.add(key)
@@ -3058,6 +3085,7 @@ def synthesize_intent(
     source_format: Literal["3mf", "step", "stl", "other"] | None = None,
     source_sha256: str | None = None,
     profile_name: str | None = None,
+    profile_process: Literal["fdm", "sla", "sls", "cnc", "other"] | None = None,
     profile_applied: bool | None = None,
     profile_grades: ToleranceGradesSpec | Any | None = None,
     profiles_observed: Sequence[Any] | None = None,
@@ -3083,6 +3111,20 @@ def synthesize_intent(
         resolved_grades = profile_grades
     elif profile_grades is not None:
         resolved_grades = ToleranceGradesSpec.from_profile(profile_grades)
+
+    _missing = object()
+    raw_process: Any = profile_process if profile_process is not None else _missing
+    if raw_process is _missing and profile_grades is not None:
+        if isinstance(profile_grades, Mapping):
+            if "process" in profile_grades:
+                raw_process = profile_grades["process"]
+        else:
+            raw_process = getattr(profile_grades, "process", _missing)
+    validated_runtime_process: Literal["fdm", "sla", "sls", "cnc", "other"] | None = (
+        _check_enum(raw_process, PROCESS_TYPES, "tolerances.process")  # type: ignore[assignment]
+        if raw_process is not _missing
+        else None
+    )
 
     obs_list = _serialize_observed_profiles(profiles_observed)
     extra_vibe = {"profiles_observed": obs_list} if obs_list is not None else None
@@ -3111,11 +3153,11 @@ def synthesize_intent(
     if declared is None:
         slug = slugify_part_name(part_name)
         baked_in = True if profile_applied is not False else False
-        process: Literal["fdm", "sla", "sls", "cnc", "other"] = "fdm"
-        if profile_name == "resin_precise":
-            process = "sla"
-        elif profile_name == "cnc":
-            process = "cnc"
+        process: Literal["fdm", "sla", "sls", "cnc", "other"] = (
+            validated_runtime_process
+            if validated_runtime_process is not None
+            else "fdm"
+        )
         return ManufacturingIntent(
             part=PartIdentity(
                 name=slug,
@@ -3175,6 +3217,11 @@ def synthesize_intent(
     if dt.baked_in:
         if profile_applied is True:
             merged_prof_name = profile_name if profile_name is not None else dt.profile_name
+            merged_process = (
+                validated_runtime_process
+                if validated_runtime_process is not None
+                else dt.process
+            )
             if resolved_grades is not None:
                 merged_grades = resolved_grades
             elif profile_name is not None and profile_name != dt.profile_name:
@@ -3187,6 +3234,7 @@ def synthesize_intent(
             # Never overwrite a model's declared baked-in profile/grades with an
             # unread ambient profile when runtime observed zero profile reads.
             merged_prof_name = dt.profile_name
+            merged_process = dt.process
             merged_grades = dt.grades
             if dt.applied is not None or dt.grades is not None or dt.profile_name is not None:
                 merged_applied = dt.applied
@@ -3195,12 +3243,13 @@ def synthesize_intent(
     else:
         # Nominal CAD model (baked_in=False): never stamp runtime applied=True or grades.
         merged_prof_name = dt.profile_name
+        merged_process = dt.process
         merged_grades = dt.grades
         merged_applied = dt.applied if dt.applied is not None else False
 
     merged_tol = ToleranceContract(
         baked_in=dt.baked_in,
-        process=dt.process,
+        process=merged_process,
         profile_name=merged_prof_name,
         applied=merged_applied,
         grades=merged_grades,

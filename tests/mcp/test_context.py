@@ -43,10 +43,10 @@ from vibe_cading.print_settings import get_profile          # noqa: E402
 
 def test_context_schema_version_is_additively_bumped():
     # Literal pin (not self-referential against the imported constant): surfacing
-    # the studded-System block nominals is the additive 1.0 -> 1.1 bump the
-    # context schema policy describes, so the bump is intentional-gated here.
-    assert CONTEXT_SCHEMA_VERSION == "1.1"
-    assert get_design_context()["schema_version"] == "1.1"
+    # tolerance_profile.process is the additive 1.1 -> 1.2 bump the context
+    # schema policy describes, so the bump is intentional-gated here.
+    assert CONTEXT_SCHEMA_VERSION == "1.2"
+    assert get_design_context()["schema_version"] == "1.2"
 
 
 def test_context_payload_shape():
@@ -58,9 +58,9 @@ def test_context_payload_shape():
         "constants",
         "doc_pointers",
     }
-    # tolerance profile carries the four-field bundle, each with three grades.
+    # tolerance profile carries the five-field bundle, each with three grades.
     tp = ctx["tolerance_profile"]
-    assert set(tp.keys()) == {"name", "free", "slip", "press"}
+    assert set(tp.keys()) == {"name", "process", "free", "slip", "press"}
     for grade in ("free", "slip", "press"):
         assert set(tp[grade].keys()) == {"radial", "axial", "slot"}
 
@@ -72,8 +72,10 @@ def test_context_tolerance_matches_live_profile():
     ctx = get_design_context()
     tp = ctx["tolerance_profile"]
     assert tp["name"] == "fdm_standard"
+    assert tp["process"] == "fdm"
 
     live = get_profile("fdm_standard")
+    assert tp["process"] == live.process
     assert tp["free"] == {
         "radial": live.free.radial,
         "axial": live.free.axial,
@@ -92,9 +94,18 @@ def test_context_tolerance_matches_live_profile():
 
 
 def test_context_explicit_profile_arg():
-    # An explicit profile name is forwarded to get_profile.
+    # An explicit profile name is forwarded to get_profile, including process.
     ctx = get_design_context("fdm_standard")
     assert ctx["tolerance_profile"]["name"] == "fdm_standard"
+    assert ctx["tolerance_profile"]["process"] == "fdm"
+
+    ctx_sla = get_design_context("resin_precise")
+    assert ctx_sla["tolerance_profile"]["name"] == "resin_precise"
+    assert ctx_sla["tolerance_profile"]["process"] == "sla"
+
+    ctx_cnc = get_design_context("cnc")
+    assert ctx_cnc["tolerance_profile"]["name"] == "cnc"
+    assert ctx_cnc["tolerance_profile"]["process"] == "cnc"
 
 
 def test_context_doc_pointers_are_pointers_not_prose():

@@ -105,6 +105,7 @@ def test_diff_pulley_parts_mating_and_65414_interface() -> None:
 
     loose_prof = ToleranceProfile(
         name="too_loose_test",
+        process="fdm",
         free=FitGrade(radial=0.35, axial=0.20, slot=0.0),
         slip=FitGrade(radial=0.25, axial=0.20, slot=0.0),
         press=FitGrade(radial=0.06, axial=0.20, slot=0.0),

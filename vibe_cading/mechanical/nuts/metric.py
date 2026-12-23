@@ -106,6 +106,7 @@ class MetricHexNut:
             # this method's behaviour changes.
             effective = ToleranceProfile(
                 name=f"{prof.name}__press_synth",
+                process=prof.process,
                 free=prof.press,
                 slip=prof.slip,
                 press=prof.press,

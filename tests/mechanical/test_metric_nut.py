@@ -29,6 +29,7 @@ def test_to_cutter_press_fit_reads_press_radial():
     """
     profile = ToleranceProfile(
         name="test_press_only",
+        process="fdm",
         free=FitGrade(radial=0.0, axial=0.0),
         slip=FitGrade(radial=0.0, axial=0.0),
         press=FitGrade(radial=1.0, axial=0.0),
@@ -49,6 +50,7 @@ def test_to_cutter_default_captive_backcompat():
     """Default call (no ``fit`` kwarg) reads ``free.radial`` as before."""
     profile = ToleranceProfile(
         name="test_captive_default",
+        process="fdm",
         free=FitGrade(radial=0.1, axial=0.0),
         slip=FitGrade(radial=0.0, axial=0.0),
         press=FitGrade(radial=1.0, axial=0.0),

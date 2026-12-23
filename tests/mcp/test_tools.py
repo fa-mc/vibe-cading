@@ -751,11 +751,13 @@ def test_compile_model_preset_top_level_profile(tmp_path, monkeypatch):
     profiles_file.write_text(
         json.dumps({
             "mcp_tight": {
+                "process": "fdm",
                 "free": {"radial": 0.01, "axial": 0.05},
                 "slip": {"radial": 0.01, "axial": 0.05, "slot": 0.02},
                 "press": {"radial": 0.01, "axial": 0.05},
             },
             "mcp_loose": {
+                "process": "fdm",
                 "free": {"radial": 0.35, "axial": 0.35},
                 "slip": {"radial": 0.35, "axial": 0.35, "slot": 0.25},
                 "press": {"radial": 0.20, "axial": 0.35},

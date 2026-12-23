@@ -143,6 +143,7 @@ class TechnicAxleFitGauge:
             for x, sl in zip(slot_xs, self.slot_offsets):
                 slot_prof = ToleranceProfile(
                     name=f"slot_sweep_{sl:.4f}",
+                    process="fdm",
                     free=FitGrade(radial=0.0, axial=0.0, slot=0.0),
                     slip=FitGrade(
                         radial=self.slot_slip_radial, axial=0.0, slot=sl

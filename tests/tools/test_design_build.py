@@ -585,6 +585,7 @@ def test_untrusted_params_cannot_trigger_at_profile_file_read_and_sourceless_mod
         json.dumps(
             {
                 "name": "exfiltrated_snap",
+                "process": "fdm",
                 "free": {"radial": 0.42, "axial": 0.20, "slot": 0.0},
                 "slip": {"radial": 0.08, "axial": 0.20, "slot": 0.10},
                 "press": {"radial": 0.04, "axial": 0.20, "slot": 0.0},
@@ -842,6 +843,7 @@ def test_legacy_internal_profile_readers_single_and_multi_profile(monkeypatch, t
             p2 = resolve_profile(
                 ToleranceProfile(
                     name="legacy_zero",
+                    process="other",
                     free=FitGrade(0.0, 0.0, 0.0),
                     slip=FitGrade(0.0, 0.0, 0.0),
                     press=FitGrade(0.0, 0.0, 0.0),
@@ -867,6 +869,7 @@ def test_legacy_internal_profile_readers_single_and_multi_profile(monkeypatch, t
         json.dumps(
             {
                 "name": "snapshot_replay_v1",
+                "process": "sla",
                 "free": {"radial": 0.50, "axial": 0.20, "slot": 0.0},
                 "slip": {"radial": 0.08, "axial": 0.20, "slot": 0.12},
                 "press": {"radial": 0.04, "axial": 0.20, "slot": 0.0},
@@ -875,7 +878,7 @@ def test_legacy_internal_profile_readers_single_and_multi_profile(monkeypatch, t
         encoding="utf-8",
     )
 
-    # Single-profile internal reader honors --profile @snap.json and records applied=True.
+    # Single-profile internal reader honors --profile @snap.json and records applied=True + process.
     out_single = tmp_path / "single"
     assert (
         DB.main(
@@ -896,7 +899,9 @@ def test_legacy_internal_profile_readers_single_and_multi_profile(monkeypatch, t
     m_single = json.loads((out_single / "manifest.json").read_text(encoding="utf-8"))
     assert m_single["profile"]["applied"] is True
     assert m_single["profile"]["name"] == "snapshot_replay_v1"
+    assert m_single["profile"]["process"] == "sla"
     assert m_single["profile"]["grades"]["free"]["radial"] == pytest.approx(0.50)
+    assert m_single["manufacturing_intent"]["tolerances"]["process"] == "sla"
     assert m_single["cache_key_inputs"]["profile_sha256"] is not None
     # Geometry actually shifted by +0.50 mm from the snapshot!
     assert m_single["geometry"]["bbox"]["xlen"] == pytest.approx(10.50, abs=1e-3)
@@ -906,7 +911,78 @@ def test_legacy_internal_profile_readers_single_and_multi_profile(monkeypatch, t
         == m_single["artifacts"]["stl"]["sha256"]
     )
 
-    # Multi-profile internal reader emits profiles_observed and hashes both grade dicts.
+    # Identical grades with a different process must produce a distinct profile_sha256.
+    snap_cnc = tmp_path / "snap_cnc.json"
+    snap_cnc.write_text(
+        json.dumps(
+            {
+                "name": "snapshot_replay_v1",
+                "process": "cnc",
+                "free": {"radial": 0.50, "axial": 0.20, "slot": 0.0},
+                "slip": {"radial": 0.08, "axial": 0.20, "slot": 0.12},
+                "press": {"radial": 0.04, "axial": 0.20, "slot": 0.0},
+            }
+        ),
+        encoding="utf-8",
+    )
+    out_cnc = tmp_path / "single_cnc"
+    assert (
+        DB.main(
+            [
+                "--design",
+                f"{mod_name}.InternalSingleProfileReader",
+                "--allow-legacy",
+                "--profile",
+                f"@{snap_cnc}",
+                "--formats",
+                "stl",
+                "--out",
+                str(out_cnc),
+            ]
+        )
+        == 0
+    )
+    m_cnc = json.loads((out_cnc / "manifest.json").read_text(encoding="utf-8"))
+    assert m_cnc["profile"]["process"] == "cnc"
+    assert m_cnc["manufacturing_intent"]["tolerances"]["process"] == "cnc"
+    assert m_cnc["cache_key_inputs"]["profile_sha256"] != m_single["cache_key_inputs"]["profile_sha256"]
+
+    # Snapshot missing 'process' is rejected cleanly with UNKNOWN_PROFILE.
+    snap_no_proc = tmp_path / "snap_missing_process.json"
+    snap_no_proc.write_text(
+        json.dumps(
+            {
+                "name": "snapshot_missing_proc",
+                "free": {"radial": 0.50, "axial": 0.20, "slot": 0.0},
+                "slip": {"radial": 0.08, "axial": 0.20, "slot": 0.12},
+                "press": {"radial": 0.04, "axial": 0.20, "slot": 0.0},
+            }
+        ),
+        encoding="utf-8",
+    )
+    out_no_proc = tmp_path / "no_proc"
+    assert (
+        DB.main(
+            [
+                "--design",
+                f"{mod_name}.InternalSingleProfileReader",
+                "--allow-legacy",
+                "--profile",
+                f"@{snap_no_proc}",
+                "--formats",
+                "stl",
+                "--out",
+                str(out_no_proc),
+            ]
+        )
+        == 1
+    )
+    m_no_proc = json.loads((out_no_proc / "manifest.json").read_text(encoding="utf-8"))
+    assert m_no_proc["status"] == "error"
+    assert m_no_proc["errors"][0]["code"] == "UNKNOWN_PROFILE"
+    assert "process" in m_no_proc["errors"][0]["message"]
+
+    # Multi-profile internal reader emits profiles_observed (including process) and hashes both.
     out_multi = tmp_path / "multi"
     assert (
         DB.main(
@@ -926,14 +1002,18 @@ def test_legacy_internal_profile_readers_single_and_multi_profile(monkeypatch, t
     )
     m_multi = json.loads((out_multi / "manifest.json").read_text(encoding="utf-8"))
     assert m_multi["profile"]["applied"] is True
+    assert m_multi["profile"]["process"] == "sla"
     assert len(m_multi["profile"]["profiles_observed"]) == 2
-    assert [p["name"] for p in m_multi["profile"]["profiles_observed"]] == [
-        "snapshot_replay_v1",
-        "legacy_zero",
+    assert [(p["name"], p["process"]) for p in m_multi["profile"]["profiles_observed"]] == [
+        ("snapshot_replay_v1", "sla"),
+        ("legacy_zero", "other"),
     ]
     assert m_multi["cache_key_inputs"]["profile_sha256"] != m_single["cache_key_inputs"]["profile_sha256"]
     intent_obs = m_multi["manufacturing_intent"]["extensions"]["x-vibe-cading"]["profiles_observed"]
-    assert [p["name"] for p in intent_obs] == ["snapshot_replay_v1", "legacy_zero"]
+    assert [(p["name"], p["process"]) for p in intent_obs] == [
+        ("snapshot_replay_v1", "sla"),
+        ("legacy_zero", "other"),
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -952,6 +1032,7 @@ def test_subprocess_no_user_profiles_ignores_planted_dotenv_and_local_json(tmp_p
         json.dumps(
             {
                 "ambient_evil": {
+                    "process": "fdm",
                     "free": {"radial": 0.99, "axial": 0.99},
                     "slip": {"radial": 0.99, "axial": 0.99},
                     "press": {"radial": 0.99, "axial": 0.99},

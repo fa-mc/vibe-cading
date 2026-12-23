@@ -31,9 +31,10 @@ from vibe_cading.print_settings import ToleranceProfile, get_profile
 # get_design_context payload schema version.  Independent of both
 # engine_api.json's schema_version and contract.TOOL_CONTRACT_VERSION (see the
 # "two version fields" discussion in the design).  Adding a name to
-# CONTEXT_CONSTANTS or a pointer to DOC_POINTERS is an *additive* bump
-# (1.0 -> 1.1); removing/renaming a field is a *breaking* bump (1.0 -> 2.0).
-CONTEXT_SCHEMA_VERSION = "1.1"
+# CONTEXT_CONSTANTS, a pointer to DOC_POINTERS, or an additive field to
+# tolerance_profile (1.1 -> 1.2: ``process``) is an *additive* bump;
+# removing/renaming a field is a *breaking* bump (1.0 -> 2.0).
+CONTEXT_SCHEMA_VERSION = "1.2"
 
 # The curated allowlist: the load-bearing real-Lego *nominal* subset a model
 # author actually needs to place geometry on the 8 mm stud grid.  These are
@@ -95,6 +96,7 @@ def _serialize_profile(profile: ToleranceProfile) -> dict[str, Any]:
 
     return {
         "name": profile.name,
+        "process": profile.process,
         "free": grade(profile.free),
         "slip": grade(profile.slip),
         "press": grade(profile.press),

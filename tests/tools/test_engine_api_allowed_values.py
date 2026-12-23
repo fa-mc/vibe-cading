@@ -502,19 +502,20 @@ def test_drift_group_d_type_subset(site, artifact):
     )
 
 
-# --- Group E: ToleranceProfile grade fields → EQUALITY (name subtracted) ---
+# --- Group E: ToleranceProfile grade fields → EQUALITY (name/process subtracted) ---
 
 
 @pytest.mark.parametrize("site", sorted(_GROUP_E))
 def test_drift_group_e_fit_grade_equality(site, artifact):
-    """Row 7 (Group E): declared fit == ToleranceProfile grade fields - {name}.
+    """Row 7 (Group E): declared fit == ToleranceProfile grade fields - {name, process}.
 
-    ``dataclasses.fields(ToleranceProfile)`` returns FOUR fields
-    ``(name, free, slip, press)`` — ``name`` MUST be subtracted or this
-    equality would red-fail a correct ``Literal['free','slip','press']``.
+    ``dataclasses.fields(ToleranceProfile)`` returns FIVE fields
+    ``(name, process, free, slip, press)`` — ``name`` and ``process`` MUST be
+    subtracted or this equality would red-fail a correct
+    ``Literal['free','slip','press']``.
     """
     from vibe_cading.print_settings import ToleranceProfile
-    grades = {f.name for f in dataclasses.fields(ToleranceProfile)} - {"name"}
+    grades = {f.name for f in dataclasses.fields(ToleranceProfile)} - {"name", "process"}
     declared = set(_emitted_params(artifact)[site]["allowed_values"])
     assert declared == grades, (
         f"{site}: fit Literal {sorted(declared)} != grade fields {sorted(grades)}"

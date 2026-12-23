@@ -137,14 +137,22 @@ def test_preset_top_level_profile_drives_build_without_env_leak(tmp_path, monkey
     profiles_file.write_text(
         json.dumps({
             "my_tight_tpu": {
+                "process": "fdm",
                 "free": {"radial": 0.01, "axial": 0.05},
                 "slip": {"radial": 0.01, "axial": 0.05, "slot": 0.02},
                 "press": {"radial": 0.01, "axial": 0.05},
             },
             "my_loose_petg": {
+                "process": "fdm",
                 "free": {"radial": 0.35, "axial": 0.35},
                 "slip": {"radial": 0.35, "axial": 0.35, "slot": 0.25},
                 "press": {"radial": 0.20, "axial": 0.35},
+            },
+            "elegoo_saturn4__tough_resin": {
+                "process": "sla",
+                "free": {"radial": 0.04, "axial": 0.05},
+                "slip": {"radial": 0.02, "axial": 0.05},
+                "press": {"radial": 0.01, "axial": 0.05},
             },
         }),
         encoding="utf-8",
@@ -203,6 +211,22 @@ format = "step"
         "--out", str(out_esc_loose),
     ]) == 0
     assert import_step(out_esc_loose).volume < import_step(out_esc_tight).volume
+
+    # Custom SLA profile propagates profile.process='sla' into embedded 3MF ManufacturingIntent.
+    from vibe_cading.geometry.threemf import read_3mf_intent
+
+    out_sla_3mf = tmp_path / "beam_sla.3mf"
+    assert export.main([
+        "--user-config", str(usr_presets),
+        "--preset", "beam_tight",
+        "--profile", "elegoo_saturn4__tough_resin",
+        "--format", "3mf",
+        "--out", str(out_sla_3mf),
+    ]) == 0
+    sla_intent = read_3mf_intent(out_sla_3mf)
+    assert sla_intent is not None
+    assert sla_intent.tolerances.profile_name == "elegoo_saturn4__tough_resin"
+    assert sla_intent.tolerances.process == "sla"
 
     # Global PRINT_PROFILE must remain untouched (no env leak).
     assert os.environ["PRINT_PROFILE"] == "fdm_standard"
@@ -523,8 +547,12 @@ def test_export_multi_profile_warns_and_records_profiles_observed(tmp_path, monk
         loaded = read_3mf_intent(out_3mf)
         assert loaded is not None
         assert loaded.tolerances.profile_name == "fdm_standard"
+        assert loaded.tolerances.process == "fdm"
         obs = loaded.extensions_dict()["x-vibe-cading"]["profiles_observed"]
-        assert [p["name"] for p in obs] == ["fdm_standard", "petg"]
+        assert [(p["name"], p["process"]) for p in obs] == [
+            ("fdm_standard", "fdm"),
+            ("petg", "fdm"),
+        ]
     finally:
         sys.modules.pop(mod_name, None)
 

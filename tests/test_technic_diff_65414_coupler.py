@@ -138,6 +138,7 @@ def test_diff_timing_pulley_lower_bound_and_general_tooth_counts() -> None:
     # Loose custom profile raises lower bound above 24T
     loose_prof = ToleranceProfile(
         name="too_loose_test",
+        process="fdm",
         free=FitGrade(radial=0.35, axial=0.20, slot=0.0),
         slip=FitGrade(radial=0.25, axial=0.20, slot=0.0),
         press=FitGrade(radial=0.06, axial=0.20, slot=0.0),

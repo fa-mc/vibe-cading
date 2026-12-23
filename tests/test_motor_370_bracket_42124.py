@@ -18,6 +18,7 @@ from vibe_cading.print_settings import FitGrade, ToleranceProfile
 def _tpu72d_test_profile() -> ToleranceProfile:
     return ToleranceProfile(
         name="test_tpu72d",
+        process="fdm",
         free=FitGrade(radial=0.075, axial=0.20, slot=0.0),
         slip=FitGrade(radial=0.125, axial=0.20, slot=0.075),
         press=FitGrade(radial=0.075, axial=0.20, slot=0.0),
@@ -171,6 +172,7 @@ def test_motor_370_bracket_variants_demo_and_validation(
     # Profile-aware groove-wall guard catches wide free.radial profiles
     wide_free = ToleranceProfile(
         name="wide_free_test",
+        process="fdm",
         free=FitGrade(radial=0.60, axial=0.20, slot=0.0),
         slip=FitGrade(radial=0.05, axial=0.20, slot=0.0),
         press=FitGrade(radial=0.04, axial=0.20, slot=0.0),

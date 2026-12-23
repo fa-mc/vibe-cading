@@ -26,6 +26,7 @@ def test_mr85_preset_matches_shared_constants() -> None:
 def test_blind_pocket_dims_formula() -> None:
     prof = ToleranceProfile(
         name="test",
+        process="fdm",
         free=FitGrade(radial=0.20, axial=0.10),
         slip=FitGrade(radial=0.0, axial=0.0),
         press=FitGrade(radial=0.0, axial=0.0),
@@ -42,6 +43,7 @@ def test_blind_pocket_dims_zero_proud_margin() -> None:
     depth is then just thickness + the fit grade's own axial allowance."""
     prof = ToleranceProfile(
         name="test",
+        process="fdm",
         free=FitGrade(radial=0.0, axial=0.15),
         slip=FitGrade(radial=0.0, axial=0.0),
         press=FitGrade(radial=0.0, axial=0.0),
@@ -64,6 +66,7 @@ def test_blind_pocket_dims_default_fit_and_proud_margin() -> None:
     directly mean "the defaults changed," independent of any consumer."""
     prof = ToleranceProfile(
         name="test",
+        process="fdm",
         free=FitGrade(radial=0.20, axial=0.10),
         slip=FitGrade(radial=0.0, axial=0.0),
         press=FitGrade(radial=0.0, axial=0.0),

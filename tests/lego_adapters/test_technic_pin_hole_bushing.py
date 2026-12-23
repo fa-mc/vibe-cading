@@ -93,6 +93,7 @@ def test_profile_resolution_instance_string_none():
 def test_negative_press_radial_yields_true_interference():
     synthetic = ToleranceProfile(
         name="synthetic_negative_press",
+        process="fdm",
         free=FitGrade(radial=0.15),
         slip=FitGrade(radial=0.05),
         press=FitGrade(radial=-0.10),
