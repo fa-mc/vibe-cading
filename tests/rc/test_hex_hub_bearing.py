@@ -330,3 +330,103 @@ def test_hex_hub_with_bearing_fused_pocket_nominal_width_bearing_is_bounded_prou
     # `overlap_eps` sliver.
     full_disc_ceiling = math.pi * (8.000 / 2.0) ** 2 * fused.overlap_eps
     assert vol < full_disc_ceiling
+
+
+# ── Compliant flat ribs + support-free transitions ───────────────────────
+
+def test_hex_hub_compliant_ribs_and_support_free_forwarding() -> None:
+    """rib_protrusion adds 6 lobes extending Y-extent by 2*rib_protrusion,
+    HexHubWithBearing forwards rib_protrusion/rib_radius/support_free,
+    ribs never intrude into the bearing pocket or through-bore, and
+    support_free=True preserves the top bearing-pocket entry chamfer."""
+    fused_std = HexHubWithBearing(
+        hex_across_flats=12.1,
+        hex_chamfer=0.3,
+        profile="fdm_standard",
+        rib_protrusion=0.15,
+        rib_radius=1.2,
+        support_free=False,
+    )
+    fused_sf = HexHubWithBearing(
+        hex_across_flats=12.1,
+        hex_chamfer=0.3,
+        profile="fdm_standard",
+        rib_protrusion=0.15,
+        rib_radius=1.2,
+        support_free=True,
+    )
+
+    def _iv(solid: Solid, probe: Solid) -> float:
+        return sum(s.volume for s in solid.intersect(probe).solids())
+
+    for fused, expected_sf in [(fused_std, False), (fused_sf, True)]:
+        assert fused.solid.solid_count == 1
+        assert fused.hex_nut.rib_protrusion == pytest.approx(0.15)
+        assert fused.hex_nut.rib_radius == pytest.approx(1.2)
+        assert fused.hex_nut.support_free is expected_sf
+        bb = fused.solid.bounding_box()
+        # Y-aligned flats carry opposite ribs -> exact 12.1 + 2*0.15 = 12.40 mm
+        assert bb.ylen == pytest.approx(12.1 + 2.0 * 0.15, abs=1e-4)
+
+        # Falsifiable bearing-pocket clearance: ribs must NOT intrude into
+        # the 8.08 mm press-fit pocket (8.07 clears, 8.09 interferes).
+        p_depth = fused.hex_nut._pocket_depth
+        z0 = fused.hex_nut.thickness - p_depth
+        assert _iv(fused.solid, _cylinder(8.07 / 2.0, p_depth, z0=z0)) == pytest.approx(
+            0.0, abs=1e-6
+        )
+        assert _iv(fused.solid, _cylinder(8.09 / 2.0, p_depth, z0=z0)) > 0.0
+
+        # Falsifiable top pocket entry chamfer check: at Z = 5.95 mm (inside
+        # the 0.30 mm chamfer), an 8.30 mm probe clears the chamfered lip.
+        assert _iv(fused.solid, _cylinder(8.30 / 2.0, 0.05, z0=5.95)) == pytest.approx(
+            0.0, abs=1e-6
+        )
+
+    # Falsifiable support_free internal-cone check: at Z = 0.20 mm (just above
+    # the housing seam), a 7.2 mm dia probe clears the 45-deg cone on
+    # support_free=True, whereas it hits the 6.3 mm bore wall on support_free=False.
+    probe = _cylinder(7.2 / 2.0, 0.10, z0=0.20)
+    assert _iv(fused_sf.solid, probe) == pytest.approx(0.0, abs=1e-6)
+    assert _iv(fused_std.solid, probe) > 0.0
+
+
+    # Large valid rib_radius (well above the ~15.4 mm unclipped corner-bevel
+    # threshold) must stay clipped strictly inside the chamfered flat and
+    # never widen the vertex-aligned X extent in either mode.
+    for sf in (False, True):
+        base_no_rib = HexHubNut(
+            hex_across_flats=12.0,
+            hex_chamfer=0.5,
+            profile="fdm_standard",
+            support_free=sf,
+        )
+        large_rib = HexHubNut(
+            hex_across_flats=12.0,
+            hex_chamfer=0.5,
+            profile="fdm_standard",
+            rib_protrusion=0.15,
+            rib_radius=25.0,
+            support_free=sf,
+        )
+        assert large_rib.solid.bounding_box().xlen == pytest.approx(
+            base_no_rib.solid.bounding_box().xlen, abs=1e-4
+        )
+        assert large_rib.solid.bounding_box().ylen == pytest.approx(
+            12.0 + 2.0 * 0.15, abs=1e-4
+        )
+
+
+def test_hex_hub_rib_validation() -> None:
+    with pytest.raises(ValueError, match="rib_protrusion"):
+        HexHubNut(rib_protrusion=-0.1)
+    with pytest.raises(ValueError, match="rib_radius"):
+        HexHubNut(rib_protrusion=0.2, rib_radius=0.25)
+    with pytest.raises(ValueError, match="chamfered hex flat half-width"):
+        HexHubNut(hex_across_flats=12.0, hex_chamfer=0.5, rib_protrusion=0.15, rib_radius=30.0)
+    with pytest.raises(ValueError, match="insufficient flat height"):
+        HexHubNut(thickness=4.2, hex_chamfer=0.5, rib_protrusion=1.6, rib_radius=2.0)
+    with pytest.raises(ValueError, match="support_free bottom taper height"):
+        HexHubNut(hex_across_flats=20.0, thickness=4.0, support_free=True)
+    with pytest.raises(ValueError, match="housing_od >= 12.0"):
+        HexHubWithBearing(housing_od=10.0, support_free=True)

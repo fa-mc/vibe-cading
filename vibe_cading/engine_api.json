@@ -8416,7 +8416,7 @@
       "module": "vibe_cading.rc.hex_hub_bearing.hex_hub_nut",
       "name": "HexHubNut",
       "fqn": "vibe_cading.rc.hex_hub_bearing.hex_hub_nut.HexHubNut",
-      "doc": "12 mm hex wheel-hub adapter nut with a free-fit through-bore and a\nblind hex-side bearing pocket.\n\nParameters\n----------\nhex_across_flats : float\n    Hex outer profile measured flat-to-flat (mm).  Default 12.0 mm \u2014\n    the standard RC 1:10-scale wheel hex mounting convention.\nthickness : float\n    Axial thickness of the hex prism (mm).  Default 6.0 mm.\nbore_diameter : float\n    Nominal centre bore diameter (mm) for the shaft/axle to pass\n    through.  Default 6.0 mm (design brief D8, Round 4 correction \u2014\n    was 4.0 mm).  The *printed* bore is wider \u2014 see :attr:`_bore_dia`.\n    Note (design brief D8, revised Round 4): this now matches\n    :class:`~vibe_cading.rc.freespin_hex_hub.FreespinHexHub`'s\n    established convention \u2014 a generous free-running-clearance bore\n    around a single uniform 5 mm-nominal stub axle.  The MR85-2RS\n    bearing that :class:`BearingHexHousing` seats carries the axle via\n    its 5 mm ID (a slip fit on the bearing's *inner* race); this bore\n    never contacts the axle at all, it just needs clearance to pass\n    through.  There is no stepped/shouldered-shaft assumption.\nbearing_od : float\n    Outer diameter of the hex-side bearing (mm).  Default 8.0 mm for\n    MR85-2RS \u2014 the same bearing seated on the shaft side by\n    :class:`BearingHexHousing`.\nbearing_width : float\n    Axial width of the hex-side bearing (mm).  Default 2.5 mm for\n    MR85-2RS.  Only used to size the pocket's depth (see\n    :attr:`_pocket_depth`) \u2014 this pocket is blind, so unlike\n    :class:`BearingHexHousing` it does not also set the part's own\n    overall thickness.\nhex_chamfer : float\n    Chamfer size applied to all sharp hex edges (mm).  Default 0.5 mm,\n    matching :class:`~vibe_cading.rc.freespin_hex_hub.FreespinHexHub`'s\n    existing default for visual/print-edge consistency across the\n    RC-hex-part family.\nprofile : ProfileSpec\n    Tolerance profile or profile name resolved via\n    :func:`vibe_cading.print_settings.resolve_profile`. ``None``\n    uses the globally-configured default.  The through-bore always\n    uses ``free`` fit grade so the shaft/axle passes through loosely\n    (design brief D5); the bearing pocket uses ``bearing_fit``.\nbearing_fit : Literal[\"press\", \"free\", \"slip\"]\n    Fit grade applied to the hex-side blind bearing pocket (radial +\n    axial).  Defaults to ``\"press\"`` so the bearing's outer race\n    stays locked to the rotating hub; pass ``\"free\"`` or ``\"slip\"``\n    for looser drop-in seating.",
+      "doc": "12 mm hex wheel-hub adapter nut with a free-fit through-bore and a\nblind hex-side bearing pocket.\n\nParameters\n----------\nhex_across_flats : float\n    Hex outer profile measured flat-to-flat (mm).  Default 12.0 mm \u2014\n    the standard RC 1:10-scale wheel hex mounting convention.\nthickness : float\n    Axial thickness of the hex prism (mm).  Default 6.0 mm.\nbore_diameter : float\n    Nominal centre bore diameter (mm) for the shaft/axle to pass\n    through.  Default 6.0 mm (design brief D8, Round 4 correction \u2014\n    was 4.0 mm).  The *printed* bore is wider \u2014 see :attr:`_bore_dia`.\n    Note (design brief D8, revised Round 4): this now matches\n    :class:`~vibe_cading.rc.freespin_hex_hub.FreespinHexHub`'s\n    established convention \u2014 a generous free-running-clearance bore\n    around a single uniform 5 mm-nominal stub axle.  The MR85-2RS\n    bearing that :class:`BearingHexHousing` seats carries the axle via\n    its 5 mm ID (a slip fit on the bearing's *inner* race); this bore\n    never contacts the axle at all, it just needs clearance to pass\n    through.  There is no stepped/shouldered-shaft assumption.\nbearing_od : float\n    Outer diameter of the hex-side bearing (mm).  Default 8.0 mm for\n    MR85-2RS \u2014 the same bearing seated on the shaft side by\n    :class:`BearingHexHousing`.\nbearing_width : float\n    Axial width of the hex-side bearing (mm).  Default 2.5 mm for\n    MR85-2RS.  Only used to size the pocket's depth (see\n    :attr:`_pocket_depth`) \u2014 this pocket is blind, so unlike\n    :class:`BearingHexHousing` it does not also set the part's own\n    overall thickness.\nhex_chamfer : float\n    Chamfer size applied to all sharp hex edges (mm).  Default 0.5 mm,\n    matching :class:`~vibe_cading.rc.freespin_hex_hub.FreespinHexHub`'s\n    existing default for visual/print-edge consistency across the\n    RC-hex-part family.\nprofile : ProfileSpec\n    Tolerance profile or profile name resolved via\n    :func:`vibe_cading.print_settings.resolve_profile`. ``None``\n    uses the globally-configured default.  The through-bore always\n    uses ``free`` fit grade so the shaft/axle passes through loosely\n    (design brief D5); the bearing pocket uses ``bearing_fit``.\nbearing_fit : Literal[\"press\", \"free\", \"slip\"]\n    Fit grade applied to the hex-side blind bearing pocket (radial +\n    axial).  Defaults to ``\"press\"`` so the bearing's outer race\n    stays locked to the rotating hub; pass ``\"free\"`` or ``\"slip\"``\n    for looser drop-in seating.\nrib_protrusion : float\n    Optional radial protrusion (mm) of 6 smooth vertical compliant ribs\n    centered on the 6 hex flats, with 45-degree bottom and top lead-in\n    ramps (effective width across opposite ribs is\n    ``hex_across_flats + 2 * rib_protrusion``).  Useful for elastic,\n    zero-slop wheel engagement in semi-rigid filaments such as TPU 72D.\n    Default ``0.0`` mm (disabled).\nrib_radius : float\n    Revolved lobe radius (mm) for the compliant flat ribs when\n    ``rib_protrusion > 0``.  Must exceed ``rib_protrusion + 0.08`` so\n    the 45-degree lead-in ramps bury cleanly inside the hex flats, and\n    the resulting lobe chord width must fit within a single hex flat.\n    Default ``1.2`` mm.\nsupport_free : bool\n    When ``True``, replaces the flat bottom hex chamfer with a 45-degree\n    envelope taper tucking the hex corners inside a 12 mm housing\n    cylinder, and cuts a 45-degree internal conical transition from the\n    bottom bearing pocket diameter up to the center bore \u2014 eliminating\n    all unbridged ceilings for 100% support-free upright FDM printing.\n    Default ``False`` (preserves the original flat-bottom seam geometry).",
       "constructors": [
         {
           "kind": "init",
@@ -8498,6 +8498,33 @@
                 "slip"
               ],
               "value_doc": null
+            },
+            {
+              "name": "rib_protrusion",
+              "type": "float",
+              "required": false,
+              "default": "0.0",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "rib_radius",
+              "type": "float",
+              "required": false,
+              "default": "1.2",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "support_free",
+              "type": "bool",
+              "required": false,
+              "default": "False",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
             }
           ]
         }
@@ -8512,7 +8539,7 @@
       "module": "vibe_cading.rc.hex_hub_bearing.hex_hub_with_bearing",
       "name": "HexHubWithBearing",
       "fqn": "vibe_cading.rc.hex_hub_bearing.hex_hub_with_bearing.HexHubWithBearing",
-      "doc": "Fused hex-hub-nut + bearing-housing single-print body.\n\nParameters\n----------\nhex_across_flats : float\n    Forwarded to :class:`HexHubNut`. Default 12.0 mm.\nthickness : float\n    Forwarded to :class:`HexHubNut` as its axial thickness. Default 6.0 mm.\nbore_diameter : float\n    Forwarded to :class:`HexHubNut` as its nominal through-bore diameter.\n    Default 6.0 mm (design brief D8, Round 4 correction \u2014 was 4.0 mm).\nhex_chamfer : float\n    Forwarded to :class:`HexHubNut`. Default 0.5 mm.\nhousing_od : float\n    Forwarded to :class:`~vibe_cading.rc.hex_hub_bearing.bearing_hex_housing.BearingHexHousing`.\n    Default 12.0 mm.\nbearing_id : float\n    Forwarded to the housing. Default 5.0 mm (MR85-2RS).  Not forwarded\n    to the nut's own hex-side pocket, which (like the housing's own\n    pocket) only cuts the bearing's OD envelope.\nbearing_od : float\n    Forwarded to *both* the housing and the nut's hex-side bearing\n    pocket, so both ends of the fused body seat the identical bearing.\n    Default 8.0 mm (MR85-2RS).\nbearing_width : float\n    Forwarded to the housing as its own total height, and used here to\n    compute the flush-join translation. Also forwarded to the nut's\n    hex-side pocket, which is blind and uses this only to size the\n    pocket's depth (it does not affect the nut's own thickness).\n    Default 2.5 mm (MR85-2RS).\noverlap_eps : float\n    Fixed boolean-robustness overlap (mm) applied at the flush join\n    between the two components (design brief D2a). Default 0.02 mm --\n    not profile-derived, since this is not a printed-vs-printed mating\n    fit.\nprofile : ProfileSpec\n    Tolerance profile or profile name forwarded to both component\n    classes so the whole fused body reads one consistent tolerance\n    profile. ``None`` uses the globally-configured default.\nbearing_fit : Literal[\"press\", \"free\", \"slip\"]\n    Fit grade forwarded to both :class:`HexHubNut` and\n    :class:`BearingHexHousing` for their bearing pockets.  Defaults\n    to ``\"press\"`` so both bearings' outer races stay locked to the\n    rotating hub; pass ``\"free\"`` or ``\"slip\"`` for looser seating.",
+      "doc": "Fused hex-hub-nut + bearing-housing single-print body.\n\nParameters\n----------\nhex_across_flats : float\n    Forwarded to :class:`HexHubNut`. Default 12.0 mm.\nthickness : float\n    Forwarded to :class:`HexHubNut` as its axial thickness. Default 6.0 mm.\nbore_diameter : float\n    Forwarded to :class:`HexHubNut` as its nominal through-bore diameter.\n    Default 6.0 mm (design brief D8, Round 4 correction \u2014 was 4.0 mm).\nhex_chamfer : float\n    Forwarded to :class:`HexHubNut`. Default 0.5 mm.\nhousing_od : float\n    Forwarded to :class:`~vibe_cading.rc.hex_hub_bearing.bearing_hex_housing.BearingHexHousing`.\n    Default 12.0 mm.\nbearing_id : float\n    Forwarded to the housing. Default 5.0 mm (MR85-2RS).  Not forwarded\n    to the nut's own hex-side pocket, which (like the housing's own\n    pocket) only cuts the bearing's OD envelope.\nbearing_od : float\n    Forwarded to *both* the housing and the nut's hex-side bearing\n    pocket, so both ends of the fused body seat the identical bearing.\n    Default 8.0 mm (MR85-2RS).\nbearing_width : float\n    Forwarded to the housing as its own total height, and used here to\n    compute the flush-join translation. Also forwarded to the nut's\n    hex-side pocket, which is blind and uses this only to size the\n    pocket's depth (it does not affect the nut's own thickness).\n    Default 2.5 mm (MR85-2RS).\noverlap_eps : float\n    Fixed boolean-robustness overlap (mm) applied at the flush join\n    between the two components (design brief D2a). Default 0.02 mm --\n    not profile-derived, since this is not a printed-vs-printed mating\n    fit.\nprofile : ProfileSpec\n    Tolerance profile or profile name forwarded to both component\n    classes so the whole fused body reads one consistent tolerance\n    profile. ``None`` uses the globally-configured default.\nbearing_fit : Literal[\"press\", \"free\", \"slip\"]\n    Fit grade forwarded to both :class:`HexHubNut` and\n    :class:`BearingHexHousing` for their bearing pockets.  Defaults\n    to ``\"press\"`` so both bearings' outer races stay locked to the\n    rotating hub; pass ``\"free\"`` or ``\"slip\"`` for looser seating.\nrib_protrusion : float\n    Forwarded to :class:`HexHubNut`. Optional radial protrusion (mm) of\n    6 compliant flat ribs on the hex faces. Default ``0.0`` (disabled).\nrib_radius : float\n    Forwarded to :class:`HexHubNut`. Revolved lobe radius (mm) for the\n    compliant flat ribs when ``rib_protrusion > 0``. Default ``1.2`` mm.\nsupport_free : bool\n    Forwarded to :class:`HexHubNut`. When ``True``, adds 45-degree\n    external bottom and internal bearing-to-bore transitions so the\n    fused hub prints upright with zero supports (requires\n    ``housing_od >= 12.0`` mm so the 11.9 mm tapered nut base sits\n    inside the housing cylinder). Default ``False``.",
       "constructors": [
         {
           "kind": "init",
@@ -8620,6 +8647,33 @@
                 "free",
                 "slip"
               ],
+              "value_doc": null
+            },
+            {
+              "name": "rib_protrusion",
+              "type": "float",
+              "required": false,
+              "default": "0.0",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "rib_radius",
+              "type": "float",
+              "required": false,
+              "default": "1.2",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "support_free",
+              "type": "bool",
+              "required": false,
+              "default": "False",
+              "units": null,
+              "allowed_values": null,
               "value_doc": null
             }
           ]
