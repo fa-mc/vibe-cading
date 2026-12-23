@@ -181,6 +181,25 @@ def test_servo_mount_one_piece_buttress_holes_and_screws():
     # Above the 45 deg slope at Y=10.0, Z=13.5 must be open air.
     assert not probe_asm.contains((0.0, 10.0, 13.5))
 
+    # 1b. All 4 top-face corners (including rear-top corners at (±12.0, +6.4)) are rounded
+    #     with R = 4.0 mm concentric with the 4 corner LEGO pin holes (±8.0, +2.4 / -13.6).
+    for sx in (-1.0, 1.0):
+        # Outside R=4.0 arc around (±8.0, +2.4): d = sqrt(3.5^2 + 3.5^2) = 4.95 > 4.0 -> air.
+        assert not probe_asm.contains((sx * 11.5, 5.9, 20.0))
+        # Inside R=4.0 arc around (±8.0, +2.4): d = sqrt(2.6^2 + 2.6^2) = 3.68 in (3.1, 4.0) -> solid.
+        assert probe_asm.contains((sx * 10.6, 5.0, 20.0))
+        # Also matches front-top rounded corners around (±8.0, -13.6).
+        assert not probe_asm.contains((sx * 11.5, -17.1, 20.0))
+        assert probe_asm.contains((sx * 10.6, -16.2, 20.0))
+        # Mid-buttress swept corner arc at Z = 11.2 (center shifted +5.2 mm in Y -> (±8.0, +7.6)):
+        assert not probe_asm.contains((sx * 11.5, 11.1, 11.2))
+        assert probe_asm.contains((sx * 10.6, 10.2, 11.2))
+
+    # Corner-less loft (corner_r=0.0) also builds a valid single solid.
+    sharp = ServoMountOnePiece(corner_r=0.0, profile="fdm_standard")
+    assert sharp.solid.solid_count == 1 and is_valid_solid(sharp.solid)
+    assert SolidProbe(sharp.assembled_solid()).contains((11.5, 5.9, 20.0))
+
     # 2. Spring pocket ceiling at Z = 20.20 mm (1.00 mm = 5-layer roof up to Z = 21.20 mm).
     z_ceil = probe_asm.ray_intervals((4.45, cy, 0.0), (0.0, 0.0, 1.0), 15.0, 21.5)
     assert len(z_ceil) == 1
