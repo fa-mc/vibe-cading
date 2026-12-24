@@ -678,12 +678,13 @@ class ServoMountOnePiece:
     """One-piece, glue-free SG90 / Spektrum A370 LEGO Technic servo mount.
 
     Combines :class:`ServoMountBase` and :class:`ServoMountClamp` into a single
-    monolithic ``24.0 x 34.4 x 21.2 mm`` shell bridged by a 45 deg
-    self-supporting rear buttress from ``(Y = +6.4, Z = 16.4)`` down to
-    ``(Y = +16.8, Z = 6.0)`` (leaving a ``4.8 mm`` vertical rear wall below the
-    top face and a full ``6.0 mm`` solid rear tab mounting block).  Eliminates
-    dovetail joints, glue, and the cantilevered ``Z = 6.0`` rear corner step of
-    the legacy 2-piece mount.
+    monolithic ``24.0 x 34.4 x 21.2 mm`` shell whose upper ``24.0 x 24.0 mm``
+    LEGO block has all 4 vertical corners rounded (``R = 4.0 mm``, concentric
+    with all 4 top corner Technic pin holes) and transitions via a ruled
+    ``<= 45 deg`` self-supporting rear buttress from ``(Y = +6.4, Z = 16.4)``
+    down to the rounded ``6.0 mm`` rear tab block at ``(Y = +16.8, Z = 6.0)``.
+    Eliminates dovetail joints, glue, and the cantilevered ``Z = 6.0`` rear
+    corner step of the legacy 2-piece mount.
 
     Print orientation (``.solid``) & DfAM notes
     -------------------------------------------
@@ -834,7 +835,7 @@ class ServoMountOnePiece:
             raise ValueError(
                 f"rear_block_height must be > 0, got {self.rear_block_height}"
             )
-        if self.buttress_top_z > self.total_height:
+        if self.buttress_top_z > self.total_height + 1e-6:
             raise ValueError(
                 f"45 deg buttress top Z ({self.buttress_top_z}) exceeds total_height ({self.total_height})"
             )
@@ -920,7 +921,6 @@ class ServoMountOnePiece:
 
     def _build_assembled(self) -> Solid:
         part = self._outer_shell()
-        part = self._trim_rear_buttress(part)
         part = self._cut_shaft_hole(part)
         part = self._cut_servo_cavity(part)
         part = self._cut_pin_holes(part)
@@ -934,47 +934,68 @@ class ServoMountOnePiece:
         """Flip 180 deg around X and seat the flat top LEGO face on ``Z = 0``."""
         return assembled.rotate("X", 180.0).translate((0.0, 0.0, self.total_height))
 
+    @staticmethod
+    def _rounded_rect_face(
+        bd,
+        width_x: float,
+        y_min: float,
+        y_max: float,
+        corner_r: float,
+        z: float,
+    ):
+        """Return an XY rounded-rectangle face on ``Z = z`` with consistent wire topology."""
+        y_len = y_max - y_min
+        y_mid = 0.5 * (y_min + y_max)
+        plane = bd.Plane.XY.offset(z)
+        if corner_r > 0.0:
+            return plane * bd.Pos(0.0, y_mid) * bd.RectangleRounded(width_x, y_len, corner_r)
+        return plane * bd.Pos(0.0, y_mid) * bd.Rectangle(width_x, y_len)
+
     def _outer_shell(self) -> Solid:
-        """Monolithic 24.0 x 34.4 x 21.2 mm rounded box with R = 4.0 vertical fillets."""
-        return rounded_box_b123d(
-            self.outer_size,
-            self.outer_length_y,
-            self.total_height,
-            self.corner_r,
-            center=(0.0, self.shell_center_y, 0.0),
-        )
+        """Monolithic outer shell with all 4 top corners rounded (``R = corner_r``)
+        and a ruled ``<= 45 deg`` lofted rear buttress from ``(Y = base_rear_y, Z = buttress_top_z)``
+        down to the rounded ``24.0 x 34.4 mm`` rear tab block at ``Z = rear_block_height``.
 
-    def _trim_rear_buttress(self, part: Solid) -> Solid:
-        """Trim upper-rear prism above the 45 deg slope (Y=6.4, Z=16.4) -> (Y=16.8, Z=6.0).
-
-        Continuing the 45 deg slope slightly past ``rear_y_max`` into exterior
-        waste air avoids a coincident vertex at ``(rear_y_max, rear_block_height)``
-        while defining the exact same half-space inside ``Y <= rear_y_max``.
+        Because both loft sections are identically-parameterized rounded rectangles whose
+        rear edges translate purely in ``+Y`` by ``delta_y == delta_z``, the flat rear face
+        leans at exact ``45 deg`` and the swept rear corner arcs lean at
+        ``atan(sin(theta)) <= 45 deg`` everywhere — zero horizontal cantilevers and zero
+        supports when printed upside-down.
         """
         bd = require_build123d("ServoMountOnePiece")
-        y0 = self.base_rear_y
-        z0 = self.buttress_top_z
-        y_over = self.rear_y_max + 1.7
-        z_over = self.total_height + 1.0
-        # Continue exact 45 deg slope into exterior waste (Y > rear_y_max) so no
-        # coincident corner/sliver forms on the rear outer face at Z = rear_block_height.
-        z_slope_far = self.rear_block_height - (y_over - self.rear_y_max)
-        x_start = -(self._half + 1.0)
-        x_span = self.outer_size + 2.0
-
-        wire = bd.Wire.make_polygon(
-            [
-                (x_start, y0, z_over),
-                (x_start, y0, z0),
-                (x_start, y_over, z_slope_far),
-                (x_start, y_over, z_over),
-            ],
-            close=True,
-        )
-        prism = Solid.from_native(
-            bd.extrude(bd.Face(wire), amount=x_span, dir=(1.0, 0.0, 0.0))
-        )
-        return part.cut(prism)
+        sections = [
+            self._rounded_rect_face(
+                bd, self.outer_size, self.front_y_min, self.rear_y_max, self.corner_r, 0.0
+            ),
+            self._rounded_rect_face(
+                bd,
+                self.outer_size,
+                self.front_y_min,
+                self.rear_y_max,
+                self.corner_r,
+                self.rear_block_height,
+            ),
+            self._rounded_rect_face(
+                bd,
+                self.outer_size,
+                self.front_y_min,
+                self.base_rear_y,
+                self.corner_r,
+                self.buttress_top_z,
+            ),
+        ]
+        if self.total_height > self.buttress_top_z + 1e-6:
+            sections.append(
+                self._rounded_rect_face(
+                    bd,
+                    self.outer_size,
+                    self.front_y_min,
+                    self.base_rear_y,
+                    self.corner_r,
+                    self.total_height,
+                )
+            )
+        return Solid.from_native(bd.loft(sections, ruled=True))
 
     def _cut_shaft_hole(self, part: Solid) -> Solid:
         """Cut clearance void for the servo saver spring pocket and top shaft exit bore."""
