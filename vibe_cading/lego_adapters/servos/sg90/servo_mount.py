@@ -681,8 +681,8 @@ class ServoMountOnePiece:
     monolithic ``24.0 x 34.4 x 21.2 mm`` shell whose upper ``24.0 x 24.0 mm``
     LEGO block has all 4 vertical corners rounded (``R = 4.0 mm``, concentric
     with all 4 top corner Technic pin holes) and transitions via a ruled
-    ``<= 45 deg`` self-supporting rear buttress from ``(Y = +6.4, Z = 16.4)``
-    down to the rounded ``6.0 mm`` rear tab block at ``(Y = +16.8, Z = 6.0)``.
+    ``<= 45 deg`` self-supporting rear buttress from ``(Y = +6.4, Z = 17.4)``
+    down to the curved ``R = 9.5 mm`` rear tab block at ``(Y = +16.8, Z = 6.0)``.
     Eliminates dovetail joints, glue, and the cantilevered ``Z = 6.0`` rear
     corner step of the legacy 2-piece mount.
 
@@ -691,9 +691,10 @@ class ServoMountOnePiece:
     Flipped 180 deg around X and shifted to ``Z_print in [0.0, total_height]``:
     the flat top LEGO Technic face (``Z_asm = 21.2``) sits on the build plate
     (``Z_print = 0.0``), the open servo cavity and both countersunk tab screw
-    holes open UP (``Z_print = 21.2``), and the 45 deg rear buttress rises
-    upward and outward with zero planar overhangs (C1), zero cantilevered
-    ceilings (C2), and zero floating islands (C5).
+    holes open UP (``Z_print = 21.2``), and the ruled ``<= 45 deg`` rear
+    buttress rises upward and outward into the curved rear tail with zero
+    non-cylinder C1 overhangs, zero cantilevered C2 ceilings, and zero floating
+    islands (C5).
 
     Documented accepted DfAM deviations (inherited verbatim from standard LEGO
     Technic hole geometry on :class:`ServoMountBase` so pins seat flush without
@@ -720,7 +721,8 @@ class ServoMountOnePiece:
     * ``Z = 0.0`` is the servo mounting-tab underside plane
     * ``Z = 21.2`` is the flat top LEGO Technic face
     * Outer footprint ``X in [-12.0, +12.0]``, ``Y in [-17.6, +16.8]``
-      (``24.0 x 34.4 mm``, vertical corner fillets ``R = 4.0 mm``)
+      (``24.0 x 34.4 mm``, ``R = 4.0 mm`` front & upper-rear corners,
+      ``R = 9.5 mm`` curved rear tail on the ``6.0 mm`` tab block)
 
     Parameters
     ----------
@@ -733,7 +735,8 @@ class ServoMountOnePiece:
         Full height from servo tab underside (``Z = 0``) to flat top LEGO face
         (mm). Default 21.2.
     corner_r : float
-        Vertical outer corner fillet radius on all 4 corners (mm). Default 4.0.
+        Vertical outer corner fillet radius on the front corners and the upper
+        ``24.0 x 24.0 mm`` LEGO block (mm). Default 4.0.
     rear_block_height : float
         Solid Z thickness of the rear servo-tab mounting block at ``rear_y_max``
         (mm). Default 6.0.
@@ -757,12 +760,20 @@ class ServoMountOnePiece:
         :func:`~vibe_cading.print_settings.resolve_profile` and forwarded to
         all LEGO Technic pin and axle hole cutters. Defaults to ``None``
         (active profile).
+    rear_corner_r : float | None
+        Corner radius on the extended rear tab block at ``rear_y_max`` (mm).
+        Defaults to ``None``, which resolves to
+        ``max(corner_r, min(REAR_CORNER_R, outer_size / 2 - 0.5))`` when
+        ``corner_r > 0`` (``9.5 mm`` at default size) and ``0.0`` when
+        ``corner_r == 0``. Must satisfy ``corner_r <= rear_corner_r < outer_size / 2``.
     """
 
     OUTER_SIZE: float = ServoMountBase.OUTER_SIZE           # 24.0 mm
     REAR_Y_MAX: float = 16.8                                # matches ServoMountClamp +Y face
     TOTAL_HEIGHT: float = ServoMountBase.TOTAL_HEIGHT       # 21.2 mm
-    CORNER_R: float = ServoMountBase.CORNER_R               # 4.0 mm
+    CORNER_R: float = ServoMountBase.CORNER_R               # 4.0 mm (front + upper rear corners)
+    REAR_CORNER_R: float = 9.5                              # curved rear tail arch (zero side-CB grazing)
+    BUTTRESS_EXTRA_Z: float = 1.0                           # keeps curved-tail corner loft <= 45 deg
     REAR_BLOCK_HEIGHT: float = 6.0                          # matches ServoMountClamp thickness
     SERVO_CENTER_Y: float = ServoMountBase.SERVO_CENTER_Y   # -5.6 mm
 
@@ -804,12 +815,21 @@ class ServoMountOnePiece:
         top_plate_z: float = TOP_PLATE_Z,
         top_pin_positions: tuple[tuple[float, float], ...] = TOP_PIN_POSITIONS,
         profile: ProfileSpec = None,
+        rear_corner_r: float | None = None,
     ) -> None:
         self.profile: ToleranceProfile = resolve_profile(profile)
         self.outer_size = outer_size
         self.rear_y_max = rear_y_max
         self.total_height = total_height
         self.corner_r = corner_r
+        if rear_corner_r is None:
+            self.rear_corner_r = (
+                max(self.corner_r, min(self.REAR_CORNER_R, self.outer_size / 2.0 - 0.5))
+                if self.corner_r > 0.0
+                else 0.0
+            )
+        else:
+            self.rear_corner_r = rear_corner_r
         self.rear_block_height = rear_block_height
         self.servo_center_y = servo_center_y
         self.pin_hole_ys = pin_hole_ys
@@ -837,11 +857,24 @@ class ServoMountOnePiece:
             )
         if self.buttress_top_z > self.total_height + 1e-6:
             raise ValueError(
-                f"45 deg buttress top Z ({self.buttress_top_z}) exceeds total_height ({self.total_height})"
+                f"buttress top Z ({self.buttress_top_z}) exceeds total_height ({self.total_height})"
             )
         if self.corner_r < 0.0 or 2.0 * self.corner_r >= min(self.outer_size, self.outer_length_y):
             raise ValueError(
                 f"corner_r ({self.corner_r}) must lie in [0, min(width, length)/2)"
+            )
+        if self.rear_corner_r < 0.0 or 2.0 * self.rear_corner_r >= self.outer_size:
+            raise ValueError(
+                f"rear_corner_r ({self.rear_corner_r}) must lie in [0, outer_size/2)"
+            )
+        if (self.corner_r == 0.0) != (self.rear_corner_r == 0.0):
+            raise ValueError(
+                "corner_r and rear_corner_r must both be > 0 or both be 0 for uniform loft topology"
+            )
+        if self.rear_corner_r < self.corner_r:
+            raise ValueError(
+                f"rear_corner_r ({self.rear_corner_r}) must be >= corner_r ({self.corner_r}) "
+                "to keep the ruled rear buttress overhang <= 45 deg"
             )
         if self.front_screw_y - self.BOTTOM_SCREW_CS_R <= self.front_y_min:
             raise ValueError(
@@ -853,12 +886,15 @@ class ServoMountOnePiece:
                 f"rear screw countersink (y={self.rear_screw_y}, cs_r={self.BOTTOM_SCREW_CS_R}) "
                 f"breaks through rear_y_max ({self.rear_y_max})"
             )
-        rear_slope_z_at_bore = self.buttress_top_z - (
+        slope_ratio = (self.buttress_top_z - self.rear_block_height) / (
+            self.rear_y_max - self.base_rear_y
+        )
+        rear_slope_z_at_bore = self.buttress_top_z - slope_ratio * (
             (self.rear_screw_y + self.BOTTOM_SCREW_R) - self.base_rear_y
         )
         if rear_slope_z_at_bore <= self.REAR_SCREW_DEPTH:
             raise ValueError(
-                f"rear screw bore depth ({self.REAR_SCREW_DEPTH}) breaks through 45 deg rear "
+                f"rear screw bore depth ({self.REAR_SCREW_DEPTH}) breaks through rear "
                 f"buttress slope (Z={rear_slope_z_at_bore:.2f} at rear bore edge)"
             )
 
@@ -893,8 +929,9 @@ class ServoMountOnePiece:
 
     @property
     def buttress_top_z(self) -> float:
-        """Assembled Z where the 45 deg rear buttress meets the vertical wall at ``base_rear_y`` (16.4 mm)."""
-        return self.rear_block_height + (self.rear_y_max - self.base_rear_y)
+        """Assembled Z where the ruled rear buttress meets ``base_rear_y`` (17.4 mm default)."""
+        extra = self.BUTTRESS_EXTRA_Z if self.rear_corner_r > self.corner_r else 0.0
+        return self.rear_block_height + (self.rear_y_max - self.base_rear_y) + extra
 
     @property
     def front_screw_y(self) -> float:
@@ -940,32 +977,78 @@ class ServoMountOnePiece:
         width_x: float,
         y_min: float,
         y_max: float,
-        corner_r: float,
+        front_r: float,
+        rear_r: float,
         z: float,
     ):
-        """Return an XY rounded-rectangle face on ``Z = z`` with consistent wire topology."""
-        y_len = y_max - y_min
-        y_mid = 0.5 * (y_min + y_max)
-        plane = bd.Plane.XY.offset(z)
-        if corner_r > 0.0:
-            return plane * bd.Pos(0.0, y_mid) * bd.RectangleRounded(width_x, y_len, corner_r)
-        return plane * bd.Pos(0.0, y_mid) * bd.Rectangle(width_x, y_len)
+        """Return an XY rounded-rectangle face on ``Z = z`` with consistent 8-edge wire topology.
+
+        Supports distinct front (``y_min``) and rear (``y_max``) corner radii so the
+        ruled buttress loft smoothly morphs from the curved ``R = 9.5 mm`` rear tail
+        at ``Z = rear_block_height`` into the ``R = 4.0 mm`` upper LEGO block corners.
+        """
+        if front_r == 0.0 and rear_r == 0.0:
+            y_mid = 0.5 * (y_min + y_max)
+            return bd.Plane.XY.offset(z) * bd.Pos(0.0, y_mid) * bd.Rectangle(width_x, y_max - y_min)
+
+        hw = width_x / 2.0
+        rf = front_r
+        rr = rear_r
+        c45 = math.cos(math.pi / 4.0)
+        pts = [
+            (-hw + rf, y_min),
+            (hw - rf, y_min),
+            (hw, y_min + rf),
+            (hw, y_max - rr),
+            (hw - rr, y_max),
+            (-hw + rr, y_max),
+            (-hw, y_max - rr),
+            (-hw, y_min + rf),
+        ]
+        edges = [
+            bd.Edge.make_line((pts[0][0], pts[0][1], z), (pts[1][0], pts[1][1], z)),
+            bd.Edge.make_three_point_arc(
+                (pts[1][0], pts[1][1], z),
+                (hw - rf + rf * c45, y_min + rf - rf * c45, z),
+                (pts[2][0], pts[2][1], z),
+            ),
+            bd.Edge.make_line((pts[2][0], pts[2][1], z), (pts[3][0], pts[3][1], z)),
+            bd.Edge.make_three_point_arc(
+                (pts[3][0], pts[3][1], z),
+                (hw - rr + rr * c45, y_max - rr + rr * c45, z),
+                (pts[4][0], pts[4][1], z),
+            ),
+            bd.Edge.make_line((pts[4][0], pts[4][1], z), (pts[5][0], pts[5][1], z)),
+            bd.Edge.make_three_point_arc(
+                (pts[5][0], pts[5][1], z),
+                (-hw + rr - rr * c45, y_max - rr + rr * c45, z),
+                (pts[6][0], pts[6][1], z),
+            ),
+            bd.Edge.make_line((pts[6][0], pts[6][1], z), (pts[7][0], pts[7][1], z)),
+            bd.Edge.make_three_point_arc(
+                (pts[7][0], pts[7][1], z),
+                (-hw + rf - rf * c45, y_min + rf - rf * c45, z),
+                (pts[0][0], pts[0][1], z),
+            ),
+        ]
+        return bd.Face(bd.Wire(edges))
 
     def _outer_shell(self) -> Solid:
-        """Monolithic outer shell with all 4 top corners rounded (``R = corner_r``)
-        and a ruled ``<= 45 deg`` lofted rear buttress from ``(Y = base_rear_y, Z = buttress_top_z)``
-        down to the rounded ``24.0 x 34.4 mm`` rear tab block at ``Z = rear_block_height``.
-
-        Because both loft sections are identically-parameterized rounded rectangles whose
-        rear edges translate purely in ``+Y`` by ``delta_y == delta_z``, the flat rear face
-        leans at exact ``45 deg`` and the swept rear corner arcs lean at
-        ``atan(sin(theta)) <= 45 deg`` everywhere — zero horizontal cantilevers and zero
-        supports when printed upside-down.
+        """Monolithic outer shell with all 4 top corners rounded (``R = corner_r``),
+        a curved rear tail (``R = rear_corner_r``) on the ``6.0 mm`` tab block, and
+        a ruled ``<= 45 deg`` lofted buttress between ``Z = rear_block_height`` and
+        ``Z = buttress_top_z`` (zero overhangs, zero cantilevers, zero supports).
         """
         bd = require_build123d("ServoMountOnePiece")
         sections = [
             self._rounded_rect_face(
-                bd, self.outer_size, self.front_y_min, self.rear_y_max, self.corner_r, 0.0
+                bd,
+                self.outer_size,
+                self.front_y_min,
+                self.rear_y_max,
+                self.corner_r,
+                self.rear_corner_r,
+                0.0,
             ),
             self._rounded_rect_face(
                 bd,
@@ -973,6 +1056,7 @@ class ServoMountOnePiece:
                 self.front_y_min,
                 self.rear_y_max,
                 self.corner_r,
+                self.rear_corner_r,
                 self.rear_block_height,
             ),
             self._rounded_rect_face(
@@ -980,6 +1064,7 @@ class ServoMountOnePiece:
                 self.outer_size,
                 self.front_y_min,
                 self.base_rear_y,
+                self.corner_r,
                 self.corner_r,
                 self.buttress_top_z,
             ),
@@ -991,6 +1076,7 @@ class ServoMountOnePiece:
                     self.outer_size,
                     self.front_y_min,
                     self.base_rear_y,
+                    self.corner_r,
                     self.corner_r,
                     self.total_height,
                 )
