@@ -12,10 +12,18 @@ compression springs).
 
 Print orientation (``.solid``)
 ------------------------------
-Flat spring-seat face on the print bed (``Z_print = 0``), mating inner cone
-facing UP (``+Z``). Zero overhangs, zero bridges, zero floating islands, exact
-5 x 0.20 mm layers (``1.00 mm`` tall), and thick rim/floor margins avoiding any
-feather-edge sliver.
+Flat spring-seat face on the print bed (``Z_print = 0``), mating 44 deg inner
+cone facing UP (``+Z``). Zero overhangs (C1), zero bridges (C2), zero floating
+islands (C5), exact 7 x 0.20 mm layers (``1.40 mm`` tall), and a ``0.80 mm``
+(4-layer) full-thickness cylindrical base ring supporting the spring coils.
+The upper ``0.60 mm`` (3-layer) 44 deg mating bevel tapers the outer rim flat
+to ``0.47 mm`` (``> 1e``, one clean perimeter backed directly by the solid
+``1.05 mm`` base ring below it) — tripling the conical bearing surface right
+out to the spring centerline (``R = 4.48 mm`` vs ``4.50 mm``) to prevent PETG
+cupping under load. Accepted DfAM deviation: ``run_dfam_check`` flags C3
+wall-thickness hits strictly on this upper bevel taper (``Z_print > 0.80 mm``)
+where the rim transitions from ``1.05 mm`` down to ``0.47 mm`` (``< 0.90 mm``
+general threshold, ``>= 0.45 mm`` M1 single-perimeter floor).
 
 Preview via::
 
@@ -37,18 +45,19 @@ class SpringSeatWasher:
     Print-frame cross-section (``Z_print = 0`` = flat spring seat on bed):
 
     - Outer cylinder: ``R = 4.95 mm`` (clears ``ServoMountBase`` ``R = 5.15 mm``
-      pocket by 0.20 mm even in PETG), height ``1.00 mm`` (5 x 0.20 mm layers).
+      pocket by 0.20 mm even in PETG), height ``1.40 mm`` (7 x 0.20 mm layers).
     - Inner bore: ``R = 3.90 mm`` (clears ``ShaftBody`` ``R = 3.60 mm`` barrel
       by 0.30 mm and supports 100% of ``OD 10 / ID 8.0-8.2 mm`` spring coils),
       cylindrical height ``0.80 mm`` (4 x 0.20 mm layers -> satisfies DfAM floor
-      ``>= 4h`` everywhere).
-    - Mating inner cone: ``Z_print = 0.80 -> 1.00 mm``, widening from ``R = 3.90``
-      to ``R = 4.085 mm`` (~43 deg, self-centering on ``ShaftBody``'s 44 deg
-      flare while leaving a sturdy flat rim with zero feather-edge sliver).
+      ``>= 4h`` and ``1.05 mm >= 2e`` wall everywhere in the load-bearing base).
+    - Mating inner cone: ``Z_print = 0.80 -> 1.40 mm`` (3 x 0.20 mm layers),
+      widening from ``R = 3.90`` to ``R = 4.48 mm`` (``44.0 deg``, matching
+      ``ShaftBody``'s ``44.0 deg`` flare right out to the ``R = 4.50 mm`` spring
+      centerline while keeping a crisp ``0.47 mm > 1e`` outer rim flat).
 
     Assembled world datum inside :class:`ServoMountBase`:
-    call :meth:`assembled_solid` and translate to world ``Z = 13.40 mm``
-    (bottom rim at ``13.40 mm``, dead-flat spring seat at ``Z = 14.40 mm``).
+    call :meth:`assembled_solid` and translate to world ``Z = 13.00 mm``
+    (bottom rim at ``13.00 mm``, dead-flat spring seat at ``Z = 14.40 mm``).
 
     Parameters
     ----------
@@ -57,11 +66,11 @@ class SpringSeatWasher:
     inner_bore_r
         Minimum inner bore radius at the flat spring-seat face (mm). Default 3.90.
     cone_outer_r
-        Outer radius of the mating inner cone at the rim face (mm). Default 4.085.
+        Outer radius of the mating inner cone at the rim face (mm). Default 4.48.
     height
-        Total axial height of the washer (mm). Default 1.00 (5 x 0.20 mm layers).
+        Total axial height of the washer (mm). Default 1.40 (7 x 0.20 mm layers).
     cone_height
-        Axial height of the mating inner cone (mm). Default 0.20 (leaving 0.80 mm
+        Axial height of the mating inner cone (mm). Default 0.60 (leaving 0.80 mm
         cylindrical bore floor).
     shaft_r
         Nominal outer radius of the mating :class:`ShaftBody` barrel (mm).
@@ -73,11 +82,11 @@ class SpringSeatWasher:
 
     OUTER_R: float        = CAM_R_OUTER   # 4.95 mm
     INNER_BORE_R: float   = 3.9           # supports spring ID 8.0-8.2 mm; 0.80 mm floor over 44 deg flare
-    CONE_OUTER_R: float   = 4.085         # ~43 deg mating cone; avoids feather-edge rim
-    HEIGHT: float         = 1.0           # 5 x 0.20 mm FDM layers
-    CONE_HEIGHT: float    = 0.2           # Z_print 0.80 -> 1.00 mm (assembled Z 13.60 -> 13.40 mm)
+    CONE_OUTER_R: float   = 4.48          # 44.0 deg mating cone to spring centerline (0.47 mm rim flat > 1e)
+    HEIGHT: float         = 1.4           # 7 x 0.20 mm FDM layers
+    CONE_HEIGHT: float    = 0.6           # Z_print 0.80 -> 1.40 mm (assembled Z 13.60 -> 13.00 mm)
     SHAFT_R: float        = 3.6           # mating ShaftBody barrel radius
-    SEATED_Z_BOTTOM: float = 13.4         # assembled world Z of washer bottom rim at rest
+    SEATED_Z_BOTTOM: float = 13.0         # assembled world Z of washer bottom rim at rest
     SEATED_Z_TOP: float    = 14.4         # assembled world Z of dead-flat spring seat at rest
 
     def __init__(
