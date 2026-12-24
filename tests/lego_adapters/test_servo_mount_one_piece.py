@@ -360,7 +360,7 @@ def test_servo_mount_one_piece_kinematic_sweep_and_positive_controls(profile: st
     shaft_world = rigid_shaft.solid.translate((0.0, cy, SERVO_COLLAR_TOP_Z))
 
     z_body_rest = SERVO_COLLAR_TOP_Z + crown.disc_height  # 10.30 mm
-    z_washer_bot_rest = SpringSeatWasher.SEATED_Z_BOTTOM  # 13.40 mm
+    z_washer_bot_rest = SpringSeatWasher.SEATED_Z_BOTTOM  # 13.00 mm
     body_asm = body.assembled_solid()
     washer_asm = washer.assembled_solid()
 

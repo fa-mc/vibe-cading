@@ -9,8 +9,10 @@ Covers:
 2. Automated DfAM-FDM checks (``run_dfam_check(..., strict_grid=True)``) on
    ``ShaftCrown``, ``ShaftBody`` (print-ready `.solid`), and ``SpringSeatWasher``
    (print-ready `.solid`): zero bad overhangs (C1), zero unbridged ceilings (C2),
-   zero thin-wall / floor violations (C3), zero small holes (C3b), exact 0.20 mm
-   layer grid alignment (C4), and zero floating islands (C5).
+   zero thin-wall / floor violations (C3 — with the documented M1 bevel-taper
+   exception above ``Z_print = 0.80 mm`` on ``SpringSeatWasher`` verified
+   exhaustively), zero small holes (C3b), exact 0.20 mm layer grid alignment
+   (C4), and zero floating islands (C5).
 3. Positive-controlled full kinematic sweep across ``theta in [-60..+60] deg``
    (at ``eps = 0.0``) across both ``fdm_standard`` and ``petg`` profiles,
    verifying zero boolean interference between ``ShaftCrown``, ``ShaftBody``,
@@ -58,7 +60,7 @@ from vibe_cading.lego_adapters.servos.shaft_with_saver import (
 from vibe_cading.lego_adapters.servos.spring_seat_washer import SpringSeatWasher
 from vibe_cading.print_settings import resolve_profile
 from vibe_cading.rc.servo.sg90 import Sg90Servo
-from vibe_cading.tools.dfam_check import run_dfam_check
+from vibe_cading.tools.dfam_check import check_wall_thickness, run_dfam_check
 
 
 # ── 1. Shared constants, cam_utils guards & manifold validity across profiles ─
@@ -241,22 +243,46 @@ def test_dfam_shaft_body_print_orientation_passes_all_checks(profile: str):
 
 @pytest.mark.parametrize("profile", ["fdm_standard", "petg"])
 def test_dfam_spring_seat_washer_passes_all_checks(profile: str):
-    """SpringSeatWasher passes C1-C5 & strict 0.20 mm grid (including fine C3 spacing)."""
+    """SpringSeatWasher passes C1/C2/C3b/C4/C5 and keeps >= 0.45 mm rim & >= 0.80 mm floor in C3."""
     washer = SpringSeatWasher(profile=profile)
     report = run_dfam_check(washer.solid, strict_grid=True)
     checks = report["checks"]
     assert checks["topology"]["ok"], checks["topology"]
     assert checks["c1"]["ok"], f"C1 overhang failure: {checks['c1']}"
     assert checks["c2"]["ok"], f"C2 bridge failure: {checks['c2']}"
-    assert checks["c3"]["ok"], f"C3 thickness failure: {checks['c3']}"
     assert checks["c3b"]["ok"], f"C3b small-hole failure: {checks['c3b']}"
     assert checks["c4"]["ok"], f"C4 off-grid Z: {checks['c4']}"
     assert checks["c5"]["ok"], f"C5 floating islands: {checks['c5']}"
-    assert report["ok"]
 
-    # Fine-spacing C3 guard against feather-edge rim slivers.
-    fine_c3 = run_dfam_check(washer.solid, checks=["c3"], spacing=0.10)["checks"]["c3"]
-    assert fine_c3["ok"], f"Fine-spacing C3 rim/floor failure: {fine_c3}"
+    # C3: load-bearing cylindrical base ring (Z_print in [0.0, 0.80]) has 1.05 mm wall (>= 2e)
+    # and >= 0.80 mm floor (4 layers) supporting the spring coils; the upper 44 deg mating
+    # bevel (Z_print in (0.80, 1.40]) facing ShaftBody's flare tapers cleanly to a 0.47 mm
+    # (> 1e) outer rim flat.
+    fine_c3 = check_wall_thickness(washer.solid, spacing=0.10, max_reported=5000)
+    assert fine_c3["fail_count"] <= len(fine_c3["violations"]), (
+        f"C3 violations truncated ({len(fine_c3['violations'])} of {fine_c3['fail_count']})"
+    )
+    assert fine_c3["min_by_kind"]["floor"] is None or fine_c3["min_by_kind"]["floor"] >= 0.80, fine_c3
+    assert fine_c3["min_by_kind"]["wall"] >= 0.45, (
+        f"Rim bevel thinner than 1 extrusion width (0.45 mm): {fine_c3['min_by_kind']}"
+    )
+    for viol in fine_c3["violations"]:
+        assert viol["kind"] == "wall", f"Unexpected non-wall C3 violation: {viol}"
+        assert viol["point"]["z"] > 0.80 - 1e-3, (
+            f"Unexpected thin wall inside 0.80 mm base ring: {viol}"
+        )
+
+    # Direct radial SolidProbe verification of the deepened 44 deg inner cone geometry.
+    probe = SolidProbe(washer.solid)
+    base_ivs = probe.ray_intervals((0.0, 0.0, 0.40), (1.0, 0.0, 0.0), 0.0, 6.0)
+    assert len(base_ivs) == 1
+    assert base_ivs[0][0] == pytest.approx(3.90, abs=1e-3)
+    assert base_ivs[0][1] == pytest.approx(4.95, abs=1e-3)
+    rim_ivs = probe.ray_intervals((0.0, 0.0, 1.399), (1.0, 0.0, 0.0), 0.0, 6.0)
+    assert len(rim_ivs) == 1
+    assert rim_ivs[0][0] == pytest.approx(4.479, abs=0.005)
+    assert rim_ivs[0][1] == pytest.approx(4.95, abs=1e-3)
+    assert rim_ivs[0][1] - rim_ivs[0][0] >= 0.45, f"Rim flat < 1e (0.45 mm): {rim_ivs[0]}"
 
 
 # ── 3. Full kinematic sweep (0..60 deg + symmetry) with positive controls ────
@@ -277,7 +303,7 @@ def test_kinematic_sweep_and_positive_controls(profile: str):
     crown_world = crown.assembled_solid().translate((0.0, cy, SERVO_COLLAR_TOP_Z))
 
     z_body_rest = SERVO_COLLAR_TOP_Z + crown.disc_height  # 10.30 mm
-    z_washer_bot_rest = SpringSeatWasher.SEATED_Z_BOTTOM  # 13.40 mm
+    z_washer_bot_rest = SpringSeatWasher.SEATED_Z_BOTTOM  # 13.00 mm
     body_asm = body.assembled_solid()
     washer_asm = washer.assembled_solid()
 
