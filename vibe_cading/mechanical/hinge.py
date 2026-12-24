@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from vibe_cading._b123d_utils import require_build123d
-from vibe_cading.geometry import Solid
+from vibe_cading.geometry import Assembly, Solid
 from vibe_cading.print_settings import ProfileSpec, ToleranceProfile, resolve_profile
 from vibe_cading.protocols import AssemblyPiece
 
@@ -359,6 +359,29 @@ class PrintInPlaceHinge:
 
         return leaf
 
+    def to_assembly(self) -> Assembly:
+        """Return a backend-neutral :class:`Assembly` of Leaf A (+X) and Leaf B (-X)."""
+        asm = Assembly(name="PrintInPlaceHinge")
+        asm.add(
+            self.leaf_a,
+            name="LeafA",
+            color="steelblue",
+            explosion_vector=(1.0, 0.0, 0.0),
+            material_role="structural",
+        )
+        asm.add(
+            self.leaf_b,
+            name="LeafB",
+            color="lightsteelblue",
+            explosion_vector=(-1.0, 0.0, 0.0),
+            material_role="structural",
+        )
+        return asm
+
+    def assembly_pieces(self) -> list[AssemblyPiece]:
+        """Return ``(solid, name, color)`` tuples for both print-in-place hinge leaves."""
+        return self.to_assembly().assembly_pieces()
+
     @property
     def solid(self) -> Solid:
         """Returns the fully assembled static geometry of the hinge.
@@ -367,7 +390,7 @@ class PrintInPlaceHinge:
         via :meth:`Solid.compound`, preserving the two independent
         print-in-place bodies without boolean unioning them.
         """
-        return Solid.compound((self.leaf_a, self.leaf_b))
+        return self.to_assembly().solid
 
     @classmethod
     def demo(cls, **kwargs) -> list[AssemblyPiece]:

@@ -4,9 +4,9 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
-from vibe_cading.geometry import Solid
+from vibe_cading.geometry import Assembly, Solid
 from vibe_cading.mechanical.gears.bore import Bore
 from vibe_cading.print_settings import ProfileSpec
 from vibe_cading.protocols import AssemblyPiece
@@ -25,6 +25,7 @@ class TimingBeltDrive:
     pulley_b: TimingPulley
     printable_belt: TimingBelt
     _installed_belt_solid: Solid | None = None
+    _solid: Solid | None = field(default=None, init=False, repr=False, compare=False)
 
     @property
     def installed_belt_solid(self) -> Solid:
@@ -32,6 +33,17 @@ class TimingBeltDrive:
         if self._installed_belt_solid is None:
             self._installed_belt_solid = TimingBelt.build_installed_solid(self.layout)
         return self._installed_belt_solid
+
+    @property
+    def solid(self) -> Solid:
+        """Assembled preview compound including phase-aligned pulleys and deformed installed belt.
+
+        For printing, export ``self.pulley_a``, ``self.pulley_b``, and
+        ``self.printable_belt`` individually rather than this assembled compound.
+        """
+        if self._solid is None:
+            self._solid = self.to_assembly().solid
+        return self._solid
 
     @classmethod
     def create(
@@ -184,35 +196,72 @@ class TimingBeltDrive:
             solid = solid.rotate("Z", 180.0 / self.layout.teeth_b)
         return solid.translate((self.layout.center_distance_mm, 0.0, 0.0))
 
-    def assembly_pieces(self) -> list[AssemblyPiece]:
-        """Return viewer/inspection pieces with phase-aligned pulleys and installed belt."""
-        pieces: list[AssemblyPiece] = []
+    def to_assembly(self) -> Assembly:
+        """Return a backend-neutral :class:`Assembly` with phase-aligned pulleys and installed belt."""
+        asm = Assembly(name=type(self).__name__)
         if getattr(self.pulley_a, "one_piece", False):
-            pieces.append(
-                (self.positioned_pulley_a(), f"PulleyA_{self.layout.teeth_a}T_OnePiece", "steelblue")
+            asm.add(
+                self.positioned_pulley_a(),
+                name=f"PulleyA_{self.layout.teeth_a}T_OnePiece",
+                color="steelblue",
+                explosion_vector=(-1.0, 0.0, 0.0),
+                material_role="structural",
             )
         else:
             a_bot, a_top = self.positioned_pulley_a_halves()
-            pieces.append((a_bot, f"PulleyA_{self.layout.teeth_a}T_BottomHalf", "steelblue"))
-            pieces.append((a_top, f"PulleyA_{self.layout.teeth_a}T_TopHalf", "cornflowerblue"))
+            asm.add(
+                a_bot,
+                name=f"PulleyA_{self.layout.teeth_a}T_BottomHalf",
+                color="steelblue",
+                explosion_vector=(0.0, 0.0, -1.0),
+                material_role="structural",
+            )
+            asm.add(
+                a_top,
+                name=f"PulleyA_{self.layout.teeth_a}T_TopHalf",
+                color="cornflowerblue",
+                explosion_vector=(0.0, 0.0, 1.0),
+                material_role="structural",
+            )
 
         if getattr(self.pulley_b, "one_piece", False):
-            pieces.append(
-                (self.positioned_pulley_b(), f"PulleyB_{self.layout.teeth_b}T_OnePiece", "darkorange")
+            asm.add(
+                self.positioned_pulley_b(),
+                name=f"PulleyB_{self.layout.teeth_b}T_OnePiece",
+                color="darkorange",
+                explosion_vector=(1.0, 0.0, 0.0),
+                material_role="structural",
             )
         else:
             b_bot, b_top = self.positioned_pulley_b_halves()
-            pieces.append((b_bot, f"PulleyB_{self.layout.teeth_b}T_BottomHalf", "darkorange"))
-            pieces.append((b_top, f"PulleyB_{self.layout.teeth_b}T_TopHalf", "goldenrod"))
-
-        pieces.append(
-            (
-                self.installed_belt_solid,
-                f"Belt_{self.layout.belt_teeth}T_Installed",
-                "dimgray",
+            asm.add(
+                b_bot,
+                name=f"PulleyB_{self.layout.teeth_b}T_BottomHalf",
+                color="darkorange",
+                explosion_vector=(0.0, 0.0, -1.0),
+                material_role="structural",
             )
+            asm.add(
+                b_top,
+                name=f"PulleyB_{self.layout.teeth_b}T_TopHalf",
+                color="goldenrod",
+                explosion_vector=(0.0, 0.0, 1.0),
+                material_role="structural",
+            )
+
+        asm.add(
+            self.installed_belt_solid,
+            name=f"Belt_{self.layout.belt_teeth}T_Installed",
+            color="dimgray",
+            explosion_vector=(0.0, 0.0, 0.0),
+            material_role="flexible",
+            material_hint="TPU",
         )
-        return pieces
+        return asm
+
+    def assembly_pieces(self) -> list[AssemblyPiece]:
+        """Return viewer/inspection pieces with phase-aligned pulleys and installed belt."""
+        return self.to_assembly().assembly_pieces()
 
     @classmethod
     def demo(cls, **kwargs) -> list[AssemblyPiece]:

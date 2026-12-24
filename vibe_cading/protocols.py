@@ -21,6 +21,15 @@ AssemblyPiece = tuple["Solid", str, ColorSpec]
 
 
 @runtime_checkable
+class AssemblyProtocol(Protocol):
+    """Structural-typing contract for multi-part assemblies returning named, colored pieces."""
+
+    def assembly_pieces(self) -> list[AssemblyPiece]:
+        """Return ordered ``(solid, name, color)`` tuples for every piece in the assembly."""
+        ...
+
+
+@runtime_checkable
 class PartProtocol(Protocol):
     """Structural-typing contract for any positive-geometry generator."""
 
@@ -97,6 +106,7 @@ FastenerDrive = FastenerDriveProtocol
 
 __all__ = [
     "AssemblyPiece",
+    "AssemblyProtocol",
     "ColorSpec",
     "CutterProtocol",
     "FastenerDrive",

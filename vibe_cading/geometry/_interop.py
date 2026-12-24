@@ -11,7 +11,9 @@ loaded backend object never pulls another backend into memory.
 
 from __future__ import annotations
 
+import math
 import sys
+from collections.abc import Sequence
 from typing import Any
 
 
@@ -115,6 +117,72 @@ def extract_ocp_shape(obj: Any) -> Any:
     raise TypeError(f"Cannot convert {type(obj).__qualname__} to Solid")
 
 
+def extract_ocp_trsf(loc: Any) -> Any:
+    """Extract an ``OCP.gp.gp_Trsf`` from a translation vector or native location.
+
+    Accepts a 3-element ``(dx, dy, dz)`` numeric sequence, an ``OCP.gp.gp_Trsf``,
+    an ``OCP.TopLoc.TopLoc_Location``, or an already-loaded ``cadquery.Location``
+    / ``build123d.Location`` (including ``Pos``/``Rot``) without importing any
+    CAD backend.
+    """
+    from OCP.gp import gp_Trsf, gp_Vec
+    from OCP.TopLoc import TopLoc_Location
+
+    # 1. Raw OCP gp_Trsf.
+    if isinstance(loc, gp_Trsf):
+        return loc
+
+    # 2. Raw OCP TopLoc_Location.
+    if isinstance(loc, TopLoc_Location):
+        return loc.Transformation()
+
+    # 3. 3-element translation sequence (dx, dy, dz).
+    if isinstance(loc, Sequence) and not isinstance(loc, (str, bytes, bytearray)):
+        if len(loc) != 3:
+            raise ValueError(
+                f"Translation loc must be a 3-element sequence (dx, dy, dz), got length {len(loc)}"
+            )
+        if any(isinstance(c, bool) or not isinstance(c, (int, float)) for c in loc):
+            raise TypeError(f"Translation loc elements must be finite numbers, got {loc!r}")
+        dx, dy, dz = float(loc[0]), float(loc[1]), float(loc[2])
+        if not (math.isfinite(dx) and math.isfinite(dy) and math.isfinite(dz)):
+            raise ValueError(f"Translation loc contains non-finite value(s): {loc!r}")
+        trsf = gp_Trsf()
+        trsf.SetTranslation(gp_Vec(dx, dy, dz))
+        return trsf
+
+    # 4. Already-loaded cadquery.Location.
+    cq = sys.modules.get("cadquery")
+    if cq is not None and isinstance(loc, cq.Location):
+        wrapped = getattr(loc, "wrapped", None)
+        if isinstance(wrapped, TopLoc_Location):
+            return wrapped.Transformation()
+        if isinstance(wrapped, gp_Trsf):
+            return wrapped
+
+    # 5. Already-loaded build123d.Location (covers Pos / Rot subclasses too).
+    bd = sys.modules.get("build123d")
+    if bd is not None and isinstance(loc, bd.Location):
+        wrapped = getattr(loc, "wrapped", None)
+        if isinstance(wrapped, TopLoc_Location):
+            return wrapped.Transformation()
+        if isinstance(wrapped, gp_Trsf):
+            return wrapped
+
+    # 6. Duck-typed .wrapped attribute holding TopLoc_Location or gp_Trsf.
+    if hasattr(loc, "wrapped"):
+        wrapped = loc.wrapped
+        if isinstance(wrapped, TopLoc_Location):
+            return wrapped.Transformation()
+        if isinstance(wrapped, gp_Trsf):
+            return wrapped
+
+    raise TypeError(
+        f"Unsupported location type {type(loc).__qualname__}; expected None, "
+        "(dx, dy, dz), build123d.Location, cadquery.Location, TopLoc_Location, or gp_Trsf"
+    )
+
+
 def to_cadquery(shape: Any) -> Any:
     """Zero-copy wrap an OCP ``TopoDS_Shape`` into ``cadquery.Workplane``."""
     try:
@@ -135,3 +203,44 @@ def to_build123d(shape: Any) -> Any:
             "build123d is required for Solid.to_build123d(); install build123d."
         ) from exc
     return bd.Shape.cast(shape)
+
+
+def to_cadquery_assembly(assembly: Any) -> Any:
+    """Convert a :class:`~vibe_cading.geometry.Assembly` into ``cadquery.Assembly``."""
+    try:
+        import cadquery as cq
+    except ImportError as exc:
+        raise ImportError(
+            "cadquery is required for Assembly.to_cadquery(); install cadquery."
+        ) from exc
+    from vibe_cading.geometry._color import resolve_color
+
+    cq_asm = cq.Assembly(name=assembly.name)
+    for part in assembly.parts:
+        r, g, b = resolve_color(part.color)
+        cq_asm.add(
+            cq.Shape.cast(part.solid.to_ocp()),
+            name=part.name,
+            color=cq.Color(r, g, b, 1.0),
+        )
+    return cq_asm
+
+
+def to_build123d_assembly(assembly: Any) -> Any:
+    """Convert a :class:`~vibe_cading.geometry.Assembly` into a labeled ``build123d.Compound``."""
+    try:
+        import build123d as bd
+    except ImportError as exc:
+        raise ImportError(
+            "build123d is required for Assembly.to_build123d(); install build123d."
+        ) from exc
+    from vibe_cading.geometry._color import resolve_color
+
+    children = []
+    for part in assembly.parts:
+        r, g, b = resolve_color(part.color)
+        child = bd.Shape.cast(part.solid.to_ocp())
+        child.label = part.name
+        child.color = bd.Color(r, g, b, 1.0)
+        children.append(child)
+    return bd.Compound(label=assembly.name, children=children)

@@ -67,6 +67,7 @@ _SCAN_DIRS: tuple[str, ...] = (
 )
 
 _STRICT_ZERO_OCP_FILES: tuple[str, ...] = (
+    "vibe_cading/geometry/_color.py",
     "vibe_cading/geometry/glb.py",
     "vibe_cading/geometry/threemf.py",
     "vibe_cading/print_settings.py",
@@ -80,7 +81,9 @@ _STRICT_ZERO_OCP_DIRS: tuple[str, ...] = (
 )
 
 _ALLOW_LOCAL_BY_RELPATH: dict[str, frozenset[str]] = {
-    "vibe_cading/geometry/_interop.py": frozenset({"to_cadquery", "to_build123d"}),
+    "vibe_cading/geometry/_interop.py": frozenset(
+        {"to_cadquery", "to_build123d", "to_cadquery_assembly", "to_build123d_assembly"}
+    ),
 }
 
 LAYER_B_MODULES: tuple[str, ...] = (
@@ -92,6 +95,8 @@ LAYER_B_MODULES: tuple[str, ...] = (
     "vibe_cading.design.intent",
     "vibe_cading.design.protocol",
     "vibe_cading.geometry",
+    "vibe_cading.geometry._color",
+    "vibe_cading.geometry.assembly",
     "vibe_cading.geometry.glb",
     "vibe_cading.geometry.threemf",
     "vibe_cading.protocols",

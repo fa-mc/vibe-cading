@@ -16,7 +16,7 @@ from __future__ import annotations
 import json
 import math
 import struct
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from vibe_cading.geometry.bbox import BBox
@@ -169,6 +169,7 @@ def pack_glb_bytes(
     ],
     *,
     generator: str = "vibe-cading glb",
+    part_extras: Sequence[Mapping[str, Any] | None] | None = None,
 ) -> tuple[bytes, dict[str, Any]]:
     """Pack pre-tessellated CAD Z-up mesh parts into a binary glTF 2.0 payload.
 
@@ -178,11 +179,20 @@ def pack_glb_bytes(
     ``(xmin, ymin, zmin, xmax, ymax, zmax)``, or ``None`` (computed from kept
     vertices).
 
+    Optional *part_extras* aligns 1-to-1 with *parts*; any non-empty mapping
+    is attached to ``nodes[idx]["extras"]`` in the glTF JSON document and to
+    ``metadata["parts"][idx]["extras"]`` (omitted when ``None`` or empty so
+    existing GLB payloads remain byte-identical).
+
     Returns ``(glb_bytes, metadata)`` where *metadata* carries CAD Z-up bounds,
     total kept triangle count, and per-part names/colors.
     """
     if not parts:
         raise ValueError("pack_glb_bytes requires at least one part")
+    if part_extras is not None and len(part_extras) != len(parts):
+        raise ValueError(
+            f"part_extras length ({len(part_extras)}) must match parts length ({len(parts)})"
+        )
 
     bin_chunks: list[bytes] = []
     bin_offset = 0
@@ -304,19 +314,30 @@ def pack_glb_bytes(
                 ],
             }
         )
-        nodes.append({"name": str(name), "mesh": mesh_idx})
-        parts_meta.append(
-            {
-                "index": idx,
-                "name": str(name),
-                "hex": (
-                    f"#{int(round(r * 255)):02x}"
-                    f"{int(round(g * 255)):02x}"
-                    f"{int(round(b * 255)):02x}"
-                ),
-                "triangles": tri_count,
-            }
-        )
+        node_entry: dict[str, Any] = {"name": str(name), "mesh": mesh_idx}
+        part_meta_entry: dict[str, Any] = {
+            "index": idx,
+            "name": str(name),
+            "hex": (
+                f"#{int(round(r * 255)):02x}"
+                f"{int(round(g * 255)):02x}"
+                f"{int(round(b * 255)):02x}"
+            ),
+            "triangles": tri_count,
+        }
+        if part_extras is not None and part_extras[idx] is not None:
+            raw_extra = part_extras[idx]
+            if not isinstance(raw_extra, Mapping):
+                raise TypeError(
+                    f"part_extras[{idx}] must be a mapping or None, "
+                    f"got {type(raw_extra).__name__}"
+                )
+            extra_dict = dict(raw_extra)
+            if extra_dict:
+                node_entry["extras"] = extra_dict
+                part_meta_entry["extras"] = extra_dict
+        nodes.append(node_entry)
+        parts_meta.append(part_meta_entry)
 
     bin_blob = _pad4(b"".join(bin_chunks), b"\x00")
     gltf_doc: dict[str, Any] = {
