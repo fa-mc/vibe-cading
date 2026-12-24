@@ -77,9 +77,10 @@ def assemble(
     and both ``ShaftBody`` and ``SpringSeatWasher`` lift axially by
     :func:`cam_v_lift_for_angle`.
 
-    Pass ``include_mount=True`` with ``mount_style="base"`` (default, legacy
-    2-piece :class:`ServoMountBase`) or ``mount_style="one_piece"`` (monolithic
-    glue-free :class:`ServoMountOnePiece` with 45 deg rear buttress).
+    Pass ``include_mount=True`` with ``mount_style="base"`` (default, 2-piece
+    support-free, glue-free :class:`ServoMountBase`) or
+    ``mount_style="one_piece"`` (monolithic glue-free
+    :class:`ServoMountOnePiece` with 45 deg rear buttress).
     """
     if mount_style not in ("base", "one_piece"):
         raise ValueError(
@@ -127,7 +128,7 @@ def assemble(
             mount_1p = ServoMountOnePiece(profile=profile)
             pieces.append((mount_1p.assembled_solid(), "ServoMountOnePiece", "steelblue"))
         else:
-            mount = ServoMountBase()
+            mount = ServoMountBase(profile=profile)
             pieces.append((mount.solid, "ServoMountBase", "steelblue"))
     if include_servo:
         servo_ref = Sg90Servo()
