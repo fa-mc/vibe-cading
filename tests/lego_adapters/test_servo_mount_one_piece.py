@@ -7,13 +7,14 @@ Covers:
    (``.solid``) and assembled-frame (``.assembled_solid()``) bounding boxes,
    parameter validation guards (including screw/slope containment), and
    ``profile`` propagation across ``fdm_standard``, ``petg``, and ``resin_precise``.
-2. Exact geometry verification: 45 deg rear buttress profile (``Z = 22.8 - Y``
-   from ``Y = 6.4, Z = 16.4`` down to ``Y = 16.8, Z = 6.0``), ``1.00 mm`` spring
-   ceiling (``Z = 20.20 -> 21.20 mm``) + ``R = 3.75 mm`` top exit bore, all 4
-   top Technic pin holes + 4 top axle holes (``Z = 13.2 -> 21.2 mm``), 2 side
-   Technic pin holes per X side (``Z = 9.2 mm``, 1 stud deep, outer counterbore
-   only), and both front (``Y = -14.3, depth = 9.0``) & rear (``Y = +13.5,
-   depth = 6.0``) countersunk servo-tab screw holes at ``Z = 0.0``.
+2. Exact geometry verification: ruled ``<= 45 deg`` rear buttress profile from
+   ``(Y = 6.4, Z = 17.4)`` down to the ``R = 9.5 mm`` curved rear tail at
+   ``(Y = 16.8, Z = 6.0)``, ``1.00 mm`` spring ceiling (``Z = 20.20 -> 21.20 mm``)
+   + ``R = 3.75 mm`` top exit bore, all 4 top Technic pin holes + 4 top axle
+   holes (``Z = 13.2 -> 21.2 mm``), 2 side Technic pin holes per X side
+   (``Z = 9.2 mm``, 1 stud deep, outer counterbore only), and both front
+   (``Y = -14.3, depth = 9.0``) & rear (``Y = +13.5, depth = 6.0``) countersunk
+   servo-tab screw holes at ``Z = 0.0``.
 3. Automated DfAM-FDM verification (``run_dfam_check`` on print-ready ``.solid``)
    across ``fdm_standard`` and ``petg`` with a positive control on the legacy
    2-piece ``ServoMountBase`` (flipped upside-down on its flat top face per its
@@ -125,10 +126,16 @@ def test_servo_mount_one_piece_profile_volume_ordering_and_guards():
         ServoMountOnePiece(rear_block_height=12.0)  # 12.0 + 10.4 = 22.4 > 21.2
     with pytest.raises(ValueError, match="corner_r"):
         ServoMountOnePiece(corner_r=12.0)
+    with pytest.raises(ValueError, match="rear_corner_r"):
+        ServoMountOnePiece(rear_corner_r=12.0)
+    with pytest.raises(ValueError, match="uniform loft topology"):
+        ServoMountOnePiece(corner_r=0.0, rear_corner_r=4.0)
+    with pytest.raises(ValueError, match="rear_corner_r"):
+        ServoMountOnePiece(corner_r=4.0, rear_corner_r=2.0)
     with pytest.raises(ValueError, match="rear screw countersink"):
         ServoMountOnePiece(rear_y_max=14.8)  # 13.5 + 1.43 = 14.93 >= 14.8
     with pytest.raises(ValueError, match="rear screw bore depth"):
-        ServoMountOnePiece(rear_block_height=3.0)  # slope Z = 5.5 <= 6.0 at rear bore edge
+        ServoMountOnePiece(rear_block_height=3.0)  # slope Z <= 6.0 at rear bore edge
     with pytest.raises(ValueError, match="front screw countersink"):
         ServoMountOnePiece(outer_size=18.0)  # front_y_min=-14.6, screw edge=-15.73
 
@@ -168,32 +175,40 @@ def test_servo_mount_one_piece_buttress_holes_and_screws():
     assert not probe_print.contains((0.0, 0.0, 20.2))
     assert probe_print.contains((11.0, 0.0, 2.2))
 
-    # 1. 45 deg rear buttress slope Z(Y) = 22.8 - Y across Y in [6.4, 16.8], plus
-    #    4.8 mm vertical rear wall (Z=16.4..21.2) and 6.0 mm rear block (Z=0..6.0).
+    # 1. Ruled <= 45 deg rear buttress slope across Y in [6.4, 16.8] from buttress_top_z (17.4)
+    #    down to rear_block_height (6.0), leaving a crisp 3.8 mm vertical rear LEGO rim.
     z_front_of_wall = probe_asm.ray_intervals((0.0, 6.2, 0.0), (0.0, 0.0, 1.0), 0.0, 22.0)
     assert z_front_of_wall[-1][1] == pytest.approx(21.2, abs=1e-3)
+    slope = (mount.buttress_top_z - mount.rear_block_height) / (mount.rear_y_max - mount.base_rear_y)
     for y in (6.5, 8.0, 10.0, 12.0, 15.0, 16.7):
         ivs = probe_asm.ray_intervals((0.0, y, 0.0), (0.0, 0.0, 1.0), 0.0, 22.0)
         assert len(ivs) >= 1
-        assert ivs[-1][1] == pytest.approx(22.8 - y, abs=1e-3), (
-            f"Expected 45 deg slope Z={22.8 - y:.3f} at Y={y}, got {ivs[-1][1]:.3f}"
+        expected_z = mount.buttress_top_z - slope * (y - mount.base_rear_y)
+        assert ivs[-1][1] == pytest.approx(expected_z, abs=1e-3), (
+            f"Expected buttress slope Z={expected_z:.3f} at Y={y}, got {ivs[-1][1]:.3f}"
         )
-    # Above the 45 deg slope at Y=10.0, Z=13.5 must be open air.
-    assert not probe_asm.contains((0.0, 10.0, 13.5))
+    # Above the buttress slope at Y=10.0, Z=14.2 must be open air.
+    assert not probe_asm.contains((0.0, 10.0, 14.2))
 
     # 1b. All 4 top-face corners (including rear-top corners at (±12.0, +6.4)) are rounded
-    #     with R = 4.0 mm concentric with the 4 corner LEGO pin holes (±8.0, +2.4 / -13.6).
+    #     with R = 4.0 mm concentric with the 4 corner LEGO pin holes (±8.0, +2.4 / -13.6),
+    #     while the extended rear tab block (Z=0..6.0) has a sweeping R = 9.5 mm curved tail.
     for sx in (-1.0, 1.0):
-        # Outside R=4.0 arc around (±8.0, +2.4): d = sqrt(3.5^2 + 3.5^2) = 4.95 > 4.0 -> air.
+        # Upper rear corner R = 4.0 around (±8.0, +2.4):
         assert not probe_asm.contains((sx * 11.5, 5.9, 20.0))
-        # Inside R=4.0 arc around (±8.0, +2.4): d = sqrt(2.6^2 + 2.6^2) = 3.68 in (3.1, 4.0) -> solid.
         assert probe_asm.contains((sx * 10.6, 5.0, 20.0))
-        # Also matches front-top rounded corners around (±8.0, -13.6).
+        # Front-top corner R = 4.0 around (±8.0, -13.6):
         assert not probe_asm.contains((sx * 11.5, -17.1, 20.0))
         assert probe_asm.contains((sx * 10.6, -16.2, 20.0))
-        # Mid-buttress swept corner arc at Z = 11.2 (center shifted +5.2 mm in Y -> (±8.0, +7.6)):
-        assert not probe_asm.contains((sx * 11.5, 11.1, 11.2))
-        assert probe_asm.contains((sx * 10.6, 10.2, 11.2))
+        # Lower rear curved tail R = 9.5 around (±2.5, +7.3) at Z = 3.0:
+        # Outside R = 9.5 (X=±10.0, Y=14.8 -> d = sqrt(7.5^2 + 7.5^2) = 10.61 > 9.5 -> air;
+        # would have been solid under old R = 4.0 corners!).
+        assert not probe_asm.contains((sx * 10.0, 14.8, 3.0))
+        # Inside R = 9.5 (X=±8.5, Y=13.3 -> d = sqrt(6.0^2 + 6.0^2) = 8.49 < 9.5 -> solid).
+        assert probe_asm.contains((sx * 8.5, 13.3, 3.0))
+        # Mid-buttress swept corner arc at Z = 11.7 (midpoint t=0.5: r=6.75 around (±5.25, +4.85)):
+        assert not probe_asm.contains((sx * 10.5, 10.5, 11.7))
+        assert probe_asm.contains((sx * 9.0, 9.0, 11.7))
 
     # Corner-less loft (corner_r=0.0) also builds a valid single solid.
     sharp = ServoMountOnePiece(corner_r=0.0, profile="fdm_standard")
@@ -255,8 +270,9 @@ def test_servo_mount_one_piece_buttress_holes_and_screws():
     assert not probe_asm.contains((0.95, 13.5, 0.15))    # inside countersink cone
     assert probe_asm.contains((0.95, 13.5, 1.0))         # outside bore R=0.80 below CS
     assert not probe_asm.contains((0.0, 13.5, 5.8))      # open to bore_depth=6.0
-    assert probe_asm.contains((0.0, 13.5, 6.2))          # solid cap above blind floor (6.0..9.3)
-    assert not probe_asm.contains((0.0, 13.5, 9.6))      # air above 45 deg slope (Z=9.3)
+    assert probe_asm.contains((0.0, 13.5, 6.2))          # solid cap above blind floor
+    rear_z_at_13_5 = mount.buttress_top_z - slope * (13.5 - mount.base_rear_y)
+    assert not probe_asm.contains((0.0, 13.5, rear_z_at_13_5 + 0.4))  # air above buttress slope
 
 
 # ── 3. Automated DfAM-FDM verification with positive control on legacy base ──
