@@ -373,6 +373,7 @@ def _load_target(
     assembly: bool = False,
     typed_params: bool = False,
     profile: str | None = None,
+    out_intent: list[Any] | None = None,
 ) -> tuple[str, Any, list[tuple[Any, str, str]]]:
     """Load a model class, assembly module, or STEP file into ``(label, solid, pieces)``."""
     has_class = bool(class_path)
@@ -418,7 +419,20 @@ def _load_target(
         try:
             loaded = load_step(step_path)
             label = Path(step_path).stem
+            if out_intent is not None:
+                from vibe_cading.design.intent import IntentValidationError, discover_intent
+
+                try:
+                    out_intent.append(discover_intent(Path(step_path)))
+                except IntentValidationError as exc:
+                    raise _ToolError(
+                        "model_error",
+                        f"Malformed ManufacturingIntent metadata for STEP file: {exc}",
+                        str(step_path),
+                    ) from exc
             return label, loaded.solid, [(loaded.solid, label, "royalblue")]
+        except _ToolError:
+            raise
         except StepLoadError as exc:
             code = "bad_params" if not Path(step_path).exists() else "model_error"
             raise _ToolError(code, f"Could not load STEP file: {exc}", str(step_path)) from exc
@@ -540,6 +554,19 @@ def _load_target(
             raise _ToolError(
                 "model_error",
                 f"Model raised while resolving solid: {exc}",
+                str(exc),
+            ) from exc
+
+    if out_intent is not None:
+        from vibe_cading.design.intent import IntentValidationError
+        from vibe_cading.design.protocol import get_manufacturing_intent
+
+        try:
+            out_intent.append(get_manufacturing_intent(instance))
+        except (TypeError, IntentValidationError) as exc:
+            raise _ToolError(
+                "model_error",
+                f"Model exposed invalid ManufacturingIntent: {exc}",
                 str(exc),
             ) from exc
 
@@ -909,7 +936,19 @@ def list_presets(args: dict[str, Any]) -> dict[str, Any]:
 # Tool 5: inspect_model
 # --------------------------------------------------------------------------
 
-_INSPECT_VALID_CHECKS = ("topology", "summary", "holes", "faces", "dfam")
+_INSPECT_VALID_CHECKS = ("topology", "summary", "holes", "faces", "dfam", "structural")
+
+_STRUCTURAL_VALID_PROCESSES = ("fdm", "sla", "sls", "cnc", "other")
+_STRUCTURAL_VALID_CHECKS = ("sc1", "sc2", "sc4", "sc5")
+_STRUCTURAL_VALID_LOAD_KINDS = (
+    "tension",
+    "compression",
+    "bending",
+    "shear",
+    "torsion",
+    "snap_flex",
+    "clamp_preload",
+)
 
 INSPECT_MODEL_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -958,6 +997,85 @@ INSPECT_MODEL_SCHEMA: dict[str, Any] = {
             },
             "additionalProperties": False,
         },
+        "structural_params": {
+            "type": "object",
+            "description": "Optional parameters forwarded to structural_check.run_structural_check.",
+            "properties": {
+                "axis": {
+                    "oneOf": [
+                        {"type": "string", "enum": ["X", "Y", "Z", "-X", "-Y", "-Z"]},
+                        {
+                            "type": "array",
+                            "items": {"type": "number"},
+                            "minItems": 3,
+                            "maxItems": 3,
+                        },
+                    ],
+                },
+                "step": {"type": "number"},
+                "min_r_over_t": {"type": "number"},
+                "min_ligament_factor": {"type": "number"},
+                "min_pitch_factor": {"type": "number"},
+                "min_boss_wall_ratio": {"type": "number"},
+                "line_width": {"type": "number"},
+                "sigma_xy": {"type": "number"},
+                "sigma_z": {"type": "number"},
+                "safety_factor": {"type": "number"},
+                "process": {
+                    "type": "string",
+                    "enum": list(_STRUCTURAL_VALID_PROCESSES),
+                },
+                "rotate_xyz": {
+                    "type": "array",
+                    "items": {"type": "number"},
+                    "minItems": 3,
+                    "maxItems": 3,
+                },
+                "force_n": {"type": "number"},
+                "moment_nmm": {"type": "number"},
+                "torque_nmm": {"type": "number"},
+                "load_axes": {
+                    "type": "array",
+                    "items": {
+                        "oneOf": [
+                            {
+                                "type": "array",
+                                "items": {"type": "number"},
+                                "minItems": 3,
+                                "maxItems": 3,
+                            },
+                            {
+                                "type": "object",
+                                "properties": {
+                                    "label": {"type": "string", "minLength": 1},
+                                    "axis": {
+                                        "type": "array",
+                                        "items": {"type": "number"},
+                                        "minItems": 3,
+                                        "maxItems": 3,
+                                    },
+                                    "kind": {
+                                        "type": "string",
+                                        "enum": list(_STRUCTURAL_VALID_LOAD_KINDS),
+                                    },
+                                },
+                                "required": ["axis"],
+                                "additionalProperties": False,
+                            },
+                        ],
+                    },
+                },
+                "checks": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "type": "string",
+                        "enum": list(_STRUCTURAL_VALID_CHECKS),
+                    },
+                },
+            },
+            "additionalProperties": False,
+        },
     },
     "additionalProperties": False,
 }
@@ -974,6 +1092,26 @@ _DFAM_ALLOWED_KEYS = frozenset({
     "expected_solids",
     "spacing",
     "strict_grid",
+})
+
+_STRUCTURAL_ALLOWED_KEYS = frozenset({
+    "axis",
+    "step",
+    "min_r_over_t",
+    "min_ligament_factor",
+    "min_pitch_factor",
+    "min_boss_wall_ratio",
+    "line_width",
+    "sigma_xy",
+    "sigma_z",
+    "safety_factor",
+    "process",
+    "rotate_xyz",
+    "force_n",
+    "moment_nmm",
+    "torque_nmm",
+    "load_axes",
+    "checks",
 })
 
 
@@ -1086,8 +1224,165 @@ def _validate_dfam_params(dfam_params: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _require_nonneg_float(raw: Any, field: str) -> float:
+    import math
+
+    if (
+        isinstance(raw, bool)
+        or not isinstance(raw, (int, float))
+        or not math.isfinite(float(raw))
+        or float(raw) < 0.0
+    ):
+        raise _ToolError(
+            "bad_params", f"{field} must be a non-negative finite number", repr(raw)
+        )
+    return float(raw)
+
+
+def _validate_nonzero_vec3(raw: Any, field: str) -> tuple[float, float, float]:
+    vec = _validate_vec3(raw, field)
+    if vec[0] * vec[0] + vec[1] * vec[1] + vec[2] * vec[2] <= 1e-18:
+        raise _ToolError("bad_params", f"{field} must be a non-zero 3-vector", repr(raw))
+    return vec
+
+
+def _validate_structural_params(structural_params: dict[str, Any]) -> dict[str, Any]:
+    unknown = sorted(set(structural_params) - _STRUCTURAL_ALLOWED_KEYS)
+    if unknown:
+        raise _ToolError(
+            "bad_params",
+            f"Unknown structural_params key(s): {unknown}",
+            f"valid keys: {sorted(_STRUCTURAL_ALLOWED_KEYS)}",
+        )
+
+    out: dict[str, Any] = {}
+
+    if "axis" in structural_params:
+        raw_ax = structural_params["axis"]
+        if isinstance(raw_ax, str):
+            if raw_ax not in ("X", "Y", "Z", "-X", "-Y", "-Z"):
+                raise _ToolError(
+                    "bad_params",
+                    "structural_params.axis must be 'X', 'Y', 'Z', '-X', '-Y', '-Z', or a non-zero 3-vector",
+                    repr(raw_ax),
+                )
+            out["axis"] = raw_ax
+        else:
+            out["axis"] = _validate_nonzero_vec3(raw_ax, "structural_params.axis")
+
+    for pos_key in (
+        "step",
+        "min_r_over_t",
+        "min_ligament_factor",
+        "min_pitch_factor",
+        "min_boss_wall_ratio",
+        "line_width",
+        "sigma_xy",
+        "sigma_z",
+        "safety_factor",
+    ):
+        if pos_key in structural_params:
+            out[pos_key] = _require_pos_float(
+                structural_params[pos_key], f"structural_params.{pos_key}"
+            )
+
+    for nonneg_key in ("force_n", "moment_nmm", "torque_nmm"):
+        if nonneg_key in structural_params:
+            out[nonneg_key] = _require_nonneg_float(
+                structural_params[nonneg_key], f"structural_params.{nonneg_key}"
+            )
+
+    if "process" in structural_params:
+        raw_proc = structural_params["process"]
+        if not isinstance(raw_proc, str) or raw_proc not in _STRUCTURAL_VALID_PROCESSES:
+            raise _ToolError(
+                "bad_params",
+                f"structural_params.process must be one of {list(_STRUCTURAL_VALID_PROCESSES)}",
+                repr(raw_proc),
+            )
+        out["process"] = raw_proc
+
+    if "rotate_xyz" in structural_params:
+        out["rotate_xyz"] = _validate_vec3(
+            structural_params["rotate_xyz"], "structural_params.rotate_xyz"
+        )
+
+    if "load_axes" in structural_params:
+        raw_la = structural_params["load_axes"]
+        if not isinstance(raw_la, list):
+            raise _ToolError(
+                "bad_params",
+                "structural_params.load_axes must be an array",
+                repr(raw_la),
+            )
+        parsed_la: list[Any] = []
+        for idx, item in enumerate(raw_la):
+            if isinstance(item, dict):
+                extra = sorted(set(item) - {"label", "axis", "kind"})
+                if extra or "axis" not in item:
+                    raise _ToolError(
+                        "bad_params",
+                        f"structural_params.load_axes[{idx}] must have 'axis' and optional 'label'/'kind'",
+                        repr(item),
+                    )
+                entry: dict[str, Any] = {
+                    "axis": _validate_nonzero_vec3(
+                        item["axis"], f"structural_params.load_axes[{idx}].axis"
+                    )
+                }
+                if "label" in item:
+                    if not isinstance(item["label"], str) or not item["label"].strip():
+                        raise _ToolError(
+                            "bad_params",
+                            f"structural_params.load_axes[{idx}].label must be a non-empty string",
+                            repr(item["label"]),
+                        )
+                    entry["label"] = item["label"]
+                if "kind" in item:
+                    if (
+                        not isinstance(item["kind"], str)
+                        or item["kind"] not in _STRUCTURAL_VALID_LOAD_KINDS
+                    ):
+                        raise _ToolError(
+                            "bad_params",
+                            f"structural_params.load_axes[{idx}].kind must be one of "
+                            f"{list(_STRUCTURAL_VALID_LOAD_KINDS)}",
+                            repr(item["kind"]),
+                        )
+                    entry["kind"] = item["kind"]
+                parsed_la.append(entry)
+            else:
+                parsed_la.append(
+                    _validate_nonzero_vec3(item, f"structural_params.load_axes[{idx}]")
+                )
+        out["load_axes"] = parsed_la
+
+    if "checks" in structural_params:
+        raw_sc = structural_params["checks"]
+        if (
+            not isinstance(raw_sc, list)
+            or not raw_sc
+            or any(not isinstance(c, str) for c in raw_sc)
+        ):
+            raise _ToolError(
+                "bad_params",
+                "structural_params.checks must be a non-empty array of check names",
+                repr(raw_sc),
+            )
+        bad_sc = [c for c in raw_sc if c not in _STRUCTURAL_VALID_CHECKS]
+        if bad_sc:
+            raise _ToolError(
+                "bad_params",
+                f"Unknown structural check(s): {bad_sc}",
+                f"valid checks: {', '.join(_STRUCTURAL_VALID_CHECKS)}",
+            )
+        out["checks"] = list(raw_sc)
+
+    return out
+
+
 def inspect_model(args: dict[str, Any]) -> dict[str, Any]:
-    """Run topology, geometry summary, feature detection, and/or DfAM checks."""
+    """Run topology, geometry summary, feature detection, DfAM, and/or structural checks."""
     raw_checks = args.get("checks")
     checks = ["topology", "summary", "dfam"] if raw_checks is None else raw_checks
     if not isinstance(checks, list) or not checks or any(not isinstance(c, str) for c in checks):
@@ -1105,17 +1400,33 @@ def inspect_model(args: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(dfam_params, dict):
         raise _ToolError("bad_params", "'dfam_params' must be a JSON object", repr(dfam_params))
 
+    raw_structural = args.get("structural_params")
+    structural_params = {} if raw_structural is None else raw_structural
+    if not isinstance(structural_params, dict):
+        raise _ToolError(
+            "bad_params", "'structural_params' must be a JSON object", repr(structural_params)
+        )
+
     assembly_flag = _require_bool(args.get("assembly", False), "'assembly'")
     validated_dfam = _validate_dfam_params(dfam_params)
+    validated_structural = _validate_structural_params(structural_params)
     expected_solids = validated_dfam["expected_solids"]
+    captured_intent: list[Any] = []
     label, solid, _pieces = _load_target(
         class_path=args.get("class_path"),
         step_path=args.get("step_path"),
         params_obj=args.get("params"),
         assembly=assembly_flag,
+        out_intent=captured_intent if "structural" in checks else None,
     )
+    intent = captured_intent[0] if captured_intent else None
 
-    from vibe_cading.tools import dfam_check, face_catalog, hole_finder, step_summary
+    from vibe_cading.tools import (
+        dfam_check,
+        face_catalog,
+        hole_finder,
+        step_summary,
+    )
 
     result: dict[str, Any] = {
         "tool_contract_version": TOOL_CONTRACT_VERSION,
@@ -1158,6 +1469,23 @@ def inspect_model(args: dict[str, Any]) -> dict[str, Any]:
                 raise _ToolError("bad_params", f"Invalid dfam_params: {exc}", str(exc)) from exc
             result["dfam"] = dfam_report
             if not dfam_report["ok"]:
+                overall_ok = False
+
+        if "structural" in checks:
+            from vibe_cading.tools import structural_check
+
+            try:
+                structural_report = structural_check.run_structural_check(
+                    solid,
+                    manufacturing_intent=intent,
+                    **validated_structural,
+                )
+            except ValueError as exc:
+                raise _ToolError(
+                    "bad_params", f"Invalid structural_params: {exc}", str(exc)
+                ) from exc
+            result["structural"] = structural_report
+            if not structural_report["ok"]:
                 overall_ok = False
     except _ToolError:
         raise
@@ -1411,8 +1739,8 @@ TOOLS: tuple[tuple[str, ToolHandler, dict[str, Any], str], ...] = (
         "inspect_model",
         inspect_model,
         INSPECT_MODEL_SCHEMA,
-        "Run topology, summary, hole/face cataloging, and DfAM-FDM checks on "
-        "a model class, assembly, or STEP file.",
+        "Run topology, summary, hole/face cataloging, DfAM-FDM, and opt-in structural "
+        "checks on a model class, assembly, or STEP file.",
     ),
     (
         "section_model",

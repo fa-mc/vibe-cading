@@ -1,5 +1,5 @@
 {
-  "tool_contract_version": "1.3",
+  "tool_contract_version": "1.4",
   "tools": [
     {
       "description": "Check boolean intersection and volume differences between two parts with optional pose transforms.",
@@ -139,7 +139,7 @@
       "name": "get_design_context"
     },
     {
-      "description": "Run topology, summary, hole/face cataloging, and DfAM-FDM checks on a model class, assembly, or STEP file.",
+      "description": "Run topology, summary, hole/face cataloging, DfAM-FDM, and opt-in structural checks on a model class, assembly, or STEP file.",
       "input_schema": {
         "additionalProperties": false,
         "properties": {
@@ -156,7 +156,8 @@
                 "summary",
                 "holes",
                 "faces",
-                "dfam"
+                "dfam",
+                "structural"
               ],
               "type": "string"
             },
@@ -215,6 +216,151 @@
           "step_path": {
             "description": "Path to a .step / .stp file (mutually exclusive with class_path).",
             "type": "string"
+          },
+          "structural_params": {
+            "additionalProperties": false,
+            "description": "Optional parameters forwarded to structural_check.run_structural_check.",
+            "properties": {
+              "axis": {
+                "oneOf": [
+                  {
+                    "enum": [
+                      "X",
+                      "Y",
+                      "Z",
+                      "-X",
+                      "-Y",
+                      "-Z"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "items": {
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "type": "array"
+                  }
+                ]
+              },
+              "checks": {
+                "items": {
+                  "enum": [
+                    "sc1",
+                    "sc2",
+                    "sc4",
+                    "sc5"
+                  ],
+                  "type": "string"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              "force_n": {
+                "type": "number"
+              },
+              "line_width": {
+                "type": "number"
+              },
+              "load_axes": {
+                "items": {
+                  "oneOf": [
+                    {
+                      "items": {
+                        "type": "number"
+                      },
+                      "maxItems": 3,
+                      "minItems": 3,
+                      "type": "array"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "axis": {
+                          "items": {
+                            "type": "number"
+                          },
+                          "maxItems": 3,
+                          "minItems": 3,
+                          "type": "array"
+                        },
+                        "kind": {
+                          "enum": [
+                            "tension",
+                            "compression",
+                            "bending",
+                            "shear",
+                            "torsion",
+                            "snap_flex",
+                            "clamp_preload"
+                          ],
+                          "type": "string"
+                        },
+                        "label": {
+                          "minLength": 1,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "axis"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              "min_boss_wall_ratio": {
+                "type": "number"
+              },
+              "min_ligament_factor": {
+                "type": "number"
+              },
+              "min_pitch_factor": {
+                "type": "number"
+              },
+              "min_r_over_t": {
+                "type": "number"
+              },
+              "moment_nmm": {
+                "type": "number"
+              },
+              "process": {
+                "enum": [
+                  "fdm",
+                  "sla",
+                  "sls",
+                  "cnc",
+                  "other"
+                ],
+                "type": "string"
+              },
+              "rotate_xyz": {
+                "items": {
+                  "type": "number"
+                },
+                "maxItems": 3,
+                "minItems": 3,
+                "type": "array"
+              },
+              "safety_factor": {
+                "type": "number"
+              },
+              "sigma_xy": {
+                "type": "number"
+              },
+              "sigma_z": {
+                "type": "number"
+              },
+              "step": {
+                "type": "number"
+              },
+              "torque_nmm": {
+                "type": "number"
+              }
+            },
+            "type": "object"
           }
         },
         "type": "object"

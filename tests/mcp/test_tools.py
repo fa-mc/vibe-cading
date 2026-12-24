@@ -821,3 +821,216 @@ length_in_studs = 3
         T.compile_model({"preset": "beam_tight"})
     assert exc.value.error_code == "bad_params"
 
+
+def test_inspect_model_structural_opt_in_and_validation(tmp_path):
+    """Opt-in checks=['structural'] runs SC1/SC2/SC4/SC5 (load_axis) while default checks stay unaffected."""
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakePrism
+    from OCP.gp import gp_Pnt, gp_Vec
+
+    from vibe_cading.geometry import Solid
+
+    # Clean box STEP -> passes structural check; default checks omit 'structural'
+    box_step = tmp_path / "struct_box.step"
+    Solid(BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), 12.0, 12.0, 12.0).Shape()).export_step(box_step)
+
+    r_default = T.inspect_model({"step_path": str(box_step)})
+    assert r_default["tool_contract_version"] == TOOL_CONTRACT_VERSION
+    assert "structural" not in r_default
+    assert r_default["ok"] is True
+
+    r_pass = T.inspect_model(
+        {
+            "step_path": str(box_step),
+            "checks": ["structural"],
+            "structural_params": {"axis": "X", "step": 3.0, "process": "fdm"},
+        }
+    )
+    assert r_pass["tool_contract_version"] == TOOL_CONTRACT_VERSION
+    assert r_pass["ok"] is True
+    assert r_pass["structural"]["ok"] is True
+    assert set(r_pass["structural"]["checks"]) == {"sc1", "sc2", "sc4"}
+
+    # Positive control: sharp unfilleted L-bracket fails SC2 via MCP
+    poly = BRepBuilderAPI_MakePolygon()
+    for x, y in [(0, 0), (20, 0), (20, 3), (3, 3), (3, 20), (0, 20)]:
+        poly.Add(gp_Pnt(x, y, 0.0))
+    poly.Close()
+    l_step = tmp_path / "sharp_l.step"
+    Solid(
+        BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(poly.Wire(), True).Face(), gp_Vec(0, 0, 10)).Shape()
+    ).export_step(l_step)
+
+    r_fail = T.inspect_model({"step_path": str(l_step), "checks": ["structural"]})
+    assert r_fail["ok"] is False
+    assert r_fail["structural"]["checks"]["sc2"]["ok"] is False
+
+    # Load-axis SC5 through structural_params: +Z fails FDM, passes rotated or CNC
+    r_z_fail = T.inspect_model(
+        {
+            "step_path": str(box_step),
+            "checks": ["structural"],
+            "structural_params": {
+                "load_axes": [{"label": "z_pull", "axis": [0, 0, 1], "kind": "tension"}]
+            },
+        }
+    )
+    assert r_z_fail["ok"] is False
+    assert r_z_fail["structural"]["checks"]["sc5"]["ok"] is False
+
+    r_z_rot = T.inspect_model(
+        {
+            "step_path": str(box_step),
+            "checks": ["structural"],
+            "structural_params": {
+                "load_axes": [[0, 0, 1]],
+                "rotate_xyz": [90, 0, 0],
+            },
+        }
+    )
+    assert r_z_rot["ok"] is True
+    assert r_z_rot["structural"]["checks"]["sc5"]["ok"] is True
+
+    # Invalid structural_params rejected cleanly with bad_params
+    for bad_sp in (
+        {"unknown_key": 1},
+        {"step": 0},
+        {"step": True},
+        {"min_r_over_t": -0.1},
+        {"process": "laser"},
+        {"axis": "W"},
+        {"axis": [0, 0, 0]},
+        {"force_n": -10},
+        {"load_axes": [[0, 0, 0]]},
+        {"load_axes": [{"axis": [1, 0, 0], "kind": "magic"}]},
+        {"checks": []},
+        {"checks": ["sc3"]},
+        {"checks": ["sc9"]},
+        {"axis": "+X"},
+        {"axis": "x"},
+        {"axis": " X "},
+        {"axis": None},
+        {"step": None},
+        {"force_n": None},
+        {"process": "FDM"},
+        {"process": None},
+        {"rotate_xyz": None},
+        {"checks": ["SC1"]},
+        {"checks": None},
+        {"load_axes": None},
+        {"load_axes": [{"axis": [1, 0, 0], "label": ""}]},
+        {"load_axes": [{"axis": [1, 0, 0], "label": None}]},
+        {"load_axes": [{"axis": [1, 0, 0], "kind": None}]},
+    ):
+        with pytest.raises(T._ToolError) as exc_sp:
+            T.inspect_model(
+                {
+                    "step_path": str(box_step),
+                    "checks": ["structural"],
+                    "structural_params": bad_sp,
+                }
+            )
+        assert exc_sp.value.error_code == "bad_params"
+
+
+def test_inspect_model_structural_auto_discovers_manufacturing_intent(monkeypatch, tmp_path):
+    """MCP inspect_model(checks=['structural']) auto-discovers ManufacturingIntent on models."""
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+    from OCP.gp import gp_Pnt
+
+    from vibe_cading.design.intent import (
+        LoadCase,
+        ManufacturingIntent,
+        PartIdentity,
+        StructuralIntent,
+        ToleranceContract,
+    )
+    from vibe_cading.geometry import Solid
+
+    mod_name = "_fake_mcp_structural_intent_mod"
+    mod = types.ModuleType(mod_name)
+
+    class IntentBox:
+        @property
+        def solid(self) -> Solid:
+            return Solid(BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), 12.0, 12.0, 12.0).Shape())
+
+        def manufacturing_intent(self) -> ManufacturingIntent:
+            return ManufacturingIntent(
+                part=PartIdentity(name="intent_box"),
+                tolerances=ToleranceContract(baked_in=True, process="fdm"),
+                structural=StructuralIntent(
+                    load_cases=(
+                        LoadCase(
+                            label="z_tension",
+                            kind="tension",
+                            axis=(0.0, 0.0, 1.0),
+                            reason="inter-layer pull",
+                        ),
+                    )
+                ),
+            )
+
+    mod.IntentBox = IntentBox
+    monkeypatch.setitem(sys.modules, mod_name, mod)
+
+    r_fail = T.inspect_model(
+        {"class_path": f"{mod_name}.IntentBox", "checks": ["structural"]}
+    )
+    assert r_fail["ok"] is False
+    assert r_fail["structural"]["checks"]["sc5"]["ok"] is False
+
+    r_rot = T.inspect_model(
+        {
+            "class_path": f"{mod_name}.IntentBox",
+            "checks": ["structural"],
+            "structural_params": {"rotate_xyz": [90, 0, 0]},
+        }
+    )
+    assert r_rot["ok"] is True
+    assert r_rot["structural"]["checks"]["sc5"]["ok"] is True
+
+    # Malformed ManufacturingIntent (IntentValidationError) maps to structured model_error
+    from vibe_cading.design.intent import IntentValidationError
+
+    class BadIntentBox:
+        @property
+        def solid(self) -> Solid:
+            return Solid(BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), 12.0, 12.0, 12.0).Shape())
+
+        def manufacturing_intent(self) -> ManufacturingIntent:
+            raise IntentValidationError("invalid intent spec")
+
+    mod.BadIntentBox = BadIntentBox
+    with pytest.raises(T._ToolError) as exc_bad_intent:
+        T.inspect_model(
+            {"class_path": f"{mod_name}.BadIntentBox", "checks": ["structural"]}
+        )
+    assert exc_bad_intent.value.error_code == "model_error"
+
+    # Malformed sibling .intent.json sidecar & embedded STEP intent header map to model_error
+    sidecar_step = tmp_path / "bad_sidecar.step"
+    Solid(BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), 12.0, 12.0, 12.0).Shape()).export_step(sidecar_step)
+    sidecar_step.with_suffix(".intent.json").write_text(
+        json.dumps({"schema_version": "99.0"}), encoding="utf-8"
+    )
+    with pytest.raises(T._ToolError) as exc_sidecar:
+        T.inspect_model({"step_path": str(sidecar_step), "checks": ["structural"]})
+    assert exc_sidecar.value.error_code == "model_error"
+
+    from vibe_cading.design.intent import STEP_INTENT_BEGIN, STEP_INTENT_END
+
+    embed_step = tmp_path / "bad_embed.step"
+    Solid(BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), 12.0, 12.0, 12.0).Shape()).export_step(embed_step)
+    raw_step = embed_step.read_text(encoding="utf-8")
+    embed_step.write_text(
+        raw_step.replace(
+            "ENDSEC;",
+            f"{STEP_INTENT_BEGIN}\n{{not valid json}}\n{STEP_INTENT_END}\nENDSEC;",
+            1,
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(T._ToolError) as exc_embed:
+        T.inspect_model({"step_path": str(embed_step), "checks": ["structural"]})
+    assert exc_embed.value.error_code == "model_error"

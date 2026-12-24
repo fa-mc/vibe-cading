@@ -49,4 +49,4 @@ snapshot fixture (``tests/mcp/tool_contract_snapshot.json``) in the **same PR**
 
 from __future__ import annotations
 
-TOOL_CONTRACT_VERSION = "1.3"
+TOOL_CONTRACT_VERSION = "1.4"
