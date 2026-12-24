@@ -15,7 +15,7 @@ This page is the canonical, user-facing reference. The implementation lives unde
 | | |
 |---|---|
 | **Server name** | `vibe-cading-engine` |
-| **Tool-contract version** | `1.3` |
+| **Tool-contract version** | `1.4` |
 | **Transport** | MCP **stdio** (JSON-RPC on stdin/stdout) — no network listener, no port, no API key |
 | **Trust model** | single-tenant, local-trust (the client and server run on the same machine) |
 | **Launch** | `python3 -m vibe_cading.mcp` |
@@ -126,7 +126,7 @@ the committed contract, it does **not** re-walk the AST).
 
 ```json
 {
-  "tool_contract_version": "1.3",
+  "tool_contract_version": "1.4",
   "engine_api_schema_version": "<from engine_api.json>",
   "count": 2,
   "classes": [
@@ -164,7 +164,7 @@ silently picking one; a miss returns `class_not_found`.
 
 ```json
 {
-  "tool_contract_version": "1.3",
+  "tool_contract_version": "1.4",
   "engine_api_schema_version": "1.3",
   "class": {
     "fqn": "...",
@@ -196,7 +196,7 @@ pointers** (path + anchor — never inlined prose).
 
 ```json
 {
-  "tool_contract_version": "1.3",
+  "tool_contract_version": "1.4",
   "schema_version": "1.2",
   "tolerance_profile": {
     "name": "fdm_standard",
@@ -244,7 +244,7 @@ Compile a model class or named preset **once on the local machine** and return a
 
 ```json
 {
-  "tool_contract_version": "1.3",
+  "tool_contract_version": "1.4",
   "geometry_summary": {
     "solids": 1,
     "topology_ok": true,
@@ -271,8 +271,8 @@ With `return_inline: true`:
 
 ### 5. `inspect_model`
 
-Run topological, geometric, feature-catalog, and DfAM-FDM printability checks
-on a model class, assembly module, or `.step` file.
+Run topological, geometric, feature-catalog, DfAM-FDM printability, and opt-in
+B-Rep structural checks on a model class, assembly module, or `.step` file.
 
 **Arguments:**
 
@@ -282,12 +282,13 @@ on a model class, assembly module, or `.step` file.
 | `step_path` | string | Path to a `.step` / `.stp` file. Mutually exclusive with `class_path`. |
 | `params` | object | Optional constructor / `assemble()` kwargs. |
 | `assembly` | boolean | When `true`, treat `class_path` as an assembly module exposing `assemble()`. Default `false`. |
-| `checks` | array of `"topology"` \| `"summary"` \| `"holes"` \| `"faces"` \| `"dfam"` | Checks to run. Default `["topology", "summary", "dfam"]`. |
+| `checks` | array of `"topology"` \| `"summary"` \| `"holes"` \| `"faces"` \| `"dfam"` \| `"structural"` | Checks to run. Default `["topology", "summary", "dfam"]`. Pass `"structural"` to opt into `SC1`–`SC5` verification. |
 | `dfam_params` | object | Optional process parameters forwarded to `dfam_check.run_dfam_check` (`nozzle`, `line_width`, `layer_height`, `first_layer_height`, `max_overhang_deg`, `max_bridge_mm`, `rotate_xyz`, `expected_solids`, `spacing`, `strict_grid`). `expected_solids` also drives the standalone `topology` check. |
+| `structural_params` | object | Optional parameters forwarded to `structural_check.run_structural_check` (`axis`, `step`, `min_r_over_t`, `min_ligament_factor`, `min_pitch_factor`, `min_boss_wall_ratio`, `line_width`, `sigma_xy`, `sigma_z`, `safety_factor`, `process`, `rotate_xyz`, `force_n`, `moment_nmm`, `torque_nmm`, `load_axes`, `checks` from `sc1`/`sc2`/`sc4`/`sc5`; `sc3` cantilever strain and `sc5` multi-part interlock are Python-library only). Auto-discovers `ManufacturingIntent` from model instances or STEP sidecars/headers when `"structural"` is requested. |
 
 **Result:** echoes `tool_contract_version`, `ok`, `target`, plus each requested
-section (`topology`, `summary`, `holes`, `faces`, `dfam`). Top-level `ok` is `false`
-when any requested `topology` or `dfam` check fails.
+section (`topology`, `summary`, `holes`, `faces`, `dfam`, `structural`). Top-level
+`ok` is `false` when any requested `topology`, `dfam`, or `structural` check fails.
 
 ### 6. `section_model`
 
@@ -308,7 +309,7 @@ cross-section SVGs and optional edge geometry reports.
 
 ```json
 {
-  "tool_contract_version": "1.3",
+  "tool_contract_version": "1.4",
   "axis": "Z",
   "slices": [
     {
@@ -356,7 +357,7 @@ or `VIBE_PRESETS_PATH`). Pure stdlib — loads zero CAD kernels.
 
 ```json
 {
-  "tool_contract_version": "1.3",
+  "tool_contract_version": "1.4",
   "count": 1,
   "presets": [
     { "id": "technic_beam_5stud", "model": "...", "source": "public", "backend": "build123d", "format": "step", "profile": null, "pinned_profile": null }
@@ -386,7 +387,7 @@ novel OCCT one, is converted to this envelope.
 
 | `error_code` | Raised when |
 |---|---|
-| `bad_params` | A required argument is missing, mutually exclusive fields conflict, or an argument / `dfam_params` field / file path has an invalid type or value. |
+| `bad_params` | A required argument is missing, mutually exclusive fields conflict, or an argument / `dfam_params` / `structural_params` field / file path has an invalid type or value. |
 | `bad_class_path` | A target `class_path` is not a dotted `module.ClassName`. |
 | `module_not_found` | Could not import the module named by `class_path`. |
 | `class_not_found` | The class / `assemble()` attribute does not exist (also a `query_engine_class` miss). |
@@ -406,7 +407,7 @@ exactly what changed:
 
 | Field | Versions | Appears on |
 |---|---|---|
-| `tool_contract_version` (`1.3`) | The **tool surface** — names, argument schemas, result shapes. | Every result. |
+| `tool_contract_version` (`1.4`) | The **tool surface** — names, argument schemas, result shapes. | Every result. |
 | `engine_api_schema_version` | The **class-record schema** that introspection reads. | `list_engine_classes`, `query_engine_class`. |
 | `schema_version` (`1.2`) | The **`get_design_context` payload** shape. | `get_design_context`. |
 

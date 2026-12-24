@@ -103,106 +103,84 @@ a flexing snap arm per `ST1` and `ST3`.
 
 ## Check idioms (`SC1`–`SC5`)
 
+In vibe-cading, [`structural_check.py`](../../../../../vibe_cading/tools/structural_check.py)
+and the opt-in `"structural"` check in MCP `inspect_model` automate `SC1`–`SC5`
+directly against exact pure-OCP B-Rep geometry (accepting `Solid`, CadQuery
+`Workplane`/`Shape`, or `.step` files):
+
+```bash
+python3 vibe_cading/tools/structural_check.py <module.path.ClassName> --json
+python3 vibe_cading/tools/structural_check.py <path.step> --axes X Y Z --load-axis 0 0 1 --rotate 90 0 0 --json
+```
+
 `dfam_check.py` ([`dfam_check.py`](../../../../../vibe_cading/tools/dfam_check.py))
-verifies DfAM-FDM printability (`topology`, `C1`–`C5` incl. `C3b`); it does **not** implement
-`SC1`–`SC5`. Combine the existing repo inspection CLIs below with targeted `tmp/`
-probes written against `Solid` / OCCT (never inline shell scripts).
+verifies DfAM-FDM printability (`topology`, `C1`–`C5` incl. `C3b`), while
+`structural_check.py` runs the geometric and analytical `SC1`–`SC5` checks
+(`run_structural_check`, `check_cross_sections`, `check_concave_edges`,
+`check_cantilever_strain`, `check_fastener_margins`, `check_load_axis`,
+`check_interlock`; `ST4` fastener stress/provenance audits, quantitative `SC5`
+projected inter-layer stress, and `ST12` deviation records remain explicit
+review items). Companion inspection CLIs and standalone CadQuery idioms follow
+below.
 
 ### `SC1` — Cross-section sweep & geometry inspection
 
-Slice along the load axis via
-[`section_slicer.py`](../../../../../vibe_cading/tools/section_slicer.py) (pure-OCP;
-works on STEP files and in-memory `Solid`s):
+Run `check_cross_sections(part.solid, axis="X", step=2.0)` (or
+`structural_check.py <target> --checks sc1 --axes X Y Z --json`) for exact 2D
+planar area, centroid, 2D inertia tensor, principal moments, elastic section
+modulus `Z_min`, minimum continuous ligament, closed-vs-open torsion
+classification (`2 * A_m * t` vs. open Saint-Venant `J`), and anisotropic FDM
+stress checks. For visual SVG section profiles, pair with
+[`section_slicer.py`](../../../../../vibe_cading/tools/section_slicer.py) and
+[`face_distances.py`](../../../../../vibe_cading/tools/face_distances.py):
 
 ```bash
 python3 vibe_cading/tools/section_slicer.py tmp/part.step --axis Z --sweep 2 --out tmp/sections --report
 python3 vibe_cading/tools/section_slicer.py tmp/part.step --axis X --at 2.0 5.0 10.0 --out tmp/sections --report
 ```
 
-Programmatically:
-
-```python
-from pathlib import Path
-from vibe_cading.tools.section_slicer import slice_solid
-
-res = slice_solid(part.solid, "X", [2.0, 5.0, 10.0], Path("tmp/sections"), "part", report=True)
-```
-
-`section_slicer.py` outputs SVG profiles and edge-geometry tables (circles, lines,
-ellipses) — it does **not** compute `I_x`, `I_y`, `Z`, or open-vs-closed loop
-torsion `J`. Inspect the worst SVG slices directly, and when quantitative area
-moments are required, run a `tmp/` probe that cuts planar sections with
-`OCP.BRepAlgoAPI.BRepAlgoAPI_Section`, builds closed faces from the resulting
-wires, and evaluates `BRepGProp.SurfaceProperties_s` (`GProp_GProps` principal
-moments `PrincipalProperties()`). Pair with
-[`face_distances.py`](../../../../../vibe_cading/tools/face_distances.py)
-(`find_face_distances(step_path, axis_filter="Z")`) for quick parallel-wall
-thickness checks.
+In a standalone CadQuery project without vibe-cading, intersect `wp.val().wrapped`
+with a planar face via `OCP.BRepAlgoAPI.BRepAlgoAPI_Common` and evaluate
+`GProp_GProps` via `BRepGProp.SurfaceProperties_s`.
 
 ### `SC2` — Concave edge / stress-riser audit
 
-Walk `part.solid.to_ocp()` directly (or `shape.wrapped` if starting from a
-CadQuery wrapper via `shape = part.solid.to_cadquery().val()`) and inspect
-adjacent face pairs sharing an edge (`OCP.TopExp.TopExp.MapShapesAndAncestors_s`),
-classifying edges where the two face outward normals fold inward (concave
-dihedral `< 180°`). Inspect curved transition radii via
+Run `check_concave_edges(part.solid, min_r_over_t=0.25)` (or
+`structural_check.py <target> --checks sc2 --json`) to detect sharp re-entrant
+edges (`r = 0`), concave cylindrical/toroidal fillets (`r > 0`), and local
+governing wall thickness `t` via adjacent-face rays (with optional
+`exclude_downward_chamfers` for `OH2`/`B2` bevels; full `180°` semicircular
+U-groove bottoms are skipped by the `< 175°` hole filter). Inspect curved
+surfaces via
 [`face_catalog.py`](../../../../../vibe_cading/tools/face_catalog.py)
-(`catalog_faces_from_solid(part.solid)` reports `Cylinder`, `Torus`, `Plane`,
-areas, and bounding boxes). Remember to exclude unstressed cosmetic edges and
-recorded `OH2`/`B2` chamfers.
+(`catalog_faces_from_solid(part.solid)`).
 
 ### `SC3` — Cantilever deflection & root measurement
 
-Measure actual built root thickness `t` and free length `L` from `BBox` and
-`section_slicer.py` slices at the root tangent (never assume input parameters
-survived downstream boolean cuts intact). Evaluate the `ST3` strain formulas in
-a `tmp/` verification script after confirming the positive controls (`L = 10`
-fails, `L = 20` passes at `t = 2.0`, `y = 1.0`, `eps_allow = 0.015`).
+Run `check_cantilever_strain(length_mm=..., thickness_mm=..., deflection_mm=..., profile="uniform", shape_or_wp=part.solid, root_point=..., bend_normal=...)`
+to evaluate all four `ST3` beam profiles, verify print-frame arm orientation
+against `+Z`, and measure actual built root thickness `t` via B-Rep rays.
 
 ### `SC4` — Fasteners, holes & boss walls
 
-Enumerate cylindrical holes and bosses directly via
-[`hole_finder.py`](../../../../../vibe_cading/tools/hole_finder.py):
+Run `check_fastener_margins(part.solid)` (or
+`structural_check.py <target> --checks sc4 --json`), which combines
+[`hole_finder.py`](../../../../../vibe_cading/tools/hole_finder.py) with
+horizontal teardrop `+Z` apex detection (`r * sqrt(2)`), regular hex-nut pocket
+vertex detection (unchamfered planar entry wires up to `30 mm` circumdiameter),
+radial edge-ligament rays (`L_s`, `e_d`), hole-to-hole pitch (`p`), and coaxial
+boss radial wall checks (`w_boss`; `min_boss_wall_ratio` scales `ID_bore`, so
+raise it explicitly when auditing heat-set insert bosses against `OD_insert`).
 
-```bash
-python3 vibe_cading/tools/hole_finder.py tmp/part.step --type holes
-python3 vibe_cading/tools/hole_finder.py tmp/part.step --type bosses
-```
+### `SC5` — Load-axis orientation & kinematic interlock check
 
-Or in-memory:
-
-```python
-from vibe_cading.tools.hole_finder import find_cylindrical_features_from_solid
-
-holes = find_cylindrical_features_from_solid(part.solid, min_area=0.1, min_arc_deg=175.0)
-```
-
-Note that `hole_finder.py` detects **round** cylindrical faces only — inspect
-hex-nut pockets, slotted holes, and horizontal teardrop `+Z` apexes (`r * sqrt(2)`)
-explicitly via `section_slicer.py` or `face_catalog.py`. Compare hole radii and
-centers against `part.solid.bounding_box()` (or exact local boundary faces) to
-compute `L_s`, `e_d`, pitch `p`, and boss wall `w_boss`.
-
-### `SC5` — Topology & kinematic interlock check
-
-Verify monolithic contiguity with
+Run `check_load_axis(...)` (or pass `--load-axis X Y Z` / declare
+`ManufacturingIntent.structural.load_cases`) to verify print-frame load angles
+against `+Z`, and `check_interlock(male, female, release_axis=..., max_travel_mm=...)`
+to verify `≈ 0` seated interference and `> 0` peak interference along the
+release/load-transfer path. Verify monolithic contiguity with
 [`check_topology.py`](../../../../../vibe_cading/tools/check_topology.py)
 (`check_solid("LoadedBracket", part.solid)`) or `assert part.solid.solid_count == 1`.
-For multi-part mechanical interlocks and snap-fits, check intersection volumes
-directly through `Solid` (zero-copy OCCT interop with `build123d` parts too):
 
-```python
-seated_vol = male.intersect(female).volume
-assert seated_vol < 1e-6, f"Unexpected seated interference: {seated_vol:.4f} mm³"
-
-# Displace incrementally along the removal/load-transfer axis (example: +Z)
-peak_vol = max(
-    male.translate((0.0, 0.0, dz)).intersect(female).volume
-    for dz in (0.5, 1.0, 1.5, 2.0)
-)
-assert peak_vol > 0.0, "No mechanical engagement along release/load path"
-```
-
-Always confirm a deliberately overlapping pair reports `> 0.0` before trusting
-`seated_vol < 1e-6`. See [`build123d.md`](build123d.md) for the matching
-`build123d` idioms.
+Always confirm a deliberately failing positive control reports a failure first.
+See [`build123d.md`](build123d.md) for the matching `build123d` idioms.
