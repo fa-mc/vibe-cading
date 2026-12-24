@@ -287,7 +287,7 @@ def main(argv: list[str] | None = None) -> int:
         preset_profile = None
 
     from vibe_cading.tools.model_loader import (
-        load_solid_with_profile_reads,
+        load_model_with_profile_reads,
         parse_params,
     )
 
@@ -339,8 +339,11 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Profile: {active_prof.name}" + (f" (pinned param: {pinned})" if pinned else ""))
 
     try:
-        instance, solid, observed_reads = load_solid_with_profile_reads(
-            model_fqn, effective_params, profile=selected_profile
+        instance, solid, asm, observed_reads = load_model_with_profile_reads(
+            model_fqn,
+            effective_params,
+            profile=selected_profile,
+            assembly_name=default_stem,
         )
     except Exception as exc:  # noqa: BLE001
         print(f"ERROR: Failed to build {model_fqn}: {type(exc).__name__}: {exc}", file=sys.stderr)
@@ -413,6 +416,13 @@ def main(argv: list[str] | None = None) -> int:
             params_sha256=_params_sha256(effective_params),
             notes=preset_entry["notes"] if preset_entry is not None and preset_entry.get("notes") else None,
         )
+        if asm is not None and not intent_obj.part.bodies:
+            from dataclasses import replace
+
+            intent_obj = replace(
+                intent_obj,
+                part=replace(intent_obj.part, bodies=asm.to_body_specs()),
+            )
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     sidecar_intent = intent_obj
@@ -433,7 +443,10 @@ def main(argv: list[str] | None = None) -> int:
                     ),
                 )
                 sidecar_intent = step_intent
-            solid.export_step(out_path, intent=step_intent)
+            if asm is not None:
+                asm.export_step(out_path, intent=step_intent)
+            else:
+                solid.export_step(out_path, intent=step_intent)
         elif fmt == "3mf":
             source_step_bytes: bytes | None = None
             threemf_intent = intent_obj
@@ -455,7 +468,10 @@ def main(argv: list[str] | None = None) -> int:
                     )
                 with tempfile.TemporaryDirectory() as tmp_step_dir:
                     tmp_step_path = Path(tmp_step_dir) / "source.step"
-                    solid.export_step(tmp_step_path, intent=step_intent)
+                    if asm is not None:
+                        asm.export_step(tmp_step_path, intent=step_intent)
+                    else:
+                        solid.export_step(tmp_step_path, intent=step_intent)
                     source_step_bytes = tmp_step_path.read_bytes()
                 if threemf_intent is not None and threemf_intent.geometry_ref is not None:
                     step_sha = hashlib.sha256(source_step_bytes).hexdigest()
@@ -480,16 +496,28 @@ def main(argv: list[str] | None = None) -> int:
                     ),
                 )
                 sidecar_intent = threemf_intent
-            solid.export_3mf(
-                out_path,
-                tolerance=args.stl_tolerance,
-                name=default_stem,
-                intent=threemf_intent,
-                embed_step=args.embed_step,
-                source_step_bytes=source_step_bytes,
-            )
+            if asm is not None:
+                asm.export_3mf(
+                    out_path,
+                    tolerance=args.stl_tolerance,
+                    intent=threemf_intent,
+                    embed_step=args.embed_step,
+                    source_step_bytes=source_step_bytes,
+                )
+            else:
+                solid.export_3mf(
+                    out_path,
+                    tolerance=args.stl_tolerance,
+                    name=default_stem,
+                    intent=threemf_intent,
+                    embed_step=args.embed_step,
+                    source_step_bytes=source_step_bytes,
+                )
         else:
-            solid.export_stl(out_path, tolerance=args.stl_tolerance)
+            if asm is not None:
+                asm.export_stl(out_path, tolerance=args.stl_tolerance)
+            else:
+                solid.export_stl(out_path, tolerance=args.stl_tolerance)
             if (
                 args.intent_sidecar
                 and sidecar_intent is not None

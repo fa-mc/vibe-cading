@@ -24,7 +24,7 @@ from __future__ import annotations
 from typing import Any, Literal
 
 from vibe_cading._b123d_utils import require_build123d
-from vibe_cading.geometry import Solid
+from vibe_cading.geometry import Assembly, Solid
 from vibe_cading.print_settings import ProfileSpec
 from vibe_cading.protocols import AssemblyPiece
 from vibe_cading.rc.wheels.faces import WheelFace
@@ -126,13 +126,34 @@ class RcWheel:
         )
         self._solid = self._build_compound()
 
+    def to_assembly(self) -> Assembly:
+        """Return a backend-neutral :class:`Assembly` of monolithic Rim and positioned Hub."""
+        asm = Assembly(name="RcWheel")
+        asm.add(
+            self.rim.solid,
+            name="WheelRim",
+            color="gold",
+            explosion_vector=(0.0, 0.0, 0.0),
+            material_role="structural",
+        )
+        hub_z = -self.exploded
+        asm.add(
+            self.hub.solid,
+            name="WheelHub",
+            loc=(0.0, 0.0, hub_z) if hub_z != 0.0 else None,
+            color="royalblue",
+            explosion_vector=(0.0, 0.0, -1.0),
+            material_role="structural",
+        )
+        return asm
+
+    def assembly_pieces(self) -> list[AssemblyPiece]:
+        """Return colour-coded ``(solid, name, color)`` tuples for assembly preview and export."""
+        return self.to_assembly().assembly_pieces()
+
     def _build_compound(self) -> Solid:
         require_build123d("RcWheel")
-        hub_z = -self.exploded
-        return Solid.compound((
-            self.rim.solid,
-            self.hub.solid.translate((0.0, 0.0, hub_z)),
-        ))
+        return self.to_assembly().solid
 
     @property
     def solid(self) -> Solid:
@@ -161,7 +182,7 @@ def assemble(
     **spec_overrides: Any,
 ) -> list[AssemblyPiece]:
     """Build colour-coded ``(solid, name, color)`` tuples for ``--assembly`` previews."""
-    wheel = RcWheel(
+    return RcWheel(
         preset=preset,
         hub_interface=hub_interface,
         face=face,
@@ -173,9 +194,4 @@ def assemble(
         spec=spec,
         profile=profile,
         **spec_overrides,
-    )
-    hub_z = -wheel.exploded
-    return [
-        (wheel.rim.solid, "WheelRim", "gold"),
-        (wheel.hub.solid.translate((0.0, 0.0, hub_z)), "WheelHub", "royalblue"),
-    ]
+    ).assembly_pieces()

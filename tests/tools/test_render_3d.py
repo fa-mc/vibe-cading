@@ -530,3 +530,39 @@ def test_compact_preset_reduces_mesh_size_and_allows_explicit_override(tmp_path,
         with pytest.raises(SystemExit) as exc:
             render_3d.main([str(sphere_step), *bad_args, "--out", str(tmp_path / "bad")])
         assert exc.value.code == 2
+
+
+def test_plain_class_target_auto_detects_assembly_protocol_colors_and_names(tmp_path):
+    """Plain class targets implementing AssemblyProtocol render colored named pieces automatically."""
+    pytest.importorskip("build123d")
+
+    label, pieces = model_loader.load_target_pieces(
+        "vibe_cading.rc.wheels.assembly.RcWheel",
+        params={"preset": "2.2_mt"},
+    )
+    assert label == "RcWheel"
+    assert [(name, color) for _, name, color in pieces] == [
+        ("WheelRim", "gold"),
+        ("WheelHub", "royalblue"),
+    ]
+
+    out_glb = tmp_path / "rc_wheel.glb"
+    rc = render_3d.main(
+        [
+            "vibe_cading.rc.wheels.assembly.RcWheel",
+            "--params",
+            "preset=2.2_mt",
+            "--format",
+            "glb",
+            "--compact",
+            "--out",
+            str(out_glb),
+        ]
+    )
+    assert rc == 0
+    doc, _ = _parse_glb(out_glb.read_bytes())
+    assert [n["name"] for n in doc["nodes"]] == ["WheelRim", "WheelHub"]
+    assert len(doc["materials"]) == 2
+    rim_rgb = doc["materials"][0]["pbrMetallicRoughness"]["baseColorFactor"][:3]
+    hub_rgb = doc["materials"][1]["pbrMetallicRoughness"]["baseColorFactor"][:3]
+    assert rim_rgb != hub_rgb

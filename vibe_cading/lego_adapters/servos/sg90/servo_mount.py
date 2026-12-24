@@ -34,7 +34,7 @@ from __future__ import annotations
 import math
 
 from vibe_cading._b123d_utils import require_build123d, rounded_box_b123d
-from vibe_cading.geometry import Solid
+from vibe_cading.geometry import Assembly, Solid
 from vibe_cading.lego.constants import PIN_HOLE_DIAMETER, STUD_PITCH
 from vibe_cading.lego.cutters.technic_axle_hole import TechnicAxleHole
 from vibe_cading.lego.cutters.technic_pin_hole import (
@@ -1012,7 +1012,30 @@ class ServoMountAssembly:
             arm_inner_x=self.base.arm_inner_x,
             profile=self.profile,
         )
-        self._solid: Solid = Solid.compound((self.base.solid, self.clamp.solid))
+        self._solid: Solid = self.to_assembly().solid
+
+    def to_assembly(self) -> Assembly:
+        """Return a backend-neutral :class:`Assembly` of upright Base and seated Clamp."""
+        asm = Assembly(name="ServoMountAssembly")
+        asm.add(
+            self.base.solid,
+            name="ServoMountBase",
+            color="royalblue",
+            explosion_vector=(0.0, 0.0, 0.0),
+            material_role="structural",
+        )
+        asm.add(
+            self.clamp.solid,
+            name="ServoMountClamp",
+            color="gold",
+            explosion_vector=(0.0, 1.0, 0.0),
+            material_role="structural",
+        )
+        return asm
+
+    def assembly_pieces(self) -> list[AssemblyPiece]:
+        """Return ``(solid, name, color)`` tuples for assembly preview and export."""
+        return self.to_assembly().assembly_pieces()
 
     @property
     def solid(self) -> Solid:

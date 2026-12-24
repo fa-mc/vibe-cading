@@ -135,3 +135,37 @@ def test_glb_module_imports_and_packs_with_zero_ocp_or_backends():
         text=True,
     )
     assert proc.returncode == 0, proc.stderr
+
+
+def test_pack_glb_bytes_part_extras_and_omitted_byte_identity():
+    verts, tris = _unit_box_mesh()
+    part_a = (verts, tris, "Base", (0.25, 0.41, 0.88), None)
+    part_b = (verts, tris, "Cap", (1.0, 0.84, 0.0), None)
+
+    # Omitting part_extras, passing [None, None], or passing [{}, None] must be byte-identical.
+    glb_base, meta_base = pack_glb_bytes([part_a, part_b])
+    glb_nones, meta_nones = pack_glb_bytes([part_a, part_b], part_extras=[None, None])
+    glb_empty, meta_empty = pack_glb_bytes([part_a, part_b], part_extras=[{}, None])
+    assert glb_base == glb_nones == glb_empty
+    assert meta_base == meta_nones == meta_empty
+    gltf_base, _ = _parse_glb(glb_base)
+    assert all("extras" not in n for n in gltf_base["nodes"])
+    assert all("extras" not in p for p in meta_base["parts"])
+
+    # Populated extras attach to glTF node["extras"] and metadata["parts"][i]["extras"].
+    extras = [
+        {"vibe_cading": {"explosion_vector": [0.0, 0.0, 0.0], "material_role": "structural"}},
+        {"vibe_cading": {"explosion_vector": [0.0, 1.0, 0.0], "material_hint": "TPU"}},
+    ]
+    glb_ext, meta_ext = pack_glb_bytes([part_a, part_b], part_extras=extras)
+    gltf_ext, _ = _parse_glb(glb_ext)
+    assert gltf_ext["nodes"][0]["extras"] == extras[0]
+    assert gltf_ext["nodes"][1]["extras"] == extras[1]
+    assert meta_ext["parts"][0]["extras"] == extras[0]
+    assert meta_ext["parts"][1]["extras"] == extras[1]
+
+    # Validation errors
+    with pytest.raises(ValueError, match="part_extras length"):
+        pack_glb_bytes([part_a, part_b], part_extras=[extras[0]])
+    with pytest.raises(TypeError, match="mapping or None"):
+        pack_glb_bytes([part_a], part_extras=["not_a_mapping"])  # type: ignore[list-item]

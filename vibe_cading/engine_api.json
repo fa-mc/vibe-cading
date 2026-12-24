@@ -742,8 +742,10 @@
           ]
         }
       ],
-      "result_accessor": null,
-      "capabilities": [],
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ],
       "design": null
     },
     {
@@ -4207,8 +4209,10 @@
           ]
         }
       ],
-      "result_accessor": null,
-      "capabilities": [],
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ],
       "design": null
     },
     {

@@ -1679,3 +1679,170 @@ def test_design_build_body_colors_same_role_mismatch_warning_and_stale_stl_sha(m
     assert m_stl["manufacturing_intent"]["geometry_ref"]["source_sha256"] == stl_sha
     sc_intent = read_intent_file(out_stl / m_stl["artifacts"]["intent"]["path"])
     assert sc_intent.geometry_ref is not None and sc_intent.geometry_ref.source_sha256 == stl_sha
+
+
+def test_design_build_assembly_emits_multi_node_glb_named_3mf_xcaf_step_and_manifest_parts(
+    monkeypatch, tmp_path
+):
+    """Assemblies emit multi-node GLB with Y-up extras, named 3MF, XCAF STEP, and manifest['parts']."""
+    pytest.importorskip("build123d")
+    import struct
+    import xml.etree.ElementTree as ET
+    import zipfile
+
+    from vibe_cading.design import (
+        BodySpec,
+        ManufacturingIntent,
+        PartIdentity,
+        ToleranceContract,
+        extract_intent_from_step_file,
+    )
+    from vibe_cading.geometry import Assembly, import_step
+    from vibe_cading.geometry.threemf import inspect_3mf, read_3mf_intent, read_3mf_source_step
+
+    # 1. Real shipped assembly: RcWheel
+    out_wheel = tmp_path / "rc_wheel_out"
+    rc = DB.main(
+        [
+            "--design",
+            "vibe_cading.rc.wheels.assembly.RcWheel",
+            "--allow-legacy",
+            "--params",
+            '{"preset": "2.2_mt"}',
+            "--profile",
+            "fdm_standard",
+            "--formats",
+            "glb,3mf,step,stl",
+            "--embed-step",
+            "--out",
+            str(out_wheel),
+        ]
+    )
+    assert rc == 0
+    manifest = json.loads((out_wheel / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["status"] == "ok"
+    assert manifest["geometry"]["component_count"] == 2
+    assert isinstance(manifest["parts"], list) and len(manifest["parts"]) == 2
+    assert [p["name"] for p in manifest["parts"]] == ["WheelRim", "WheelHub"]
+    assert manifest["parts"][0]["color_hex"] == "#ffd700"
+    assert manifest["parts"][1]["color_hex"] == "#4169e1"
+    # Manifest explosion_vector is CAD Z-up
+    assert manifest["parts"][0]["explosion_vector"] == [0.0, 0.0, 0.0]
+    assert manifest["parts"][1]["explosion_vector"] == [0.0, 0.0, -1.0]
+    assert manifest["parts"][0]["material_role"] == "structural"
+    assert manifest["parts"][0]["solid_count"] == 1
+    assert manifest["parts"][0]["triangles"] > 0
+    assert "xlen" in manifest["parts"][0]["bbox_mm"]
+
+    # GLB has 2 nodes with glTF Y-up explosion_vector ([0, 0, -1] CAD -> [0, -1, 0] glTF)
+    glb_bytes = (out_wheel / manifest["artifacts"]["glb"]["path"]).read_bytes()
+    json_len, _ = struct.unpack_from("<II", glb_bytes, 12)
+    gltf = json.loads(glb_bytes[20 : 20 + json_len].decode("utf-8").rstrip(" "))
+    assert [n["name"] for n in gltf["nodes"]] == ["WheelRim", "WheelHub"]
+    assert gltf["nodes"][1]["extras"]["vibe_cading"]["explosion_vector"] == [0.0, -1.0, 0.0]
+
+    # 3MF has named colored components + synthesized part.bodies + embedded XCAF STEP
+    path_3mf = out_wheel / manifest["artifacts"]["3mf"]["path"]
+    info_3mf = inspect_3mf(path_3mf)
+    assert info_3mf["is_assembly"] is True
+    assert [o["name"] for o in info_3mf["objects"]] == ["WheelRim", "WheelHub"]
+    ns = {"m": "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"}
+    with zipfile.ZipFile(path_3mf, "r") as zf:
+        root = ET.fromstring(zf.read("3D/3dmodel.model"))
+    colors = [b.attrib["displaycolor"] for b in root.findall("./m:resources/m:basematerials/m:base", ns)]
+    assert colors == ["#FFD700FF", "#4169E1FF"]
+    intent_3mf = read_3mf_intent(path_3mf)
+    assert intent_3mf is not None
+    assert [b.name for b in intent_3mf.part.bodies] == ["WheelRim", "WheelHub"]
+
+    # XCAF STEP preserves names, colors, intent, and round-trips solid_count == 2
+    path_step = out_wheel / manifest["artifacts"]["step"]["path"]
+    step_text = path_step.read_text(encoding="utf-8", errors="replace")
+    assert "WheelRim" in step_text and "WheelHub" in step_text and "COLOUR_RGB" in step_text
+    assert read_3mf_source_step(path_3mf) == path_step.read_bytes()
+    assert import_step(path_step).solid_count == 2
+    assert extract_intent_from_step_file(path_step) is not None
+
+    # 2. AssemblyProtocol-only class (no .solid!) succeeds and preserves declared part.bodies when present
+    class ProtocolOnlyAsm:
+        def assembly_pieces(self):
+            return [
+                (_make_ocp_box_solid(6.0, 6.0, 3.0), "BottomPlate", "steelblue"),
+                (_make_ocp_box_solid(4.0, 4.0, 3.0).translate((0.0, 0.0, 4.0)), "TopLid", "gold"),
+            ]
+
+    class DeclaredBodiesAsm:
+        def to_assembly(self):
+            asm = Assembly("DeclaredBodiesAsm")
+            asm.add(_make_ocp_box_solid(5.0, 5.0, 3.0), name="PartOne", color="coral")
+            asm.add(
+                _make_ocp_box_solid(5.0, 5.0, 3.0).translate((0.0, 0.0, 5.0)),
+                name="PartTwo",
+                color="teal",
+                material_role="flexible",
+                material_hint="TPU",
+            )
+            return asm
+
+        def assembly_pieces(self):
+            return self.to_assembly().assembly_pieces()
+
+        def manufacturing_intent(self) -> ManufacturingIntent:
+            return ManufacturingIntent(
+                part=PartIdentity(
+                    name="declared_bodies_asm",
+                    bodies=(
+                        BodySpec(id="custom_one", name="PartOne", role="cosmetic"),
+                        BodySpec(id="custom_two", name="PartTwo", role="flexible"),
+                    ),
+                ),
+                tolerances=ToleranceContract(baked_in=True, profile_name="fdm_standard"),
+            )
+
+    mod_name = _register_temp_module(
+        monkeypatch,
+        "_test_db_asm_proto_mod",
+        {
+            "ProtocolOnlyAsm": ProtocolOnlyAsm,
+            "DeclaredBodiesAsm": DeclaredBodiesAsm,
+        },
+    )
+
+    out_proto = tmp_path / "proto_only_out"
+    assert (
+        DB.main(
+            [
+                "--design",
+                f"{mod_name}.ProtocolOnlyAsm",
+                "--allow-legacy",
+                "--formats",
+                "glb,3mf",
+                "--out",
+                str(out_proto),
+            ]
+        )
+        == 0
+    )
+    m_proto = json.loads((out_proto / "manifest.json").read_text(encoding="utf-8"))
+    assert m_proto["geometry"]["component_count"] == 2
+    assert [p["name"] for p in m_proto["parts"]] == ["BottomPlate", "TopLid"]
+
+    out_decl = tmp_path / "decl_bodies_out"
+    assert (
+        DB.main(
+            [
+                "--design",
+                f"{mod_name}.DeclaredBodiesAsm",
+                "--allow-legacy",
+                "--formats",
+                "3mf",
+                "--out",
+                str(out_decl),
+            ]
+        )
+        == 0
+    )
+    m_decl = json.loads((out_decl / "manifest.json").read_text(encoding="utf-8"))
+    # Declared part.bodies must be preserved verbatim (id='custom_one', role='cosmetic')
+    assert m_decl["manufacturing_intent"]["part"]["bodies"][0]["id"] == "custom_one"
+    assert m_decl["manufacturing_intent"]["part"]["bodies"][0]["role"] == "cosmetic"

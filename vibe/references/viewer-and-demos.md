@@ -68,7 +68,13 @@ Each returned tuple is an `AssemblyPiece` — `(Solid, name, color)` — the sam
 
 ---
 
-## Assembly Modules (`--assembly` and `assemble()`)
+## Assembly Modules (`--assembly` / `assemble()`) & `AssemblyProtocol`
+
+For multi-part model classes (e.g., `RcWheel`, `ModularRcWheel`, `TimingBeltDrive`, `ServoMountAssembly`, `PrintInPlaceHinge`), compose parts with the backend-neutral [`Assembly`](../../vibe_cading/geometry/assembly.py) builder (`from vibe_cading.geometry import Assembly`) and implement `to_assembly() -> Assembly` + `assembly_pieces() -> list[AssemblyPiece]` (`AssemblyProtocol`). Plain class targets passed to `render_3d.py`, `render_png.py`, and `preview.py` automatically preserve per-piece names and colors without requiring `--assembly`; `export.py` and `design_build.py` additionally emit XCAF named/colored STEP and synthesized `part.bodies` in 3MF/STEP `ManufacturingIntent`, while `Assembly.to_glb_bytes()` and `design_build.py` also emit Y-up `node.extras["vibe_cading"]` (`explosion_vector`, `material_role`, `material_hint`) and `manifest["parts"]`:
+
+```bash
+python3 vibe_cading/tools/render_3d.py vibe_cading.rc.wheels.assembly.RcWheel --compact
+```
 
 For cross-class compositions requiring positional offsets, create a dedicated assembly module (e.g. `vibe_cading/lego_adapters/poweredup_hub/assembly.py`) exposing a top-level `assemble() -> list[AssemblyPiece]` returning `(Solid, name, color)` tuples:
 
@@ -77,4 +83,4 @@ python3 vibe_cading/tools/render_png.py --assembly vibe_cading.lego_adapters.pow
 python3 vibe_cading/tools/render_3d.py --assembly vibe_cading.lego_adapters.poweredup_hub.assembly --explode Z=15
 ```
 
-Use `assemble()` for cross-class compositions and `demo()` for single-class demonstrations.
+Use `Assembly` / `AssemblyProtocol` for multi-part classes, `assemble()` for cross-class module compositions, and `demo()` for single-class demonstrations.

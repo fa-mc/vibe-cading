@@ -440,13 +440,14 @@ def check_solid_watertight(solid: Any) -> bool | None:
 
 
 def _extract_solid(instance: Any) -> tuple[bool, Any]:
-    """Extract ``(found_accessor, Solid)`` via ``.solid``, ``.to_cutter()``, or ``.male()``.
+    """Extract ``(found_accessor, Solid)`` via ``.solid``, ``.to_cutter()``, ``.male()``, or ``AssemblyProtocol``.
 
     Uses :func:`inspect.getattr_static` to detect accessor presence without
     invoking descriptors twice or swallowing ``AttributeError`` raised inside
     a ``@property def solid`` getter.
     """
     from vibe_cading.geometry import Solid
+    from vibe_cading.geometry.assembly import as_assembly
 
     if inspect.getattr_static(instance, "solid", _UNSET) is not _UNSET:
         val = instance.solid
@@ -461,7 +462,10 @@ def _extract_solid(instance: Any) -> tuple[bool, Any]:
             return (False, None)
         val = fn()
     else:
-        return (False, None)
+        asm = as_assembly(instance)
+        if asm is None:
+            return (False, None)
+        val = asm.solid
     if not isinstance(val, Solid):
         raise RuntimeError(
             f"Expected Solid from {type(instance).__name__}, got {type(val).__name__}"
@@ -491,6 +495,7 @@ def _base_manifest(
     kernel_versions: dict[str, str] | None = None,
     geometry_block: dict[str, Any] | None = None,
     manufacturing_intent: dict[str, Any] | None = None,
+    parts: list[dict[str, Any]] | None = None,
     artifacts: dict[str, dict[str, Any]] | None = None,
     errors: list[dict[str, Any]] | None = None,
     status: str = "error",
@@ -513,7 +518,7 @@ def _base_manifest(
         },
         "geometry": geometry_block,
         "manufacturing_intent": manufacturing_intent,
-        "parts": None,
+        "parts": parts,
         "artifacts": artifacts if artifacts is not None else {},
         "errors": errors if errors is not None else [],
     }
@@ -533,6 +538,7 @@ def _emit_error_and_exit(
     kernel_versions: dict[str, str] | None = None,
     geometry_block: dict[str, Any] | None = None,
     manufacturing_intent: dict[str, Any] | None = None,
+    parts: list[dict[str, Any]] | None = None,
     artifacts: dict[str, dict[str, Any]] | None = None,
 ) -> int:
     if out_dir is not None:
@@ -547,6 +553,7 @@ def _emit_error_and_exit(
             kernel_versions=kernel_versions,
             geometry_block=geometry_block,
             manufacturing_intent=manufacturing_intent,
+            parts=parts,
             artifacts=artifacts,
             errors=errors,
             status="error",
@@ -712,6 +719,8 @@ def _run_with_args(args: argparse.Namespace) -> int:
     )
     from vibe_cading.design.protocol import get_design_spec
     from vibe_cading.design.schema import ParamValidationError
+    from vibe_cading.geometry._color import rgb_to_hex
+    from vibe_cading.geometry.assembly import as_assembly
     from vibe_cading.geometry.glb import pack_glb_bytes
     from vibe_cading.print_settings import (
         load_profile_file,
@@ -1262,10 +1271,16 @@ def _run_with_args(args: argparse.Namespace) -> int:
     if resolved_assets:
         ctor_kwargs["assets"] = resolved_assets
 
+    asm: Any | None = None
     try:
         with track_profile_reads(default_profile=resolved_profile) as observed_reads:
             instance = cls(**ctor_kwargs)
-            has_accessor, solid = _extract_solid(instance)
+            asm = as_assembly(instance, name=str(design_block["name"]))
+            if asm is not None:
+                has_accessor = True
+                solid = asm.solid
+            else:
+                has_accessor, solid = _extract_solid(instance)
     except Exception as exc:
         return _emit_error_and_exit(
             [
@@ -1290,7 +1305,7 @@ def _run_with_args(args: argparse.Namespace) -> int:
                 _make_error(
                     "INVALID_DESIGN",
                     f"Instance of {type(instance).__name__!r} exposes neither "
-                    "'.solid', '.to_cutter()', nor '.male()'",
+                    "'.solid', '.to_cutter()', '.male()', nor AssemblyProtocol",
                 )
             ],
             out_dir=out_dir,
@@ -1344,12 +1359,46 @@ def _run_with_args(args: argparse.Namespace) -> int:
         )
 
     # 14. Compute B-Rep geometry metrics & per-shell watertightness.
+    vertices: list[tuple[float, float, float]] = []
+    triangles: list[tuple[int, int, int]] = []
+    parts_manifest: list[dict[str, Any]] | None = None
     try:
         bbox = solid.bounding_box()
         volume_mm3 = round(float(solid.volume), 4)
         solid_count = int(solid.solid_count)
         is_watertight = check_solid_watertight(solid)
-        vertices, triangles = solid.tessellate()
+        if asm is not None:
+            parts_manifest = []
+            total_part_tris = 0
+            for idx, part in enumerate(asm.parts):
+                _p_verts, p_tris = part.solid.tessellate()
+                p_rgb = resolve_color(part.color)
+                p_bb = part.solid.bounding_box()
+                part_tri_count = len(p_tris)
+                total_part_tris += part_tri_count
+                parts_manifest.append(
+                    {
+                        "index": idx,
+                        "name": part.name,
+                        "color_hex": rgb_to_hex(p_rgb),
+                        "explosion_vector": (
+                            list(part.explosion_vector)
+                            if part.explosion_vector is not None
+                            else None
+                        ),
+                        "material_role": part.material_role,
+                        "material_hint": part.material_hint,
+                        "solid_count": int(part.solid.solid_count),
+                        "triangles": part_tri_count,
+                        "bbox_mm": p_bb.to_dict(round_dp=4),
+                    }
+                )
+            triangle_count = total_part_tris
+            component_count: int | None = len(asm.parts)
+        else:
+            vertices, triangles = solid.tessellate()
+            triangle_count = len(triangles)
+            component_count = None
     except Exception as exc:
         return _emit_error_and_exit(
             [
@@ -1375,8 +1424,8 @@ def _run_with_args(args: argparse.Namespace) -> int:
         "volume_mm3": volume_mm3,
         "is_watertight": is_watertight,
         "solid_count": solid_count,
-        "component_count": None,
-        "triangle_count": len(triangles),
+        "component_count": component_count,
+        "triangle_count": triangle_count,
         "default_view": spec.meta.default_view if spec is not None else "iso_ne",
         "callout_anchors": (
             [c.to_dict() for c in spec.meta.callout_anchors] if spec is not None else []
@@ -1385,6 +1434,8 @@ def _run_with_args(args: argparse.Namespace) -> int:
 
     # 15. Synthesize ManufacturingIntent and write requested format artifacts
     # (preserving diagnostic outputs even if non-watertight).
+    from dataclasses import replace
+
     from vibe_cading.design.intent import synthesize_intent, write_intent_sidecar
     from vibe_cading.design.protocol import get_manufacturing_intent
     from vibe_cading.geometry.threemf import pack_3mf_bytes
@@ -1414,6 +1465,7 @@ def _run_with_args(args: argparse.Namespace) -> int:
             assets_sha256=assets_sha256,
             kernel_versions=kernel_versions,
             geometry_block=geometry_block,
+            parts=parts_manifest,
         )
 
     primary_src_fmt = (
@@ -1446,8 +1498,11 @@ def _run_with_args(args: argparse.Namespace) -> int:
         model_fqn=args.design,
         params_sha256=params_canonical_sha256,
     )
-
-    from dataclasses import replace
+    if asm is not None and not base_intent.part.bodies:
+        base_intent = replace(
+            base_intent,
+            part=replace(base_intent.part, bodies=asm.to_body_specs()),
+        )
 
     artifacts: dict[str, dict[str, Any]] = {}
     errors: list[dict[str, Any]] = []
@@ -1470,7 +1525,10 @@ def _run_with_args(args: argparse.Namespace) -> int:
         try:
             with tempfile.TemporaryDirectory() as tmp_step_dir:
                 tmp_step_path = Path(tmp_step_dir) / f"{slug}.step"
-                solid.export_step(tmp_step_path, intent=step_intent)
+                if asm is not None:
+                    asm.export_step(tmp_step_path, intent=step_intent)
+                else:
+                    solid.export_step(tmp_step_path, intent=step_intent)
                 cached_step_bytes = tmp_step_path.read_bytes()
             if intent_obj.geometry_ref is not None:
                 intent_obj = replace(
@@ -1495,28 +1553,37 @@ def _run_with_args(args: argparse.Namespace) -> int:
         dest = out_dir / rel_name
         try:
             if fmt == "stl":
-                solid.export_stl(dest)
+                if asm is not None:
+                    asm.export_stl(dest)
+                else:
+                    solid.export_stl(dest)
                 size, digest = _sha256_file(dest)
             elif fmt == "step":
                 if cached_step_bytes is not None:
                     dest.write_bytes(cached_step_bytes)
                 else:
-                    solid.export_step(dest, intent=step_intent)
+                    if asm is not None:
+                        asm.export_step(dest, intent=step_intent)
+                    else:
+                        solid.export_step(dest, intent=step_intent)
                     cached_step_bytes = dest.read_bytes()
                 size = len(cached_step_bytes)
                 digest = _sha256_bytes(cached_step_bytes)
             elif fmt == "glb":
-                glb_bytes, _meta = pack_glb_bytes(
-                    [
-                        (
-                            vertices,
-                            triangles,
-                            display_name,
-                            resolve_color("royalblue"),
-                            bbox,
-                        )
-                    ]
-                )
+                if asm is not None:
+                    glb_bytes, _meta = asm.to_glb_bytes()
+                else:
+                    glb_bytes, _meta = pack_glb_bytes(
+                        [
+                            (
+                                vertices,
+                                triangles,
+                                display_name,
+                                resolve_color("royalblue"),
+                                bbox,
+                            )
+                        ]
+                    )
                 dest.write_bytes(glb_bytes)
                 size = len(glb_bytes)
                 digest = _sha256_bytes(glb_bytes)
@@ -1524,62 +1591,71 @@ def _run_with_args(args: argparse.Namespace) -> int:
                 if args.embed_step and (embed_step_failed or cached_step_bytes is None):
                     continue
                 step_companion: bytes | None = cached_step_bytes if args.embed_step else None
-                body_colors = _resolve_body_colors(
-                    solid_count,
-                    intent_obj.part.bodies,
-                    resolve_color,
-                )
-                if solid_count > 1:
-                    from vibe_cading.geometry.io import tessellate_solid_parts
-
-                    body_names = (
-                        tuple(b.name for b in intent_obj.part.bodies)
-                        if intent_obj.part.bodies
-                        else None
+                if asm is not None:
+                    asm.export_3mf(
+                        dest,
+                        intent=intent_obj,
+                        group_components=True,
+                        source_step_bytes=step_companion,
                     )
-                    threemf_parts = tessellate_solid_parts(
-                        solid,
-                        name=display_name,
-                        color=resolve_color("royalblue"),
-                        body_names=body_names,
-                        body_colors=body_colors,
-                    )
+                    size, digest = _sha256_file(dest)
                 else:
-                    if len(intent_obj.part.bodies) > 1:
-                        import warnings
-
-                        warnings.warn(
-                            f"Declared part.bodies count ({len(intent_obj.part.bodies)}) "
-                            f"does not match solid_count ({solid_count}) for "
-                            f"{display_name!r}; exporting single mesh named "
-                            f"{display_name!r}.",
-                            UserWarning,
-                            stacklevel=2,
-                        )
-                    single_name = (
-                        intent_obj.part.bodies[0].name
-                        if len(intent_obj.part.bodies) == 1
-                        else display_name
+                    body_colors = _resolve_body_colors(
+                        solid_count,
+                        intent_obj.part.bodies,
+                        resolve_color,
                     )
-                    threemf_parts = [
-                        (
-                            vertices,
-                            triangles,
-                            single_name,
-                            body_colors[0],
-                            bbox,
+                    if solid_count > 1:
+                        from vibe_cading.geometry.io import tessellate_solid_parts
+
+                        body_names = (
+                            tuple(b.name for b in intent_obj.part.bodies)
+                            if intent_obj.part.bodies
+                            else None
                         )
-                    ]
-                threemf_bytes, _meta = pack_3mf_bytes(
-                    threemf_parts,
-                    intent=intent_obj,
-                    source_step_bytes=step_companion,
-                    group_components=True,
-                    assembly_name=display_name,
-                )
-                dest.write_bytes(threemf_bytes)
-                size = len(threemf_bytes)
-                digest = _sha256_bytes(threemf_bytes)
+                        threemf_parts = tessellate_solid_parts(
+                            solid,
+                            name=display_name,
+                            color=resolve_color("royalblue"),
+                            body_names=body_names,
+                            body_colors=body_colors,
+                        )
+                    else:
+                        if len(intent_obj.part.bodies) > 1:
+                            import warnings
+
+                            warnings.warn(
+                                f"Declared part.bodies count ({len(intent_obj.part.bodies)}) "
+                                f"does not match solid_count ({solid_count}) for "
+                                f"{display_name!r}; exporting single mesh named "
+                                f"{display_name!r}.",
+                                UserWarning,
+                                stacklevel=2,
+                            )
+                        single_name = (
+                            intent_obj.part.bodies[0].name
+                            if len(intent_obj.part.bodies) == 1
+                            else display_name
+                        )
+                        threemf_parts = [
+                            (
+                                vertices,
+                                triangles,
+                                single_name,
+                                body_colors[0],
+                                bbox,
+                            )
+                        ]
+                    threemf_bytes, _meta = pack_3mf_bytes(
+                        threemf_parts,
+                        intent=intent_obj,
+                        source_step_bytes=step_companion,
+                        group_components=True,
+                        assembly_name=display_name,
+                    )
+                    dest.write_bytes(threemf_bytes)
+                    size = len(threemf_bytes)
+                    digest = _sha256_bytes(threemf_bytes)
             else:  # pragma: no cover - guarded upfront
                 errors.append(
                     _make_error("FORMAT_UNSUPPORTED", f"Unsupported format: {fmt}")
@@ -1654,6 +1730,7 @@ def _run_with_args(args: argparse.Namespace) -> int:
             kernel_versions=kernel_versions,
             geometry_block=geometry_block,
             manufacturing_intent=intent_dict,
+            parts=parts_manifest,
             artifacts=artifacts,
         )
 
@@ -1668,6 +1745,7 @@ def _run_with_args(args: argparse.Namespace) -> int:
         kernel_versions=kernel_versions,
         geometry_block=geometry_block,
         manufacturing_intent=intent_dict,
+        parts=parts_manifest,
         artifacts=artifacts,
         errors=[],
         status="ok",

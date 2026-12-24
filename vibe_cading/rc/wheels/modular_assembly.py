@@ -26,7 +26,7 @@ from __future__ import annotations
 from typing import Any, Literal
 
 from vibe_cading._b123d_utils import require_build123d
-from vibe_cading.geometry import Solid
+from vibe_cading.geometry import Assembly, Solid
 from vibe_cading.print_settings import ProfileSpec
 from vibe_cading.protocols import AssemblyPiece
 from vibe_cading.rc.wheels.core import WheelCore
@@ -152,15 +152,44 @@ class ModularRcWheel:
         )
         self._solid = self._build_compound()
 
-    def _build_compound(self) -> Solid:
-        require_build123d("ModularRcWheel")
-        parts: list[Solid] = [self.core.solid]
+    def to_assembly(self) -> Assembly:
+        """Return a backend-neutral :class:`Assembly` ordered inboard (-Z) -> outboard (+Z)."""
+        asm = Assembly(name="ModularRcWheel")
+        hub_z = -self.exploded
+        asm.add(
+            self.hub.solid,
+            name="WheelHub",
+            loc=(0.0, 0.0, hub_z) if hub_z != 0.0 else None,
+            color="darkorange",
+            explosion_vector=(0.0, 0.0, -1.0),
+            material_role="structural",
+        )
+        asm.add(
+            self.core.solid,
+            name="WheelCore",
+            color="dimgray",
+            explosion_vector=(0.0, 0.0, 0.0),
+            material_role="structural",
+        )
         if self.faceplate is not None:
             face_z = self._spec.web_thickness + self.exploded
-            parts.append(self.faceplate.solid.translate((0.0, 0.0, face_z)))
-        hub_z = -self.exploded
-        parts.append(self.hub.solid.translate((0.0, 0.0, hub_z)))
-        return Solid.compound(parts)
+            asm.add(
+                self.faceplate.solid,
+                name="WheelFaceplate",
+                loc=(0.0, 0.0, face_z) if face_z != 0.0 else None,
+                color="royalblue",
+                explosion_vector=(0.0, 0.0, 1.0),
+                material_role="cosmetic",
+            )
+        return asm
+
+    def assembly_pieces(self) -> list[AssemblyPiece]:
+        """Return colour-coded ``(solid, name, color)`` tuples ordered inboard -> outboard."""
+        return self.to_assembly().assembly_pieces()
+
+    def _build_compound(self) -> Solid:
+        require_build123d("ModularRcWheel")
+        return self.to_assembly().solid
 
     @property
     def solid(self) -> Solid:
@@ -191,7 +220,7 @@ def assemble(
     **spec_overrides: Any,
 ) -> list[AssemblyPiece]:
     """Build colour-coded ``(solid, name, color)`` tuples for ``--assembly`` previews."""
-    wheel = ModularRcWheel(
+    return ModularRcWheel(
         preset=preset,
         hub_interface=hub_interface,
         faceplate=faceplate,
@@ -205,21 +234,4 @@ def assemble(
         spec=spec,
         profile=profile,
         **spec_overrides,
-    )
-    # Order monotonically inboard (-Z) -> outboard (+Z) so CLI `--explode Z=...`
-    # separates Hub, Core, and Faceplate in physically accurate assembly order.
-    hub_z = -wheel.exploded
-    pieces: list[AssemblyPiece] = [
-        (wheel.hub.solid.translate((0.0, 0.0, hub_z)), "WheelHub", "darkorange"),
-        (wheel.core.solid, "WheelCore", "dimgray"),
-    ]
-    if wheel.faceplate is not None:
-        face_z = wheel.core.spec.web_thickness + wheel.exploded
-        pieces.append(
-            (
-                wheel.faceplate.solid.translate((0.0, 0.0, face_z)),
-                "WheelFaceplate",
-                "royalblue",
-            )
-        )
-    return pieces
+    ).assembly_pieces()

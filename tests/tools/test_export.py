@@ -673,3 +673,135 @@ def test_export_refreshes_stale_declared_source_sha256(tmp_path, monkeypatch):
         assert intent_3mf.geometry_ref.source_sha256 is None
     finally:
         sys.modules.pop(mod_name, None)
+
+
+def test_export_assembly_preserves_names_colors_xcaf_step_and_bodies(tmp_path, monkeypatch):
+    """export.py exports AssemblyProtocol classes with named/colored 3MF, XCAF STEP, and part.bodies."""
+    pytest.importorskip("build123d")
+    import sys
+    import xml.etree.ElementTree as ET
+    import zipfile
+
+    from vibe_cading.design import extract_intent_from_step_file
+    from vibe_cading.geometry import import_step
+    from vibe_cading.geometry.threemf import inspect_3mf, read_3mf_intent, read_3mf_source_step
+
+    out_3mf = tmp_path / "wheel.3mf"
+    rc = export.main(
+        [
+            "vibe_cading.rc.wheels.assembly.RcWheel",
+            "--params",
+            "preset=2.2_mt",
+            "--out",
+            str(out_3mf),
+            "--embed-step",
+        ]
+    )
+    assert rc == 0
+    info = inspect_3mf(out_3mf)
+    assert info["is_assembly"] is True
+    assert [o["name"] for o in info["objects"]] == ["WheelRim", "WheelHub"]
+    ns = {"m": "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"}
+    with zipfile.ZipFile(out_3mf, "r") as zf:
+        root = ET.fromstring(zf.read("3D/3dmodel.model"))
+    colors = [b.attrib["displaycolor"] for b in root.findall("./m:resources/m:basematerials/m:base", ns)]
+    assert colors == ["#FFD700FF", "#4169E1FF"]
+
+    intent_3mf = read_3mf_intent(out_3mf)
+    assert intent_3mf is not None
+    assert [b.name for b in intent_3mf.part.bodies] == ["WheelRim", "WheelHub"]
+    step_bytes = read_3mf_source_step(out_3mf)
+    assert step_bytes is not None
+    assert b"WheelRim" in step_bytes and b"WheelHub" in step_bytes and b"COLOUR_RGB" in step_bytes
+
+    out_step = tmp_path / "wheel.step"
+    rc_step = export.main(
+        [
+            "vibe_cading.rc.wheels.assembly.RcWheel",
+            "--params",
+            "preset=2.2_mt",
+            "--out",
+            str(out_step),
+        ]
+    )
+    assert rc_step == 0
+    step_text = out_step.read_text(encoding="utf-8", errors="replace")
+    assert "WheelRim" in step_text and "WheelHub" in step_text and "COLOUR_RGB" in step_text
+    assert import_step(out_step).solid_count == 2
+    step_intent = extract_intent_from_step_file(out_step)
+    assert step_intent is not None
+    assert [b.name for b in step_intent.part.bodies] == ["WheelRim", "WheelHub"]
+
+    # AssemblyProtocol-only class (no .solid) also exports cleanly, calling to_assembly() once
+    # and capturing profile reads made inside to_assembly(); dual-contract classes keep STL, 3MF
+    # mesh, and 3MF intent geometry_ref consistent from a single assembly source of truth.
+    mod_dir = tmp_path / "export_asm_only_mod"
+    mod_dir.mkdir()
+    mod_name = "_test_export_asm_only"
+    (mod_dir / f"{mod_name}.py").write_text(
+        "from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox\n"
+        "from vibe_cading.geometry import Assembly, Solid\n"
+        "from vibe_cading.print_settings import resolve_profile\n"
+        "CALLS = {'count': 0}\n"
+        "class AsmOnly:\n"
+        "    def to_assembly(self):\n"
+        "        CALLS['count'] += 1\n"
+        "        _p = resolve_profile(None)\n"
+        "        b1 = Solid(BRepPrimAPI_MakeBox(5.0, 5.0, 3.0).Shape())\n"
+        "        b2 = Solid(BRepPrimAPI_MakeBox(3.0, 3.0, 3.0).Shape()).translate((0.0, 0.0, 4.0))\n"
+        "        return Assembly('AsmOnly').add(b1, name='Lower', color='steelblue').add(b2, name='Upper', color='gold')\n"
+        "    def assembly_pieces(self):\n"
+        "        return self.to_assembly().assembly_pieces()\n"
+        "class DualSourceAsm:\n"
+        "    @property\n"
+        "    def solid(self):\n"
+        "        return Solid(BRepPrimAPI_MakeBox(10.0, 10.0, 10.0).Shape())\n"
+        "    def to_assembly(self):\n"
+        "        return Assembly('DualSourceAsm').add(\n"
+        "            Solid(BRepPrimAPI_MakeBox(2.0, 2.0, 2.0).Shape()),\n"
+        "            name='Small',\n"
+        "            color='crimson',\n"
+        "        )\n"
+        "    def assembly_pieces(self):\n"
+        "        return self.to_assembly().assembly_pieces()\n",
+        encoding="utf-8",
+    )
+    monkeypatch.syspath_prepend(str(mod_dir))
+    sys.modules.pop(mod_name, None)
+    try:
+        out_only = tmp_path / "asm_only.3mf"
+        assert export.main([f"{mod_name}.AsmOnly", "--profile", "petg", "--out", str(out_only)]) == 0
+        assert [o["name"] for o in inspect_3mf(out_only)["objects"]] == ["Lower", "Upper"]
+        assert sys.modules[mod_name].CALLS["count"] == 1
+        only_intent = read_3mf_intent(out_only)
+        assert only_intent is not None
+        assert only_intent.tolerances.profile_name == "petg"
+        assert only_intent.tolerances.applied is True
+
+        # Dual-contract class: STL, 3MF mesh, and 3MF intent geometry_ref all reflect to_assembly()
+        out_dual_3mf = tmp_path / "dual.3mf"
+        out_dual_stl = tmp_path / "dual.stl"
+        assert export.main([f"{mod_name}.DualSourceAsm", "--out", str(out_dual_3mf)]) == 0
+        assert export.main([f"{mod_name}.DualSourceAsm", "--out", str(out_dual_stl)]) == 0
+
+        dual_info = inspect_3mf(out_dual_3mf)
+        assert [o["name"] for o in dual_info["objects"]] == ["Small"]
+        assert dual_info["objects"][0]["bbox_mm"]["max"] == pytest.approx([2.0, 2.0, 2.0], abs=1e-3)
+        dual_intent = read_3mf_intent(out_dual_3mf)
+        assert dual_intent is not None and dual_intent.geometry_ref is not None
+        assert dual_intent.geometry_ref.bbox_max_mm == pytest.approx((2.0, 2.0, 2.0), abs=1e-3)
+
+        # Verify STL binary vertices max X == 2.0 (not 10.0)
+        import struct
+
+        stl_raw = out_dual_stl.read_bytes()
+        n_tris = struct.unpack_from("<I", stl_raw, 80)[0]
+        xs = []
+        for i in range(n_tris):
+            off = 84 + i * 50
+            for v in range(3):
+                vx = struct.unpack_from("<f", stl_raw, off + 12 + v * 12)[0]
+                xs.append(vx)
+        assert max(xs) == pytest.approx(2.0, abs=1e-3)
+    finally:
+        sys.modules.pop(mod_name, None)

@@ -34,9 +34,10 @@ import inspect
 
 import pytest
 
-from vibe_cading.geometry import Solid
+from vibe_cading.geometry import Assembly, Solid
 from vibe_cading.print_settings import get_profile
 from vibe_cading.protocols import (
+    AssemblyProtocol,
     CutterProtocol,
     FastenerDrive,
     JointProtocol,
@@ -495,3 +496,95 @@ def test_wheel_faceplate_protocol():
         assert isinstance(face.solid, Solid)
         assert isinstance(face.faceplate_thickness, float)
         assert isinstance(face.center_hole, bool)
+
+
+# --------------------------------------------------------------------------
+# AssemblyProtocol structural typing, metadata & negative boundary guards
+# --------------------------------------------------------------------------
+
+
+def test_all_six_composites_and_assembly_satisfy_assembly_protocol():
+    """All 6 true multi-part composites + Assembly implement AssemblyProtocol & PartProtocol."""
+    from vibe_cading.lego.belts.drive import TechnicBeltDrive
+    from vibe_cading.lego_adapters.servos.sg90.servo_mount import ServoMountAssembly
+    from vibe_cading.mechanical.belts.drive import TimingBeltDrive
+    from vibe_cading.mechanical.hinge import PrintInPlaceHinge
+    from vibe_cading.rc.wheels.assembly import RcWheel
+    from vibe_cading.rc.wheels.modular_assembly import ModularRcWheel
+
+    drive_2p = TimingBeltDrive.create(16, 24, center_distance_mm=48.0, profile="fdm_standard")
+    drive_1p = TimingBeltDrive.create(
+        16, 24, center_distance_mm=48.0, one_piece=True, profile="fdm_standard"
+    )
+    technic_drive = TechnicBeltDrive.create(16, 24, stud_distance=6.0, profile="fdm_standard")
+    rc_wheel = RcWheel(preset="2.2_mt", profile="fdm_standard")
+    mod_wheel = ModularRcWheel(preset="2.2_mt", profile="fdm_standard")
+    mod_wheel_bare = ModularRcWheel(preset="2.2_mt", faceplate=None, profile="fdm_standard")
+    servo_asm = ServoMountAssembly()
+    hinge = PrintInPlaceHinge(profile="fdm_standard")
+    manual_asm = Assembly("Manual").add(hinge.leaf_a, name="A").add(hinge.leaf_b, name="B")
+
+    composites = [
+        ("TimingBeltDrive(2p)", drive_2p, 5),
+        ("TimingBeltDrive(1p)", drive_1p, 3),
+        ("TechnicBeltDrive", technic_drive, 5),
+        ("RcWheel", rc_wheel, 2),
+        ("ModularRcWheel", mod_wheel, 3),
+        ("ModularRcWheel(bare)", mod_wheel_bare, 2),
+        ("ServoMountAssembly", servo_asm, 2),
+        ("PrintInPlaceHinge", hinge, 2),
+        ("Assembly", manual_asm, 2),
+    ]
+    for label, inst, expected_count in composites:
+        assert isinstance(inst, AssemblyProtocol), f"{label} missing AssemblyProtocol"
+        assert isinstance(inst, PartProtocol), f"{label} missing PartProtocol"
+        assert isinstance(inst.solid, Solid) and not inst.solid.is_empty, label
+        pieces = inst.assembly_pieces()
+        assert len(pieces) == expected_count, (label, len(pieces))
+        for p_solid, p_name, p_color in pieces:
+            assert isinstance(p_solid, Solid) and not p_solid.is_empty, (label, p_name)
+            assert isinstance(p_name, str) and p_name.strip(), label
+            assert isinstance(p_color, (str, tuple)), (label, p_name)
+
+    # Verify key metadata contracts on composites
+    drive_asm = drive_2p.to_assembly()
+    assert drive_asm.parts[-1].material_role == "flexible"
+    assert drive_asm.parts[-1].material_hint == "TPU"
+    assert drive_asm.parts[-1].explosion_vector == (0.0, 0.0, 0.0)
+    assert drive_1p.to_assembly().parts[0].explosion_vector == (-1.0, 0.0, 0.0)
+    assert drive_1p.to_assembly().parts[1].explosion_vector == (1.0, 0.0, 0.0)
+
+    mod_asm = mod_wheel.to_assembly()
+    assert [p.name for p in mod_asm.parts] == ["WheelHub", "WheelCore", "WheelFaceplate"]
+    assert [p.explosion_vector for p in mod_asm.parts] == [
+        (0.0, 0.0, -1.0),
+        (0.0, 0.0, 0.0),
+        (0.0, 0.0, 1.0),
+    ]
+    assert mod_asm.parts[2].material_role == "cosmetic"
+
+    hinge_asm = hinge.to_assembly()
+    assert [p.name for p in hinge_asm.parts] == ["LeafA", "LeafB"]
+    assert hinge_asm.parts[0].explosion_vector == (1.0, 0.0, 0.0)
+    assert hinge_asm.parts[1].explosion_vector == (-1.0, 0.0, 0.0)
+    # LeafA sits in +X, LeafB sits in -X -> explosion pulls outward!
+    assert hinge_asm.parts[0].solid.bounding_box().xmax > 0.0
+    assert hinge_asm.parts[1].solid.bounding_box().xmin < 0.0
+
+
+def test_single_parts_and_subassemblies_do_not_satisfy_assembly_protocol():
+    """Negative boundary guards: monolithic parts & single-part wrappers stay non-AssemblyProtocol."""
+    from vibe_cading.lego.belts.diff_pulley import TechnicDiffTimingPulley
+    from vibe_cading.lego_adapters.axle_hex_hub.axle_hex_hub_adapter import AxleHexHubAdapter
+    from vibe_cading.mechanical.belts.pulley import TimingPulley
+    from vibe_cading.mechanical.calibration.profile_calibration_gauge import ProfileCalibrationGauge
+    from vibe_cading.rc.hex_hub_bearing.hex_hub_with_bearing import HexHubWithBearing
+
+    for inst in (
+        HexHubWithBearing(profile="fdm_standard"),
+        AxleHexHubAdapter(profile="fdm_standard"),
+        ProfileCalibrationGauge(gauges=("m3",)),
+        TimingPulley(teeth=16, profile="fdm_standard"),
+        TechnicDiffTimingPulley(teeth=24, profile="fdm_standard"),
+    ):
+        assert not isinstance(inst, AssemblyProtocol), type(inst).__name__

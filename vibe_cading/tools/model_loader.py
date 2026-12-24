@@ -16,116 +16,15 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from vibe_cading.geometry._color import (  # noqa: F401
+    _CSS_COLORS,
+    _WARNED_UNKNOWN_COLORS,
+    _hex_to_rgb,
+    resolve_color,
+)
 from vibe_cading.geometry.svg import NAMED_VIEWS
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-
-
-_CSS_COLORS: dict[str, str] = {
-    "aliceblue": "#f0f8ff", "antiquewhite": "#faebd7", "aqua": "#00ffff",
-    "aquamarine": "#7fffd4", "azure": "#f0ffff", "beige": "#f5f5dc",
-    "bisque": "#ffe4c4", "black": "#000000", "blanchedalmond": "#ffebcd",
-    "blue": "#0000ff", "blueviolet": "#8a2be2", "brown": "#a52a2a",
-    "burlywood": "#deb887", "cadetblue": "#5f9ea0", "chartreuse": "#7fff00",
-    "chocolate": "#d2691e", "coral": "#ff7f50", "cornflowerblue": "#6495ed",
-    "cornsilk": "#fff8dc", "crimson": "#dc143c", "cyan": "#00ffff",
-    "darkblue": "#00008b", "darkcyan": "#008b8b", "darkgoldenrod": "#b8860b",
-    "darkgray": "#a9a9a9", "darkgreen": "#006400", "darkgrey": "#a9a9a9",
-    "darkkhaki": "#bdb76b", "darkmagenta": "#8b008b", "darkolivegreen": "#556b2f",
-    "darkorange": "#ff8c00", "darkorchid": "#9932cc", "darkred": "#8b0000",
-    "darksalmon": "#e9967a", "darkseagreen": "#8fbc8f", "darkslateblue": "#483d8b",
-    "darkslategray": "#2f4f4f", "darkslategrey": "#2f4f4f", "darkturquoise": "#00ced1",
-    "darkviolet": "#9400d3", "deeppink": "#ff1493", "deepskyblue": "#00bfff",
-    "dimgray": "#696969", "dimgrey": "#696969", "dodgerblue": "#1e90ff",
-    "firebrick": "#b22222", "floralwhite": "#fffaf0", "forestgreen": "#228b22",
-    "fuchsia": "#ff00ff", "gainsboro": "#dcdcdc", "ghostwhite": "#f8f8ff",
-    "gold": "#ffd700", "goldenrod": "#daa520", "gray": "#808080",
-    "green": "#008000", "greenyellow": "#adff2f", "grey": "#808080",
-    "honeydew": "#f0fff0", "hotpink": "#ff69b4", "indianred": "#cd5c5c",
-    "indigo": "#4b0082", "ivory": "#fffff0", "khaki": "#f0e68c",
-    "lavender": "#e6e6fa", "lavenderblush": "#fff0f5", "lawngreen": "#7cfc00",
-    "lemonchiffon": "#fffacd", "lightblue": "#add8e6", "lightcoral": "#f08080",
-    "lightcyan": "#e0ffff", "lightgoldenrodyellow": "#fafad2", "lightgray": "#d3d3d3",
-    "lightgreen": "#90ee90", "lightgrey": "#d3d3d3", "lightpink": "#ffb6c1",
-    "lightsalmon": "#ffa07a", "lightseagreen": "#20b2aa", "lightskyblue": "#87cefa",
-    "lightslategray": "#778899", "lightslategrey": "#778899", "lightsteelblue": "#b0c4de",
-    "lightyellow": "#ffffe0", "lime": "#00ff00", "limegreen": "#32cd32",
-    "linen": "#faf0e6", "magenta": "#ff00ff", "maroon": "#800000",
-    "mediumaquamarine": "#66cdaa", "mediumblue": "#0000cd", "mediumorchid": "#ba55d3",
-    "mediumpurple": "#9370db", "mediumseagreen": "#3cb371", "mediumslateblue": "#7b68ee",
-    "mediumspringgreen": "#00fa9a", "mediumturquoise": "#48d1cc",
-    "mediumvioletred": "#c71585", "midnightblue": "#191970", "mintcream": "#f5fffa",
-    "mistyrose": "#ffe4e1", "moccasin": "#ffe4b5", "navajowhite": "#ffdead",
-    "navy": "#000080", "oldlace": "#fdf5e6", "olive": "#808000",
-    "olivedrab": "#6b8e23", "orange": "#ffa500", "orangered": "#ff4500",
-    "orchid": "#da70d6", "palegoldenrod": "#eee8aa", "palegreen": "#98fb98",
-    "paleturquoise": "#afeeee", "palevioletred": "#db7093", "papayawhip": "#ffefd5",
-    "peachpuff": "#ffdab9", "peru": "#cd853f", "pink": "#ffc0cb",
-    "plum": "#dda0dd", "powderblue": "#b0e0e6", "purple": "#800080",
-    "rebeccapurple": "#663399", "red": "#ff0000", "rosybrown": "#bc8f8f",
-    "royalblue": "#4169e1", "saddlebrown": "#8b4513", "salmon": "#fa8072",
-    "sandybrown": "#f4a460", "seagreen": "#2e8b57", "seashell": "#fff5ee",
-    "sienna": "#a0522d", "silver": "#c0c0c0", "skyblue": "#87ceeb",
-    "slateblue": "#6a5acd", "slategray": "#708090", "slategrey": "#708090",
-    "snow": "#fffafa", "springgreen": "#00ff7f", "steelblue": "#4682b4",
-    "tan": "#d2b48c", "teal": "#008080", "thistle": "#d8bfd8",
-    "tomato": "#ff6347", "turquoise": "#40e0d0", "violet": "#ee82ee",
-    "wheat": "#f5deb3", "white": "#ffffff", "whitesmoke": "#f5f5f5",
-    "yellow": "#ffff00", "yellowgreen": "#9acd32",
-    # Common CAD palette alias used across assemblies.
-    "amber": "#f5a333",
-}
-
-_WARNED_UNKNOWN_COLORS: set[str] = set()
-
-
-def _hex_to_rgb(hex_str: str) -> tuple[float, float, float]:
-    h = hex_str.lstrip("#")
-    if len(h) == 3:
-        h = "".join(ch * 2 for ch in h)
-    return (
-        int(h[0:2], 16) / 255.0,
-        int(h[2:4], 16) / 255.0,
-        int(h[4:6], 16) / 255.0,
-    )
-
-
-def resolve_color(
-    color: Any,
-    *,
-    fallback: str = "royalblue",
-) -> tuple[float, float, float]:
-    """Convert an RGB tuple, ``#RRGGBB``/``#RGB`` hex, or CSS3 color name to ``(r, g, b)``.
-
-    Single backend-neutral, VTK-free color resolver shared by ``render_png.py``
-    and ``render_3d.py``. Emits a one-time ``stderr`` warning on unknown string
-    names before falling back to *fallback*.
-    """
-    if isinstance(color, (tuple, list)) and len(color) == 3:
-        vals = [float(c) for c in color]
-        if any(v > 1.0 for v in vals):
-            vals = [v / 255.0 for v in vals]
-        return (
-            max(0.0, min(1.0, vals[0])),
-            max(0.0, min(1.0, vals[1])),
-            max(0.0, min(1.0, vals[2])),
-        )
-    if isinstance(color, str):
-        key = color.strip().lower()
-        if key in _CSS_COLORS:
-            return _hex_to_rgb(_CSS_COLORS[key])
-        if key.startswith("#") and len(key) in (4, 7):
-            try:
-                return _hex_to_rgb(key)
-            except ValueError:
-                pass
-        if key and key not in _WARNED_UNKNOWN_COLORS:
-            _WARNED_UNKNOWN_COLORS.add(key)
-            print(
-                f"WARNING: unknown color {color!r}; falling back to {fallback!r}.",
-                file=sys.stderr,
-            )
-    return _hex_to_rgb(_CSS_COLORS.get(fallback, "#4169e1"))
 
 
 def expand_views(
@@ -256,19 +155,25 @@ def instantiate(
 
 
 def resolve_solid(instance: Any, *, missing: str = "raise") -> Any:
-    """Return ``instance.solid`` (strictly :class:`Solid`), or fall back per *missing*.
+    """Return a :class:`Solid` from an assembly instance or ``instance.solid``, or fall back per *missing*.
 
     Parameters
     ----------
     instance:
         The object returned by ``instantiate``.
     missing:
-        Policy for instances that lack a ``.solid`` attribute:
+        Policy for instances that expose neither an assembly contract nor a
+        ``.solid`` attribute:
 
         - ``'raise'`` *(default)* — raise ``ValueError``.
         - ``'instance'`` — return *instance* unchanged.
         - ``'none'`` — return ``None``.
     """
+    from vibe_cading.geometry.assembly import as_assembly
+
+    asm = as_assembly(instance)
+    if asm is not None:
+        return asm.solid
     if hasattr(instance, "solid"):
         from vibe_cading.geometry import Solid
 
@@ -293,32 +198,7 @@ def resolve_solid(instance: Any, *, missing: str = "raise") -> Any:
     )
 
 
-def load_solid_with_profile_reads(
-    dotted: str,
-    params: dict[str, Any] | None = None,
-    *,
-    profile: str | None = None,
-    missing: str = "raise",
-) -> tuple[Any, Any, list[Any]]:
-    """Build ``(instance, solid, observed_profile_reads)`` in one tracked scope."""
-    from vibe_cading.print_settings import get_profile, track_profile_reads
-
-    cls = load_class(dotted)
-    raw_params = dict(params or {})
-    injected_prof: Any = None
-    default_prof: Any = None
-    if profile is not None:
-        default_prof = get_profile(profile, strict=True)
-        call_params = _apply_profile_override_to_params(cls, raw_params, default_prof)
-        if call_params is not raw_params:
-            injected_prof = default_prof
-    else:
-        call_params = raw_params
-
-    with track_profile_reads(default_profile=default_prof) as observed_reads:
-        instance = cls(**call_params)
-        solid = resolve_solid(instance, missing=missing)
-
+def _dedupe_profile_reads(observed_reads: list[Any], injected_prof: Any | None) -> list[Any]:
     reads: list[Any] = []
     seen_keys: set[tuple[Any, ...]] = set()
     for p in observed_reads:
@@ -342,6 +222,65 @@ def load_solid_with_profile_reads(
             reads.append(p)
     if not reads and injected_prof is not None:
         reads.append(injected_prof)
+    return reads
+
+
+def load_model_with_profile_reads(
+    dotted: str,
+    params: dict[str, Any] | None = None,
+    *,
+    profile: str | None = None,
+    assembly_name: str | None = None,
+    missing: str = "raise",
+) -> tuple[Any, Any, Any | None, list[Any]]:
+    """Build ``(instance, solid, assembly_or_none, observed_profile_reads)`` in one tracked scope.
+
+    When *instance* satisfies the assembly contract (:func:`as_assembly`), it is
+    evaluated **once** inside ``track_profile_reads()`` and ``solid`` is derived
+    directly from ``assembly.solid`` so CLI exporters never drift between
+    ``.solid`` and ``.to_assembly()``.
+    """
+    from vibe_cading.geometry.assembly import as_assembly
+    from vibe_cading.print_settings import get_profile, track_profile_reads
+
+    cls = load_class(dotted)
+    raw_params = dict(params or {})
+    injected_prof: Any = None
+    default_prof: Any = None
+    if profile is not None:
+        default_prof = get_profile(profile, strict=True)
+        call_params = _apply_profile_override_to_params(cls, raw_params, default_prof)
+        if call_params is not raw_params:
+            injected_prof = default_prof
+    else:
+        call_params = raw_params
+
+    with track_profile_reads(default_profile=default_prof) as observed_reads:
+        instance = cls(**call_params)
+        asm = as_assembly(instance, name=assembly_name)
+        if asm is not None:
+            solid = asm.solid
+        else:
+            solid = resolve_solid(instance, missing=missing)
+
+    reads = _dedupe_profile_reads(observed_reads, injected_prof)
+    return instance, solid, asm, reads
+
+
+def load_solid_with_profile_reads(
+    dotted: str,
+    params: dict[str, Any] | None = None,
+    *,
+    profile: str | None = None,
+    missing: str = "raise",
+) -> tuple[Any, Any, list[Any]]:
+    """Build ``(instance, solid, observed_profile_reads)`` in one tracked scope."""
+    instance, solid, _asm, reads = load_model_with_profile_reads(
+        dotted,
+        params,
+        profile=profile,
+        missing=missing,
+    )
     return instance, solid, reads
 
 
@@ -520,8 +459,20 @@ def load_target_pieces(
             pieces = explode_pieces(pieces, explode)
         return label, pieces
 
+    from vibe_cading.geometry.assembly import as_assembly
+
     label = target.rsplit(".", 1)[-1]
-    _, raw = load_solid(target, params, missing="instance")
+    inst = instantiate(target, params)
+    asm = as_assembly(inst, name=label)
+    if asm is not None:
+        pieces = _validate_pieces(
+            asm.assembly_pieces(), f"{target}.assembly_pieces()"
+        )
+        if explode:
+            pieces = explode_pieces(pieces, explode)
+        return label, pieces
+
+    raw = resolve_solid(inst, missing="instance")
     if not isinstance(raw, Solid):
         raise ValueError(
             f"Instance of {label!r} has no '.solid' property and is not a Solid"
