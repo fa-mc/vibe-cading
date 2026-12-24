@@ -2414,13 +2414,23 @@
       "module": "vibe_cading.lego_adapters.servos.sg90.servo_mount",
       "name": "ServoMountAssembly",
       "fqn": "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountAssembly",
-      "doc": "Pre-arranged print plate / assembly containing both base and clamp.\n\nSince the clamp and base are designed to sit flush on Z=0 and are spaced\nalong the Y axis, they can be exported as a single compound STEP file\nfor easy importing into slicers.",
+      "doc": "Assembled 2-piece support-free, glue-free SG90 / A370 servo mount.\n\nComposes :class:`ServoMountBase` and :class:`ServoMountClamp` under a\nshared manufacturing tolerance profile. ``.solid`` exposes the seated\n2-solid assembled compound in upright coordinates (for compatibility with\nvisualization and topology checks), while :meth:`print_plate` arranges both\nparts flat on ``Z = 0.0`` in their respective support-free print\norientations spaced cleanly along ``+Y`` with zero overlap.\n\nParameters\n----------\nprofile : ProfileSpec\n    Manufacturing tolerance profile resolved via\n    :func:`~vibe_cading.print_settings.resolve_profile` and forwarded to\n    both :class:`ServoMountBase` and :class:`ServoMountClamp`. Defaults to\n    ``None`` (active profile).",
       "constructors": [
         {
           "kind": "init",
           "name": "__init__",
           "doc": null,
-          "params": []
+          "params": [
+            {
+              "name": "profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
         }
       ],
       "result_accessor": ".solid",
@@ -2433,7 +2443,7 @@
       "module": "vibe_cading.lego_adapters.servos.sg90.servo_mount",
       "name": "ServoMountBase",
       "fqn": "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountBase",
-      "doc": "Parametric SG90 servo housing \u2013 Full mount main body.\n\nDesigned to accept an SG90 micro-servo body and attaches to a Clamp piece\nto hold both tabs. The top face carries four 2 \u00d7 2 snap-post clusters.\n\nParameters\n----------\nouter_size : float\n    Square outer footprint (mm). Default 24.0.\ntotal_height : float\n    Full height from open bottom to top face (mm). Default 21.2.\ncorner_r : float\n    Outer vertical corner fillet radius (mm). Default 4.0.\ncavity_depth : float\n    Depth of the open-bottom servo cavity  (Z = 0 \u2192 shelf). Default 5.7.\ncavity_half_x : float\n    Half-width of the servo cavity in X (mm). Default 6.9.\ncavity_front_y : float\n    Inner front (\u2212Y) wall of the cavity (mm). Default \u221210.8.\ncavity_back_y : float\n    Inner back (+Y) wall of the cavity (mm). Default 5.8.\ncavity_corner_r : float\n    Fillet radius on inner cavity vertical corners (mm). Default 0.9.\nservo_center_y : float\n    Y position of the servo shaft axis (mm). Default \u22125.6.\npin_hole_r : float\n    Radius of the side-wall LEGO pin bores (mm). Default PIN_HOLE_DIAMETER/2.\npin_hole_ys : tuple[float, ...]\n    Y centres of the three side holes (mm). Default (2.4, \u22125.6, \u221213.6).\npin_hole_z : float\n    Z height of side hole centres (mm). Default 9.2.\npin_recess_depth : float\n    Depth of the outer flanged recess (mm). Default 1.0.\nshaft_hole_r : float\n    Radius of the top-face servo shaft opening (mm). Default 4.8.\ntop_plate_z : float\n    Z where the top plate / snap posts begin (mm). Default 13.2.\ntop_pin_positions : tuple[tuple[float, float], ...]\n    (x, y) centres of the four Technic pin holes on the top face. Default (\u00b18, 2.4 / \u221213.6).",
+      "doc": "Parametric support-free, glue-free SG90 / A370 LEGO Technic servo mount base.\n\nDesigned to accept an SG90 / Spektrum A370 micro-servo body and interlock\nmechanically (glue-free) with :class:`ServoMountClamp` via symmetric 45 deg\nhorizontal Y-dovetail slots with tactile snap-detent recesses on both rear\npillars. All four vertical outer corners carry full-height ``R = corner_r``\n(``4.0 mm``) fillets from ``Z = 0`` to ``Z = 21.2 mm``, eliminating the\nlegacy ``Z = 6.0`` cantilevered corner steps when printed upside-down.\n\nOrientation\n-----------\n* ``.solid`` returns the **assembled upright orientation** (``Z = 0`` servo\n  tab underside, ``Z = 21.2`` flat top LEGO Technic face, shaft axis at\n  ``Y = -5.6``) for backward compatibility with\n  :func:`~vibe_cading.lego_adapters.servos.shaft_with_saver.assemble` and\n  :class:`ServoMountAssembly`.\n* :meth:`print_solid` returns the **bed-ready upside-down print orientation**\n  (rotated 180 deg around X and shifted to ``Z_print in [0.0, total_height]``)\n  with the flat top LEGO Technic face resting on ``Z_print = 0.0`` and both\n  45 deg dovetail slots + detent recesses printing 100% support-free with\n  zero C3 wall/pin/floor violations in the slot region.\n\nDocumented accepted DfAM deviations (inherited verbatim from standard LEGO\nTechnic hole geometry so pins seat flush without post-print drilling,\nprintable on FDM without slicer supports):\n\n* **OH5 (bed-opening pin counterbores):** the 4 top corner\n  :class:`TechnicPinHole` counterbores (``\u00d8 6.2 mm``, ``1.0 mm`` deep) open\n  toward the build plate, leaving a ``~0.55-0.65 mm`` annular collar seat at\n  ``Z_print = 1.0 mm`` (4 ``interior_free_edge`` ceilings in C2).\n* **OH3 (horizontal side pin bores):** the 4 side-wall\n  :class:`TechnicPinHole` bores (``Z_asm = 9.2 mm``) stay circular rather\n  than teardrop to preserve standard LEGO pin engagement (curved\n  ``CYLINDER`` tops in C1).\n* **C3 (side-pin counterbore grazing):** the side-wall ``\u00d8 6.2 mm`` pin\n  counterbores at ``Y = -13.6`` and ``Y = +2.4`` graze all four ``R = 4.0 mm``\n  outer vertical corner fillets near ``(\u00b111.0, -16.2 / +5.0)`` (pre-existing\n  LEGO geometry, identical to :class:`ServoMountOnePiece`'s front grazing).\n\nParameters\n----------\nouter_size : float\n    Square outer footprint (mm). Default 24.0.\ntotal_height : float\n    Full height from open bottom to top face (mm). Default 21.2.\ncorner_r : float\n    Full-height outer vertical corner fillet radius on all 4 corners (mm).\n    Default 4.0.\ncavity_depth : float\n    Depth of the open-bottom servo cavity (Z = 0 -> shelf). Default 4.5.\ncavity_half_x : float\n    Half-width of the servo cavity in X (mm). Default 6.5.\ncavity_front_y : float\n    Inner front (-Y) wall of the cavity (mm). Default -11.9.\ncavity_back_y : float\n    Inner back (+Y) wall of the cavity (mm). Default 5.8.\ncavity_corner_r : float\n    Fillet radius on inner cavity vertical corners (mm). Default 0.9.\nservo_center_y : float\n    Y position of the servo shaft axis (mm). Default -5.6.\ncollar_r : float\n    Main collar clearance radius (mm). Default 6.5.\ngear_boss_r : float\n    Secondary gear-boss clearance radius (mm). Default 2.7.\ngear_boss_y_offset : float\n    Secondary gear-boss Y offset from shaft axis (mm). Default 5.7.\npin_hole_r : float\n    Nominal radius of side-wall LEGO pin bores (mm). Default PIN_HOLE_DIAMETER/2.\npin_hole_ys : tuple[float, ...]\n    Y centres of the side-wall LEGO pin holes (mm). Default (2.4, -13.6).\npin_hole_z : float\n    Z height of side-wall LEGO pin hole centres (mm). Default 9.2.\npin_recess_depth : float\n    Depth of the outer counterbore recess (mm). Default 1.0.\nshaft_hole_r : float\n    Nominal shaft opening radius (mm). Default 4.8.\ntop_plate_z : float\n    Z where the 8 mm top LEGO Technic plate begins (mm). Default 13.2.\narm_inner_x : float\n    Inner X boundary of the rear clamp side-arms (mm). Default 6.8.\ntop_pin_positions : tuple[tuple[float, float], ...]\n    (x, y) centres of the four Technic pin holes on the top face.\n    Default ((8.0, 2.4), (-8.0, 2.4), (8.0, -13.6), (-8.0, -13.6)).\nprofile : ProfileSpec\n    Manufacturing tolerance profile resolved via\n    :func:`~vibe_cading.print_settings.resolve_profile` and forwarded to\n    all LEGO Technic pin/axle cutters and horizontal dovetail slot\n    clearances (``slip.radial`` and ``slip.axial``). Defaults to ``None``\n    (active profile).",
       "constructors": [
         {
           "kind": "init",
@@ -2619,6 +2629,15 @@
               "units": null,
               "allowed_values": null,
               "value_doc": null
+            },
+            {
+              "name": "profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
             }
           ]
         }
@@ -2633,7 +2652,7 @@
       "module": "vibe_cading.lego_adapters.servos.sg90.servo_mount",
       "name": "ServoMountClamp",
       "fqn": "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountClamp",
-      "doc": "Clamp arm for the full servo mount.\n\nThis U-shaped bridge attaches to the cut step-notches of `ServoMountBase` (at Y=4.4),\nextends around the servo body, and provides a mounting pad for the second\nservo tab (located at Y=13.5 in Assembly coordinates) with a firm 6mm thick\nscrewing block to resist spring-induced tilting.\n\nIt is designed to be printed flat on its bottom face (Z=0).",
+      "doc": "Support-free, glue-free locking clamp arm for :class:`ServoMountBase`.\n\nThis U-shaped rear clamp slides horizontally along ``-Y`` into\n:class:`ServoMountBase`'s symmetric 45 deg dovetail slots, locks axially\nagainst vertical spring thrust (``\u00b1Z``) without glue, clicks into place via\ndual compliant tactile snap-detent bumps, wraps concentrically around\n:class:`ServoMountBase`'s ``R = 4.0 mm`` rounded rear corners without thin\nfeathered tips, and captures the rear SG90 / A370 servo mounting tab via a\n45 deg countersunk screw bore at ``(0.0, 13.5, 0.0)`` inside a broad\n``R = 9.5 mm`` curved rear tail.\n\nPrint orientation\n-----------------\n``.solid`` sits flat on its bottom face (``Z = 0.0``) ready for support-free\nFDM printing (``0.000 mm^2`` non-bridge overhangs in C1, zero C2 ceilings,\npassing C3 wall thickness, zero C3b small holes, and zero C5 islands).\n\nParameters\n----------\nouter_x : float\n    Outer half-width of the clamp in X (mm). Default 12.0.\narm_inner_x : float\n    Inner half-width clearing the protruding SG90/A370 servo body (mm).\n    Default 6.8.\nprofile : ProfileSpec\n    Manufacturing tolerance profile resolved via\n    :func:`~vibe_cading.print_settings.resolve_profile` for the concentric\n    rear-corner wrap clearance ``gap = profile.slip.radial``. Defaults to\n    ``None`` (active profile).\nrear_corner_r : float\n    Curved rear tail corner radius at ``Y = +16.8 mm`` (mm). Default 9.5\n    (matching :attr:`ServoMountOnePiece.REAR_CORNER_R`).",
       "constructors": [
         {
           "kind": "init",
@@ -2654,6 +2673,24 @@
               "type": "float",
               "required": false,
               "default": "6.8",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "rear_corner_r",
+              "type": "float",
+              "required": false,
+              "default": "REAR_CORNER_R",
               "units": null,
               "allowed_values": null,
               "value_doc": null

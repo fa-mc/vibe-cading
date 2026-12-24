@@ -16,9 +16,9 @@ Covers:
    (``Y = -14.3, depth = 9.0``) & rear (``Y = +13.5, depth = 6.0``) countersunk
    servo-tab screw holes at ``Z = 0.0``.
 3. Automated DfAM-FDM verification (``run_dfam_check`` on print-ready ``.solid``)
-   across ``fdm_standard`` and ``petg`` with a positive control on the legacy
-   2-piece ``ServoMountBase`` (flipped upside-down on its flat top face per its
-   docstring): ``topology.ok == True``, exact C2 failure set restricted solely to
+   across ``fdm_standard`` and ``petg`` with a positive control on a synthetic
+   stepped cantilever block proving C2 catches cantilevered steps:
+   ``topology.ok == True``, exact C2 failure set restricted solely to
    the 4 documented bed-opening LEGO pin counterbore seats (``interior_free_edge``
    at ``Z = 1.0 mm``, zero ``unsupported_cantilever`` ceilings, all 8 top blind
    hole roofs passing), exact C1 non-bridge overhang set restricted solely to the
@@ -36,14 +36,11 @@ from __future__ import annotations
 
 import pytest
 
-from tests._geom_probe import SolidProbe, is_valid_solid
+from tests._geom_probe import SolidProbe, box_solid, is_valid_solid
 from vibe_cading.geometry import Solid
 from vibe_cading.lego.constants import PIN_HOLE_DIAMETER, STUD_PITCH
 from vibe_cading.lego_adapters.servos.cam_utils import cam_v_lift_for_angle
-from vibe_cading.lego_adapters.servos.sg90.servo_mount import (
-    ServoMountBase,
-    ServoMountOnePiece,
-)
+from vibe_cading.lego_adapters.servos.sg90.servo_mount import ServoMountOnePiece
 from vibe_cading.lego_adapters.servos.shaft import Shaft
 from vibe_cading.lego_adapters.servos.shaft_body import ShaftBody
 from vibe_cading.lego_adapters.servos.shaft_crown import ShaftCrown
@@ -324,20 +321,21 @@ def test_dfam_servo_mount_one_piece_exact_deviations_and_zero_cantilevers(profil
     assert checks["c5"]["islands_z"] == []
 
 
-def test_dfam_positive_control_legacy_base_has_cantilevers():
-    """Positive control: legacy ServoMountBase in its documented upside-down print orientation
-    (flat top face Z=21.2 on bed per module docstring) triggers >= 2 unsupported_cantilever ceilings
-    at Z_print=15.2 (Z_asm=6.0 back-corner step), proving C2 catches cantilevered steps."""
-    legacy_c2 = run_dfam_check(
-        ServoMountBase().solid,
-        rotate_xyz=(180.0, 0.0, 0.0),
-        checks=["c2"],
-    )["checks"]["c2"]
-    legacy_cantilevers = [
-        c for c in legacy_c2["ceilings"] if c["reason"] == "unsupported_cantilever"
+def test_dfam_positive_control_stepped_block_has_cantilevers():
+    """Positive control: a synthetic inverted-L stepped block (replicating the
+    legacy Z = 6.0 step geometry) triggers unsupported_cantilever in C2, proving
+    C2 catches cantilevered horizontal overhangs."""
+    stem = box_solid(10.0, 10.0, 10.0, centered=(True, True, False))
+    overhang_top = box_solid(18.0, 10.0, 4.0, centered=(True, True, False)).translate(
+        (0.0, 0.0, 10.0)
+    )
+    stepped_block = stem.union(overhang_top)
+    c2_report = run_dfam_check(stepped_block, checks=["c2"])["checks"]["c2"]
+    cantilevers = [
+        c for c in c2_report["ceilings"] if c["reason"] == "unsupported_cantilever"
     ]
-    assert len(legacy_cantilevers) >= 2, (
-        f"Positive control failed: expected >=2 unsupported cantilevers on legacy base, got {legacy_c2}"
+    assert len(cantilevers) >= 2, (
+        f"Positive control failed: expected >=2 unsupported cantilevers on synthetic stepped block, got {c2_report}"
     )
 
 
