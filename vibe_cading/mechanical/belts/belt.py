@@ -35,6 +35,17 @@ class _PulleyLike(Protocol):
     spec: BeltProfileSpec
 
 
+_API_RELATIONS = {
+    "TimingBelt": {
+        "related_classes": ["TechnicTimingBelt"],
+        "mating_plane": (
+            "Z=0 flat print-bed side face, extruded to Z=belt_width; "
+            "installed belt centers axially in pulley channel"
+        ),
+    },
+}
+
+
 class TimingBelt:
     """Printable closed-loop TPU timing belt (circular print geometry).
 

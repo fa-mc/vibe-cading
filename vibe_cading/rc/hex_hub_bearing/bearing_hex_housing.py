@@ -36,6 +36,16 @@ from vibe_cading.geometry import Solid
 from vibe_cading.mechanical.bearings import MR85_ID, MR85_OD, MR85_W, Bearing
 from vibe_cading.print_settings import ProfileSpec, resolve_profile
 
+_API_RELATIONS = {
+    "BearingHexHousing": {
+        "related_classes": ["HexHubWithBearing", "HexHubNut"],
+        "mating_plane": (
+            "Z=0 bottom axle-entry face, Z=bearing_width flat top mating face "
+            "(fuses to HexHubNut bottom at Z=0)"
+        ),
+    },
+}
+
 
 class BearingHexHousing:
     """Cylindrical housing sized to house one MR85-2RS bearing.

@@ -33,6 +33,17 @@ def solve_technic_belt_drive(
     )
 
 
+_API_RELATIONS = {
+    "TechnicTimingBelt": {
+        "related_classes": ["TimingBelt"],
+        "mating_plane": (
+            "Z=0 flat print-bed side face, extruded to Z=belt_width "
+            "(stud-grid drive belt)"
+        ),
+    },
+}
+
+
 class TechnicTimingBelt(TimingBelt):
     """Printable closed-loop TPU timing belt with Lego Technic stud-grid factories.
 

@@ -15,6 +15,16 @@ from .belt import TimingBelt, _PulleyLike, belt_for_pulleys
 from .pulley import TimingPulley
 from .spec import BeltProfileSpec, DriveLayout, solve_two_pulley_drive
 
+_API_RELATIONS = {
+    "TimingBeltDrive": {
+        "related_classes": ["TechnicBeltDrive"],
+        "mating_plane": (
+            "Pulley A at (0, 0, 0), Pulley B at (center_distance_mm, 0, 0), "
+            "Z in [0, total_width]"
+        ),
+    },
+}
+
 
 @dataclass
 class TimingBeltDrive:

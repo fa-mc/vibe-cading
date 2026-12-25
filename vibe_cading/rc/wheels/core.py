@@ -52,6 +52,12 @@ _CUT_OVERCUT: float = 1.0
 _MIN_SPOKED_WINDOW_SPAN: float = 3.5
 _MIN_WINDOW_CHORD: float = 3.0
 
+_API_RELATIONS = {
+    "WheelCore": {
+        "mating_plane": "Z=0 Core-Hub mating plane; Z=+spec.web_thickness Core-Faceplate seat",
+    },
+}
+
 
 class WheelCore:
     """Load-bearing structural RC wheel core (barrel + clean flat structural web).

@@ -178,6 +178,42 @@ def _frustum_x_b123d(
     return Solid.from_native(bd.loft([f_back, f_base, f_tip], ruled=True))
 
 
+_API_RELATIONS = {
+    "ServoMountBase": {
+        "related_classes": ["ServoMountOnePiece", "Sg90Servo"],
+        "mating_plane": (
+            "Upright .solid: Z=0 mount bottom (servo-tab top seat), Z=21.2 top LEGO face, "
+            "shaft axis at (0, -5.6), 45-deg Y-dovetail slots at Y in [1.3, 6.4]; "
+            ".print_solid() flips top face onto Z=0"
+        ),
+    },
+    "ServoMountClamp": {
+        "related_classes": ["Sg90Servo"],
+        "mating_plane": (
+            "Z=0 bottom face (print bed & servo-tab top seat), CLAMP_HEIGHT=6.0; "
+            "45-deg horizontal dovetail rails slide -Y into ServoMountBase "
+            "(Y in [1.5, 6.4], Z in [0, 4.6])"
+        ),
+    },
+    "ServoMountAssembly": {
+        "related_classes": ["ServoMountOnePiece", "Sg90Servo"],
+        "mating_plane": (
+            "Upright frame: Z=0 mount bottom (servo-tab top seat), Z=21.2 top LEGO face, "
+            "shaft axis at (0, -5.6); Clamp slides -Y along 45-deg horizontal "
+            "dovetails (Z in [0, 4.6])"
+        ),
+    },
+    "ServoMountOnePiece": {
+        "related_classes": ["ServoMountAssembly", "ServoMountBase", "Sg90Servo"],
+        "mating_plane": (
+            "Print .solid: top LEGO face on Z_print=0 (height 21.2); "
+            ".assembled_solid(): Z=0 mount bottom (servo-tab top seat), Z=21.2 top LEGO face, "
+            "shaft axis at (0, -5.6)"
+        ),
+    },
+}
+
+
 class ServoMountBase:
     """Parametric support-free, glue-free SG90 / A370 LEGO Technic servo mount base.
 

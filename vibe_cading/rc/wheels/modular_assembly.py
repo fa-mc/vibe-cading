@@ -35,6 +35,22 @@ from vibe_cading.rc.wheels.hub import WheelHub
 from vibe_cading.rc.wheels.hub_interfaces import HubInterface, resolve_hub_interface
 from vibe_cading.rc.wheels.specs import WheelSpec, resolve_wheel_spec
 
+_API_RELATIONS = {
+    "ModularRcWheel": {
+        "assembly_members": [
+            "WheelCore",
+            "WheelHub",
+            "MeshFaceplate",
+            "MonsterBeetleFaceplate",
+        ],
+        "related_classes": ["RcWheel"],
+        "mating_plane": (
+            "Z=0 Core-Hub mating plane; Z=+spec.web_thickness Core-Faceplate seat "
+            "(+Z outboard, -Z inboard)"
+        ),
+    },
+}
+
 
 class ModularRcWheel:
     """3-piece modular scale RC wheel preview composite (3-body compound).

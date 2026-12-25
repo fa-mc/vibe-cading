@@ -29,6 +29,20 @@ from vibe_cading.lego_adapters.poweredup_hub.latch_geometry import (
 )
 from vibe_cading.print_settings import ProfileSpec, ToleranceProfile, resolve_profile
 
+_API_RELATIONS = {
+    "PoweredUpHubCover": {
+        "related_classes": [
+            "PoweredUpHubHousing",
+            "PoweredUpHubBatteryTray",
+            "PoweredUpHubBatteryTrayCap",
+        ],
+        "mating_plane": (
+            "Z=0 outer bottom face (print bed & shared Housing datum); inner face "
+            "at Z=1.20 seats PoweredUpHubBatteryTray; latch at -Y, tongue at +Y"
+        ),
+    },
+}
+
 
 class PoweredUpHubCover:
     """Exact copy of LEGO lid ``24853``, minus the three AA-cell divider ribs.

@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.3",
+  "schema_version": "1.4",
   "classes": [
     {
       "module": "parts.arrma_vorteks_223s.motor_mount_plate",
@@ -64,7 +64,10 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "parts.lego_42124.motor_370_bracket",
@@ -165,7 +168,10 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "parts.technic_belt_drive.diff_pulley_42124",
@@ -221,7 +227,10 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "parts.technic_belt_drive.diff_pulley_42124",
@@ -277,7 +286,10 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.lego.belts.belt",
@@ -409,7 +421,14 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.lego.belts.drive.TechnicBeltDrive",
+        "vibe_cading.lego.belts.pulley.TechnicTimingPulley",
+        "vibe_cading.mechanical.belts.belt.TimingBelt"
+      ],
+      "mating_plane": "Z=0 flat print-bed side face, extruded to Z=belt_width (stud-grid drive belt)"
     },
     {
       "module": "vibe_cading.lego.belts.diff_pulley",
@@ -553,7 +572,14 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.lego.belts.drive.TechnicBeltDrive",
+        "vibe_cading.lego.belts.pulley.TechnicTimingPulley",
+        "vibe_cading.lego.cutters.technic_diff_65414_coupler.TechnicDiff65414Coupler"
+      ],
+      "mating_plane": "Assembled Z in [0, 7.80] (Z=0 diff-facing flange, Z=2.80 65414 housing seat, Z=4.00 2-piece split, Z=7.80 outer face)"
     },
     {
       "module": "vibe_cading.lego.belts.drive",
@@ -744,9 +770,19 @@
       ],
       "result_accessor": ".solid",
       "capabilities": [
-        "solid"
+        "solid",
+        "assembly"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [
+        "vibe_cading.lego.belts.pulley.TechnicTimingPulley",
+        "vibe_cading.lego.belts.belt.TechnicTimingBelt"
+      ],
+      "related_classes": [
+        "vibe_cading.lego.belts.diff_pulley.TechnicDiffTimingPulley",
+        "vibe_cading.mechanical.belts.drive.TimingBeltDrive"
+      ],
+      "mating_plane": "Pulley A at (0, 0, 0), Pulley B at (stud_distance * 8 mm, 0, 0), Z in [0, total_width]"
     },
     {
       "module": "vibe_cading.lego.belts.pulley",
@@ -864,7 +900,15 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.lego.belts.belt.TechnicTimingBelt",
+        "vibe_cading.lego.belts.diff_pulley.TechnicDiffTimingPulley",
+        "vibe_cading.lego.belts.drive.TechnicBeltDrive",
+        "vibe_cading.mechanical.belts.pulley.TimingPulley"
+      ],
+      "mating_plane": "Z=0 outer flange face (print bed); 2-piece half seam at Z=half_width, assembled 1-stud pulley spans Z in [0, total_width]"
     },
     {
       "module": "vibe_cading.lego.block",
@@ -1023,7 +1067,10 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.lego.cutters.technic_axle_hole",
@@ -1096,7 +1143,10 @@
         "solid",
         "cutter"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.lego.cutters.technic_diff_65414_coupler",
@@ -1267,7 +1317,10 @@
       ],
       "result_accessor": null,
       "capabilities": [],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.lego.cutters.technic_diff_65414_coupler",
@@ -1305,7 +1358,12 @@
       "capabilities": [
         "cutter"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.lego.belts.diff_pulley.TechnicDiffTimingPulley"
+      ],
+      "mating_plane": "Assembly frame Z in [0, 7.80] (Z=0 diff-facing end, Z=2.80 65414 housing seat, Z=4.00 2-piece split, Z=7.80 outer Technic face)"
     },
     {
       "module": "vibe_cading.lego.cutters.technic_pin_hole",
@@ -1402,7 +1460,10 @@
         "solid",
         "cutter"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.lego.gears.gear_28t",
@@ -1421,7 +1482,10 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.lego.technic_axle",
@@ -1477,7 +1541,10 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.lego.technic_beam",
@@ -1505,7 +1572,10 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.lego.technic_beam_perp",
@@ -1564,7 +1634,10 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.lego.technic_l_liftarm",
@@ -1624,7 +1697,10 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.lego_adapters.axle_hex_hub.axle_hex_hub_adapter",
@@ -1842,7 +1918,13 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.lego_adapters.axle_hex_hub.compression_collet.AxleCompressionCollet",
+        "vibe_cading.lego_adapters.axle_hex_hub.hex_insert_hub.HexInsertHub"
+      ],
+      "mating_plane": "Z=0 fused seam between AxleCompressionCollet (-collet_height+overlap_eps..0) and HexInsertHub (0..hex_thickness), centered on Z axis"
     },
     {
       "module": "vibe_cading.lego_adapters.axle_hex_hub.compression_collet",
@@ -2006,7 +2088,13 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.lego_adapters.axle_hex_hub.axle_hex_hub_adapter.AxleHexHubAdapter",
+        "vibe_cading.lego_adapters.axle_hex_hub.hex_insert_hub.HexInsertHub"
+      ],
+      "mating_plane": "Z=0 open slotted axle-entry face, Z=height solid top mating face (fuses to HexInsertHub bottom at Z=0)"
     },
     {
       "module": "vibe_cading.lego_adapters.axle_hex_hub.hex_insert_hub",
@@ -2080,7 +2168,13 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.lego_adapters.axle_hex_hub.axle_hex_hub_adapter.AxleHexHubAdapter",
+        "vibe_cading.lego_adapters.axle_hex_hub.compression_collet.AxleCompressionCollet"
+      ],
+      "mating_plane": "Z=0 flat bottom mating face (fuses to AxleCompressionCollet top), Z=thickness outward hex face with heat-set-insert pocket"
     },
     {
       "module": "vibe_cading.lego_adapters.axle_to_pin_bore_adapter",
@@ -2118,7 +2212,10 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.lego_adapters.poweredup_hub.battery_tray",
@@ -2162,7 +2259,14 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.lego_adapters.poweredup_hub.battery_tray_cap.PoweredUpHubBatteryTrayCap",
+        "vibe_cading.lego_adapters.poweredup_hub.cover.PoweredUpHubCover",
+        "vibe_cading.lego_adapters.poweredup_hub.housing.PoweredUpHubHousing"
+      ],
+      "mating_plane": "Z=0 tray bottom rim (print bed; seats on Cover inner face at world Z=1.20); top-face cap rebate at Z=STRAP_CAP_Z, Y=STRAP_Y_CENTER"
     },
     {
       "module": "vibe_cading.lego_adapters.poweredup_hub.battery_tray_cap",
@@ -2191,7 +2295,14 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.lego_adapters.poweredup_hub.battery_tray.PoweredUpHubBatteryTray",
+        "vibe_cading.lego_adapters.poweredup_hub.cover.PoweredUpHubCover",
+        "vibe_cading.lego_adapters.poweredup_hub.housing.PoweredUpHubHousing"
+      ],
+      "mating_plane": "Z=0 plate bottom face (print bed); seats inside PoweredUpHubBatteryTray rebate at tray Z=SEAT_Z, Y=SEAT_Y (flush with floor top)"
     },
     {
       "module": "vibe_cading.lego_adapters.poweredup_hub.cover",
@@ -2244,7 +2355,14 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.lego_adapters.poweredup_hub.battery_tray.PoweredUpHubBatteryTray",
+        "vibe_cading.lego_adapters.poweredup_hub.battery_tray_cap.PoweredUpHubBatteryTrayCap",
+        "vibe_cading.lego_adapters.poweredup_hub.housing.PoweredUpHubHousing"
+      ],
+      "mating_plane": "Z=0 outer bottom face (print bed & shared Housing datum); inner face at Z=1.20 seats PoweredUpHubBatteryTray; latch at -Y, tongue at +Y"
     },
     {
       "module": "vibe_cading.lego_adapters.poweredup_hub.housing",
@@ -2288,7 +2406,14 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.lego_adapters.poweredup_hub.battery_tray.PoweredUpHubBatteryTray",
+        "vibe_cading.lego_adapters.poweredup_hub.battery_tray_cap.PoweredUpHubBatteryTrayCap",
+        "vibe_cading.lego_adapters.poweredup_hub.cover.PoweredUpHubCover"
+      ],
+      "mating_plane": "Z=0 bottom face (shared frame with PoweredUpHubCover outer face), extrudes +Z to DECK_Z=29.6; latch end at -Y, tongue end at +Y"
     },
     {
       "module": "vibe_cading.lego_adapters.poweredup_hub.latch_geometry",
@@ -2410,7 +2535,10 @@
       ],
       "result_accessor": null,
       "capabilities": [],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.lego_adapters.servos.sg90.servo_mount",
@@ -2437,9 +2565,19 @@
       ],
       "result_accessor": ".solid",
       "capabilities": [
-        "solid"
+        "solid",
+        "assembly"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [
+        "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountBase",
+        "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountClamp"
+      ],
+      "related_classes": [
+        "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountOnePiece",
+        "vibe_cading.rc.servo.sg90.Sg90Servo"
+      ],
+      "mating_plane": "Upright frame: Z=0 mount bottom (servo-tab top seat), Z=21.2 top LEGO face, shaft axis at (0, -5.6); Clamp slides -Y along 45-deg horizontal dovetails (Z in [0, 4.6])"
     },
     {
       "module": "vibe_cading.lego_adapters.servos.sg90.servo_mount",
@@ -2648,7 +2786,18 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountAssembly",
+        "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountClamp",
+        "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountOnePiece",
+        "vibe_cading.lego_adapters.servos.shaft_body.ShaftBody",
+        "vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown",
+        "vibe_cading.lego_adapters.servos.spring_seat_washer.SpringSeatWasher",
+        "vibe_cading.rc.servo.sg90.Sg90Servo"
+      ],
+      "mating_plane": "Upright .solid: Z=0 mount bottom (servo-tab top seat), Z=21.2 top LEGO face, shaft axis at (0, -5.6), 45-deg Y-dovetail slots at Y in [1.3, 6.4]; .print_solid() flips top face onto Z=0"
     },
     {
       "module": "vibe_cading.lego_adapters.servos.sg90.servo_mount",
@@ -2704,7 +2853,14 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountAssembly",
+        "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountBase",
+        "vibe_cading.rc.servo.sg90.Sg90Servo"
+      ],
+      "mating_plane": "Z=0 bottom face (print bed & servo-tab top seat), CLAMP_HEIGHT=6.0; 45-deg horizontal dovetail rails slide -Y into ServoMountBase (Y in [1.5, 6.4], Z in [0, 4.6])"
     },
     {
       "module": "vibe_cading.lego_adapters.servos.sg90.servo_mount",
@@ -2832,7 +2988,17 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountAssembly",
+        "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountBase",
+        "vibe_cading.lego_adapters.servos.shaft_body.ShaftBody",
+        "vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown",
+        "vibe_cading.lego_adapters.servos.spring_seat_washer.SpringSeatWasher",
+        "vibe_cading.rc.servo.sg90.Sg90Servo"
+      ],
+      "mating_plane": "Print .solid: top LEGO face on Z_print=0 (height 21.2); .assembled_solid(): Z=0 mount bottom (servo-tab top seat), Z=21.2 top LEGO face, shaft axis at (0, -5.6)"
     },
     {
       "module": "vibe_cading.lego_adapters.servos.sg90.servo_mount_half",
@@ -3023,7 +3189,10 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.lego_adapters.servos.shaft",
@@ -3116,7 +3285,10 @@
         "solid",
         "cutter"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.lego_adapters.servos.shaft_body",
@@ -3262,7 +3434,16 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountBase",
+        "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountOnePiece",
+        "vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown",
+        "vibe_cading.lego_adapters.servos.spring_seat_washer.SpringSeatWasher",
+        "vibe_cading.rc.servo.sg90.Sg90Servo"
+      ],
+      "mating_plane": "Print .solid: axle face on Z_print=0; .assembled_solid(): Z_asm=0 cam tips (world Z=10.30 on ShaftCrown troughs), 44-deg flare at Z_asm in [2.20, 3.60] seats SpringSeatWasher"
     },
     {
       "module": "vibe_cading.lego_adapters.servos.shaft_crown",
@@ -3426,7 +3607,16 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountBase",
+        "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountOnePiece",
+        "vibe_cading.lego_adapters.servos.shaft_body.ShaftBody",
+        "vibe_cading.lego_adapters.servos.spring_seat_washer.SpringSeatWasher",
+        "vibe_cading.rc.servo.sg90.Sg90Servo"
+      ],
+      "mating_plane": "Z=0 spline-socket base (print bed; world Z=8.50 on servo collar top), Z=1.80 3-lobe cam troughs (ShaftBody seat), Z=3.80 centering pilot top"
     },
     {
       "module": "vibe_cading.lego_adapters.servos.spring_seat_washer",
@@ -3509,7 +3699,15 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountBase",
+        "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountOnePiece",
+        "vibe_cading.lego_adapters.servos.shaft_body.ShaftBody",
+        "vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown"
+      ],
+      "mating_plane": "Print .solid: flat spring-seat face on Z_print=0, 44-deg inner cone up; .assembled_solid(): seats on ShaftBody flare at world Z=13.00 (flat spring seat at Z=14.40)"
     },
     {
       "module": "vibe_cading.lego_adapters.technic_axle_to_bearing_sleeve",
@@ -3565,7 +3763,10 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.lego_adapters.technic_pin_hole_bushing",
@@ -3673,7 +3874,10 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.mechanical.bearings",
@@ -3771,7 +3975,10 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.mechanical.belts.belt",
@@ -3997,7 +4204,14 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.lego.belts.belt.TechnicTimingBelt",
+        "vibe_cading.mechanical.belts.drive.TimingBeltDrive",
+        "vibe_cading.mechanical.belts.pulley.TimingPulley"
+      ],
+      "mating_plane": "Z=0 flat print-bed side face, extruded to Z=belt_width; installed belt centers axially in pulley channel"
     },
     {
       "module": "vibe_cading.mechanical.belts.drive",
@@ -4211,9 +4425,18 @@
       ],
       "result_accessor": ".solid",
       "capabilities": [
-        "solid"
+        "solid",
+        "assembly"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [
+        "vibe_cading.mechanical.belts.pulley.TimingPulley",
+        "vibe_cading.mechanical.belts.belt.TimingBelt"
+      ],
+      "related_classes": [
+        "vibe_cading.lego.belts.drive.TechnicBeltDrive"
+      ],
+      "mating_plane": "Pulley A at (0, 0, 0), Pulley B at (center_distance_mm, 0, 0), Z in [0, total_width]"
     },
     {
       "module": "vibe_cading.mechanical.belts.pulley",
@@ -4314,7 +4537,14 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.lego.belts.pulley.TechnicTimingPulley",
+        "vibe_cading.mechanical.belts.belt.TimingBelt",
+        "vibe_cading.mechanical.belts.drive.TimingBeltDrive"
+      ],
+      "mating_plane": "Z=0 outer flange face (print bed); 2-piece half seam at Z=half_width, assembled pulley spans Z in [0, total_width]"
     },
     {
       "module": "vibe_cading.mechanical.belts.spec",
@@ -4467,7 +4697,10 @@
       ],
       "result_accessor": null,
       "capabilities": [],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.mechanical.belts.spec",
@@ -4637,7 +4870,10 @@
       ],
       "result_accessor": null,
       "capabilities": [],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.mechanical.calibration.m3_fit_gauge",
@@ -4799,7 +5035,10 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.mechanical.calibration.profile_calibration_gauge",
@@ -4979,7 +5218,10 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.mechanical.calibration.technic_axle_fit_gauge",
@@ -5113,7 +5355,10 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.mechanical.enclosures.cable_clip",
@@ -5206,7 +5451,10 @@
         "solid",
         "cutter"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.mechanical.enclosures.knob",
@@ -5289,7 +5537,10 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.mechanical.enclosures.pcb_standoff",
@@ -5362,7 +5613,10 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.mechanical.enclosures.ventilation",
@@ -5428,7 +5682,10 @@
         "solid",
         "cutter"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.mechanical.enclosures.ventilation",
@@ -5503,7 +5760,10 @@
         "solid",
         "cutter"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.mechanical.enclosures.zip_tie",
@@ -5577,7 +5837,10 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.mechanical.gears.bevel",
@@ -5665,7 +5928,10 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.mechanical.gears.bore",
@@ -5699,7 +5965,10 @@
       ],
       "result_accessor": null,
       "capabilities": [],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.mechanical.gears.bore",
@@ -5725,7 +5994,10 @@
       ],
       "result_accessor": null,
       "capabilities": [],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.mechanical.gears.bore",
@@ -5767,7 +6039,10 @@
       ],
       "result_accessor": null,
       "capabilities": [],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.mechanical.gears.bore",
@@ -5793,7 +6068,10 @@
       ],
       "result_accessor": null,
       "capabilities": [],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.mechanical.gears.helical",
@@ -5881,7 +6159,10 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.mechanical.gears.rack",
@@ -5942,7 +6223,10 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.mechanical.gears.spur",
@@ -6013,7 +6297,10 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.mechanical.hinge",
@@ -6130,9 +6417,13 @@
       ],
       "result_accessor": ".solid",
       "capabilities": [
-        "solid"
+        "solid",
+        "assembly"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": "Pivot axis along Y through (0, 0, 0); Leaf A along +X, Leaf B along -X; flat print-bed bottom at Z=-knuckle_diameter/2"
     },
     {
       "module": "vibe_cading.mechanical.holes",
@@ -6178,7 +6469,10 @@
         "solid",
         "cutter"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.mechanical.holes",
@@ -6224,7 +6518,10 @@
         "solid",
         "cutter"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.mechanical.holes",
@@ -6304,7 +6601,10 @@
         "solid",
         "cutter"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.mechanical.holes",
@@ -6366,7 +6666,10 @@
         "solid",
         "cutter"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.mechanical.holes",
@@ -6420,7 +6723,10 @@
         "solid",
         "cutter"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.mechanical.holes",
@@ -6474,7 +6780,10 @@
         "solid",
         "cutter"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.mechanical.holes",
@@ -6529,7 +6838,10 @@
         "solid",
         "cutter"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.mechanical.inserts",
@@ -6669,7 +6981,10 @@
       "capabilities": [
         "cutter"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.mechanical.joints.dovetail",
@@ -6732,7 +7047,10 @@
         "cutter",
         "male"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.mechanical.joints.snap_fit",
@@ -6817,7 +7135,10 @@
         "cutter",
         "male"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.mechanical.magnets",
@@ -6868,7 +7189,10 @@
         "solid",
         "cutter"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.mechanical.magnets",
@@ -6923,7 +7247,10 @@
         "solid",
         "cutter"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.mechanical.nuts.metric",
@@ -6992,7 +7319,10 @@
         "solid",
         "cutter"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.mechanical.nuts.metric",
@@ -7060,7 +7390,10 @@
         "solid",
         "cutter"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.mechanical.nuts.metric",
@@ -7128,7 +7461,10 @@
         "solid",
         "cutter"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.mechanical.nuts.tnut",
@@ -7217,7 +7553,10 @@
         "solid",
         "cutter"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.mechanical.screws.drives",
@@ -7253,7 +7592,10 @@
       "capabilities": [
         "cutter"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.mechanical.screws.drives",
@@ -7318,7 +7660,10 @@
       "capabilities": [
         "cutter"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.mechanical.screws.drives",
@@ -7362,7 +7707,10 @@
       "capabilities": [
         "cutter"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.mechanical.screws.drives",
@@ -7431,7 +7779,10 @@
       "capabilities": [
         "cutter"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.mechanical.screws.imperial",
@@ -7576,7 +7927,10 @@
         "solid",
         "cutter"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.mechanical.screws.metric",
@@ -7746,7 +8100,10 @@
         "solid",
         "cutter"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.mechanical.screws.plastics",
@@ -7905,7 +8262,10 @@
         "solid",
         "cutter"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.mechanical.screws.setscrew",
@@ -8013,7 +8373,10 @@
         "solid",
         "cutter"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.mechanical.screws.wood",
@@ -8083,7 +8446,10 @@
         "solid",
         "cutter"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.mechanical.standoffs",
@@ -8203,7 +8569,10 @@
         "solid",
         "cutter"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.print_settings",
@@ -8247,7 +8616,10 @@
       ],
       "result_accessor": null,
       "capabilities": [],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.print_settings",
@@ -8305,7 +8677,10 @@
       ],
       "result_accessor": null,
       "capabilities": [],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.rc.arrma_223s_esc_mount",
@@ -8352,7 +8727,10 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.rc.arrma_granite_wing_spacer",
@@ -8635,7 +9013,10 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.rc.freespin_hex_hub",
@@ -8718,7 +9099,10 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.rc.hex_hub_bearing.bearing_hex_housing",
@@ -8796,7 +9180,13 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.rc.hex_hub_bearing.hex_hub_nut.HexHubNut",
+        "vibe_cading.rc.hex_hub_bearing.hex_hub_with_bearing.HexHubWithBearing"
+      ],
+      "mating_plane": "Z=0 bottom axle-entry face, Z=bearing_width flat top mating face (fuses to HexHubNut bottom at Z=0)"
     },
     {
       "module": "vibe_cading.rc.hex_hub_bearing.hex_hub_nut",
@@ -8919,7 +9309,13 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.rc.hex_hub_bearing.bearing_hex_housing.BearingHexHousing",
+        "vibe_cading.rc.hex_hub_bearing.hex_hub_with_bearing.HexHubWithBearing"
+      ],
+      "mating_plane": "Z=0 flat bottom mating face (fuses to BearingHexHousing top), Z=thickness outward chamfered hex & blind bearing pocket"
     },
     {
       "module": "vibe_cading.rc.hex_hub_bearing.hex_hub_with_bearing",
@@ -9069,7 +9465,13 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.rc.hex_hub_bearing.bearing_hex_housing.BearingHexHousing",
+        "vibe_cading.rc.hex_hub_bearing.hex_hub_nut.HexHubNut"
+      ],
+      "mating_plane": "Z=0 fused seam between BearingHexHousing (-bearing_width+overlap_eps..0) and HexHubNut (0..thickness), centered on Z axis"
     },
     {
       "module": "vibe_cading.rc.servo.sg90",
@@ -9243,7 +9645,17 @@
         "solid",
         "cutter"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountAssembly",
+        "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountBase",
+        "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountClamp",
+        "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountOnePiece",
+        "vibe_cading.lego_adapters.servos.shaft_body.ShaftBody",
+        "vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown"
+      ],
+      "mating_plane": "Shaft axis at (0, 0), Z=0 body bottom, Z=19.4 mounting-tab top face (tab_z_bottom+tab_thickness; seats against mount Z=0 via translate(0, -5.6, -19.4)), Z=27.9 collar top"
     },
     {
       "module": "vibe_cading.rc.wheels.assembly",
@@ -9358,9 +9770,18 @@
       ],
       "result_accessor": ".solid",
       "capabilities": [
-        "solid"
+        "solid",
+        "assembly"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [
+        "vibe_cading.rc.wheels.rim.WheelRim",
+        "vibe_cading.rc.wheels.hub.WheelHub"
+      ],
+      "related_classes": [
+        "vibe_cading.rc.wheels.modular_assembly.ModularRcWheel"
+      ],
+      "mating_plane": "Z=0 Rim-Hub mating plane (+Z outboard face, -Z inboard hub)"
     },
     {
       "module": "vibe_cading.rc.wheels.core",
@@ -9444,7 +9865,16 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.rc.wheels.faces.mesh.MeshFaceplate",
+        "vibe_cading.rc.wheels.faces.monster_beetle.MonsterBeetleFaceplate",
+        "vibe_cading.rc.wheels.hub.WheelHub",
+        "vibe_cading.rc.wheels.modular_assembly.ModularRcWheel",
+        "vibe_cading.rc.wheels.rim.WheelRim"
+      ],
+      "mating_plane": "Z=0 Core-Hub mating plane; Z=+spec.web_thickness Core-Faceplate seat"
     },
     {
       "module": "vibe_cading.rc.wheels.faces.mesh",
@@ -9552,7 +9982,15 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.rc.wheels.core.WheelCore",
+        "vibe_cading.rc.wheels.faces.monster_beetle.MonsterBeetleFaceplate",
+        "vibe_cading.rc.wheels.hub.WheelHub",
+        "vibe_cading.rc.wheels.modular_assembly.ModularRcWheel"
+      ],
+      "mating_plane": "Z=0 flat back face seating on WheelCore at Z=+spec.web_thickness"
     },
     {
       "module": "vibe_cading.rc.wheels.faces.monster_beetle",
@@ -9660,7 +10098,13 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.rc.wheels.faces.monster_beetle.MonsterBeetleFaceplate",
+        "vibe_cading.rc.wheels.rim.WheelRim"
+      ],
+      "mating_plane": "Z=0 Rim-Hub mating plane (monolithic face web fused into WheelRim)"
     },
     {
       "module": "vibe_cading.rc.wheels.faces.monster_beetle",
@@ -9777,7 +10221,16 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.rc.wheels.core.WheelCore",
+        "vibe_cading.rc.wheels.faces.mesh.MeshFaceplate",
+        "vibe_cading.rc.wheels.faces.monster_beetle.MonsterBeetleFace",
+        "vibe_cading.rc.wheels.hub.WheelHub",
+        "vibe_cading.rc.wheels.modular_assembly.ModularRcWheel"
+      ],
+      "mating_plane": "Z=0 flat back face seating on WheelCore at Z=+spec.web_thickness"
     },
     {
       "module": "vibe_cading.rc.wheels.hub",
@@ -9885,7 +10338,17 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.rc.wheels.assembly.RcWheel",
+        "vibe_cading.rc.wheels.core.WheelCore",
+        "vibe_cading.rc.wheels.faces.mesh.MeshFaceplate",
+        "vibe_cading.rc.wheels.faces.monster_beetle.MonsterBeetleFaceplate",
+        "vibe_cading.rc.wheels.modular_assembly.ModularRcWheel",
+        "vibe_cading.rc.wheels.rim.WheelRim"
+      ],
+      "mating_plane": "Z=0 Rim/Core-Hub mating shoulder (-Z hex socket, +Z interlock pilot)"
     },
     {
       "module": "vibe_cading.rc.wheels.modular_assembly",
@@ -10021,9 +10484,20 @@
       ],
       "result_accessor": ".solid",
       "capabilities": [
-        "solid"
+        "solid",
+        "assembly"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [
+        "vibe_cading.rc.wheels.core.WheelCore",
+        "vibe_cading.rc.wheels.hub.WheelHub",
+        "vibe_cading.rc.wheels.faces.mesh.MeshFaceplate",
+        "vibe_cading.rc.wheels.faces.monster_beetle.MonsterBeetleFaceplate"
+      ],
+      "related_classes": [
+        "vibe_cading.rc.wheels.assembly.RcWheel"
+      ],
+      "mating_plane": "Z=0 Core-Hub mating plane; Z=+spec.web_thickness Core-Faceplate seat (+Z outboard, -Z inboard)"
     },
     {
       "module": "vibe_cading.rc.wheels.rim",
@@ -10104,7 +10578,15 @@
       "capabilities": [
         "solid"
       ],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.rc.wheels.assembly.RcWheel",
+        "vibe_cading.rc.wheels.core.WheelCore",
+        "vibe_cading.rc.wheels.faces.monster_beetle.MonsterBeetleFace",
+        "vibe_cading.rc.wheels.hub.WheelHub"
+      ],
+      "mating_plane": "Z=0 Rim-Hub mating plane (+Z outboard face, -Z inboard hub)"
     },
     {
       "module": "vibe_cading.rc.wheels.specs",
@@ -10257,7 +10739,10 @@
       ],
       "result_accessor": null,
       "capabilities": [],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.tools.engine_api.extractor",
@@ -10335,13 +10820,43 @@
               "units": null,
               "allowed_values": null,
               "value_doc": null
+            },
+            {
+              "name": "assembly_members",
+              "type": "list[str]",
+              "required": false,
+              "default": "field(default_factory=list)",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "related_classes",
+              "type": "list[str]",
+              "required": false,
+              "default": "field(default_factory=list)",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "mating_plane",
+              "type": "str | None",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
             }
           ]
         }
       ],
       "result_accessor": null,
       "capabilities": [],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.tools.engine_api.extractor",
@@ -10392,7 +10907,10 @@
       ],
       "result_accessor": null,
       "capabilities": [],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.tools.engine_api.extractor",
@@ -10470,7 +10988,10 @@
       ],
       "result_accessor": null,
       "capabilities": [],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.tools.surface_diff",
@@ -10528,7 +11049,10 @@
       ],
       "result_accessor": null,
       "capabilities": [],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     },
     {
       "module": "vibe_cading.tools.surface_diff",
@@ -10588,7 +11112,10 @@
       ],
       "result_accessor": null,
       "capabilities": [],
-      "design": null
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
     }
   ]
 }

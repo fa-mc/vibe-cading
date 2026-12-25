@@ -7,6 +7,15 @@ from vibe_cading.geometry import Assembly, Solid
 from vibe_cading.print_settings import ProfileSpec, ToleranceProfile, resolve_profile
 from vibe_cading.protocols import AssemblyPiece
 
+_API_RELATIONS = {
+    "PrintInPlaceHinge": {
+        "mating_plane": (
+            "Pivot axis along Y through (0, 0, 0); Leaf A along +X, Leaf B "
+            "along -X; flat print-bed bottom at Z=-knuckle_diameter/2"
+        ),
+    },
+}
+
 
 class PrintInPlaceHinge:
     """

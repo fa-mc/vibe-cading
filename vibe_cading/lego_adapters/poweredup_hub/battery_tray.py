@@ -70,6 +70,20 @@ from vibe_cading.lego_adapters.poweredup_hub.latch_geometry import (
 )
 from vibe_cading.print_settings import ProfileSpec, ToleranceProfile, resolve_profile
 
+_API_RELATIONS = {
+    "PoweredUpHubBatteryTray": {
+        "related_classes": [
+            "PoweredUpHubHousing",
+            "PoweredUpHubCover",
+            "PoweredUpHubBatteryTrayCap",
+        ],
+        "mating_plane": (
+            "Z=0 tray bottom rim (print bed; seats on Cover inner face at world "
+            "Z=1.20); top-face cap rebate at Z=STRAP_CAP_Z, Y=STRAP_Y_CENTER"
+        ),
+    },
+}
+
 
 class PoweredUpHubBatteryTray:
     """U-channel battery cradle: two side walls carrying the real tab from

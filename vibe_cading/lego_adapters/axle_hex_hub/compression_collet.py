@@ -50,6 +50,16 @@ from vibe_cading.geometry import Solid
 from vibe_cading.lego.cutters.technic_axle_hole import TechnicAxleHole
 from vibe_cading.print_settings import ProfileSpec, resolve_profile
 
+_API_RELATIONS = {
+    "AxleCompressionCollet": {
+        "related_classes": ["AxleHexHubAdapter", "HexInsertHub"],
+        "mating_plane": (
+            "Z=0 open slotted axle-entry face, Z=height solid top mating face "
+            "(fuses to HexInsertHub bottom at Z=0)"
+        ),
+    },
+}
+
 
 class AxleCompressionCollet:
     """Slotted collet cylinder carrying a keyed Technic-axle through-bore.

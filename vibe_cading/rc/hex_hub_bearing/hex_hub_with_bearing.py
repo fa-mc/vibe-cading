@@ -52,6 +52,16 @@ from vibe_cading.print_settings import ProfileSpec
 from vibe_cading.rc.hex_hub_bearing.bearing_hex_housing import BearingHexHousing
 from vibe_cading.rc.hex_hub_bearing.hex_hub_nut import HexHubNut
 
+_API_RELATIONS = {
+    "HexHubWithBearing": {
+        "related_classes": ["HexHubNut", "BearingHexHousing"],
+        "mating_plane": (
+            "Z=0 fused seam between BearingHexHousing (-bearing_width+overlap_eps..0) "
+            "and HexHubNut (0..thickness), centered on Z axis"
+        ),
+    },
+}
+
 
 class HexHubWithBearing:
     """Fused hex-hub-nut + bearing-housing single-print body.

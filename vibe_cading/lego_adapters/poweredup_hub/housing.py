@@ -56,6 +56,20 @@ from vibe_cading.lego_adapters.poweredup_hub.latch_geometry import (
 )
 from vibe_cading.print_settings import ProfileSpec, ToleranceProfile, resolve_profile
 
+_API_RELATIONS = {
+    "PoweredUpHubHousing": {
+        "related_classes": [
+            "PoweredUpHubCover",
+            "PoweredUpHubBatteryTray",
+            "PoweredUpHubBatteryTrayCap",
+        ],
+        "mating_plane": (
+            "Z=0 bottom face (shared frame with PoweredUpHubCover outer face), "
+            "extrudes +Z to DECK_Z=29.6; latch end at -Y, tongue end at +Y"
+        ),
+    },
+}
+
 
 class PoweredUpHubHousing:
     """Exact copy of LEGO housing shell ``25560``, minus LEGO's two-skin

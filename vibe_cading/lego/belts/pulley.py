@@ -31,6 +31,16 @@ _VALUE_DOC = {
     },
 }
 
+_API_RELATIONS = {
+    "TechnicTimingPulley": {
+        "related_classes": ["TimingPulley", "TechnicDiffTimingPulley"],
+        "mating_plane": (
+            "Z=0 outer flange face (print bed); 2-piece half seam at Z=half_width, "
+            "assembled 1-stud pulley spans Z in [0, total_width]"
+        ),
+    },
+}
+
 
 class TechnicTimingPulley(TimingPulley):
     """1-stud Lego Technic timing pulley (2-half robust default, optional 1-piece).

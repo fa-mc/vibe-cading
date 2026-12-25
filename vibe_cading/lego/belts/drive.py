@@ -30,6 +30,17 @@ _VALUE_DOC = {
     },
 }
 
+_API_RELATIONS = {
+    "TechnicBeltDrive": {
+        "assembly_members": ["TechnicTimingPulley", "TechnicTimingBelt"],
+        "related_classes": ["TimingBeltDrive", "TechnicDiffTimingPulley"],
+        "mating_plane": (
+            "Pulley A at (0, 0, 0), Pulley B at (stud_distance * 8 mm, 0, 0), "
+            "Z in [0, total_width]"
+        ),
+    },
+}
+
 
 @dataclass
 class TechnicBeltDrive(TimingBeltDrive):

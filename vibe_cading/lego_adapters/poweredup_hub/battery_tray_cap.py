@@ -30,6 +30,21 @@ from vibe_cading.lego_adapters.poweredup_hub.battery_tray import (
 )
 from vibe_cading.print_settings import ProfileSpec, resolve_profile
 
+_API_RELATIONS = {
+    "PoweredUpHubBatteryTrayCap": {
+        "related_classes": [
+            "PoweredUpHubHousing",
+            "PoweredUpHubCover",
+            "PoweredUpHubBatteryTray",
+        ],
+        "mating_plane": (
+            "Z=0 plate bottom face (print bed); seats inside "
+            "PoweredUpHubBatteryTray rebate at tray Z=SEAT_Z, Y=SEAT_Y "
+            "(flush with floor top)"
+        ),
+    },
+}
+
 
 class PoweredUpHubBatteryTrayCap:
     """A flat rectangular plate, :attr:`PoweredUpHubBatteryTray.STRAP_CAP_THICKNESS`

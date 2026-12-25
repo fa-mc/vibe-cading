@@ -33,6 +33,13 @@ from vibe_cading.rc.wheels.hub_interfaces import HubInterface, resolve_hub_inter
 from vibe_cading.rc.wheels.rim import WheelRim
 from vibe_cading.rc.wheels.specs import WheelSpec, resolve_wheel_spec
 
+_API_RELATIONS = {
+    "RcWheel": {
+        "related_classes": ["ModularRcWheel"],
+        "mating_plane": "Z=0 Rim-Hub mating plane (+Z outboard face, -Z inboard hub)",
+    },
+}
+
 
 class RcWheel:
     """2-piece parametric basher RC wheel preview/contract composite (2-body compound).

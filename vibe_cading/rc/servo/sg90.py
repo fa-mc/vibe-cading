@@ -85,6 +85,18 @@ def _cyl(
     )
 
 
+_API_RELATIONS = {
+    "Sg90Servo": {
+        "related_classes": ["ServoMountAssembly", "ServoMountOnePiece"],
+        "mating_plane": (
+            "Shaft axis at (0, 0), Z=0 body bottom, Z=19.4 mounting-tab top face "
+            "(tab_z_bottom+tab_thickness; seats against mount Z=0 via "
+            "translate(0, -5.6, -19.4)), Z=27.9 collar top"
+        ),
+    },
+}
+
+
 class Sg90Servo:
     """Reference solid for the SG90 micro-servo body.
 
