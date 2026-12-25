@@ -56,6 +56,12 @@ _HUB_RING_HEAD_MARGIN: float = 0.60
 # Counterbored lug bolts cut out to head_dia/2 -> require >= 3*e (1.35 mm) outer rim wall
 _HUB_RING_RECESSED_HEAD_MARGIN: float = 1.40
 
+_API_RELATIONS = {
+    "MeshFaceplate": {
+        "mating_plane": "Z=0 flat back face seating on WheelCore at Z=+spec.web_thickness",
+    },
+}
+
 
 def _build_spoke_capsule(
     bd,

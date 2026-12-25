@@ -39,6 +39,22 @@ from vibe_cading.lego_adapters.servos.cam_utils import (  # noqa: F401 — re-ex
 from vibe_cading.print_settings import ProfileSpec, ToleranceProfile, resolve_profile
 from vibe_cading.protocols import AssemblyPiece
 
+_API_RELATIONS = {
+    "ShaftCrown": {
+        "related_classes": [
+            "ShaftBody",
+            "SpringSeatWasher",
+            "ServoMountBase",
+            "ServoMountOnePiece",
+            "Sg90Servo",
+        ],
+        "mating_plane": (
+            "Z=0 spline-socket base (print bed; world Z=8.50 on servo collar top), "
+            "Z=1.80 3-lobe cam troughs (ShaftBody seat), Z=3.80 centering pilot top"
+        ),
+    },
+}
+
 
 class ShaftCrown:
     """Part 1 — Crown: press-fits onto the servo spline and drives the 3-lobe cam.

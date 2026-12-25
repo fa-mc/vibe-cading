@@ -51,6 +51,17 @@ from vibe_cading.lego_adapters.axle_hex_hub.compression_collet import AxleCompre
 from vibe_cading.lego_adapters.axle_hex_hub.hex_insert_hub import HexInsertHub
 from vibe_cading.print_settings import ProfileSpec
 
+_API_RELATIONS = {
+    "AxleHexHubAdapter": {
+        "related_classes": ["AxleCompressionCollet", "HexInsertHub"],
+        "mating_plane": (
+            "Z=0 fused seam between AxleCompressionCollet "
+            "(-collet_height+overlap_eps..0) and HexInsertHub (0..hex_thickness), "
+            "centered on Z axis"
+        ),
+    },
+}
+
 
 class AxleHexHubAdapter:
     """Fused axle-compression-collet + hex-insert-hub single-print body.

@@ -42,6 +42,13 @@ from vibe_cading.rc.wheels.specs import (
     validate_spec_with_hub,
 )
 
+_API_RELATIONS = {
+    "WheelRim": {
+        "related_classes": ["WheelCore"],
+        "mating_plane": "Z=0 Rim-Hub mating plane (+Z outboard face, -Z inboard hub)",
+    },
+}
+
 
 class WheelRim:
     """Monolithic 1-piece printable RC wheel rim (barrel + pluggable face).

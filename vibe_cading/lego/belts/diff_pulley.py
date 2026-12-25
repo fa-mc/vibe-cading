@@ -37,6 +37,21 @@ def _pulley_tooth_face_at(teeth: int, spec: BeltProfileSpec, z: float):
     )
 
 
+_API_RELATIONS = {
+    "TechnicDiffTimingPulley": {
+        "related_classes": [
+            "TechnicDiff65414Coupler",
+            "TechnicBeltDrive",
+            "TechnicTimingPulley",
+        ],
+        "mating_plane": (
+            "Assembled Z in [0, 7.80] (Z=0 diff-facing flange, Z=2.80 65414 "
+            "housing seat, Z=4.00 2-piece split, Z=7.80 outer face)"
+        ),
+    },
+}
+
+
 class TechnicDiffTimingPulley:
     """Parametric timing pulley coupled to the Lego 65414 differential housing.
 

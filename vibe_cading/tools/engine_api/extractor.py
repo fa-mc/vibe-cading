@@ -35,11 +35,19 @@ Field derivation rules (brief §2)
 - ``units``: suffix-inferred (see ``_units_for_param``); ``deg`` for
   ``*_angle``, ``mm`` for the standard length-like suffixes, otherwise
   ``null``.
-- ``capabilities``: ordered subset of ``["solid", "cutter", "male"]`` computed
-  across the class and resolved intra-repo AST ancestors.
+- ``capabilities``: ordered subset of ``["solid", "cutter", "male",
+  "assembly"]`` computed across the class and resolved intra-repo AST
+  ancestors.
 - ``result_accessor``: derived strictly from ``capabilities`` via
   ``_result_accessor_for_capabilities`` (``".solid"`` / ``".to_cutter()"`` /
-  ``".male()"`` / ``null``).
+  ``".male()"`` / ``".assembly_pieces()"`` / ``null``).
+- ``assembly_members``: ordered, deduplicated canonical FQNs of catalog
+  classes composed by an assembly (empty list for non-assemblies).
+- ``related_classes``: sorted, deduplicated canonical FQNs of related
+  companion/sibling/parent classes (auto-inverted from ``assembly_members``
+  and symmetrized from module-level ``_API_RELATIONS``).
+- ``mating_plane``: concise mating-plane / assembly-datum hint declared via
+  module-level ``_API_RELATIONS`` (``null`` when unspecified).
 """
 
 from __future__ import annotations
@@ -52,10 +60,17 @@ from pathlib import Path
 
 # Pinned schema version. Bumped in lockstep with the validator (which
 # imports this constant) per design brief §8.
-SCHEMA_VERSION = "1.3"
+SCHEMA_VERSION = "1.4"
 
-# Canonical closed capability taxonomy and emission order (schema 1.2).
-_CAPABILITY_ORDER: tuple[str, ...] = ("solid", "cutter", "male")
+# Canonical closed capability taxonomy and emission order (schema 1.4).
+_CAPABILITY_ORDER: tuple[str, ...] = ("solid", "cutter", "male", "assembly")
+
+# Allowed per-class keys inside module-level ``_API_RELATIONS`` dicts (schema 1.4).
+_API_RELATIONS_KEYS: frozenset[str] = frozenset({
+    "assembly_members",
+    "related_classes",
+    "mating_plane",
+})
 
 
 # Parameter-name suffixes that imply mm. Ordered alphabetically for
@@ -158,9 +173,13 @@ class ClassRecord:
     fqn: str
     doc: str | None
     constructors: list[Constructor]
-    result_accessor: str | None  # ".solid" / ".to_cutter()" / ".male()" / null.
+    result_accessor: str | None  # ".solid" / ".to_cutter()" / ".male()" / ".assembly_pieces()" / null.
     capabilities: list[str] = field(default_factory=list)
     design: dict | None = None  # Schema 1.3 always-present additive DesignSpec dict.
+    # Schema 1.4 always-present additive assembly/relationship fields.
+    assembly_members: list[str] = field(default_factory=list)
+    related_classes: list[str] = field(default_factory=list)
+    mating_plane: str | None = None
 
     def to_dict(self) -> dict:
         return {
@@ -172,6 +191,9 @@ class ClassRecord:
             "result_accessor": self.result_accessor,
             "capabilities": list(self.capabilities),
             "design": self.design,
+            "assembly_members": list(self.assembly_members),
+            "related_classes": list(self.related_classes),
+            "mating_plane": self.mating_plane,
         }
 
 
@@ -250,6 +272,7 @@ def extract_classes(
                     )
 
     # Pass 2: emit ClassRecords using the complete cross-module class index.
+    record_ast_meta: dict[str, tuple[ast.ClassDef, str, dict[str, str]]] = {}
     for module, tree, import_map in parsed_modules:
         local_classes: dict[str, ast.ClassDef] = {
             n.name: n for n in tree.body if isinstance(n, ast.ClassDef)
@@ -272,9 +295,18 @@ def extract_classes(
             if record.fqn in seen_fqns:
                 continue
             seen_fqns.add(record.fqn)
+            record_ast_meta[record.fqn] = (node, module, import_map)
             records.append(record)
 
     records.sort(key=lambda r: r.fqn)
+
+    # Pass 3 (Schema 1.4): populate ``assembly_members``, ``mating_plane``,
+    # and auto-inverted / symmetrized ``related_classes`` across the catalog.
+    _populate_relations_pass3(
+        records=records,
+        parsed_modules=parsed_modules,
+        record_ast_meta=record_ast_meta,
+    )
     return records
 
 
@@ -1042,7 +1074,7 @@ def _capabilities_for_class(
     import_map: dict[str, str],
     class_index: dict[str, tuple[ast.ClassDef, str, dict[str, str]]],
 ) -> list[str]:
-    """Compute canonical Schema 1.2 capability list walking intra-repo ancestors."""
+    """Compute canonical Schema 1.4 capability list walking intra-repo ancestors."""
     found: set[str] = set()
     start_fqn = f"{module}.{node.name}"
     visited: set[str] = {start_fqn}
@@ -1063,6 +1095,8 @@ def _capabilities_for_class(
                 found.add("cutter")
             elif child.name == "male":
                 found.add("male")
+            elif child.name == "assembly_pieces":
+                found.add("assembly")
             elif child.name == "__init__" and isinstance(child, ast.FunctionDef):
                 if _assigns_self_solid(child):
                     found.add("solid")
@@ -1082,13 +1116,15 @@ def _capabilities_for_class(
 
 
 def _result_accessor_for_capabilities(capabilities: list[str]) -> str | None:
-    """Derive ``result_accessor`` strictly from Schema 1.2 ``capabilities``."""
+    """Derive ``result_accessor`` strictly from Schema 1.4 ``capabilities``."""
     if "solid" in capabilities:
         return ".solid"
     if "cutter" in capabilities:
         return ".to_cutter()"
     if "male" in capabilities:
         return ".male()"
+    if "assembly" in capabilities:
+        return ".assembly_pieces()"
     return None
 
 
@@ -1481,3 +1517,524 @@ def _extract_design_spec(
             return None
         target_expr = resolved
     return _eval_design_spec(target_expr)
+
+
+# ---------------------------------------------------------------------------
+# Schema 1.4 — pure-AST ``assembly_members``, ``_API_RELATIONS``, and Pass 3
+# ---------------------------------------------------------------------------
+
+
+def _parse_api_relations_assign(
+    node: ast.Dict,
+    *,
+    module: str,
+) -> dict[str, dict[str, object]]:
+    """Parse a module-level ``_API_RELATIONS`` dict literal strictly from AST constants.
+
+    Expects::
+
+        _API_RELATIONS = {
+            "ClassName": {
+                "assembly_members": ["MemberA", "MemberB"],
+                "related_classes": ["SiblingClass"],
+                "mating_plane": "Z=0 mating datum",
+            },
+        }
+
+    Fails loudly with ``ValueError`` on malformed keys, types, dict unpacking,
+    non-string constants, empty strings, or unknown subkeys.
+    """
+    result: dict[str, dict[str, object]] = {}
+    for outer_key, outer_val in zip(node.keys, node.values):
+        if not (
+            isinstance(outer_key, ast.Constant)
+            and isinstance(outer_key.value, str)
+            and outer_key.value.strip()
+        ):
+            raise ValueError(
+                f"engine_api: _API_RELATIONS keys in {module} must be non-empty "
+                f"constant strings; got {ast.dump(outer_key) if outer_key is not None else 'None'}"
+            )
+        cls_key = outer_key.value
+        if cls_key != cls_key.strip():
+            raise ValueError(
+                f"engine_api: _API_RELATIONS key {cls_key!r} in {module} must not "
+                "have leading/trailing whitespace"
+            )
+        if cls_key in result:
+            raise ValueError(
+                f"engine_api: duplicate _API_RELATIONS key {cls_key!r} in {module}"
+            )
+        if not isinstance(outer_val, ast.Dict):
+            raise ValueError(
+                f"engine_api: _API_RELATIONS[{cls_key!r}] in {module} must be a dict literal"
+            )
+
+        entry: dict[str, object] = {}
+        for inner_key, inner_val in zip(outer_val.keys, outer_val.values):
+            if not (isinstance(inner_key, ast.Constant) and isinstance(inner_key.value, str)):
+                raise ValueError(
+                    f"engine_api: _API_RELATIONS[{cls_key!r}] subkeys in {module} "
+                    "must be constant strings"
+                )
+            subkey = inner_key.value
+            if subkey not in _API_RELATIONS_KEYS:
+                raise ValueError(
+                    f"engine_api: unknown _API_RELATIONS[{cls_key!r}] subkey {subkey!r} "
+                    f"in {module} (allowed: {sorted(_API_RELATIONS_KEYS)})"
+                )
+            if subkey in entry:
+                raise ValueError(
+                    f"engine_api: duplicate _API_RELATIONS[{cls_key!r}][{subkey!r}] "
+                    f"in {module}"
+                )
+
+            if subkey in ("assembly_members", "related_classes"):
+                if not isinstance(inner_val, (ast.List, ast.Tuple)):
+                    raise ValueError(
+                        f"engine_api: _API_RELATIONS[{cls_key!r}][{subkey!r}] in {module} "
+                        "must be a list or tuple literal of class-name strings"
+                    )
+                refs: list[str] = []
+                for elt in inner_val.elts:
+                    if not (
+                        isinstance(elt, ast.Constant)
+                        and isinstance(elt.value, str)
+                        and elt.value.strip()
+                    ):
+                        raise ValueError(
+                            f"engine_api: _API_RELATIONS[{cls_key!r}][{subkey!r}] entries "
+                            f"in {module} must be non-empty constant strings; got {ast.dump(elt)}"
+                        )
+                    if elt.value != elt.value.strip():
+                        raise ValueError(
+                            f"engine_api: _API_RELATIONS[{cls_key!r}][{subkey!r}] entry "
+                            f"{elt.value!r} in {module} must not have leading/trailing whitespace"
+                        )
+                    refs.append(elt.value)
+                entry[subkey] = refs
+            else:
+                # mating_plane
+                if not (
+                    isinstance(inner_val, ast.Constant)
+                    and isinstance(inner_val.value, str)
+                    and inner_val.value.strip()
+                ):
+                    raise ValueError(
+                        f"engine_api: _API_RELATIONS[{cls_key!r}]['mating_plane'] "
+                        f"in {module} must be a non-empty constant string"
+                    )
+                entry[subkey] = inner_val.value.strip()
+
+        result[cls_key] = entry
+    return result
+
+
+def _extract_module_api_relations(
+    module_tree: ast.Module,
+    *,
+    module: str,
+) -> dict[str, dict[str, object]]:
+    """Read top-level ``_API_RELATIONS`` dict literal from *module_tree* (if present)."""
+    found_val: ast.expr | None = None
+    found_count = 0
+    for stmt in module_tree.body:
+        if isinstance(stmt, ast.Assign):
+            if any(isinstance(t, ast.Name) and t.id == "_API_RELATIONS" for t in stmt.targets):
+                found_count += 1
+                found_val = stmt.value
+        elif isinstance(stmt, ast.AnnAssign):
+            if isinstance(stmt.target, ast.Name) and stmt.target.id == "_API_RELATIONS":
+                found_count += 1
+                found_val = stmt.value
+
+    if found_count == 0:
+        return {}
+    if found_count > 1:
+        raise ValueError(
+            f"engine_api: multiple _API_RELATIONS assignments in {module}"
+        )
+    if not isinstance(found_val, ast.Dict):
+        raise ValueError(
+            f"engine_api: _API_RELATIONS in {module} must be assigned a dict literal"
+        )
+    return _parse_api_relations_assign(found_val, module=module)
+
+
+def _resolve_reexport_under_package(
+    dotted_target: str,
+    *,
+    short_name_to_fqns: dict[str, list[str]],
+) -> tuple[str | None, list[str]]:
+    """Resolve a package-level re-export target (e.g. ``pkg.Cls`` -> ``pkg.sub.Cls``).
+
+    Returns ``(unique_fqn_or_none, matching_candidates)``.
+    """
+    if "." not in dotted_target:
+        return None, []
+    pkg_prefix, short = dotted_target.rsplit(".", 1)
+    prefix_dot = f"{pkg_prefix}."
+    matches = [
+        fqn for fqn in short_name_to_fqns.get(short, ())
+        if fqn.startswith(prefix_dot)
+    ]
+    if len(matches) == 1:
+        return matches[0], matches
+    return None, matches
+
+
+def _resolve_relation_ref(
+    ref: str,
+    *,
+    module: str,
+    import_map: dict[str, str],
+    records_by_fqn: dict[str, ClassRecord],
+    short_name_to_fqns: dict[str, list[str]],
+) -> str:
+    """Resolve a class reference in ``_API_RELATIONS`` to a canonical catalog FQN.
+
+    Resolution order:
+    1. Dotted canonical FQN (or ``import_map``-rooted dotted alias) in catalog.
+    2. Same-module class (``f"{module}.{ref}"``).
+    3. ``import_map[ref]`` (direct FQN or unique re-export inside imported package).
+    4. Unique short class name across the discovered catalog.
+
+    Raises ``ValueError`` when unresolved or ambiguous.
+    """
+    if "." in ref:
+        if ref in records_by_fqn:
+            return ref
+        parts = ref.split(".")
+        head = import_map.get(parts[0])
+        if head:
+            candidate = ".".join([head, *parts[1:]])
+            if candidate in records_by_fqn:
+                return candidate
+            unique, pkg_matches = _resolve_reexport_under_package(
+                candidate, short_name_to_fqns=short_name_to_fqns,
+            )
+            if unique is not None:
+                return unique
+            if len(pkg_matches) > 1:
+                raise ValueError(
+                    f"engine_api: ambiguous _API_RELATIONS reference {ref!r} in {module}; "
+                    f"candidates: {sorted(pkg_matches)}"
+                )
+        raise ValueError(
+            f"engine_api: unresolved _API_RELATIONS class reference {ref!r} in {module}"
+        )
+
+    # 1. Same-module class.
+    local_fqn = f"{module}.{ref}"
+    if local_fqn in records_by_fqn:
+        return local_fqn
+
+    # 2. Module import map (direct match or unique package re-export).
+    imported = import_map.get(ref)
+    if imported:
+        if imported in records_by_fqn:
+            return imported
+        unique, pkg_matches = _resolve_reexport_under_package(
+            imported, short_name_to_fqns=short_name_to_fqns,
+        )
+        if unique is not None:
+            return unique
+        if len(pkg_matches) > 1:
+            raise ValueError(
+                f"engine_api: ambiguous _API_RELATIONS reference {ref!r} in {module}; "
+                f"candidates: {sorted(pkg_matches)}"
+            )
+
+    # 3. Unique short class name across the discovered catalog.
+    matches = short_name_to_fqns.get(ref, [])
+    if len(matches) == 1:
+        return matches[0]
+    if len(matches) > 1:
+        raise ValueError(
+            f"engine_api: ambiguous _API_RELATIONS class reference {ref!r} in {module}; "
+            f"candidates: {sorted(matches)}"
+        )
+    raise ValueError(
+        f"engine_api: unresolved _API_RELATIONS class reference {ref!r} in {module}"
+    )
+
+
+def _iter_calls_in_order(node: ast.AST) -> list[ast.Call]:
+    """Return candidate ``ast.Call`` nodes inside *node* in source pre-order.
+
+    Skips ``<expr>.to_cutter(...)`` receiver chains so solid+cutter parts used
+    purely as boolean hole cutters (e.g. ``MetricMachineScrew.from_size(...).to_cutter()``)
+    are not mistaken for composed assembly members.
+    """
+    calls: list[ast.Call] = []
+
+    def _visit(cur: ast.AST) -> None:
+        if isinstance(cur, ast.Call):
+            if isinstance(cur.func, ast.Attribute) and cur.func.attr == "to_cutter":
+                for arg in cur.args:
+                    _visit(arg)
+                for kw in cur.keywords:
+                    _visit(kw.value)
+                return
+            calls.append(cur)
+        for child in ast.iter_child_nodes(cur):
+            if isinstance(child, ast.ClassDef):
+                continue
+            _visit(child)
+
+    _visit(node)
+    return calls
+
+
+def _resolve_expr_to_catalog_fqn(
+    expr: ast.expr,
+    *,
+    module: str,
+    import_map: dict[str, str],
+    records_by_fqn: dict[str, ClassRecord],
+    short_name_to_fqns: dict[str, list[str]],
+) -> str | None:
+    """Resolve an AST call target expression to a discovered catalog FQN (if any)."""
+    if isinstance(expr, ast.Name):
+        local_fqn = f"{module}.{expr.id}"
+        if local_fqn in records_by_fqn:
+            return local_fqn
+        imported = import_map.get(expr.id)
+        if imported:
+            if imported in records_by_fqn:
+                return imported
+            unique, _ = _resolve_reexport_under_package(
+                imported, short_name_to_fqns=short_name_to_fqns,
+            )
+            if unique is not None:
+                return unique
+        return None
+
+    parts = _dotted_name(expr)
+    if not parts:
+        return None
+    full = ".".join(parts)
+    if full in records_by_fqn:
+        return full
+    head = import_map.get(parts[0])
+    if head:
+        candidate = ".".join([head, *parts[1:]])
+        if candidate in records_by_fqn:
+            return candidate
+        unique, _ = _resolve_reexport_under_package(
+            candidate, short_name_to_fqns=short_name_to_fqns,
+        )
+        if unique is not None:
+            return unique
+    return None
+
+
+def _resolve_call_member_fqn(
+    call: ast.Call,
+    *,
+    module: str,
+    import_map: dict[str, str],
+    records_by_fqn: dict[str, ClassRecord],
+    short_name_to_fqns: dict[str, list[str]],
+) -> str | None:
+    """Resolve a direct class instantiation or classmethod factory call to a catalog FQN."""
+    direct = _resolve_expr_to_catalog_fqn(
+        call.func,
+        module=module,
+        import_map=import_map,
+        records_by_fqn=records_by_fqn,
+        short_name_to_fqns=short_name_to_fqns,
+    )
+    if direct is not None:
+        return direct
+
+    if isinstance(call.func, ast.Attribute):
+        cls_fqn = _resolve_expr_to_catalog_fqn(
+            call.func.value,
+            module=module,
+            import_map=import_map,
+            records_by_fqn=records_by_fqn,
+            short_name_to_fqns=short_name_to_fqns,
+        )
+        if cls_fqn is not None:
+            target = records_by_fqn[cls_fqn]
+            if any(
+                c.kind == "classmethod" and c.name == call.func.attr
+                for c in target.constructors
+            ):
+                return cls_fqn
+    return None
+
+
+def _extract_auto_assembly_members(
+    node: ast.ClassDef,
+    *,
+    own_fqn: str,
+    module: str,
+    import_map: dict[str, str],
+    records_by_fqn: dict[str, ClassRecord],
+    short_name_to_fqns: dict[str, list[str]],
+) -> list[str]:
+    """Pure-AST extraction of composed member FQNs for an assembly class.
+
+    Inspects only the class's own ``__init__``, public ``@classmethod``
+    factories (excluding ``demo``), ``_build*``, and ``to_assembly`` methods so
+    subclasses do not spuriously inherit base-class member instantiations.
+    Filters out self-references, non-geometry data-carrier specs (empty
+    ``capabilities``), and pure boolean cutters.
+    """
+    members: list[str] = []
+    seen: set[str] = set()
+    for child in node.body:
+        if not isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        is_public_classmethod = (
+            not child.name.startswith("_")
+            and child.name != "demo"
+            and _has_decorator(child, "classmethod")
+        )
+        if not (
+            child.name == "__init__"
+            or is_public_classmethod
+            or child.name.startswith("_build")
+            or child.name == "to_assembly"
+        ):
+            continue
+
+        for call in _iter_calls_in_order(child):
+            target_fqn = _resolve_call_member_fqn(
+                call,
+                module=module,
+                import_map=import_map,
+                records_by_fqn=records_by_fqn,
+                short_name_to_fqns=short_name_to_fqns,
+            )
+            if target_fqn is None or target_fqn == own_fqn or target_fqn in seen:
+                continue
+            target_rec = records_by_fqn[target_fqn]
+            if "solid" not in target_rec.capabilities and "assembly" not in target_rec.capabilities:
+                continue
+            seen.add(target_fqn)
+            members.append(target_fqn)
+    return members
+
+
+def _populate_relations_pass3(
+    *,
+    records: list[ClassRecord],
+    parsed_modules: list[tuple[str, ast.Module, dict[str, str]]],
+    record_ast_meta: dict[str, tuple[ast.ClassDef, str, dict[str, str]]],
+) -> None:
+    """Pass 3 (Schema 1.4): populate ``assembly_members``, ``mating_plane``, and
+    auto-inverted / symmetrized ``related_classes`` across all *records*.
+    """
+    records_by_fqn: dict[str, ClassRecord] = {r.fqn: r for r in records}
+    short_name_to_fqns: dict[str, list[str]] = {}
+    for rec in records:
+        short_name_to_fqns.setdefault(rec.name, []).append(rec.fqn)
+
+    # Parse and index all module-level ``_API_RELATIONS`` declarations.
+    declared_by_fqn: dict[str, tuple[dict[str, object], str, dict[str, str]]] = {}
+    for module, tree, import_map in parsed_modules:
+        raw_relations = _extract_module_api_relations(tree, module=module)
+        for cls_name, rel_entry in raw_relations.items():
+            owner_fqn = f"{module}.{cls_name}"
+            if owner_fqn not in records_by_fqn:
+                raise ValueError(
+                    f"engine_api: _API_RELATIONS key {cls_name!r} in {module} does not "
+                    "match any discovered class in that module"
+                )
+            declared_by_fqn[owner_fqn] = (rel_entry, module, import_map)
+
+    # Step 1: resolve ``mating_plane`` and ``assembly_members`` for every class.
+    for fqn, rec in records_by_fqn.items():
+        decl = declared_by_fqn.get(fqn)
+        rel_entry = decl[0] if decl is not None else {}
+        decl_mod = decl[1] if decl is not None else rec.module
+        decl_imp = decl[2] if decl is not None else record_ast_meta[fqn][2]
+
+        if "mating_plane" in rel_entry:
+            rec.mating_plane = str(rel_entry["mating_plane"])
+
+        if "assembly_members" in rel_entry:
+            raw_members = rel_entry["assembly_members"]
+            assert isinstance(raw_members, list)
+            if raw_members and "assembly" not in rec.capabilities:
+                raise ValueError(
+                    f"engine_api: non-empty assembly_members declared for non-assembly "
+                    f"class {fqn} (capabilities={rec.capabilities!r})"
+                )
+            resolved_members: list[str] = []
+            seen_members: set[str] = set()
+            for ref in raw_members:
+                target_fqn = _resolve_relation_ref(
+                    ref,
+                    module=decl_mod,
+                    import_map=decl_imp,
+                    records_by_fqn=records_by_fqn,
+                    short_name_to_fqns=short_name_to_fqns,
+                )
+                if target_fqn == fqn:
+                    raise ValueError(
+                        f"engine_api: _API_RELATIONS[{rec.name!r}]['assembly_members'] "
+                        f"in {decl_mod} must not reference itself ({fqn})"
+                    )
+                target_rec = records_by_fqn[target_fqn]
+                if (
+                    "solid" not in target_rec.capabilities
+                    and "assembly" not in target_rec.capabilities
+                ):
+                    raise ValueError(
+                        f"engine_api: _API_RELATIONS[{rec.name!r}]['assembly_members'] "
+                        f"in {decl_mod} cannot reference non-geometry/cutter-only class "
+                        f"{target_fqn} (capabilities={target_rec.capabilities!r})"
+                    )
+                if target_fqn not in seen_members:
+                    seen_members.add(target_fqn)
+                    resolved_members.append(target_fqn)
+            rec.assembly_members = resolved_members
+        elif "assembly" in rec.capabilities:
+            cls_node, cls_mod, cls_imp = record_ast_meta[fqn]
+            rec.assembly_members = _extract_auto_assembly_members(
+                cls_node,
+                own_fqn=fqn,
+                module=cls_mod,
+                import_map=cls_imp,
+                records_by_fqn=records_by_fqn,
+                short_name_to_fqns=short_name_to_fqns,
+            )
+        else:
+            rec.assembly_members = []
+
+    # Step 2: compute auto-inverted assembly edges + symmetric declarative edges.
+    related_sets: dict[str, set[str]] = {fqn: set() for fqn in records_by_fqn}
+
+    for asm_fqn, asm_rec in records_by_fqn.items():
+        members = asm_rec.assembly_members
+        for m_fqn in members:
+            related_sets[m_fqn].add(asm_fqn)
+            for co_fqn in members:
+                if co_fqn != m_fqn:
+                    related_sets[m_fqn].add(co_fqn)
+
+    for src_fqn, (rel_entry, decl_mod, decl_imp) in declared_by_fqn.items():
+        raw_related = rel_entry.get("related_classes")
+        if not raw_related:
+            continue
+        assert isinstance(raw_related, list)
+        for ref in raw_related:
+            dst_fqn = _resolve_relation_ref(
+                ref,
+                module=decl_mod,
+                import_map=decl_imp,
+                records_by_fqn=records_by_fqn,
+                short_name_to_fqns=short_name_to_fqns,
+            )
+            if dst_fqn != src_fqn:
+                related_sets[src_fqn].add(dst_fqn)
+                related_sets[dst_fqn].add(src_fqn)
+
+    # Step 3: exclude self and own ``assembly_members``, sort deterministically.
+    for fqn, rec in records_by_fqn.items():
+        excluded = {fqn} | set(rec.assembly_members)
+        rec.related_classes = sorted(related_sets[fqn] - excluded)

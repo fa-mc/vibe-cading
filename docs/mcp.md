@@ -165,7 +165,7 @@ silently picking one; a miss returns `class_not_found`.
 ```json
 {
   "tool_contract_version": "1.4",
-  "engine_api_schema_version": "1.3",
+  "engine_api_schema_version": "1.4",
   "class": {
     "fqn": "...",
     "name": "...",
@@ -173,7 +173,10 @@ silently picking one; a miss returns `class_not_found`.
     "constructors": [],
     "result_accessor": ".solid",
     "capabilities": ["solid", "cutter"],
-    "design": null
+    "design": null,
+    "assembly_members": [],
+    "related_classes": [],
+    "mating_plane": null
   }
 }
 ```

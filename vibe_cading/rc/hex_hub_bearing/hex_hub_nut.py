@@ -40,6 +40,16 @@ from vibe_cading.geometry import Solid
 from vibe_cading.mechanical.bearings import MR85_OD, MR85_W, Bearing
 from vibe_cading.print_settings import ProfileSpec, resolve_profile
 
+_API_RELATIONS = {
+    "HexHubNut": {
+        "related_classes": ["HexHubWithBearing", "BearingHexHousing"],
+        "mating_plane": (
+            "Z=0 flat bottom mating face (fuses to BearingHexHousing top), "
+            "Z=thickness outward chamfered hex & blind bearing pocket"
+        ),
+    },
+}
+
 
 class HexHubNut:
     """12 mm hex wheel-hub adapter nut with a free-fit through-bore and a

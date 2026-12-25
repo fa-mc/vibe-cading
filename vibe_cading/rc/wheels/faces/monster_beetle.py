@@ -45,6 +45,16 @@ _FACEPLATE_CUTOUT_OVERCUT: float = 1.0
 # Minimum solid clamping flange (mm) below counterbore seat above rear hub pocket.
 _MIN_CLAMPING_FLANGE: float = 1.5
 
+_API_RELATIONS = {
+    "MonsterBeetleFace": {
+        "related_classes": ["WheelRim", "MonsterBeetleFaceplate"],
+        "mating_plane": "Z=0 Rim-Hub mating plane (monolithic face web fused into WheelRim)",
+    },
+    "MonsterBeetleFaceplate": {
+        "mating_plane": "Z=0 flat back face seating on WheelCore at Z=+spec.web_thickness",
+    },
+}
+
 
 class MonsterBeetleFace:
     """Authentic Monster Beetle 6-half-circle + 6-round-hole monolithic wheel face.

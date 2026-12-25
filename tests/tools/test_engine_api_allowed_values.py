@@ -730,38 +730,45 @@ def test_validator_value_doc_null_guard():
 # ---------------------------------------------------------------------------
 
 
-def test_schema_version_is_1_3():
-    """Row 12 (Schema 1.3): the extractor's SCHEMA_VERSION moved to 1.3."""
-    assert SCHEMA_VERSION == "1.3"
+def test_schema_version_is_1_4():
+    """Row 12 (Schema 1.4): the extractor's SCHEMA_VERSION moved to 1.4."""
+    assert SCHEMA_VERSION == "1.4"
 
 
 def test_validator_rejects_wrong_schema_version():
     """Row 12 (R6): validator imports SCHEMA_VERSION and rejects a mismatch."""
     # The validator imports the constant (not re-declares it).
     assert V.SCHEMA_VERSION == SCHEMA_VERSION
-    payload = {"schema_version": "1.2", "classes": [
+    payload = {"schema_version": "1.3", "classes": [
         {"module": "m", "name": "C", "fqn": "m.C",
          "constructors": [{"kind": "init", "name": "__init__", "params": []}],
          "result_accessor": ".solid",
          "capabilities": ["solid"],
-         "design": None},
+         "design": None,
+         "assembly_members": [],
+         "related_classes": [],
+         "mating_plane": None},
     ]}
     errors, _ = V.validate(payload)
     assert any("schema_version" in e for e in errors)
 
 
-def test_schema_1_3_wire_keys_and_capabilities(artifact):
-    """Schema 1.3: exact wire keys (incl. always-present design), capabilities, resolution."""
+def test_schema_1_4_wire_keys_and_capabilities(artifact):
+    """Schema 1.4: exact wire keys (incl. design & 1.4 relation fields), capabilities, resolution."""
     assert set(artifact.keys()) == {"schema_version", "classes"}
-    assert artifact["schema_version"] == "1.3"
+    assert artifact["schema_version"] == "1.4"
     expected_record_keys = {
         "module", "name", "fqn", "doc", "constructors", "result_accessor",
-        "capabilities", "design",
+        "capabilities", "design", "assembly_members", "related_classes",
+        "mating_plane",
     }
     by_name: dict[str, dict] = {}
     for rec in artifact["classes"]:
         assert set(rec.keys()) == expected_record_keys, rec["fqn"]
         assert rec["design"] is None or isinstance(rec["design"], dict)
+        assert isinstance(rec["assembly_members"], list)
+        assert isinstance(rec["related_classes"], list)
+        assert rec["mating_plane"] is None or isinstance(rec["mating_plane"], str)
         by_name[rec["name"]] = rec
 
     assert by_name["LegoTechnicBeam"]["capabilities"] == ["solid"]
@@ -813,6 +820,9 @@ def test_validator_rejects_excluded_fqns_and_bad_capabilities():
         "result_accessor": ".solid",
         "capabilities": ["solid"],
         "design": None,
+        "assembly_members": [],
+        "related_classes": [],
+        "mating_plane": None,
     }
     assert V.validate(_wrap(base_rec))[0] == []
 

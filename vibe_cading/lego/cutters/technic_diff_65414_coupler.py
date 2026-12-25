@@ -103,6 +103,17 @@ class Lego65414InterfaceSpec:
             )
 
 
+_API_RELATIONS = {
+    "TechnicDiff65414Coupler": {
+        "related_classes": ["TechnicDiffTimingPulley"],
+        "mating_plane": (
+            "Assembly frame Z in [0, 7.80] (Z=0 diff-facing end, Z=2.80 65414 "
+            "housing seat, Z=4.00 2-piece split, Z=7.80 outer Technic face)"
+        ),
+    },
+}
+
+
 class TechnicDiff65414Coupler:
     """Generic coupler & boolean cutter for the Lego 65414 5-bevel differential housing.
 

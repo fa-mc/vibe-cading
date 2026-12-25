@@ -33,6 +33,16 @@ from vibe_cading.geometry import Solid
 from vibe_cading.mechanical.inserts import HeatSetInsert
 from vibe_cading.print_settings import ProfileSpec, resolve_profile
 
+_API_RELATIONS = {
+    "HexInsertHub": {
+        "related_classes": ["AxleHexHubAdapter", "AxleCompressionCollet"],
+        "mating_plane": (
+            "Z=0 flat bottom mating face (fuses to AxleCompressionCollet top), "
+            "Z=thickness outward hex face with heat-set-insert pocket"
+        ),
+    },
+}
+
 
 class HexInsertHub:
     """12 mm hex prism with a parametrized heat-set-insert pocket.

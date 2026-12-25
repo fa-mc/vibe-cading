@@ -29,6 +29,16 @@ from vibe_cading.protocols import AssemblyPiece
 
 from .spec import BeltProfileSpec, pulley_tooth_profile_2d
 
+_API_RELATIONS = {
+    "TimingPulley": {
+        "related_classes": ["TechnicTimingPulley"],
+        "mating_plane": (
+            "Z=0 outer flange face (print bed); 2-piece half seam at Z=half_width, "
+            "assembled pulley spans Z in [0, total_width]"
+        ),
+    },
+}
+
 
 class TimingPulley:
     """FDM-printable double-flanged timing pulley (2-half robust default, optional 1-piece).

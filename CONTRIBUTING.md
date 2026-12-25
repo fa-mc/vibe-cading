@@ -183,7 +183,7 @@ Full calibration workflow, fit-grade taxonomy, and field-level deep-merge semant
 
 ## 📦 11. Engine API Artifact
 
-[`vibe_cading/engine_api.json`](vibe_cading/engine_api.json) (currently schema `1.3`) is a machine-readable index of every public model class in `vibe_cading/**` and `parts/**` (explicitly excluding `vibe_cading/mcp/`, `vibe_cading/geometry/`, and `vibe_cading/design/`), including constructors, capabilities, and static `DESIGN: DesignSpec` metadata when declared. Downstream AI agent tooling consumes it to call engine classes deterministically. It is generated, not hand-written, and **must stay in sync with `vibe_cading/**` + `parts/**`**.
+[`vibe_cading/engine_api.json`](vibe_cading/engine_api.json) (currently schema `1.4`) is a machine-readable index of every public model class in `vibe_cading/**` and `parts/**` (explicitly excluding `vibe_cading/mcp/`, `vibe_cading/geometry/`, and `vibe_cading/design/`), including constructors, capabilities (`solid`, `cutter`, `male`, `assembly`), static `DESIGN: DesignSpec` metadata, `assembly_members`, auto-inverted/symmetrized `related_classes`, and `mating_plane` hints (via optional module-level `_API_RELATIONS`). Downstream AI agent tooling consumes it to call engine classes deterministically. It is generated, not hand-written, and **must stay in sync with `vibe_cading/**` + `parts/**`**.
 
 **Regenerate after editing any model class:**
 
@@ -191,12 +191,24 @@ Full calibration workflow, fit-grade taxonomy, and field-level deep-merge semant
 
 That walks the trees with a pure-`ast` extractor (no CadQuery or `build123d` import) and rewrites the file in place. Commit the regenerated artifact alongside your model changes.
 
+**Declaring kit relationships (`_API_RELATIONS`).** Modules may optionally declare a top-level `_API_RELATIONS` constant dict literal keyed by class name with subkeys `"assembly_members"` (authoritative override for assemblies; rejected if non-empty on non-assemblies), `"related_classes"` (auto-symmetrized), and `"mating_plane"` (concise datum string):
+
+    _API_RELATIONS = {
+        "MyAssembly": {
+            "assembly_members": ["PartA", "PartB"],
+            "related_classes": ["AltAssembly"],
+            "mating_plane": "Z=0 mating datum (+Z outboard)",
+        },
+    }
+
+Class references may be canonical FQNs or short names (resolved `same-module -> import_map -> unique catalog short name`) and normalized to canonical FQNs; malformed entries, unknown subkeys, or unresolved/ambiguous references fail extraction loudly with `ValueError`.
+
 **Internal helpers MUST be `_`-prefixed.** The extractor's discovery rule (`_is_discoverable` in [`vibe_cading/tools/engine_api/extractor.py`](vibe_cading/tools/engine_api/extractor.py)) publishes **every** non-underscore top-level class under `vibe_cading/**` and `parts/**` as public, SemVer-relevant surface — it keys on the module-level class *name* and does **not** consult `__all__`. So any internal helper, mixin, or private cutter you don't intend as public API must start with an underscore (e.g. `_HoleMouthSelector`); otherwise it leaks into `engine_api.json`, and a later rename or removal reads as a breaking public-surface change that forces a version bump. Contract types are auto-excluded regardless of name: `typing.Protocol` / `abc.ABC` bases, and any class that declares an `@abstractmethod`.
 
 **Bumping `schema_version`.** The extractor pins `SCHEMA_VERSION` in [`vibe_cading/tools/engine_api/extractor.py`](vibe_cading/tools/engine_api/extractor.py); the validator imports the same constant. Bump it whenever the schema shape changes:
 
 - **Major** (`1.x` → `2.0`) for breaking changes — renaming or removing a field, dropping a class, narrowing a `type` annotation, making an optional param required.
-- **Minor** (`1.2` → `1.3`) for additive changes — a new top-level field with a default, a new class, a previously-omitted optional param, a new `constructors[].kind` value.
+- **Minor** (`1.3` → `1.4`) for additive changes — a new top-level field with a default, a new class, a previously-omitted optional param, a new `constructors[].kind` value.
 
 The validator hard-fails on `schema_version` mismatch so the bump is forced to be intentional.
 

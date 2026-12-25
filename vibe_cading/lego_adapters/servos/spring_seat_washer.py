@@ -38,6 +38,22 @@ from vibe_cading.lego_adapters.servos.cam_utils import CAM_R_OUTER
 from vibe_cading.print_settings import ProfileSpec, ToleranceProfile, resolve_profile
 from vibe_cading.protocols import AssemblyPiece
 
+_API_RELATIONS = {
+    "SpringSeatWasher": {
+        "related_classes": [
+            "ShaftCrown",
+            "ShaftBody",
+            "ServoMountBase",
+            "ServoMountOnePiece",
+        ],
+        "mating_plane": (
+            "Print .solid: flat spring-seat face on Z_print=0, 44-deg inner cone up; "
+            ".assembled_solid(): seats on ShaftBody flare at world Z=13.00 "
+            "(flat spring seat at Z=14.40)"
+        ),
+    },
+}
+
 
 class SpringSeatWasher:
     """Part 3 — Conical-seat spring washer for the 3-lobe FDM servo saver.

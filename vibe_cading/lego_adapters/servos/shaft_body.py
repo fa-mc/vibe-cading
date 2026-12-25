@@ -41,6 +41,23 @@ from vibe_cading.lego_adapters.servos.cam_utils import (
 from vibe_cading.print_settings import ProfileSpec, ToleranceProfile, resolve_profile
 from vibe_cading.protocols import AssemblyPiece
 
+_API_RELATIONS = {
+    "ShaftBody": {
+        "related_classes": [
+            "ShaftCrown",
+            "SpringSeatWasher",
+            "ServoMountBase",
+            "ServoMountOnePiece",
+            "Sg90Servo",
+        ],
+        "mating_plane": (
+            "Print .solid: axle face on Z_print=0; .assembled_solid(): Z_asm=0 cam "
+            "tips (world Z=10.30 on ShaftCrown troughs), 44-deg flare at "
+            "Z_asm in [2.20, 3.60] seats SpringSeatWasher"
+        ),
+    },
+}
+
 
 class ShaftBody:
     """Part 2 — Body: driven by the 3-lobe cam joint; outputs a Lego Technic axle.

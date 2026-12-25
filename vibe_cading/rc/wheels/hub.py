@@ -57,6 +57,12 @@ _NUT_SEAT_STEP_DEADBAND: float = 0.05
 _INTERLOCK_UNION_OVERLAP: float = 0.5
 _CUT_OVERCUT: float = 0.5
 
+_API_RELATIONS = {
+    "WheelHub": {
+        "mating_plane": "Z=0 Rim/Core-Hub mating shoulder (-Z hex socket, +Z interlock pilot)",
+    },
+}
+
 
 class WheelHub:
     """Parametric replaceable hex hub for 2-piece basher & 3-piece scale RC wheels.
