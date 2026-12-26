@@ -30,6 +30,6 @@ Once intent is confirmed, run end-to-end without pausing for intermediate design
 
 ## Stage 3 — Deliver & Iterate
 
-- **Default to the active tolerance profile:** export STEP/STL/GLB directly under the active profile (`PRINT_PROFILE` → `.env` → `fdm_standard`) without interrupting to ask. Stop only if the user explicitly requested an unrecognized filament/profile name.
+- **Default to the active tolerance profile:** export **3MF** first (prefer `export_3mf(..., embed_step=True)` for slicer-ready parts with embedded CAD; add standalone STEP/STL/GLB as needed) directly under the active profile (`PRINT_PROFILE` → `.env` → `fdm_standard`) without interrupting to ask. Stop only if the user explicitly requested an unrecognized filament/profile name.
 - **Deliver cleanly:** provide the exported file(s) and/or a zero-server interactive 3D preview (`vibe_cading/tools/render_3d.py`, works without VTK) when helpful, plus a **1–2 line plain-English summary** of the key assumptions made and the tolerance profile used (e.g., *"Built with 3 mm walls, flat print orientation, and `fdm_standard` PLA clearances — tell me if you want it heavier-duty or for PETG"*).
 - **Fast iteration:** keep follow-up tweaks direct — adjust parameters, re-verify, and re-export without ceremony.
