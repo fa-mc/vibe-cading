@@ -399,3 +399,7 @@ end-user part design from repo maintenance:
 ## `build123d` Default Cutover & `cq_utils.py` Retirement (Wave 6)
 
 *Changed 2026-12-21 (`0.15.0`, Waves 0–6 completion).* Completed the full library migration to lazy-imported native `build123d`, flipped default packaging (`pyproject.toml`), default Docker stage (`docker/Dockerfile`), and public `build.toml` presets to `build123d`, retired `vibe_cading/cq_utils.py`, expanded zero-CadQuery `ci/test-build123d` to run the entire `tests/` suite via `pytest-xdist`, and refreshed `vibe/INSTRUCTIONS.md`, `vibe/references/cad-pitfalls.md`, `vibe/skills/dfam-fdm/references/stacks/build123d.md`, `README.md`, `CONTRIBUTING.md`, and `docs/` to point to `vibe_cading/_b123d_utils.py` and native `build123d`. Zero-copy `Solid.from_native()` / `Solid.to_cadquery()` interop stays intact for external CadQuery users.
+
+## `design-part.md` Refresh & 3MF-First Export Alignment
+
+*Changed 2026-12-25 (operational/tooling refresh following PRs #124–#157; no policy change).* Refreshed `vibe/workflows/design-part.md` after 33 PRs since `0.8.0` (`0.8.0` → `0.21.3`) to cover library reuse (`engine_api.json` / MCP), multi-part `Assembly` / `AssemblyProtocol`, `vibe_cading/tools/structural_check.py`, `ManufacturingIntent` v1.0 via `export.py --format 3mf --embed-step`, `render_3d.py --compact`, the optional VTK caveat on `render_png.py`, `section_slicer.py`'s `.step` CLI scope, and accurate checkout/MCP/sandbox framing, while echoing PR #157's 3MF-first delivery preference in `vibe/INSTRUCTIONS.md` §5 and `vibe/commands/export.md`.
