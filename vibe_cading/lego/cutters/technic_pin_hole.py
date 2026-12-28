@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import Literal
 
 from vibe_cading._b123d_utils import require_build123d
@@ -12,19 +13,35 @@ from vibe_cading.protocols import AssemblyPiece
 
 
 # Standard Technic counterbore spec (measured from STP loose-fit file)
-TECHNIC_PIN_CB_DIAMETER: float = 6.2   # outer flange / counterbore diameter
-TECHNIC_PIN_CB_DEPTH: float = 1.0      # depth of each counterbore end
+TECHNIC_PIN_CB_DIAMETER: float = 6.2          # outer flange / counterbore diameter
+TECHNIC_PIN_CB_DEPTH: float = 1.0             # depth of each counterbore end
+TECHNIC_PIN_TEARDROP_CAP_OFFSET: float = 0.20 # flat roof offset above nominal radius (mm)
+
+_VALID_COUNTERBORE_ENDS = ("both", "entry", "none")
+_VALID_COUNTERBORE_CHAMFERS = ("none", "entry", "far", "both")
+_VALID_TEARDROP_MODES = ("none", "pointed", "truncated")
 
 
 # Per-value glosses for the engine_api `value_doc` field (schema 1.1).
-# Co-located with the `fit` Literal so the drift-guard test reads the
+# Co-located with the Literal annotations so the drift-guard test reads the
 # same source the annotation declares (design §D5).  The validator
-# (R8b) enforces these keys stay a subset of the `fit` allowed_values.
+# (R8b) enforces these keys stay a subset of the allowed_values.
 _VALUE_DOC = {
     "TechnicPinHole.fit": {
         "free":  "loosest grade — generous clearance for easy hand assembly",
         "slip":  "default sliding fit — pin slides/rotates without play (pin-in-socket)",
         "press": "tightest grade — interference fit, firm push-in, self-retaining",
+    },
+    "TechnicPinHole.counterbore_chamfer": {
+        "none":  "90-deg square counterbore step on both ends (standard LEGO)",
+        "entry": "45-deg internal conical transition inboard of the entry (Z=0) counterbore",
+        "far":   "45-deg internal conical transition inboard of the far (Z=depth) counterbore",
+        "both":  "45-deg internal conical transition inboard of both counterbores",
+    },
+    "TechnicPinHole.teardrop": {
+        "none":      "round circular bore and counterbore (standard LEGO)",
+        "pointed":   "45-deg pointed teardrop bore and counterbore with apex along +Y",
+        "truncated": "45-deg teardrop truncated with a horizontal flat roof chord at y = r + teardrop_cap_offset along +Y",
     },
 }
 
@@ -120,11 +137,49 @@ class TechnicPinHole:
         :func:`~vibe_cading.print_settings.get_profile`), or ``None`` to
         resolve the process-global profile lazily at construction time.
         Ignored when ``diameter`` is passed explicitly.
+    counterbore_chamfer:
+        Opt-in 45 deg internal conical transition inboard of the selected
+        cylindrical counterbore(s) to eliminate bed-opening 90 deg annular
+        overhangs (DfAM OH5) while preserving the full ``counterbore_depth``
+        collar seat. Keyword-only, default ``"none"`` (standard square step).
+
+        * ``"none"`` (default) — square 90 deg step on both ends.
+        * ``"entry"`` — 45 deg cone from ``Z = counterbore_depth`` to
+          ``Z = counterbore_depth + (counterbore_diameter - bore_diameter) / 2``.
+        * ``"far"`` — 45 deg cone from ``Z = depth - counterbore_depth`` down to
+          ``Z = depth - counterbore_depth - (counterbore_diameter - bore_diameter) / 2``
+          (requires ``counterbore_ends="both"``).
+        * ``"both"`` — 45 deg cones inboard of both counterbores (requires
+          ``counterbore_ends="both"``).
+
+        Cannot be combined with ``teardrop != "none"`` (the two options address
+        orthogonal print orientations: vertical OH5 vs. horizontal OH3).
+    teardrop:
+        Opt-in 45 deg teardrop cross-section for horizontal FDM bores (DfAM OH3)
+        with the apex pointing along local ``+Y`` (matching
+        :class:`~vibe_cading.mechanical.holes.TeardropHole`), applied to both
+        the main bore and any enabled counterbore(s). Keyword-only, default
+        ``"none"`` (standard circular cross-section).
+
+        * ``"none"`` (default) — round circular bore and counterbore.
+        * ``"pointed"`` — 45 deg tangent flanks meeting at ``(0, r * sqrt(2))``.
+        * ``"truncated"`` — 45 deg tangent flanks truncated by a horizontal flat
+          roof chord at ``y = r + teardrop_cap_offset`` (clears the full nominal
+          round pin and flange while bridging cleanly across a short flat roof).
+
+        Cannot be combined with ``counterbore_chamfer != "none"``.
+    teardrop_cap_offset:
+        Height of the truncated teardrop flat roof chord above the nominal
+        radius ``r`` (mm), i.e. ``y_cap = r + teardrop_cap_offset``. Keyword-only,
+        default ``0.20``. Ignored unless ``teardrop == "truncated"``, where it
+        must satisfy ``0 < teardrop_cap_offset < r * (sqrt(2) - 1)`` for every
+        active radius (bore and enabled counterbore).
     """
 
     DEFAULT_DIAMETER: float = PIN_HOLE_DIAMETER
     DEFAULT_CB_DEPTH: float = TECHNIC_PIN_CB_DEPTH
     DEFAULT_CB_DIAMETER: float = TECHNIC_PIN_CB_DIAMETER
+    DEFAULT_TEARDROP_CAP_OFFSET: float = TECHNIC_PIN_TEARDROP_CAP_OFFSET
 
     # Blind cutter — terminal face exactly at ``depth``; small entry overcut.
     _THROUGH: bool = False
@@ -138,16 +193,18 @@ class TechnicPinHole:
         fit: Literal["free", "slip", "press"] = "slip",
         profile: ProfileSpec = None,
         counterbore_ends: Literal["both", "entry", "none"] = "both",
+        counterbore_chamfer: Literal["none", "entry", "far", "both"] = "none",
+        teardrop: Literal["none", "pointed", "truncated"] = "none",
+        teardrop_cap_offset: float = DEFAULT_TEARDROP_CAP_OFFSET,
     ) -> TechnicPinHole:
         """Factory: standard Technic pin hole with default counterbore spec.
 
-        Forwards ``fit`` and ``profile`` through to the constructor so
-        the printed bore tracks the active
-        :class:`~vibe_cading.print_settings.ToleranceProfile`.  Counterbore
-        defaults remain at the real-liftarm Cailliau spec.
-
-        ``counterbore_ends`` selects which rims are flanged — see the
-        constructor.  Default ``"both"``, the through-hole shape.
+        Forwards ``fit``, ``profile``, ``counterbore_ends``,
+        ``counterbore_chamfer``, ``teardrop``, and ``teardrop_cap_offset``
+        through to the constructor so the printed bore tracks the active
+        :class:`~vibe_cading.print_settings.ToleranceProfile` and optional
+        FDM printability reliefs. Counterbore defaults remain at the
+        real-liftarm Cailliau spec.
         """
         return cls(
             depth=depth,
@@ -157,6 +214,9 @@ class TechnicPinHole:
             fit=fit,
             profile=profile,
             counterbore_ends=counterbore_ends,
+            counterbore_chamfer=counterbore_chamfer,
+            teardrop=teardrop,
+            teardrop_cap_offset=teardrop_cap_offset,
         )
 
     def __init__(
@@ -169,11 +229,24 @@ class TechnicPinHole:
         profile: ProfileSpec = None,
         *,
         counterbore_ends: Literal["both", "entry", "none"] = "both",
+        counterbore_chamfer: Literal["none", "entry", "far", "both"] = "none",
+        teardrop: Literal["none", "pointed", "truncated"] = "none",
+        teardrop_cap_offset: float = DEFAULT_TEARDROP_CAP_OFFSET,
     ):
-        if counterbore_ends not in ("both", "entry", "none"):
+        if counterbore_ends not in _VALID_COUNTERBORE_ENDS:
             raise ValueError(
                 f"counterbore_ends must be 'both', 'entry' or 'none', "
                 f"got {counterbore_ends!r}"
+            )
+        if counterbore_chamfer not in _VALID_COUNTERBORE_CHAMFERS:
+            raise ValueError(
+                f"counterbore_chamfer must be 'none', 'entry', 'far' or 'both', "
+                f"got {counterbore_chamfer!r}"
+            )
+        if teardrop not in _VALID_TEARDROP_MODES:
+            raise ValueError(
+                f"teardrop must be 'none', 'pointed' or 'truncated', "
+                f"got {teardrop!r}"
             )
         # Bore-diameter resolution — the single load-bearing formula.
         # An explicit ``diameter=`` kwarg wins as-is; the profile path is
@@ -192,6 +265,70 @@ class TechnicPinHole:
             grade = getattr(resolved_profile, fit)
             bore_diameter = PIN_HOLE_DIAMETER + 2 * grade.radial
 
+        if counterbore_chamfer != "none" and teardrop != "none":
+            raise ValueError(
+                "counterbore_chamfer and teardrop cannot be combined: "
+                "counterbore_chamfer relieves vertical bed-opening counterbores (OH5), "
+                "whereas teardrop relieves horizontal bores (OH3) whose counterbore "
+                "steps are already vertical"
+            )
+
+        has_cb = counterbore_depth > 0 and counterbore_ends != "none"
+        if counterbore_chamfer != "none":
+            if not has_cb:
+                raise ValueError(
+                    "counterbore_chamfer requires an active counterbore "
+                    f"(counterbore_depth={counterbore_depth!r}, "
+                    f"counterbore_ends={counterbore_ends!r})"
+                )
+            if counterbore_chamfer in ("far", "both") and counterbore_ends != "both":
+                raise ValueError(
+                    f"counterbore_chamfer={counterbore_chamfer!r} requires a far "
+                    f"counterbore (counterbore_ends='both'), got {counterbore_ends!r}"
+                )
+            if counterbore_diameter <= bore_diameter:
+                raise ValueError(
+                    f"counterbore_chamfer requires counterbore_diameter "
+                    f"({counterbore_diameter}) > bore diameter ({bore_diameter})"
+                )
+            cone_h = (counterbore_diameter - bore_diameter) / 2.0
+            z_bore_hi = (
+                depth - counterbore_depth
+                if counterbore_ends == "both"
+                else depth
+            )
+            avail_span = z_bore_hi - counterbore_depth
+            needed_span = 2.0 * cone_h if counterbore_chamfer == "both" else cone_h
+            if needed_span >= avail_span - 1e-9:
+                raise ValueError(
+                    f"counterbore_chamfer={counterbore_chamfer!r} needs {needed_span:.3f} mm "
+                    f"of axial bore span (cone_h={cone_h:.3f} mm), exceeding available "
+                    f"bore span ({avail_span:.3f} mm)"
+                )
+
+        if teardrop == "truncated":
+            if (
+                isinstance(teardrop_cap_offset, bool)
+                or not isinstance(teardrop_cap_offset, (int, float))
+                or not math.isfinite(teardrop_cap_offset)
+                or teardrop_cap_offset <= 0.0
+            ):
+                raise ValueError(
+                    f"teardrop_cap_offset must be a finite number > 0, "
+                    f"got {teardrop_cap_offset!r}"
+                )
+            active_radii = [bore_diameter / 2.0]
+            if has_cb:
+                active_radii.append(counterbore_diameter / 2.0)
+            min_r = min(active_radii)
+            max_offset = min_r * (math.sqrt(2.0) - 1.0)
+            if teardrop_cap_offset >= max_offset - 1e-6:
+                raise ValueError(
+                    f"teardrop_cap_offset ({teardrop_cap_offset}) must satisfy "
+                    f"0 < teardrop_cap_offset < min_r * (sqrt(2) - 1) "
+                    f"({max_offset:.4f} mm for r={min_r:.4f} mm)"
+                )
+
         self.depth = depth
         self.diameter = bore_diameter
         # Counterbore stays at nominal — printer-independent seating
@@ -199,15 +336,111 @@ class TechnicPinHole:
         self.counterbore_depth = counterbore_depth
         self.counterbore_diameter = counterbore_diameter
         self.counterbore_ends = counterbore_ends
+        self.counterbore_chamfer = counterbore_chamfer
+        self.teardrop = teardrop
+        self.teardrop_cap_offset = float(teardrop_cap_offset)
         self._solid: Solid = self._build()
+
+    def _build_revolved_chamfered(self, bd) -> Solid:
+        """Build an axially symmetric pin hole with 45 deg internal counterbore cone(s)."""
+        r_b = self.diameter / 2.0
+        r_c = self.counterbore_diameter / 2.0
+        cb = self.counterbore_depth
+        d = self.depth
+        ov = self._ENTRY_OVERCUT
+        cone_h = r_c - r_b
+
+        # Explicit 3D meridian in the XZ plane (X >= 0) revolved around Axis.Z so
+        # cylinders and 45 deg cones are exact analytic OCCT surfaces with zero
+        # coincident-face boolean seams.
+        meridian: list[tuple[float, float]] = [
+            (0.0, -ov),
+            (r_c, -ov),
+            (r_c, cb),
+        ]
+        if self.counterbore_chamfer in ("entry", "both"):
+            meridian.append((r_b, cb + cone_h))
+        else:
+            meridian.append((r_b, cb))
+
+        if self.counterbore_ends == "both":
+            if self.counterbore_chamfer in ("far", "both"):
+                meridian.append((r_b, d - cb - cone_h))
+                meridian.append((r_c, d - cb))
+            else:
+                meridian.append((r_b, d - cb))
+                meridian.append((r_c, d - cb))
+            meridian.append((r_c, d))
+        else:
+            meridian.append((r_b, d))
+        meridian.append((0.0, d))
+
+        pts_3d = [(x, 0.0, z) for x, z in meridian]
+        face = bd.Face(bd.Wire.make_polygon(pts_3d, close=True))
+        return Solid.from_native(
+            bd.revolve(face, axis=bd.Axis.Z, revolution_arc=360.0)
+        )
+
+    def _extrude_teardrop(self, bd, radius: float, z0: float, height: float) -> Solid:
+        """Extrude a 45 deg teardrop cross-section (apex along local +Y) along +Z."""
+        c45 = math.sqrt(0.5)
+        tx = radius * c45
+        ty = radius * c45
+        with bd.BuildPart() as bp:
+            with bd.BuildSketch(bd.Plane.XY.offset(z0)):
+                with bd.BuildLine():
+                    if self.teardrop == "pointed":
+                        apex_y = radius * math.sqrt(2.0)
+                        bd.Line((-tx, ty), (0.0, apex_y))
+                        bd.Line((0.0, apex_y), (tx, ty))
+                    else:
+                        y_cap = radius + self.teardrop_cap_offset
+                        u_cap = (
+                            radius * (math.sqrt(2.0) - 1.0)
+                            - self.teardrop_cap_offset
+                        )
+                        bd.Line((-tx, ty), (-u_cap, y_cap))
+                        bd.Line((-u_cap, y_cap), (u_cap, y_cap))
+                        bd.Line((u_cap, y_cap), (tx, ty))
+                    bd.ThreePointArc((tx, ty), (0.0, -radius), (-tx, ty))
+                bd.make_face()
+            bd.extrude(amount=height)
+        return Solid.from_native(bp)
 
     def _build(self) -> Solid:
         # Standard bore strictly bounded to the requested depth.
         # We use a small overcut at the bottom (Z=0) so it cuts cleanly
         # when placed flush against a face, but it ends exactly at self.depth.
         bd = require_build123d("TechnicPinHole")
-        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
+        if self.counterbore_chamfer != "none":
+            return self._build_revolved_chamfered(bd)
+
         overcut = self._ENTRY_OVERCUT
+        if self.teardrop != "none":
+            bore = self._extrude_teardrop(
+                bd, self.diameter / 2.0, -overcut, self.depth + overcut
+            )
+            if self.counterbore_depth > 0 and self.counterbore_ends != "none":
+                cb_bottom = self._extrude_teardrop(
+                    bd,
+                    self.counterbore_diameter / 2.0,
+                    -overcut,
+                    self.counterbore_depth + overcut,
+                )
+                bore = bore.union(cb_bottom)
+                if self.counterbore_ends == "both":
+                    cb_top = self._extrude_teardrop(
+                        bd,
+                        self.counterbore_diameter / 2.0,
+                        self.depth - self.counterbore_depth,
+                        self.counterbore_depth,
+                    )
+                    bore = bore.union(cb_top)
+            return bore
+
+        # Default path (counterbore_chamfer="none", teardrop="none"): preserved
+        # verbatim so all pre-existing callers stay byte-for-byte identical.
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         bore = Solid.from_native(
             bd.Pos(0.0, 0.0, -overcut)
             * bd.Cylinder(
