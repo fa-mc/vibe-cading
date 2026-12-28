@@ -163,3 +163,26 @@ core (minor) diameter — confirm with a test coupon — and enough perimeters
 supports. If one is unavoidable, prefer, in order: re-orient (O1), split (O3), a
 designed-in breakaway support (a thin rib with a `h`-sized air gap at its top), and
 only last slicer supports — recorded as an accepted deviation with the reason.
+
+## Slicing and manufacturing intent
+
+When exporting a part with slicer hints or `ManufacturingIntent` metadata
+([`docs/manufacturing-intent.md`](../../../../docs/manufacturing-intent.md)),
+pair support-free geometry with compatible slicing defaults:
+
+**SI1 — Wall order and overhang cooling on support-free slopes.** Never emit
+`SlicingHints.wall_order = "outer_inner"` (or the `outer_walls_first` constraint
+rule) on bodies with unsupported overhangs or 45° slopes when
+`supports.policy == "none"` — outer-first perimeters print unsupported in
+mid-air before inner walls can anchor them. Use `wall_order = "inner_outer"`
+with the `precise_wall` constraint rule instead. For PETG overhangs, note in
+`cooling_note` / slicer settings to pair reduced overhang speed with moderate
+overhang fan (~65% rather than ~90%, which chills PETG overhang tips before
+bonding), and use slicer-native `archimedeanchords` bottom fill or small-area
+flow compensation on circular/slotted first-layer footprints.
+
+**SI2 — Forbid scarf seams on PETG and small cylinders.** Set
+`SlicingHints.scarf_seam = "forbid"` (with `seam_policy` set to `"aligned"` or
+`"rear"`) for PETG and small-diameter cylindrical features (`< 15 mm` OD) —
+external scarf ramps starve viscous PETG along short perimeters, producing
+pitted bands or torn seams.
