@@ -54,7 +54,7 @@ def by_name(artifact: dict) -> dict[str, dict]:
 
 
 def test_all_six_assemblies_detected_with_solid_accessor(artifact):
-    """All shipped multi-part assemblies carry ``'assembly'``."""
+    """All shipped multi-part assemblies carry ``'assembly'`` and ``'.solid'`` accessor."""
     expected_assemblies = {
         "TimingBeltDrive",
         "TechnicBeltDrive",
@@ -62,6 +62,7 @@ def test_all_six_assemblies_detected_with_solid_accessor(artifact):
         "ModularRcWheel",
         "ServoMountAssembly",
         "PrintInPlaceHinge",
+        "HingedStorageBox",
         "ElectronicsEnclosure",
     }
     actual_assemblies = {
@@ -124,6 +125,7 @@ def test_assembly_members_for_all_six_assemblies(by_name):
         "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountClamp",
     ]
     assert by_name["PrintInPlaceHinge"]["assembly_members"] == []
+    assert by_name["HingedStorageBox"]["assembly_members"] == []
 
 
 def test_schema_1_4_key_order_immediately_after_design(artifact):
@@ -222,9 +224,16 @@ def test_seeded_kits_relations_and_mating_planes(by_name):
             if a != b:
                 assert by_name[b]["fqn"] in by_name[a]["related_classes"]
 
-    # PrintInPlaceHinge
+    # PrintInPlaceHinge & HingedStorageBox & MountingBracket
     assert by_name["PrintInPlaceHinge"]["mating_plane"] is not None
     assert "knuckle_diameter" in by_name["PrintInPlaceHinge"]["mating_plane"]
+    assert by_name["HingedStorageBox"]["mating_plane"] is not None
+    assert "open_angle=180" in by_name["HingedStorageBox"]["mating_plane"]
+    assert "vibe_cading.mechanical.hinge.PrintInPlaceHinge" in (
+        by_name["HingedStorageBox"]["related_classes"]
+    )
+    assert by_name["MountingBracket"]["mating_plane"] is not None
+    assert "Z=0" in by_name["MountingBracket"]["mating_plane"]
 
     # Fused RC/Lego adapters
     assert "vibe_cading.rc.hex_hub_bearing.hex_hub_nut.HexHubNut" in (

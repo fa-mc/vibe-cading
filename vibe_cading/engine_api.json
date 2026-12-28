@@ -5665,6 +5665,121 @@
       "mating_plane": "Centered in XY on 42 mm Gridfinity grid; base foot bed plane at Z=0; upper stacking seat plane at Z=7.0*height_units"
     },
     {
+      "module": "vibe_cading.mechanical.enclosures.hinged_storage_box",
+      "name": "HingedStorageBox",
+      "fqn": "vibe_cading.mechanical.enclosures.hinged_storage_box.HingedStorageBox",
+      "doc": "Parametric print-in-place hinged storage box with dividers and latch.\n\nComposes :class:`~vibe_cading.mechanical.hinge.PrintInPlaceHinge` on the\nrear wall (fusing Leaf A seamlessly into ``Base`` and Leaf B seamlessly into\n``Lid`` via alternating per-knuckle bed-contacting pedestals) and either an\nXY-plane compliant leaf-spring clasp engaging\n:class:`~vibe_cading.mechanical.joints.snap_fit.CantileverSnapFit`\n(``latch_type=\"snap\"``) or matching\n:class:`~vibe_cading.mechanical.magnets.DiscMagnet` pockets\n(``latch_type=\"magnet\"``) on the front wall.\n\nParameters\n----------\nlength:\n    Outer box length along the hinge axis (``X``) in mm (default ``100.0``).\nwidth:\n    Outer box depth perpendicular to the hinge axis (``Y``) in mm\n    (default ``70.0``).\nbase_height:\n    Height of the lower Base compartment in mm (default ``25.0``).\nlid_height:\n    Height of the upper Lid shell in mm (default ``15.0``).\ndividers_x:\n    Number of internal Base divider walls splitting ``X`` into\n    ``dividers_x + 1`` equal-width compartments (``>= 0``; default ``1``).\ndividers_y:\n    Number of internal Base divider walls splitting ``Y`` into\n    ``dividers_y + 1`` equal-depth compartments (``>= 0``; default ``0``).\nlatch_type:\n    Front closure mechanism: ``\"snap\"`` (XY-plane leaf-spring clasp) or\n    ``\"magnet\"`` (matching 6\u00d72 mm disc magnet pockets). Default ``\"snap\"``.\nopen_angle:\n    Lid opening angle in degrees within ``[0.0, 180.0]``: ``0.0`` is the\n    closed clamshell; ``180.0`` lays the Lid flat with its outer face and\n    hinge pedestals coplanar with the Base bottom at ``Z = 0`` for\n    support-free print-in-place printing. Default ``0.0``.\nprofile:\n    Tolerance profile (``ToleranceProfile | str | None``). ``None`` resolves\n    via :func:`~vibe_cading.print_settings.resolve_profile`.",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "length",
+              "type": "float",
+              "required": false,
+              "default": "100.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "width",
+              "type": "float",
+              "required": false,
+              "default": "70.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "base_height",
+              "type": "float",
+              "required": false,
+              "default": "25.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "lid_height",
+              "type": "float",
+              "required": false,
+              "default": "15.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "dividers_x",
+              "type": "int",
+              "required": false,
+              "default": "1",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "dividers_y",
+              "type": "int",
+              "required": false,
+              "default": "0",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "latch_type",
+              "type": "str",
+              "required": false,
+              "default": "'snap'",
+              "units": null,
+              "allowed_values": [
+                "snap",
+                "magnet"
+              ],
+              "value_doc": {
+                "snap": "XY-plane bed-supported leaf-spring clasp on Base engaging a CantileverSnapFit barb on Lid (default)",
+                "magnet": "Matching front rim bosses with DiscMagnet.d6x2() pockets on Base and Lid"
+              }
+            },
+            {
+              "name": "open_angle",
+              "type": "float",
+              "required": false,
+              "default": "0.0",
+              "units": "deg",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid",
+        "assembly"
+      ],
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.mechanical.hinge.PrintInPlaceHinge",
+        "vibe_cading.mechanical.joints.snap_fit.CantileverSnapFit",
+        "vibe_cading.mechanical.magnets.DiscMagnet"
+      ],
+      "mating_plane": "Base bottom on Z=0 centered in XY; Base/Lid parting plane at Z=base_height; rear hinge axis parallel to X at Z=(base_height+lid_height)/2 (open_angle=180 lays Lid coplanar on Z=0)"
+    },
+    {
       "module": "vibe_cading.mechanical.enclosures.knob",
       "name": "RibbedKnob",
       "fqn": "vibe_cading.mechanical.enclosures.knob.RibbedKnob",
@@ -6636,7 +6751,9 @@
       ],
       "design": null,
       "assembly_members": [],
-      "related_classes": [],
+      "related_classes": [
+        "vibe_cading.mechanical.enclosures.hinged_storage_box.HingedStorageBox"
+      ],
       "mating_plane": "Pivot axis along Y through (0, 0, 0); Leaf A along +X, Leaf B along -X; flat print-bed bottom at Z=-knuckle_diameter/2"
     },
     {
@@ -7358,7 +7475,8 @@
       "design": null,
       "assembly_members": [],
       "related_classes": [
-        "vibe_cading.mechanical.enclosures.electronics_enclosure.ElectronicsEnclosure"
+        "vibe_cading.mechanical.enclosures.electronics_enclosure.ElectronicsEnclosure",
+        "vibe_cading.mechanical.enclosures.hinged_storage_box.HingedStorageBox"
       ],
       "mating_plane": null
     },
@@ -7472,9 +7590,139 @@
       "design": null,
       "assembly_members": [],
       "related_classes": [
-        "vibe_cading.mechanical.enclosures.gridfinity_bin.GridfinityBin"
+        "vibe_cading.mechanical.enclosures.gridfinity_bin.GridfinityBin",
+        "vibe_cading.mechanical.enclosures.hinged_storage_box.HingedStorageBox"
       ],
       "mating_plane": null
+    },
+    {
+      "module": "vibe_cading.mechanical.mounts.mounting_bracket",
+      "name": "MountingBracket",
+      "fqn": "vibe_cading.mechanical.mounts.mounting_bracket.MountingBracket",
+      "doc": "Parametric L-shaped mounting bracket with gusset ribs and bolt holes.\n\nParameters\n----------\nleg_a:\n    Horizontal leg length along ``+X`` from the outer corner in mm\n    (default ``40.0``).\nleg_b:\n    Vertical leg length along ``+Z`` from the outer corner in mm\n    (default ``40.0``).\nwidth:\n    Bracket width along ``Y`` in mm, centered at ``Y = 0`` (default ``30.0``).\nthickness:\n    Plate thickness of both legs in mm (``>= 2.0``; default ``5.0``).\ngusset_style:\n    Rib reinforcement style: ``\"side_ribs\"`` (twin outer ribs flush with\n    ``\u00b1Y``), ``\"center_rib\"`` (single rib at ``Y = 0``, requiring even\n    ``holes_per_leg``), or ``\"none\"`` (plain L-bracket with generous inner\n    corner fillet). Default ``\"side_ribs\"``.\nbolt_size:\n    ISO metric fastener size: ``\"M3\"``, ``\"M4\"``, or ``\"M5\"`` (default\n    ``\"M4\"``). Nominal clearance and socket-head dimensions are derived\n    from :data:`~vibe_cading.mechanical.screws.constants.METRIC_SIZES`.\nholes_per_leg:\n    Number of mounting holes on each leg (``>= 1``; default ``2``).\nslotted:\n    When ``True``, cuts adjustable oblong slots along each leg's axis using\n    :class:`~vibe_cading.mechanical.holes.SlottedHole` (takes precedence\n    over ``counterbore``). Default ``False``.\ncounterbore:\n    When ``True`` and ``slotted=False``, recesses each fastener head on the\n    inner face of each leg using\n    :class:`~vibe_cading.mechanical.holes.CounterboreHole` (capped to keep\n    a safe structural bearing floor under the bolt head). Default ``False``.\nprofile:\n    Tolerance profile (``ToleranceProfile | str | None``). ``None`` resolves\n    via :func:`~vibe_cading.print_settings.resolve_profile`.",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "leg_a",
+              "type": "float",
+              "required": false,
+              "default": "40.0",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "leg_b",
+              "type": "float",
+              "required": false,
+              "default": "40.0",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "width",
+              "type": "float",
+              "required": false,
+              "default": "30.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "thickness",
+              "type": "float",
+              "required": false,
+              "default": "5.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "gusset_style",
+              "type": "str",
+              "required": false,
+              "default": "'side_ribs'",
+              "units": null,
+              "allowed_values": [
+                "side_ribs",
+                "center_rib",
+                "none"
+              ],
+              "value_doc": {
+                "side_ribs": "Twin outer triangular gusset ribs flush with \u00b1Y edges (default)",
+                "center_rib": "Single central triangular gusset rib at Y=0 (requires even holes_per_leg)",
+                "none": "Plain L-bracket with generous inner corner fillet and no gusset ribs"
+              }
+            },
+            {
+              "name": "bolt_size",
+              "type": "str",
+              "required": false,
+              "default": "'M4'",
+              "units": null,
+              "allowed_values": [
+                "M3",
+                "M4",
+                "M5"
+              ],
+              "value_doc": {
+                "M3": "ISO M3 fastener clearance / socket-head dimensions from METRIC_SIZES",
+                "M4": "ISO M4 fastener clearance / socket-head dimensions from METRIC_SIZES (default)",
+                "M5": "ISO M5 fastener clearance / socket-head dimensions from METRIC_SIZES"
+              }
+            },
+            {
+              "name": "holes_per_leg",
+              "type": "int",
+              "required": false,
+              "default": "2",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "slotted",
+              "type": "bool",
+              "required": false,
+              "default": "False",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "counterbore",
+              "type": "bool",
+              "required": false,
+              "default": "False",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ],
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": "Outer L-corner at (0, 0, 0), symmetric in Y; Leg A outer face at Z=0 (+X), Leg B outer face at X=0 (+Z)"
     },
     {
       "module": "vibe_cading.mechanical.nuts.metric",
