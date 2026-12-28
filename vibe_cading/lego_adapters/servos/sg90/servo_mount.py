@@ -39,6 +39,7 @@ from vibe_cading.lego.constants import PIN_HOLE_DIAMETER, STUD_PITCH
 from vibe_cading.lego.cutters.technic_axle_hole import TechnicAxleHole
 from vibe_cading.lego.cutters.technic_pin_hole import (
     TECHNIC_PIN_CB_DIAMETER,
+    TECHNIC_PIN_TEARDROP_CAP_OFFSET,
     TechnicPinHole,
 )
 from vibe_cading.lego_adapters.servos.shaft import Shaft
@@ -178,6 +179,60 @@ def _frustum_x_b123d(
     return Solid.from_native(bd.loft([f_back, f_base, f_tip], ruled=True))
 
 
+# ── Shared FDM side-wall TechnicPinHole cutter with corner-fillet relief ─────
+
+
+def _build_side_pin_cutter(
+    profile: ToleranceProfile,
+    *,
+    cap_offset: float = TECHNIC_PIN_TEARDROP_CAP_OFFSET,
+    mouth_chamfer: float = 0.20,
+) -> Solid:
+    """Build a +Z-oriented side-wall TechnicPinHole cutter with truncated teardrop
+    (apex along local ``+Y``) and an optional 1-layer 45 deg roof mouth chamfer.
+
+    When mounted on a ``24 mm`` housing with ``R = 4.0 mm`` outer vertical corner
+    fillets starting at the side-hole Y centres (``Y = +2.4 / -13.6``), the corner
+    fillet curves inward by ``0.150 mm`` across the outer counterbore flat cap
+    (``|u_cap| = 1.084 mm``). Adding a ``0.20 mm x 45 deg`` roof mouth chamfer at
+    ``Z_local in [0.0, 0.20]`` (``|X| = 11.80 -> 12.00``; sized for standard
+    ``corner_r <= 4.0 mm``) starts the horizontal flat-cap bridge strictly
+    inboard of the ``R = 4.0 mm`` corner arc so every bridge strand terminates on
+    supported straight edges (C2 pass, zero C1 overhangs).
+    """
+    cutter = TechnicPinHole.standard(
+        depth=STUD_PITCH,
+        profile=profile,
+        counterbore_ends="entry",
+        teardrop="truncated",
+        teardrop_cap_offset=cap_offset,
+    ).to_cutter()
+    if mouth_chamfer > 0.0:
+        bd = require_build123d("_build_side_pin_cutter")
+        r_cb = TECHNIC_PIN_CB_DIAMETER / 2.0
+        y_cap = r_cb + cap_offset
+        u_cap = r_cb * (math.sqrt(2.0) - 1.0) - cap_offset
+        # Extend past Z_local = 0 into waste air and slightly below y_cap into
+        # counterbore air (strictly inside the 45 deg flanks) for clean booleans.
+        ext = 0.20
+        air = 0.05
+        wedge_pts = [
+            (-u_cap, y_cap - air, mouth_chamfer),
+            (-u_cap, y_cap, mouth_chamfer),
+            (-u_cap, y_cap + mouth_chamfer + ext, -ext),
+            (-u_cap, y_cap - air, -ext),
+        ]
+        mouth_wedge = Solid.from_native(
+            bd.extrude(
+                bd.Face(bd.Wire.make_polygon(wedge_pts, close=True)),
+                amount=2.0 * u_cap,
+                dir=(1.0, 0.0, 0.0),
+            )
+        )
+        cutter = cutter.union(mouth_wedge)
+    return cutter
+
+
 _API_RELATIONS = {
     "ServoMountBase": {
         "related_classes": ["ServoMountOnePiece", "Sg90Servo"],
@@ -237,22 +292,26 @@ class ServoMountBase:
       45 deg dovetail slots + detent recesses printing 100% support-free with
       zero C3 wall/pin/floor violations in the slot region.
 
-    Documented accepted DfAM deviations (inherited verbatim from standard LEGO
-    Technic hole geometry so pins seat flush without post-print drilling,
-    printable on FDM without slicer supports):
-
-    * **OH5 (bed-opening pin counterbores):** the 4 top corner
-      :class:`TechnicPinHole` counterbores (``Ø 6.2 mm``, ``1.0 mm`` deep) open
-      toward the build plate, leaving a ``~0.55-0.65 mm`` annular collar seat at
-      ``Z_print = 1.0 mm`` (4 ``interior_free_edge`` ceilings in C2).
-    * **OH3 (horizontal side pin bores):** the 4 side-wall
-      :class:`TechnicPinHole` bores (``Z_asm = 9.2 mm``) stay circular rather
-      than teardrop to preserve standard LEGO pin engagement (curved
-      ``CYLINDER`` tops in C1).
+    FDM printability & documented accepted deviations
+    -------------------------------------------------
+    * **Top 4 corner pin holes (zero OH5 overhangs):** retain BOTH ``1.0 mm``
+      counterbores (``counterbore_ends="both"``) so a 1-stud LEGO Technic pin's
+      split retention barb clicks into the blind-end counterbore (``Z_asm = 13.2..14.2``,
+      ``Z_print = 7.0..8.0``), while applying ``counterbore_chamfer="far"`` on the
+      bed-opening top face (``Z_print = 1.0..1.65 mm``) to eliminate all 4 OH5
+      annular ceilings (``0`` C2 failures).
+    * **Horizontal 4 side-wall pin holes (zero OH3 overhangs):** cut with
+      ``counterbore_ends="entry", teardrop="truncated"`` (``cap_offset = 0.20 mm``)
+      oriented with the flat roof pointing ``+Z_print`` (``-Z_asm``), plus a local
+      ``0.20 mm x 45 deg`` roof mouth chamfer at ``|X| = 11.80 -> 12.00`` clearing
+      the ``R = 4.0 mm`` outer corner arc (``0.000 mm^2`` C1 non-bridge overhangs,
+      ``0`` C2 failures).
     * **C3 (side-pin counterbore grazing):** the side-wall ``Ø 6.2 mm`` pin
-      counterbores at ``Y = -13.6`` and ``Y = +2.4`` graze all four ``R = 4.0 mm``
-      outer vertical corner fillets near ``(±11.0, -16.2 / +5.0)`` (pre-existing
-      LEGO geometry, identical to :class:`ServoMountOnePiece`'s front grazing).
+      counterbores (and their ``0.20 mm`` roof mouth-chamfer edges) at
+      ``Y = -13.6`` and ``Y = +2.4`` graze all four ``R = 4.0 mm`` outer
+      vertical corner fillets near ``(±11.0..11.85, -16.2 / +5.0)`` (pre-existing
+      LEGO corner-arc grazing zone, matching :class:`ServoMountOnePiece`'s front
+      grazing).
 
     Parameters
     ----------
@@ -323,6 +382,8 @@ class ServoMountBase:
     PIN_HOLE_YS: tuple = (2.4, -13.6)     # 8 mm pitch
     PIN_HOLE_Z: float = 9.2
     PIN_RECESS_DEPTH: float = 1.0
+    SIDE_PIN_TEARDROP_CAP_OFFSET: float = TECHNIC_PIN_TEARDROP_CAP_OFFSET
+    SIDE_PIN_MOUTH_CHAMFER: float = 0.20  # 1-layer 45 deg roof relief clearing R=4.0 corner arc
 
     SHAFT_HOLE_R: float = 4.8
     # Internal servo-saver spring pocket & top shaft exit bore (snapped to 0.20 mm grid)
@@ -444,7 +505,11 @@ class ServoMountBase:
             raise ValueError(
                 f"rear_y ({rear_y:.2f}) must exceed DOVETAIL_LIP_Y_END ({self.DOVETAIL_LIP_Y_END})"
             )
-        side_cb_bottom_z = self.pin_hole_z - TECHNIC_PIN_CB_DIAMETER / 2.0
+        mouth_chamfer = self.SIDE_PIN_MOUTH_CHAMFER if self.corner_r > 0.0 else 0.0
+        side_cb_bottom_z = (
+            self.pin_hole_z
+            - (TECHNIC_PIN_CB_DIAMETER / 2.0 + self.SIDE_PIN_TEARDROP_CAP_OFFSET + mouth_chamfer)
+        )
         if self.dovetail_slot_top_z >= side_cb_bottom_z:
             raise ValueError(
                 f"dovetail_slot_top_z ({self.dovetail_slot_top_z:.2f}) collides with "
@@ -520,20 +585,26 @@ class ServoMountBase:
     # ── 3. LEGO-style pin holes through X side walls ─────────────────────────
 
     def _cut_pin_holes(self, part: Solid) -> Solid:
-        """Cut two profile-resolved Technic pin holes per X side (1 stud deep, outer CB only)."""
+        """Cut two FDM-printable truncated-teardrop Technic pin holes per X side (1 stud deep, outer CB only)."""
         h = self._half   # 12.0
         hz = self.pin_hole_z
 
         # Outer counterbore only ("entry") prevents scarring the inner servo collar cavity.
-        cutter = TechnicPinHole.standard(
-            depth=STUD_PITCH,
-            profile=self.profile,
-            counterbore_ends="entry",
-        ).to_cutter()
+        # Truncated teardrop (+Y apex) + 0.20 mm corner-fillet mouth chamfer eliminate OH3/C2.
+        mouth_chamfer = self.SIDE_PIN_MOUTH_CHAMFER if self.corner_r > 0.0 else 0.0
+        cutter = _build_side_pin_cutter(
+            self.profile,
+            cap_offset=self.SIDE_PIN_TEARDROP_CAP_OFFSET,
+            mouth_chamfer=mouth_chamfer,
+        )
+        # Rotate local +Y (teardrop apex) before orient_to_*_x so the flat roof points
+        # along -Z_asm (+Z_print, UP during upside-down printing).
+        cutter_neg = cutter.rotate("Z", -90.0)
+        cutter_pos = cutter.rotate("Z", 90.0)
 
         for y in self.pin_hole_ys:
-            part = part.cut(orient_to_neg_x(cutter, -h, y, hz))
-            part = part.cut(orient_to_pos_x(cutter, h, y, hz))
+            part = part.cut(orient_to_neg_x(cutter_neg, -h, y, hz))
+            part = part.cut(orient_to_pos_x(cutter_pos, h, y, hz))
         return part
 
     # ── 4. Shaft bore + boss clearance ───────────────────────────────────────
@@ -593,8 +664,16 @@ class ServoMountBase:
         depth = self.total_height - z0
 
         # Overcut past Z = total_height (waste air) to eliminate coincident top-face artifacts.
+        # Keep BOTH counterbores intact (blind-end Z_asm=13.2..14.2 locks a 1-stud LEGO pin barb
+        # with an upward-facing 90 deg shoulder in print orientation) and 45 deg chamfer ONLY the
+        # bed-opening ("far") counterbore to eliminate all 4 OH5 annular ceilings.
         axle_cutter = TechnicAxleHole(depth=depth + 1.0, profile=self.profile).to_cutter()
-        base_pin = TechnicPinHole.standard(depth=depth, profile=self.profile).to_cutter()
+        base_pin = TechnicPinHole.standard(
+            depth=depth,
+            profile=self.profile,
+            counterbore_ends="both",
+            counterbore_chamfer="far",
+        ).to_cutter()
         top_cb_overcut = Solid.from_native(
             bd.Pos(0.0, 0.0, depth)
             * bd.Cylinder(
@@ -1113,26 +1192,25 @@ class ServoMountOnePiece:
     the flat top LEGO Technic face (``Z_asm = 21.2``) sits on the build plate
     (``Z_print = 0.0``), the open servo cavity and both countersunk tab screw
     holes open UP (``Z_print = 21.2``), and the ruled ``<= 45 deg`` rear
-    buttress rises upward and outward into the curved rear tail with zero
-    non-cylinder C1 overhangs, zero cantilevered C2 ceilings, and zero floating
-    islands (C5).
+    buttress rises upward and outward into the curved rear tail with **zero**
+    C1 non-bridge overhangs (``0.000 mm^2``), **zero** C2 ceiling failures, and
+    **zero** floating islands (C5):
 
-    Documented accepted DfAM deviations (inherited verbatim from standard LEGO
-    Technic hole geometry on :class:`ServoMountBase` so pins seat flush without
-    post-print drilling, printable on FDM without slicer supports):
-
-    * **OH5 (bed-opening pin counterbores):** the 4 top corner
-      :class:`TechnicPinHole` counterbores (``Ø 6.2 mm``, ``1.0 mm`` deep) open
-      toward the build plate, leaving a ``~0.55-0.65 mm`` annular collar seat at
-      ``Z_print = 1.0 mm`` (reported as 4 ``interior_free_edge`` ceilings in C2).
-    * **OH3 (horizontal side pin bores):** the 4 side-wall
-      :class:`TechnicPinHole` bores (``Z_asm = 9.2 mm``) stay circular rather
-      than teardrop to preserve standard LEGO pin engagement (reported as curved
-      ``CYLINDER`` tops in C1).
-    * **C3 (front-corner counterbore grazing):** the front side pin-hole
-      ``Ø 6.2 mm`` counterbore at ``Y = -13.6`` grazes the ``R = 4.0 mm`` outer
-      front corner fillet near ``(±11.0, -16.2)`` (identical to
-      :class:`ServoMountBase`).
+    * **Top 4 corner pin holes (zero OH5 overhangs):** retain BOTH ``1.0 mm``
+      counterbores (``counterbore_ends="both"``) so a 1-stud LEGO Technic pin's
+      split retention barb clicks into the blind-end counterbore (``Z_asm = 13.2..14.2``,
+      ``Z_print = 7.0..8.0``), while applying ``counterbore_chamfer="far"`` on the
+      bed-opening top face (``Z_print = 1.0..1.65 mm``) to eliminate all 4 OH5
+      annular ceilings.
+    * **Horizontal 4 side-wall pin holes (zero OH3 overhangs):** cut with
+      ``counterbore_ends="entry", teardrop="truncated"`` (``cap_offset = 0.20 mm``)
+      oriented with the flat roof pointing ``+Z_print`` (``-Z_asm``), plus a local
+      ``0.20 mm x 45 deg`` roof mouth chamfer at ``|X| = 11.80 -> 12.00`` clearing
+      the ``R = 4.0 mm`` front outer corner arc.
+    * **Documented accepted deviation — C3 (front-corner counterbore grazing):**
+      the front side pin-hole ``Ø 6.2 mm`` counterbore at ``Y = -13.6`` grazes
+      the ``R = 4.0 mm`` outer front corner fillet near ``(±11.0, -16.2)``
+      (identical to :class:`ServoMountBase`).
 
     Assembled orientation (``.assembled_solid()``)
     ----------------------------------------------
@@ -1200,6 +1278,8 @@ class ServoMountOnePiece:
 
     PIN_HOLE_YS: tuple[float, ...] = ServoMountBase.PIN_HOLE_YS  # (2.4, -13.6)
     PIN_HOLE_Z: float = ServoMountBase.PIN_HOLE_Z                # 9.2 mm
+    SIDE_PIN_TEARDROP_CAP_OFFSET: float = ServoMountBase.SIDE_PIN_TEARDROP_CAP_OFFSET
+    SIDE_PIN_MOUTH_CHAMFER: float = ServoMountBase.SIDE_PIN_MOUTH_CHAMFER
 
     # Internal servo-saver spring pocket & top shaft exit bore (identical to ServoMountBase)
     SPRING_CEILING_Z: float = ServoMountBase.SPRING_CEILING_Z    # 20.2 mm (1.00 mm = 5-layer roof)
@@ -1535,19 +1615,25 @@ class ServoMountOnePiece:
         return part.cut(servo_cutter)
 
     def _cut_pin_holes(self, part: Solid) -> Solid:
-        """Cut two profile-resolved Technic pin holes per X side (1 stud deep, outer CB only)."""
+        """Cut two FDM-printable truncated-teardrop Technic pin holes per X side (1 stud deep, outer CB only)."""
         h = self._half
         hz = self.pin_hole_z
         # Outer counterbore only ("entry") prevents scarring the inner servo collar cavity.
-        cutter = TechnicPinHole.standard(
-            depth=STUD_PITCH,
-            profile=self.profile,
-            counterbore_ends="entry",
-        ).to_cutter()
+        # Truncated teardrop (+Y apex) + 0.20 mm corner-fillet mouth chamfer eliminate OH3/C2.
+        mouth_chamfer = self.SIDE_PIN_MOUTH_CHAMFER if self.corner_r > 0.0 else 0.0
+        cutter = _build_side_pin_cutter(
+            self.profile,
+            cap_offset=self.SIDE_PIN_TEARDROP_CAP_OFFSET,
+            mouth_chamfer=mouth_chamfer,
+        )
+        # Rotate local +Y (teardrop apex) before orient_to_*_x so the flat roof points
+        # along -Z_asm (+Z_print, UP during upside-down printing).
+        cutter_neg = cutter.rotate("Z", -90.0)
+        cutter_pos = cutter.rotate("Z", 90.0)
 
         for y in self.pin_hole_ys:
-            part = part.cut(orient_to_neg_x(cutter, -h, y, hz))
-            part = part.cut(orient_to_pos_x(cutter, h, y, hz))
+            part = part.cut(orient_to_neg_x(cutter_neg, -h, y, hz))
+            part = part.cut(orient_to_pos_x(cutter_pos, h, y, hz))
         return part
 
     def _cut_bottom_screws(self, part: Solid) -> Solid:
@@ -1578,8 +1664,16 @@ class ServoMountOnePiece:
         depth = self.total_height - z0
 
         # Overcut past Z = total_height (waste air) to eliminate coincident top-face artifacts.
+        # Keep BOTH counterbores intact (blind-end Z_asm=13.2..14.2 locks a 1-stud LEGO pin barb
+        # with an upward-facing 90 deg shoulder in print orientation) and 45 deg chamfer ONLY the
+        # bed-opening ("far") counterbore to eliminate all 4 OH5 annular ceilings.
         axle_cutter = TechnicAxleHole(depth=depth + 1.0, profile=self.profile).to_cutter()
-        base_pin = TechnicPinHole.standard(depth=depth, profile=self.profile).to_cutter()
+        base_pin = TechnicPinHole.standard(
+            depth=depth,
+            profile=self.profile,
+            counterbore_ends="both",
+            counterbore_chamfer="far",
+        ).to_cutter()
         top_cb_overcut = Solid.from_native(
             bd.Pos(0.0, 0.0, depth)
             * bd.Cylinder(

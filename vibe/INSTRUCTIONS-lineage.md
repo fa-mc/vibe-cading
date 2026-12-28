@@ -403,3 +403,16 @@ end-user part design from repo maintenance:
 ## `design-part.md` Refresh & 3MF-First Export Alignment
 
 *Changed 2026-12-25 (operational/tooling refresh following PRs #124–#157; no policy change).* Refreshed `vibe/workflows/design-part.md` after 33 PRs since `0.8.0` (`0.8.0` → `0.21.3`) to cover library reuse (`engine_api.json` / MCP), multi-part `Assembly` / `AssemblyProtocol`, `vibe_cading/tools/structural_check.py`, `ManufacturingIntent` v1.0 via `export.py --format 3mf --embed-step`, `render_3d.py --compact`, the optional VTK caveat on `render_png.py`, `section_slicer.py`'s `.step` CLI scope, and accurate checkout/MCP/sandbox framing, while echoing PR #157's 3MF-first delivery preference in `vibe/INSTRUCTIONS.md` §5 and `vibe/commands/export.md`.
+
+## DfAM Slicing & Manufacturing Intent Rules (`SI1–SI2`, `vibe/skills/dfam-fdm/references/rules.md`)
+
+*Added 2026-12-28 (non-policy domain DfAM addition, `0.22.1`).* Captured empirical
+Bambu P1S PETG print-test feedback on `servo_saver_spmsa370_two_piece_plate.3mf`
+in [`vibe/skills/dfam-fdm/references/rules.md`](skills/dfam-fdm/references/rules.md)
+(`SI1`–`SI2`) and [`docs/manufacturing-intent.md`](../docs/manufacturing-intent.md):
+forbidding `wall_order = "outer_inner"` / `outer_walls_first` on support-free
+overhangs and 45° slopes (preferring `inner_outer` + `precise_wall`), forbidding
+`scarf_seam` (`"forbid"` + `aligned`/`rear`) on PETG and `< 15 mm` OD cylinders
+where external scarf ramps caused pitted bands and torn seams, and noting moderate
+PETG overhang fan (~65% vs. 90% over-chilling) plus `archimedeanchords` /
+small-area flow compensation for circular/slotted first-layer footprints.
