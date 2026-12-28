@@ -124,7 +124,7 @@ def test_snap_xy_strain_within_pla_limit() -> None:
     assert compact_box.snap_spring_strain < 0.0075
     # Even at the inboard edge of the 6 mm tongue, strain stays below PLA 1.5%.
     inboard_arm = compact_box.snap_effective_arm - 0.5 * compact_box.snap_tongue_width
-    inboard_strain = 1.5 * 1.35 * 0.90 / (inboard_arm ** 2)
+    inboard_strain = 1.5 * 1.35 * compact_box.snap_peak_deflection / (inboard_arm ** 2)
     assert inboard_strain < 0.012
 
 
