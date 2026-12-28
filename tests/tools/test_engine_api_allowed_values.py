@@ -203,8 +203,14 @@ _GROUP_I: dict[tuple[str, str, str], list[str]] = {
     ("TechnicBeltDrive", "create", "bore_b"): _TECHNIC_BELT_BORES,
 }
 
-# Group J — HingedStorageBox & MountingBracket enum options (closed Literal sets)
+# Group J — ElectronicsEnclosure closed Literal sets
 _GROUP_J: dict[tuple[str, str, str], list[str]] = {
+    ("ElectronicsEnclosure", "__init__", "lid_style"): ["snap_fit", "screw_m3", "sliding"],
+    ("ElectronicsEnclosure", "__init__", "ventilation"): ["none", "hex", "slots"],
+}
+
+# Group K — HingedStorageBox & MountingBracket enum options (closed Literal sets)
+_GROUP_K: dict[tuple[str, str, str], list[str]] = {
     ("HingedStorageBox", "__init__", "latch_type"): ["snap", "magnet"],
     ("MountingBracket", "__init__", "gusset_style"): ["side_ribs", "center_rib", "none"],
     ("MountingBracket", "__init__", "bolt_size"): ["M3", "M4", "M5"],
@@ -212,7 +218,7 @@ _GROUP_J: dict[tuple[str, str, str], list[str]] = {
 
 _ALL_EMITTED = {
     **_GROUP_A, **_GROUP_B, **_GROUP_C, **_GROUP_D, **_GROUP_E,
-    **_GROUP_F, **_GROUP_G, **_GROUP_H, **_GROUP_I, **_GROUP_J,
+    **_GROUP_F, **_GROUP_G, **_GROUP_H, **_GROUP_I, **_GROUP_J, **_GROUP_K,
 }
 
 
@@ -568,11 +574,31 @@ def test_drift_group_i_technic_belt_bore_equality(site, artifact):
     )
 
 
-# --- Group J: HingedStorageBox & MountingBracket runtime authority → EQUALITY ---
+# --- Group J: ElectronicsEnclosure _VALID_LID_STYLES / _VALID_VENTILATIONS ---
 
 
-def test_drift_group_j_hinged_box_and_bracket_equality(artifact):
-    """Group J: declared HingedStorageBox / MountingBracket Literals match runtime sets."""
+@pytest.mark.parametrize("site", sorted(_GROUP_J))
+def test_drift_group_j_electronics_enclosure_equality(site, artifact):
+    """Group J: declared ElectronicsEnclosure Literals match module authorities."""
+    from vibe_cading.mechanical.enclosures.electronics_enclosure import (
+        _VALID_LID_STYLES,
+        _VALID_VENTILATIONS,
+    )
+    authority = {
+        "lid_style": set(_VALID_LID_STYLES),
+        "ventilation": set(_VALID_VENTILATIONS),
+    }[site[2]]
+    declared = set(_emitted_params(artifact)[site]["allowed_values"])
+    assert declared == authority, (
+        f"{site}: Literal {sorted(declared)} != authority {sorted(authority)}"
+    )
+
+
+# --- Group K: HingedStorageBox & MountingBracket runtime authority → EQUALITY ---
+
+
+def test_drift_group_k_hinged_box_and_bracket_equality(artifact):
+    """Group K: declared HingedStorageBox / MountingBracket Literals match runtime sets."""
     from vibe_cading.mechanical.enclosures.hinged_storage_box import _VALID_LATCH_TYPES
     from vibe_cading.mechanical.mounts.mounting_bracket import (
         _VALID_BOLT_SIZES,
@@ -610,7 +636,7 @@ def test_artifact_matches_source_literal(site, artifact):
 def test_emitted_site_count(artifact):
     """The artifact emits exactly the Coverage-list emitted-site set.
 
-    59 emitted sites = Coverage Groups A(15)+B(7)+C(9)+D(2)+E(9)+F(8)+G(1)+H(2)+I(3)+J(3);
+    61 emitted sites = Coverage Groups A(15)+B(7)+C(9)+D(2)+E(9)+F(8)+G(1)+H(2)+I(3)+J(2)+K(3);
     the keyword-only TechnicPinHole.standard.fit is NOT emitted.
     """
     emitted = {
@@ -622,7 +648,7 @@ def test_emitted_site_count(artifact):
         f"missing: {set(_ALL_EMITTED) - emitted}; "
         f"extra: {emitted - set(_ALL_EMITTED)}"
     )
-    assert len(emitted) == 59
+    assert len(emitted) == 61
 
 
 def test_standard_fit_kwonly_not_emitted(artifact):

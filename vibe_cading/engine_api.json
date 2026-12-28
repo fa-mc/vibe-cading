@@ -5421,6 +5421,250 @@
       "mating_plane": null
     },
     {
+      "module": "vibe_cading.mechanical.enclosures.electronics_enclosure",
+      "name": "ElectronicsEnclosure",
+      "fqn": "vibe_cading.mechanical.enclosures.electronics_enclosure.ElectronicsEnclosure",
+      "doc": "Parametric two-piece 3D-printable electronics enclosure (base + lid).\n\nComposes existing ``vibe_cading`` hardware primitives \u2014\n:class:`~vibe_cading.mechanical.enclosures.pcb_standoff.PcbStandoffs`,\n:class:`~vibe_cading.mechanical.enclosures.ventilation.HexVentilationGrille`,\n:class:`~vibe_cading.mechanical.enclosures.ventilation.SlottedVentilationGrille`,\n:class:`~vibe_cading.mechanical.joints.snap_fit.CantileverSnapFit`,\n:class:`~vibe_cading.mechanical.inserts.HeatSetInsert`,\n:class:`~vibe_cading.mechanical.holes.CounterboreHole`, and\n:class:`~vibe_cading.mechanical.holes.Keyhole` \u2014 with all clearances driven\nby :class:`~vibe_cading.print_settings.ToleranceProfile`.\n\nParameters\n----------\nlength:\n    Exterior X dimension in mm (default ``90.0``).\nwidth:\n    Exterior Y dimension in mm (default ``60.0``).\nheight:\n    Total assembled exterior Z height in mm (default ``35.0``).\nwall_thickness:\n    Nominal wall and floor thickness in mm (``>= 1.2``; default ``2.4``).\nlid_style:\n    Lid retention mechanism: ``\"snap_fit\"`` (opposing cantilever snap hooks),\n    ``\"screw_m3\"`` (4 corner M3 heat-set inserts + counterbored lid), or\n    ``\"sliding\"`` (45-degree printable tongue-and-groove slide-in lid).\nventilation:\n    Side-wall airflow cutout pattern on ``\u00b1Y`` walls: ``\"none\"``, ``\"hex\"``,\n    or ``\"slots\"`` (default ``\"slots\"``).\npcb_mount:\n    When ``True`` (default), add 4 symmetric internal PCB standoffs on the\n    base floor, positioned clear of walls and corner bosses.\nkeyhole_mounts:\n    When ``True``, cut 2 wall-mounting keyhole slots through the base bottom\n    wall (default ``False``).\nprofile:\n    Tolerance profile (``ToleranceProfile | str | None``). ``None`` resolves\n    via :func:`~vibe_cading.print_settings.resolve_profile`.",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "length",
+              "type": "float",
+              "required": false,
+              "default": "90.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "width",
+              "type": "float",
+              "required": false,
+              "default": "60.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "height",
+              "type": "float",
+              "required": false,
+              "default": "35.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "wall_thickness",
+              "type": "float",
+              "required": false,
+              "default": "2.4",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "lid_style",
+              "type": "str",
+              "required": false,
+              "default": "'snap_fit'",
+              "units": null,
+              "allowed_values": [
+                "snap_fit",
+                "screw_m3",
+                "sliding"
+              ],
+              "value_doc": {
+                "snap_fit": "Tool-free lid retained by opposing CantileverSnapFit hooks on +/-X walls",
+                "screw_m3": "Four corner M3 HeatSetInsert bosses in base with counterbored lid screws",
+                "sliding": "45-degree printable tongue-and-groove slide-in lid opening along +X"
+              }
+            },
+            {
+              "name": "ventilation",
+              "type": "str",
+              "required": false,
+              "default": "'slots'",
+              "units": null,
+              "allowed_values": [
+                "none",
+                "hex",
+                "slots"
+              ],
+              "value_doc": {
+                "none": "Solid enclosure walls with no ventilation cutouts",
+                "hex": "Hexagonal ventilation grilles on both +/-Y long side walls",
+                "slots": "Vertical slotted ventilation grilles on both +/-Y long side walls"
+              }
+            },
+            {
+              "name": "pcb_mount",
+              "type": "bool",
+              "required": false,
+              "default": "True",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "keyhole_mounts",
+              "type": "bool",
+              "required": false,
+              "default": "False",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid",
+        "assembly"
+      ],
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.mechanical.enclosures.pcb_standoff.PcbStandoffs",
+        "vibe_cading.mechanical.enclosures.ventilation.HexVentilationGrille",
+        "vibe_cading.mechanical.enclosures.ventilation.SlottedVentilationGrille",
+        "vibe_cading.mechanical.holes.CounterboreHole",
+        "vibe_cading.mechanical.holes.Keyhole",
+        "vibe_cading.mechanical.inserts.HeatSetInsert",
+        "vibe_cading.mechanical.joints.snap_fit.CantileverSnapFit"
+      ],
+      "mating_plane": "Centered in XY; base bed face at Z=0; seated lid top at Z=height (mating split at Z=height-lid_thickness; sliding lid opens along +X)"
+    },
+    {
+      "module": "vibe_cading.mechanical.enclosures.gridfinity_bin",
+      "name": "GridfinityBin",
+      "fqn": "vibe_cading.mechanical.enclosures.gridfinity_bin.GridfinityBin",
+      "doc": "Parametric monolithic Gridfinity 42 mm modular storage bin.\n\nParameters\n----------\nunits_x:\n    Bin width in 42 mm Gridfinity grid units (``>= 1``; default ``2``).\nunits_y:\n    Bin depth in 42 mm Gridfinity grid units (``>= 1``; default ``1``).\nheight_units:\n    Bin body height in 7 mm Gridfinity height units (``>= 1``; default ``3``).\ndividers_x:\n    Number of internal divider walls splitting the X span into\n    ``dividers_x + 1`` compartments (``>= 0``; default ``0``).\ndividers_y:\n    Number of internal divider walls splitting the Y span into\n    ``dividers_y + 1`` compartments (``>= 0``; default ``0``).\nstacking_lip:\n    When ``True`` (default), add a 45-degree printable Gridfinity stacking\n    lip sized with ``profile.free.radial`` clearance so upper bins nest\n    cleanly with zero overlap.\nmagnet_holes:\n    When ``True`` (default), cut 4 corner 6\u00d72 mm disc magnet pockets per\n    42\u00d742 mm base cell using :meth:`DiscMagnet.d6x2().to_cutter`.\nfinger_scoop:\n    When ``True`` (default), add a curved inner finger scoop along the front\n    (``-Y``) floor edge of each Y compartment for small-part retrieval.\n    Gracefully omitted on shallow ``height_units=1`` bins where cavity\n    height cannot accommodate a functional radius.\nlabel_tab:\n    When ``True`` (default), add a 45-degree printable top angled label\n    shelf along the rear (``+Y``) inner wall facing forward toward the user.\n    Gracefully omitted on shallow ``height_units=1`` bins.\nprofile:\n    Tolerance profile (``ToleranceProfile | str | None``). ``None`` resolves\n    via :func:`~vibe_cading.print_settings.resolve_profile`.\n\nNotes\n-----\nOn multi-cell bins with both ``units_x >= 2`` and ``units_y >= 2``, the\nauthentic 41.5 mm Gridfinity base feet leave a 0.50 mm ``+``-shaped seam at\n``Z = 4.75`` mm touching all four outer walls; conservative single-direction\nbridge checkers (``dfam_check.check_bridges``) may flag this intersecting\nseam as ``free_edge_blocks_strands`` even though every local gap is tiny\nand prints cleanly without supports.",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "units_x",
+              "type": "int",
+              "required": false,
+              "default": "2",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "units_y",
+              "type": "int",
+              "required": false,
+              "default": "1",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "height_units",
+              "type": "int",
+              "required": false,
+              "default": "3",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "dividers_x",
+              "type": "int",
+              "required": false,
+              "default": "0",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "dividers_y",
+              "type": "int",
+              "required": false,
+              "default": "0",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "stacking_lip",
+              "type": "bool",
+              "required": false,
+              "default": "True",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "magnet_holes",
+              "type": "bool",
+              "required": false,
+              "default": "True",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "finger_scoop",
+              "type": "bool",
+              "required": false,
+              "default": "True",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "label_tab",
+              "type": "bool",
+              "required": false,
+              "default": "True",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ],
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.mechanical.magnets.DiscMagnet"
+      ],
+      "mating_plane": "Centered in XY on 42 mm Gridfinity grid; base foot bed plane at Z=0; upper stacking seat plane at Z=7.0*height_units"
+    },
+    {
       "module": "vibe_cading.mechanical.enclosures.hinged_storage_box",
       "name": "HingedStorageBox",
       "fqn": "vibe_cading.mechanical.enclosures.hinged_storage_box.HingedStorageBox",
@@ -5694,7 +5938,9 @@
       ],
       "design": null,
       "assembly_members": [],
-      "related_classes": [],
+      "related_classes": [
+        "vibe_cading.mechanical.enclosures.electronics_enclosure.ElectronicsEnclosure"
+      ],
       "mating_plane": null
     },
     {
@@ -5763,7 +6009,9 @@
       ],
       "design": null,
       "assembly_members": [],
-      "related_classes": [],
+      "related_classes": [
+        "vibe_cading.mechanical.enclosures.electronics_enclosure.ElectronicsEnclosure"
+      ],
       "mating_plane": null
     },
     {
@@ -5841,7 +6089,9 @@
       ],
       "design": null,
       "assembly_members": [],
-      "related_classes": [],
+      "related_classes": [
+        "vibe_cading.mechanical.enclosures.electronics_enclosure.ElectronicsEnclosure"
+      ],
       "mating_plane": null
     },
     {
@@ -6684,7 +6934,9 @@
       ],
       "design": null,
       "assembly_members": [],
-      "related_classes": [],
+      "related_classes": [
+        "vibe_cading.mechanical.enclosures.electronics_enclosure.ElectronicsEnclosure"
+      ],
       "mating_plane": null
     },
     {
@@ -6749,7 +7001,9 @@
       ],
       "design": null,
       "assembly_members": [],
-      "related_classes": [],
+      "related_classes": [
+        "vibe_cading.mechanical.enclosures.electronics_enclosure.ElectronicsEnclosure"
+      ],
       "mating_plane": null
     },
     {
@@ -7064,7 +7318,9 @@
       ],
       "design": null,
       "assembly_members": [],
-      "related_classes": [],
+      "related_classes": [
+        "vibe_cading.mechanical.enclosures.electronics_enclosure.ElectronicsEnclosure"
+      ],
       "mating_plane": null
     },
     {
@@ -7219,6 +7475,7 @@
       "design": null,
       "assembly_members": [],
       "related_classes": [
+        "vibe_cading.mechanical.enclosures.electronics_enclosure.ElectronicsEnclosure",
         "vibe_cading.mechanical.enclosures.hinged_storage_box.HingedStorageBox"
       ],
       "mating_plane": null
@@ -7333,6 +7590,7 @@
       "design": null,
       "assembly_members": [],
       "related_classes": [
+        "vibe_cading.mechanical.enclosures.gridfinity_bin.GridfinityBin",
         "vibe_cading.mechanical.enclosures.hinged_storage_box.HingedStorageBox"
       ],
       "mating_plane": null

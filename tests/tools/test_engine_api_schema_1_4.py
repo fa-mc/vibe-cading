@@ -54,7 +54,7 @@ def by_name(artifact: dict) -> dict[str, dict]:
 
 
 def test_all_six_assemblies_detected_with_solid_accessor(artifact):
-    """Shipped multi-part assemblies carry ``'assembly'`` and ``'.solid'`` accessor."""
+    """All shipped multi-part assemblies carry ``'assembly'`` and ``'.solid'`` accessor."""
     expected_assemblies = {
         "TimingBeltDrive",
         "TechnicBeltDrive",
@@ -63,6 +63,7 @@ def test_all_six_assemblies_detected_with_solid_accessor(artifact):
         "ServoMountAssembly",
         "PrintInPlaceHinge",
         "HingedStorageBox",
+        "ElectronicsEnclosure",
     }
     actual_assemblies = {
         rec["name"]
@@ -78,13 +79,14 @@ def test_all_six_assemblies_detected_with_solid_accessor(artifact):
 
 
 def test_non_assemblies_do_not_carry_assembly_capability(by_name):
-    """Fused deliverables, gauges, and standalone pulleys stay non-assemblies."""
+    """Fused deliverables, gauges, standalone pulleys, and monolithic bins stay non-assemblies."""
     for cls_name in (
         "HexHubWithBearing",
         "AxleHexHubAdapter",
         "ProfileCalibrationGauge",
         "TimingPulley",
         "TechnicDiffTimingPulley",
+        "GridfinityBin",
     ):
         rec = by_name[cls_name]
         assert "assembly" not in rec["capabilities"], cls_name
