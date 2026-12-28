@@ -17,10 +17,12 @@ Coordinate system
   ``X = 0``; fasteners enter from the inner face ``X = thickness`` toward ``-X``.
 * **Gussets**: triangular stiffening ribs spanning the inner bend between Leg A
   and Leg B with truncated tips (no razor feather edges) and upward-facing
-  hypotenuses (zero planar overhangs when printed upright on ``Z = 0``;
-  horizontal Leg B bores follow the standard circular-hole ``OH3`` geometry, or
-  print ``side_ribs``/``none`` flat on ``Y = ±width / 2`` for zero-overhang
-  continuous-perimeter bending strength).
+  hypotenuses (zero planar overhangs when printed upright on ``Z = 0`` across
+  all three ``gusset_style`` values; horizontal Leg B bores follow standard
+  circular-hole ``OH3`` geometry).  ``gusset_style="none"`` may also be printed
+  flat on ``Y = ±width / 2`` without rib overhangs for continuous-perimeter
+  bending strength (still subject to ``OH3`` horizontal circular bore crowns on
+  both legs); ``side_ribs`` and ``center_rib`` print upright on ``Z = 0``.
 """
 
 from __future__ import annotations
@@ -249,7 +251,7 @@ class MountingBracket:
         cbore_depth = 0.0
         if use_cbore:
             max_cbore_depth = thickness_f - _MIN_CBORE_FLOOR - prof.free.axial
-            if max_cbore_depth < _MIN_CBORE_DEPTH:
+            if max_cbore_depth < _MIN_CBORE_DEPTH - 1e-9:
                 raise ValueError(
                     f"thickness={thickness_f:.2f} mm is too thin for a "
                     f"{bolt_size} counterbore with a >= {_MIN_CBORE_FLOOR:.1f} mm "

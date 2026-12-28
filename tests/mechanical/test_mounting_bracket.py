@@ -16,6 +16,7 @@ from vibe_cading.geometry import Solid
 from vibe_cading.mechanical.mounts import MountingBracket
 from vibe_cading.mechanical.screws.constants import METRIC_SIZES
 from vibe_cading.protocols import AssemblyProtocol, PartProtocol
+from vibe_cading.tools.dfam_check import run_dfam_check
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -243,6 +244,24 @@ def test_demo_returns_valid_assembly_pieces() -> None:
     assert solid.solid_count == 1
     assert name == "MountingBracket"
     assert isinstance(color, str) and color
+
+
+@pytest.mark.parametrize("gusset_style", ["side_ribs", "center_rib", "none"])
+def test_dfam_upright_zero_planar_overhangs_and_valid_walls(gusset_style: str) -> None:
+    """Upright on Z=0, all gusset styles pass topology, C2, C3, C3b, C4, and C5 with 0 planar ceilings."""
+    b = MountingBracket(gusset_style=gusset_style, profile="fdm_standard")  # type: ignore[arg-type]
+    rep = run_dfam_check(b.solid)
+    checks = rep["checks"]
+    for key in ("topology", "c2", "c3", "c3b", "c4", "c5"):
+        assert checks[key]["ok"], f"{gusset_style} failed DFAM {key}: {checks[key]}"
+    assert checks["c1"]["horizontal_ceiling_area_mm2"] == 0.0
+
+
+def test_counterbore_exact_boundary_thickness_under_cnc() -> None:
+    """thickness=2.4 mm under cnc (free.axial=0.0) meets the 0.8 mm counterbore floor without FP cliff."""
+    b = MountingBracket(thickness=2.4, bolt_size="M3", counterbore=True, profile="cnc")
+    assert b.solid.solid_count == 1
+    assert abs(b.counterbore_depth - 0.8) < 1e-6
 
 
 @pytest.mark.parametrize(

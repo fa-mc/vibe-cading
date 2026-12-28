@@ -48,26 +48,30 @@ _DIVIDER_THICKNESS: float = 1.6
 _DIVIDER_RIM_SETBACK: float = 1.0
 _MIN_COMPARTMENT_SPAN: float = 4.0
 
-# Hinge sizing defaults.
-_DEFAULT_KNUCKLE_DIA: float = 8.0
-_MIN_KNUCKLE_DIA: float = 5.0
+# Hinge sizing defaults (z_pivot >= 7.0 mm always, so 8.0 mm knuckle always fits).
+_KNUCKLE_DIA: float = 8.0
+_HINGE_LEAF_THICKNESS: float = 3.0
 _MIN_HINGE_WIDTH: float = 20.0
 # Pedestal reaches 0.72 * R_k past pivot (> sin(45 deg) = 0.7071) so 100% of
 # each knuckle's > 45 deg lower cylindrical overhang is supported down to Z=0.
 _PEDESTAL_PAST_PIVOT_RATIO: float = 0.72
 
 # XY-plane leaf-spring snap latch defaults (hook barb via CantileverSnapFit).
-_SNAP_SPRING_THICKNESS: float = 1.6
-_SNAP_HOOK_DEPTH: float = 1.0
+_SNAP_SPRING_THICKNESS: float = 1.35  # 3e continuous XY perimeters
+_SNAP_HOOK_DEPTH: float = 0.90
 _SNAP_INSERTION_ANGLE: float = 35.0
 _SNAP_RETENTION_ANGLE: float = 45.0
 _SNAP_ANCHOR_WIDTH: float = 4.0
-_SNAP_TONGUE_WIDTH: float = 8.0
+_SNAP_TONGUE_WIDTH: float = 6.0
 _SNAP_TONGUE_THICKNESS: float = 2.4
+_SNAP_TIP_END_MARGIN: float = 0.5
 _SNAP_CATCH_LIP_HEIGHT: float = 2.0
-_SNAP_MIN_SPRING_LENGTH: float = 16.0
-_SNAP_MAX_SPRING_LENGTH: float = 22.0
-_SNAP_ARC_CLEARANCE_DEG: float = 5.0
+_SNAP_SPRING_TIP_HEIGHT: float = 10.0  # caps spring beam height near free tip
+_SNAP_MIN_SPRING_LENGTH: float = 20.0  # L_eff >= 16.5 mm -> eps <= 0.67% (SF >= 2.2 PLA)
+_SNAP_MAX_SPRING_LENGTH: float = 26.0
+# Maximum opening-arc tangent tilt from vertical so the 45° snap barb retains
+# cleanly without slipping out (base >> lid) or over-deflecting (lid >> base).
+_SNAP_MAX_ARC_TILT_DEG: float = 22.0
 
 # Magnet latch defaults (composed via DiscMagnet.d6x2).
 _MAGNET_DIAMETER: float = 6.0
@@ -145,10 +149,10 @@ class HingedStorageBox:
         Height of the upper Lid shell in mm (default ``15.0``).
     dividers_x:
         Number of internal Base divider walls splitting ``X`` into
-        ``dividers_x + 1`` compartments (``>= 0``; default ``1``).
+        ``dividers_x + 1`` equal-width compartments (``>= 0``; default ``1``).
     dividers_y:
         Number of internal Base divider walls splitting ``Y`` into
-        ``dividers_y + 1`` compartments (``>= 0``; default ``0``).
+        ``dividers_y + 1`` equal-depth compartments (``>= 0``; default ``0``).
     latch_type:
         Front closure mechanism: ``"snap"`` (XY-plane leaf-spring clasp) or
         ``"magnet"`` (matching 6×2 mm disc magnet pockets). Default ``"snap"``.
@@ -228,7 +232,7 @@ class HingedStorageBox:
                 f"lid_height must be >= {min_lid_h:.1f} mm (got {lid_h_f:.2f})"
             )
 
-        # Validate divider fit inside the Base cavity.
+        # Validate equal-compartment divider fit inside the Base cavity.
         comp_x = (inner_length - div_x * divider_t) / (div_x + 1)
         if comp_x < _MIN_COMPARTMENT_SPAN:
             raise ValueError(
@@ -254,13 +258,8 @@ class HingedStorageBox:
         knuckle_count = 5 if hinge_width >= 45.0 else 3
 
         z_pivot = 0.5 * (base_h_f + lid_h_f)
-        knuckle_dia = min(_DEFAULT_KNUCKLE_DIA, max(_MIN_KNUCKLE_DIA, z_pivot * 1.2))
-        if z_pivot < knuckle_dia / 2.0:
-            raise ValueError(
-                f"(base_height + lid_height)/2 = {z_pivot:.2f} mm is smaller "
-                f"than hinge knuckle radius {knuckle_dia / 2.0:.2f} mm"
-            )
-        hinge_leaf_t = min(3.0, knuckle_dia * 0.375)
+        knuckle_dia = _KNUCKLE_DIA
+        hinge_leaf_t = _HINGE_LEAF_THICKNESS
 
         face_gap = prof.free.radial
         r_slot = knuckle_dia / 2.0 + 2.0 * face_gap
@@ -278,35 +277,33 @@ class HingedStorageBox:
         total_closed_h = base_h_f + lid_h_f
         divider_top_z = max(floor_t + 1.0, base_rim_z - _DIVIDER_RIM_SETBACK)
 
-        # XY-plane leaf-spring snap latch sizing (when latch_type == "snap").
-        snap_clearance = max(0.05, prof.free.radial)
-        snap_spring_len = min(
-            _SNAP_MAX_SPRING_LENGTH,
-            max(_SNAP_MIN_SPRING_LENGTH, flat_x_span * 0.25),
-        )
-        snap_total_x = _SNAP_ANCHOR_WIDTH + snap_spring_len
-        snap_h_ins = _SNAP_HOOK_DEPTH / math.tan(math.radians(_SNAP_INSERTION_ANGLE))
-        snap_tongue_len = _SNAP_CATCH_LIP_HEIGHT + _SNAP_HOOK_DEPTH + 2.0 * snap_clearance
-        snap_strain = (
-            1.5
-            * _SNAP_SPRING_THICKNESS
-            * _SNAP_HOOK_DEPTH
-            / (snap_spring_len * snap_spring_len)
-        )
-        # Arc-tangent backside clearance prevents rigid tongue-to-wall binding
-        # when base_height > lid_height (z_pivot < lid_rim_z).
-        dz_rim_above_pivot = max(0.0, lid_rim_z - z_pivot)
-        snap_back_gap = max(
-            snap_clearance + 0.4,
-            dz_rim_above_pivot * math.sin(math.radians(_SNAP_ARC_CLEARANCE_DEG)) + 0.5,
-        )
+        # Snap-latch vs magnet-latch derived parameters (only read prof.slip when magnet).
+        snap_clearance = 0.0
+        snap_spring_len = 0.0
+        snap_effective_arm = 0.0
+        snap_strain = 0.0
+        snap_tongue_len = 0.0
+        snap_h_ins = 0.0
+        snap_back_gap = 0.0
+        mag_depth = 0.0
+        mag_pocket_r = 0.0
+        mag_boss_r = 0.0
+        mag_xs: tuple[float, ...] = ()
 
         if latch_type == "snap":
+            snap_clearance = max(0.05, prof.free.radial)
+            snap_spring_len = min(
+                _SNAP_MAX_SPRING_LENGTH,
+                max(_SNAP_MIN_SPRING_LENGTH, flat_x_span * 0.28),
+            )
+            snap_total_x = _SNAP_ANCHOR_WIDTH + snap_spring_len
             if snap_total_x + 2.0 > flat_x_span:
                 raise ValueError(
                     f"length={length_f:.2f} mm leaves flat front span {flat_x_span:.2f} mm "
                     f"(need >= {snap_total_x + 2.0:.2f} mm for low-strain XY snap clasp)"
                 )
+            snap_h_ins = _SNAP_HOOK_DEPTH / math.tan(math.radians(_SNAP_INSERTION_ANGLE))
+            snap_tongue_len = _SNAP_CATCH_LIP_HEIGHT + _SNAP_HOOK_DEPTH + 2.0 * snap_clearance
             min_snap_rim = snap_tongue_len + snap_h_ins + 1.2
             if base_rim_z < min_snap_rim:
                 raise ValueError(
@@ -314,11 +311,55 @@ class HingedStorageBox:
                     f"(need >= {min_snap_rim + gap_z:.2f} mm)"
                 )
 
-        # Magnet latch sizing (used when latch_type == "magnet").
-        mag_depth = _MAGNET_THICKNESS + prof.slip.axial
-        mag_pocket_r = _MAGNET_DIAMETER / 2.0 + prof.slip.radial
-        mag_boss_r = mag_pocket_r + _MAGNET_BOSS_WALL
-        if latch_type == "magnet":
+            # True cantilever load-application arm from anchor end to tongue center.
+            tip_offset = 0.5 * _SNAP_TONGUE_WIDTH + _SNAP_TIP_END_MARGIN
+            snap_effective_arm = snap_spring_len - tip_offset
+            snap_strain = (
+                1.5
+                * _SNAP_SPRING_THICKNESS
+                * _SNAP_HOOK_DEPTH
+                / (snap_effective_arm * snap_effective_arm)
+            )
+
+            # Validate opening-arc tangent tilt at the front clasp relative to
+            # the 45° snap barb (prevents retention loss when base >> lid and
+            # spring over-deflection when lid >> base).
+            r_front = y_front - y_pivot
+            arc_tilt_rad = abs(math.atan2(0.5 * (base_h_f - lid_h_f), r_front))
+            max_tilt_rad = math.radians(_SNAP_MAX_ARC_TILT_DEG)
+            if arc_tilt_rad > max_tilt_rad:
+                max_diff = 2.0 * r_front * math.tan(max_tilt_rad)
+                raise ValueError(
+                    f"latch_type='snap' requires |base_height - lid_height| <= "
+                    f"{max_diff:.1f} mm for width={width_f:.1f} mm so the hinge "
+                    f"opening arc stays within ±{_SNAP_MAX_ARC_TILT_DEG:.0f}° "
+                    f"(got {abs(base_h_f - lid_h_f):.1f} mm, tilt="
+                    f"{math.degrees(arc_tilt_rad):.1f}°); use latch_type='magnet' "
+                    "or increase width / balance heights"
+                )
+
+            # Exact circular-arc clearance angle for the tongue tip to clear base_rim_z,
+            # guaranteeing zero rigid front-wall binding across all valid geometries.
+            z_tip = base_rim_z - snap_tongue_len - snap_h_ins
+            dz_tip = z_tip - z_pivot
+            dz_rim = base_rim_z - z_pivot
+            r_tip = math.hypot(r_front, dz_tip)
+            ratio = max(-1.0, min(1.0, dz_rim / r_tip))
+            theta_clear = max(
+                0.0,
+                math.asin(ratio) - math.atan2(dz_tip, r_front),
+            ) + math.radians(1.5)
+            # Maximum inward (-Y) sweep of any point along the tongue inner face
+            # over theta in [0, theta_clear].
+            inward_sweep = (
+                r_front * (1.0 - math.cos(theta_clear))
+                + max(0.0, dz_rim) * math.sin(theta_clear)
+            )
+            snap_back_gap = max(snap_clearance + 0.4, inward_sweep + 0.45)
+        else:
+            mag_depth = _MAGNET_THICKNESS + prof.slip.axial
+            mag_pocket_r = _MAGNET_DIAMETER / 2.0 + prof.slip.radial
+            mag_boss_r = mag_pocket_r + _MAGNET_BOSS_WALL
             if base_rim_z < mag_depth + _MAGNET_BOSS_FLOOR:
                 raise ValueError(
                     f"base_height={base_h_f:.2f} mm is too short for a "
@@ -333,12 +374,11 @@ class HingedStorageBox:
                 raise ValueError(
                     f"length={length_f:.2f} mm is too narrow for front magnet bosses"
                 )
-
-        if length_f >= 60.0 and flat_x_span >= 4.0 * mag_boss_r + 12.0:
-            x_mag = min(length_f * 0.28, flat_x_span / 2.0 - mag_boss_r - 2.0)
-            mag_xs: tuple[float, ...] = (-x_mag, x_mag)
-        else:
-            mag_xs = (0.0,)
+            if length_f >= 60.0 and flat_x_span >= 4.0 * mag_boss_r + 12.0:
+                x_mag = min(length_f * 0.28, flat_x_span / 2.0 - mag_boss_r - 2.0)
+                mag_xs = (-x_mag, x_mag)
+            else:
+                mag_xs = (0.0,)
 
         self.length: float = length_f
         self.width: float = width_f
@@ -361,6 +401,8 @@ class HingedStorageBox:
         self.lid_rim_z: float = lid_rim_z
         self.total_closed_height: float = total_closed_h
         self.divider_top_z: float = divider_top_z
+        self.compartment_x: float = comp_x
+        self.compartment_y: float = comp_y
 
         self.hinge_width: float = hinge_width
         self.knuckle_diameter: float = knuckle_dia
@@ -375,6 +417,7 @@ class HingedStorageBox:
         self.z_pivot: float = z_pivot
 
         self.snap_spring_length: float = snap_spring_len
+        self.snap_effective_arm: float = snap_effective_arm
         self.snap_spring_strain: float = snap_strain
         self.snap_tongue_width: float = _SNAP_TONGUE_WIDTH
         self.snap_tongue_length: float = snap_tongue_len
@@ -425,8 +468,6 @@ class HingedStorageBox:
                     (y_ped_outer, self.z_pivot),
                 ]
             else:
-                # Base shorter than z_pivot: step inward above Base's rim to
-                # clear closed Lid's rear wall (steps inward going +Z -> zero overhang).
                 yz_pts = [
                     (y_ped_outer, 0.0),
                     (y_wall_embed, 0.0),
@@ -445,9 +486,6 @@ class HingedStorageBox:
                     (y_ped_outer, self.total_closed_height),
                 ]
             else:
-                # Lid shorter than z_pivot: stay clear of Base's rear wall below
-                # lid_rim_z + 0.4; at open_angle=180 this steps inward going +Z
-                # from the bed -> zero overhang.
                 yz_pts = [
                     (y_ped_outer, self.z_pivot),
                     (y_wall_clear, self.z_pivot),
@@ -476,13 +514,12 @@ class HingedStorageBox:
     def _build_snap_features(self) -> tuple[Solid, Solid]:
         """Return ``(base_clasp_add, lid_hook_add)`` in closed frame.
 
-        Base carries a bed-contacting XY-plane leaf spring (anchor pillar +
-        cantilever bar along ``+X`` with root fillet and 45°-beveled top catch
-        lip) so flexing fibers run continuously along XY print perimeters at
-        ``< 1.0%`` peak strain.  Lid carries a downward-pointing rigid latch
-        tongue composed from :class:`CantileverSnapFit` whose outward ``+Y``
-        barb clicks underneath Base's catch lip with ``0.000 mm^3`` seated
-        clearance and positive kinematic retention along the opening arc.
+        Base carries a bed-contacting anchor pillar and an XY-plane compliant
+        leaf spring (45°-beveled underside bounding tip beam height so actuation
+        force stays light and independent of tall ``base_height``, XY root
+        fillet, and 45°-beveled top catch lip).  Lid carries a downward-pointing
+        latch tongue composed from :class:`CantileverSnapFit` with root stress
+        relief and outward ``+Y`` barb engaging Base's catch lip cleanly.
         """
         bd = require_build123d("HingedStorageBox")
         from vibe_cading.geometry import Solid
@@ -504,7 +541,9 @@ class HingedStorageBox:
         y_bar_outer = y_bar_inner + _SNAP_SPRING_THICKNESS
         y_lip_in = y_tongue_out + c
 
-        # 1. Base XY-plane leaf spring (anchor pillar + flexing bar on Z ∈ [0, base_rim_z]).
+        # 1. Base XY-plane anchor + flexing beam (full Z), then trim the beam's
+        #    underside along an exact 45° line from the free tip to cap beam
+        #    height (keeping actuation force bounded and zero >45° overhang).
         slot_y = y_bar_inner - self.y_front
         r_root = min(1.4, 0.45 * slot_y)
         with bd.BuildSketch(bd.Plane.XY) as sk_spring:
@@ -528,8 +567,36 @@ class HingedStorageBox:
             bd.extrude(sk_spring.sketch, amount=self.base_rim_z)
         base_spring = Solid.from_native(bp_spring)
 
+        z_tip_bot = self.base_rim_z - _SNAP_SPRING_TIP_HEIGHT
+        if z_tip_bot > 0.4:
+            # Plane.XZ has local X = +X, local Y = +Z, normal = -Y.
+            # Cut below the 45° slope rising from anchor/bed up to (x_right, z_tip_bot).
+            z_at_anchor = z_tip_bot - spring_len
+            if z_at_anchor >= 0.0:
+                trim_pts = [
+                    (x_anchor_end, -1.0),
+                    (x_right + 1.0, -1.0),
+                    (x_right + 1.0, z_tip_bot),
+                    (x_right, z_tip_bot),
+                    (x_anchor_end, z_at_anchor),
+                ]
+            else:
+                x_bed_start = x_right - z_tip_bot
+                trim_pts = [
+                    (x_bed_start, -1.0),
+                    (x_right + 1.0, -1.0),
+                    (x_right + 1.0, z_tip_bot),
+                    (x_right, z_tip_bot),
+                    (x_bed_start, 0.0),
+                ]
+            with bd.BuildPart() as bp_trim:
+                with bd.BuildSketch(bd.Plane.XZ.offset(-(y_bar_inner - 1.0))):
+                    bd.Polygon(*trim_pts, align=None)
+                bd.extrude(amount=-(_SNAP_SPRING_THICKNESS + 2.0))
+            base_spring = base_spring.cut(Solid.from_native(bp_trim))
+
         # 2. Base 45°-beveled top catch lip at the free tip of the leaf spring.
-        x_catch_center = x_right - 0.5 * self.snap_tongue_width - 1.5
+        x_catch_center = x_right - 0.5 * self.snap_tongue_width - _SNAP_TIP_END_MARGIN
         x_lip_lo = x_catch_center - 0.5 * self.snap_tongue_width - 0.5
         x_lip_hi = x_right
         z_lip_shelf = self.base_rim_z - _SNAP_CATCH_LIP_HEIGHT
@@ -569,20 +636,20 @@ class HingedStorageBox:
             .translate((x_catch_center, y_tongue_in, self.base_rim_z))
         )
 
-        # Bed-contacting Lid front mounting rib (Z ∈ [lid_root_lo, total_closed_height],
-        # resting flat on Z = 0 at open_angle = 180 -> zero overhang at any lid_height).
+        # Bed-contacting Lid front mounting rib with a 45° root transition flare
+        # into the tongue above lid_rim_z (self-supporting at open_angle=180°).
+        chamf = min(1.0, 0.5 * self.snap_back_gap)
+        rib_yz = [
+            (y_wall_embed, lid_root_lo + chamf),
+            (self.y_front, lid_root_lo + chamf),
+            (y_tongue_in, lid_root_lo),
+            (y_tongue_out, lid_root_lo),
+            (y_tongue_out, self.total_closed_height),
+            (y_wall_embed, self.total_closed_height),
+        ]
         with bd.BuildPart() as bp_lid_rib:
             with bd.BuildSketch(bd.Plane.YZ.offset(x_catch_center - 0.5 * self.snap_tongue_width)):
-                with bd.Locations(
-                    (
-                        0.5 * (y_wall_embed + y_tongue_out),
-                        0.5 * (lid_root_lo + self.total_closed_height),
-                    )
-                ):
-                    bd.Rectangle(
-                        y_tongue_out - y_wall_embed,
-                        self.total_closed_height - lid_root_lo,
-                    )
+                bd.Polygon(*rib_yz, align=None)
             bd.extrude(amount=self.snap_tongue_width)
         lid_hook_add = Solid.from_native(bp_lid_rib).union(male_barb)
 
@@ -599,8 +666,6 @@ class HingedStorageBox:
         mag_cutter = mag.to_cutter(profile=prof)
         mag_depth = self.magnet_pocket_depth
         boss_r = self.magnet_boss_radius
-        # Magnet center sits one pocket radius past y_front so the pocket never
-        # encroaches on the interior wall thickness.
         y_mag = self.y_front + self.magnet_pocket_radius
         y_boss_outer = y_mag + boss_r
         y_wall_embed = self.y_front - self.wall_thickness * 0.55
@@ -617,11 +682,7 @@ class HingedStorageBox:
             *,
             below: bool,
         ) -> Solid:
-            """Full-width exact-45° beveled front rim magnet boss.
-
-            Preserves an exact 45° ramp angle even on shallow boxes by shifting
-            the bed-contact vertex outward when vertical headroom < protrusion.
-            """
+            """Full-width exact-45° beveled front rim magnet boss."""
             headroom = (z_flat - z_bed_limit) if below else (z_bed_limit - z_flat)
             if headroom <= 1e-6:
                 pts = [
@@ -716,12 +777,15 @@ class HingedStorageBox:
         )
         base = base_outer.cut(base_cavity)
 
-        # 2. Internal Base dividers (terminating cleanly below mating rim).
+        # 2. Equal-compartment internal Base dividers terminating below rim.
         div_h = self.divider_top_z - (floor_t - 0.5)
         if self.dividers_x > 0:
-            step_x = inner_l / (self.dividers_x + 1)
             for idx in range(1, self.dividers_x + 1):
-                dx = -inner_l / 2.0 + idx * step_x
+                dx = (
+                    -inner_l / 2.0
+                    + idx * self.compartment_x
+                    + (idx - 0.5) * self.divider_thickness
+                )
                 div = Solid.from_native(
                     bd.Pos(dx, 0.0, floor_t - 0.5)
                     * bd.Box(
@@ -734,9 +798,12 @@ class HingedStorageBox:
                 base = base.union(div)
 
         if self.dividers_y > 0:
-            step_y = inner_w / (self.dividers_y + 1)
             for idx in range(1, self.dividers_y + 1):
-                dy = -inner_w / 2.0 + idx * step_y
+                dy = (
+                    -inner_w / 2.0
+                    + idx * self.compartment_y
+                    + (idx - 0.5) * self.divider_thickness
+                )
                 div = Solid.from_native(
                     bd.Pos(0.0, dy, floor_t - 0.5)
                     * bd.Box(

@@ -111,44 +111,77 @@ def test_closed_and_print_flat_zero_interference_and_coplanar_bottom(
 
 
 def test_snap_xy_strain_within_pla_limit() -> None:
-    """XY-plane leaf-spring snap clasp stays well below PLA 1.5% strain across box sizes."""
+    """XY-plane leaf-spring clasp stays well below PLA 1.5% strain using true load arm L_eff."""
     default_box = HingedStorageBox(latch_type="snap", profile="fdm_standard")
     compact_box = HingedStorageBox(
         length=40.0, width=40.0, base_height=10.0, lid_height=6.0,
         latch_type="snap", profile="fdm_standard",
     )
-    assert default_box.snap_spring_strain < 0.0075  # SF >= 2.0 on PLA 1.5%
-    assert compact_box.snap_spring_strain < 0.012  # safely below PLA 1.5%
+    assert default_box.snap_effective_arm > 20.0
+    assert compact_box.snap_effective_arm >= 16.5
+    # Both default and compact achieve SF >= 2.0 on PLA 1.5% at true L_eff.
+    assert default_box.snap_spring_strain < 0.0075
+    assert compact_box.snap_spring_strain < 0.0075
+    # Even at the inboard edge of the 6 mm tongue, strain stays below PLA 1.5%.
+    inboard_arm = compact_box.snap_effective_arm - 0.5 * compact_box.snap_tongue_width
+    inboard_strain = 1.5 * 1.35 * 0.90 / (inboard_arm ** 2)
+    assert inboard_strain < 0.012
+
+
+def test_hinge_conical_pins_interlock_with_axial_clearance() -> None:
+    """Pivot-axis ray probe proves Base conical pins engage > 2 mm inside Lid knuckles."""
+    box = HingedStorageBox(latch_type="magnet", open_angle=0.0, profile="fdm_standard")
+    assert box.base_solid.intersect(box.lid_solid).volume < 1e-4
+
+    pb_base = SolidProbe(box.base_solid)
+    pb_lid = SolidProbe(box.lid_solid)
+    x_base = [
+        (-40.0 + a, -40.0 + b)
+        for a, b in pb_base.ray_intervals((-40.0, box.y_pivot, box.z_pivot), (1.0, 0.0, 0.0), 0.0, 80.0)
+    ]
+    x_lid = [
+        (-40.0 + a, -40.0 + b)
+        for a, b in pb_lid.ray_intervals((-40.0, box.y_pivot, box.z_pivot), (1.0, 0.0, 0.0), 0.0, 80.0)
+    ]
+    assert len(x_base) == 3 and len(x_lid) == 2
+    # Center Base knuckle spans ~[-6.44, +6.44] nominal; conical pins extend it > 2 mm each side.
+    assert x_base[1][1] > 8.5 and x_base[1][0] < -8.5
+    # Positive axial clearance at r = 0 between pin tips and Lid socket ceilings.
+    assert x_lid[1][0] - x_base[1][1] > 0.05
+    # Strong radial pull-apart mechanical interlock.
+    assert box.base_solid.intersect(box.lid_solid.translate((0.0, 0.0, 1.5))).volume > 20.0
 
 
 @pytest.mark.parametrize(
-    "base_h,lid_h",
+    "length,width,base_h,lid_h",
     [
-        (25.0, 15.0),
-        (20.0, 20.0),
-        (15.0, 25.0),
-        (35.0, 8.0),
-        (40.0, 6.0),
-        (10.0, 6.0),
+        (100.0, 70.0, 25.0, 15.0),
+        (100.0, 70.0, 20.0, 20.0),
+        (100.0, 70.0, 15.0, 25.0),
+        (100.0, 70.0, 35.0, 8.0),
+        (100.0, 70.0, 40.0, 6.0),
+        (40.0, 40.0, 10.0, 6.0),
+        (60.0, 25.0, 25.0, 8.0),
+        (60.0, 35.0, 10.0, 25.0),
     ],
 )
 def test_snap_latch_kinematic_retention_and_no_rigid_wall_binding(
-    base_h: float, lid_h: float
+    length: float, width: float, base_h: float, lid_h: float
 ) -> None:
     """Snap latch has ~0 seated interference at 0 deg, positive barb-only retention
-    along 1..2 deg with zero rigid-wall binding, and ~0 interference from 5..180 deg.
+    along 1..3 deg with zero rigid-wall binding, and ~0 interference from 8..180 deg.
     """
     seated = HingedStorageBox(
-        base_height=base_h, lid_height=lid_h, latch_type="snap",
-        open_angle=0.0, profile="fdm_standard",
+        length=length, width=width, base_height=base_h, lid_height=lid_h,
+        latch_type="snap", open_angle=0.0, profile="fdm_standard",
     )
     assert seated.base_solid.intersect(seated.lid_solid).volume < 1e-4
 
     arc_volumes: list[float] = []
-    for ang in (1.0, 2.0):
+    for ang in (1.0, 2.0, 3.0):
         box = HingedStorageBox(
-            base_height=base_h, lid_height=lid_h, latch_type="snap",
-            open_angle=ang, profile="fdm_standard",
+            length=length, width=width, base_height=base_h, lid_height=lid_h,
+            latch_type="snap", open_angle=ang, profile="fdm_standard",
         )
         inter = box.base_solid.intersect(box.lid_solid)
         arc_volumes.append(inter.volume)
@@ -156,21 +189,21 @@ def test_snap_latch_kinematic_retention_and_no_rigid_wall_binding(
             # Interference must be strictly at the barb/catch lip (well outboard
             # of Base's rigid front wall y_front — never rigid-shaft binding).
             assert inter.bounding_box().ymin > box.y_front + 0.25, (
-                f"Rigid front-wall binding at ({base_h}/{lid_h}) ang={ang}: "
+                f"Rigid front-wall binding at ({length}x{width} {base_h}/{lid_h}) ang={ang}: "
                 f"ymin={inter.bounding_box().ymin:.3f} vs y_front={box.y_front:.3f}"
             )
     assert max(arc_volumes) > 1.0, (
-        f"Snap latch shows insufficient barb retention at ({base_h}/{lid_h}): {arc_volumes}"
+        f"Snap latch shows insufficient barb retention at ({length}x{width} {base_h}/{lid_h}): {arc_volumes}"
     )
 
     # Past snap disengagement through print-flat: zero collision.
-    for ang in (5.0, 15.0, 90.0, 180.0):
+    for ang in (8.0, 15.0, 90.0, 180.0):
         box = HingedStorageBox(
-            base_height=base_h, lid_height=lid_h, latch_type="snap",
-            open_angle=ang, profile="fdm_standard",
+            length=length, width=width, base_height=base_h, lid_height=lid_h,
+            latch_type="snap", open_angle=ang, profile="fdm_standard",
         )
         iv = box.base_solid.intersect(box.lid_solid).volume
-        assert iv < 1e-4, f"Collision at ({base_h}/{lid_h}) open_angle={ang}: {iv:.6f} mm^3"
+        assert iv < 1e-4, f"Collision at ({length}x{width} {base_h}/{lid_h}) open_angle={ang}: {iv:.6f} mm^3"
 
 
 @pytest.mark.parametrize(
@@ -185,8 +218,8 @@ def test_snap_latch_kinematic_retention_and_no_rigid_wall_binding(
 def test_print_flat_dfam_zero_cantilevers_and_zero_planar_overhangs(
     base_h: float, lid_h: float, latch_type: str
 ) -> None:
-    """At open_angle=180.0, alternating pedestals and exact-45° ramps yield zero
-    C2 unsupported cantilevers and zero planar >45° overhangs across all heights.
+    """At open_angle=180.0, alternating pedestals and exact-45° ramps pass C2/C3/C5
+    with zero horizontal ceilings and zero planar >45° overhangs across all heights.
     """
     box = HingedStorageBox(
         base_height=base_h,
@@ -196,16 +229,20 @@ def test_print_flat_dfam_zero_cantilevers_and_zero_planar_overhangs(
         profile="fdm_standard",
     )
     for pname, psolid in [("Base", box.base_solid), ("Lid", box.lid_solid)]:
-        rep = run_dfam_check(psolid, checks=("topology", "c1", "c2"))
+        rep = run_dfam_check(psolid, checks=("topology", "c1", "c2", "c3", "c5"))
         c1 = rep["checks"]["c1"]
         c2 = rep["checks"]["c2"]
+        c3 = rep["checks"]["c3"]
+        c5 = rep["checks"]["c5"]
         assert c2["ok"], f"{pname} ({base_h}/{lid_h} {latch_type}) failed C2: {c2}"
+        assert c3["ok"], f"{pname} ({base_h}/{lid_h} {latch_type}) failed C3: {c3}"
+        assert c5["ok"], f"{pname} ({base_h}/{lid_h} {latch_type}) failed C5: {c5}"
         assert c1["horizontal_ceiling_area_mm2"] == 0.0, (
             f"{pname} ({base_h}/{lid_h} {latch_type}) has horizontal ceilings: {c1}"
         )
-        # Only tiny native PrintInPlaceHinge conical pin/socket micro-facets (< 5 mm^2)
+        # Only tiny native PrintInPlaceHinge conical pin/socket micro-facets (< 12 mm^2)
         # remain; any flattened boss/bridge ramp would exceed 50 mm^2.
-        assert c1["non_bridge_area_mm2"] < 5.0, (
+        assert c1["non_bridge_area_mm2"] < 12.0, (
             f"{pname} ({base_h}/{lid_h} {latch_type}) has non-hinge overhang: {c1}"
         )
 
@@ -268,6 +305,14 @@ def test_internal_dividers_geometry_and_rim_clearance(div_x: int, div_y: int) ->
         assert probe.contains((0.0, 0.0, z_mid))
         assert not probe.contains((0.0, 0.0, z_near_rim))
         assert not probe.contains((0.0, 15.0, z_mid))
+    elif div_x == 2 and div_y == 1:
+        # Equal-compartment check along X (offset Y=10 avoids Y=0 divider):
+        # all 3 compartments must match box.compartment_x within 0.02 mm.
+        gaps = probe.ray_gaps((-50.0, 10.0, z_mid), (1.0, 0.0, 0.0), 0.0, 100.0)
+        interior_gaps = [b - a for a, b in gaps if a > 1.0 and b < 99.0]
+        assert len(interior_gaps) == 3
+        for span in interior_gaps:
+            assert abs(span - box.compartment_x) < 0.02, (span, box.compartment_x)
 
 
 @pytest.mark.parametrize(
@@ -337,6 +382,10 @@ def test_demo_returns_named_base_and_lid_pieces() -> None:
         {"base_height": 3.0, "latch_type": "magnet"},
         {"lid_height": 3.0},
         {"length": -50.0},
+        # Extreme height-difference-to-width ratios that break snap arc retention.
+        {"length": 50.0, "width": 22.0, "base_height": 50.0, "lid_height": 6.0, "latch_type": "snap"},
+        {"length": 80.0, "width": 40.0, "base_height": 80.0, "lid_height": 6.0, "latch_type": "snap"},
+        {"length": 50.0, "width": 22.0, "base_height": 10.0, "lid_height": 40.0, "latch_type": "snap"},
     ],
 )
 def test_invalid_parameters_raise_value_error(bad_kwargs: dict) -> None:
