@@ -212,11 +212,19 @@ def test_parametric_scale_large_leaf() -> None:
 @pytest.mark.parametrize("angle", [0.0, 90.0, 180.0])
 def test_leaves_zero_interference_across_angles(angle: float) -> None:
     """Female conical sockets are cut after plate-knuckle union so Leaf A and
-    Leaf B maintain strictly zero intersection (< 1e-4 mm³) across pivot angles.
+    Leaf B maintain strictly zero seated intersection (< 1e-4 mm³) across pivot
+    angles while still showing positive pull-apart retention interference.
     """
     h = PrintInPlaceHinge(screw_holes=False, angle=angle, profile="fdm_standard")
     assert h.leaf_a.solid_count == 1
     assert h.leaf_b.solid_count == 1
     iv = h.leaf_a.intersect(h.leaf_b).volume
     assert iv < 1e-4, f"Leaf A and Leaf B intersect at angle={angle}: vol={iv:.6f} mm³"
+    # Positive control: displacing Leaf B radially off the pivot axis engages the conical pins.
+    pull_x = h.leaf_a.intersect(h.leaf_b.translate((1.5, 0.0, 0.0))).volume
+    pull_z = h.leaf_a.intersect(h.leaf_b.translate((0.0, 0.0, 1.5))).volume
+    assert max(pull_x, pull_z) > 0.1, (
+        f"Expected positive pull-apart interlock at angle={angle} "
+        f"(pull_x={pull_x:.4f}, pull_z={pull_z:.4f})"
+    )
 

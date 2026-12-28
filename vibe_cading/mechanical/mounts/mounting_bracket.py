@@ -17,7 +17,10 @@ Coordinate system
   ``X = 0``; fasteners enter from the inner face ``X = thickness`` toward ``-X``.
 * **Gussets**: triangular stiffening ribs spanning the inner bend between Leg A
   and Leg B with truncated tips (no razor feather edges) and upward-facing
-  hypotenuses (support-free when printed upright on ``Z = 0``).
+  hypotenuses (zero planar overhangs when printed upright on ``Z = 0``;
+  horizontal Leg B bores follow the standard circular-hole ``OH3`` geometry, or
+  print ``side_ribs``/``none`` flat on ``Y = ±width / 2`` for zero-overhang
+  continuous-perimeter bending strength).
 """
 
 from __future__ import annotations
@@ -263,8 +266,9 @@ class MountingBracket:
                 f"thickness ({thickness_f})"
             )
 
-        # Inner corner bend fillet — generous on un-gusseted brackets, moderate
-        # (r/t = 0.5) on gusseted brackets so SC2 concave-edge audits pass.
+        # Inner corner bend fillet — generous (r/t = 0.8) on un-gusseted
+        # brackets and r/t = 0.5 on gusseted brackets to relieve the primary
+        # L-bend stress concentration.
         if gusset_style == "none":
             r_inner = min(0.8 * thickness_f, 0.25 * min(avail_a, avail_b))
             rib_thickness = 0.0
@@ -404,7 +408,8 @@ class MountingBracket:
         self.holes_per_leg: int = holes_per_leg
         self.slotted: bool = slotted
         self.counterbore: bool = counterbore
-        self._profile: ProfileSpec = profile
+        # Snapshot resolved profile so precomputed hole layout and lazy cutters stay locked.
+        self._profile: ToleranceProfile = prof
 
         # Derived kernel-free geometry attributes.
         self.clearance_diameter: float = clearance_dia
@@ -424,8 +429,8 @@ class MountingBracket:
 
     @property
     def tolerance(self) -> ToleranceProfile:
-        """Resolved :class:`ToleranceProfile` for this bracket instance."""
-        return resolve_profile(self._profile)
+        """Resolved :class:`ToleranceProfile` snapshot for this bracket instance."""
+        return self._profile
 
     @property
     def solid(self) -> Solid:

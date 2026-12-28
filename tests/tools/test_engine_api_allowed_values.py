@@ -203,9 +203,16 @@ _GROUP_I: dict[tuple[str, str, str], list[str]] = {
     ("TechnicBeltDrive", "create", "bore_b"): _TECHNIC_BELT_BORES,
 }
 
+# Group J — HingedStorageBox & MountingBracket enum options (closed Literal sets)
+_GROUP_J: dict[tuple[str, str, str], list[str]] = {
+    ("HingedStorageBox", "__init__", "latch_type"): ["snap", "magnet"],
+    ("MountingBracket", "__init__", "gusset_style"): ["side_ribs", "center_rib", "none"],
+    ("MountingBracket", "__init__", "bolt_size"): ["M3", "M4", "M5"],
+}
+
 _ALL_EMITTED = {
     **_GROUP_A, **_GROUP_B, **_GROUP_C, **_GROUP_D, **_GROUP_E,
-    **_GROUP_F, **_GROUP_G, **_GROUP_H, **_GROUP_I,
+    **_GROUP_F, **_GROUP_G, **_GROUP_H, **_GROUP_I, **_GROUP_J,
 }
 
 
@@ -561,6 +568,29 @@ def test_drift_group_i_technic_belt_bore_equality(site, artifact):
     )
 
 
+# --- Group J: HingedStorageBox & MountingBracket runtime authority → EQUALITY ---
+
+
+def test_drift_group_j_hinged_box_and_bracket_equality(artifact):
+    """Group J: declared HingedStorageBox / MountingBracket Literals match runtime sets."""
+    from vibe_cading.mechanical.enclosures.hinged_storage_box import _VALID_LATCH_TYPES
+    from vibe_cading.mechanical.mounts.mounting_bracket import (
+        _VALID_BOLT_SIZES,
+        _VALID_GUSSET_STYLES,
+    )
+
+    params = _emitted_params(artifact)
+    assert set(params[("HingedStorageBox", "__init__", "latch_type")]["allowed_values"]) == set(
+        _VALID_LATCH_TYPES
+    )
+    assert set(params[("MountingBracket", "__init__", "gusset_style")]["allowed_values"]) == set(
+        _VALID_GUSSET_STYLES
+    )
+    assert set(params[("MountingBracket", "__init__", "bolt_size")]["allowed_values"]) == set(
+        _VALID_BOLT_SIZES
+    )
+
+
 # --- Cross-check: the declared Literal AST matches the emitted artifact ---
 
 
@@ -580,7 +610,7 @@ def test_artifact_matches_source_literal(site, artifact):
 def test_emitted_site_count(artifact):
     """The artifact emits exactly the Coverage-list emitted-site set.
 
-    56 emitted sites = Coverage Groups A(15)+B(7)+C(9)+D(2)+E(9)+F(8)+G(1)+H(2)+I(3);
+    59 emitted sites = Coverage Groups A(15)+B(7)+C(9)+D(2)+E(9)+F(8)+G(1)+H(2)+I(3)+J(3);
     the keyword-only TechnicPinHole.standard.fit is NOT emitted.
     """
     emitted = {
@@ -592,7 +622,7 @@ def test_emitted_site_count(artifact):
         f"missing: {set(_ALL_EMITTED) - emitted}; "
         f"extra: {emitted - set(_ALL_EMITTED)}"
     )
-    assert len(emitted) == 56
+    assert len(emitted) == 59
 
 
 def test_standard_fit_kwonly_not_emitted(artifact):

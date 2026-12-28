@@ -15,6 +15,7 @@ from tests._geom_probe import SolidProbe, is_valid_solid
 from vibe_cading.geometry import Assembly, Solid
 from vibe_cading.mechanical.enclosures import HingedStorageBox
 from vibe_cading.protocols import AssemblyProtocol, PartProtocol
+from vibe_cading.tools.dfam_check import run_dfam_check
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -109,30 +110,104 @@ def test_closed_and_print_flat_zero_interference_and_coplanar_bottom(
     assert p_lid.contains((0.0, lid_center_y, 0.5))
 
 
-def test_snap_latch_kinematic_retention_along_opening_arc() -> None:
-    """Snap latch has ~0 seated interference at 0 deg, >0 retention along opening arc, and 0 once open."""
-    seated = HingedStorageBox(latch_type="snap", open_angle=0.0, profile="fdm_standard")
-    seated_inter = seated.base_solid.intersect(seated.lid_solid).volume
-    assert seated_inter < 1e-4, f"Unexpected seated interference: {seated_inter}"
+def test_snap_xy_strain_within_pla_limit() -> None:
+    """XY-plane leaf-spring snap clasp stays well below PLA 1.5% strain across box sizes."""
+    default_box = HingedStorageBox(latch_type="snap", profile="fdm_standard")
+    compact_box = HingedStorageBox(
+        length=40.0, width=40.0, base_height=10.0, lid_height=6.0,
+        latch_type="snap", profile="fdm_standard",
+    )
+    assert default_box.snap_spring_strain < 0.0075  # SF >= 2.0 on PLA 1.5%
+    assert compact_box.snap_spring_strain < 0.012  # safely below PLA 1.5%
 
-    # Sweep small opening angles where the hook barb must deflect past Base's catch lip.
-    arc_volumes = [
-        HingedStorageBox(latch_type="snap", open_angle=ang, profile="fdm_standard")
-        .base_solid.intersect(
-            HingedStorageBox(latch_type="snap", open_angle=ang, profile="fdm_standard").lid_solid
+
+@pytest.mark.parametrize(
+    "base_h,lid_h",
+    [
+        (25.0, 15.0),
+        (20.0, 20.0),
+        (15.0, 25.0),
+        (35.0, 8.0),
+        (40.0, 6.0),
+        (10.0, 6.0),
+    ],
+)
+def test_snap_latch_kinematic_retention_and_no_rigid_wall_binding(
+    base_h: float, lid_h: float
+) -> None:
+    """Snap latch has ~0 seated interference at 0 deg, positive barb-only retention
+    along 1..2 deg with zero rigid-wall binding, and ~0 interference from 5..180 deg.
+    """
+    seated = HingedStorageBox(
+        base_height=base_h, lid_height=lid_h, latch_type="snap",
+        open_angle=0.0, profile="fdm_standard",
+    )
+    assert seated.base_solid.intersect(seated.lid_solid).volume < 1e-4
+
+    arc_volumes: list[float] = []
+    for ang in (1.0, 2.0):
+        box = HingedStorageBox(
+            base_height=base_h, lid_height=lid_h, latch_type="snap",
+            open_angle=ang, profile="fdm_standard",
         )
-        .volume
-        for ang in (1.0, 2.0, 3.0, 5.0)
-    ]
-    assert max(arc_volumes) > 5.0, (
-        f"Snap latch shows insufficient retention interference along opening arc: {arc_volumes}"
+        inter = box.base_solid.intersect(box.lid_solid)
+        arc_volumes.append(inter.volume)
+        if inter.volume > 1e-4:
+            # Interference must be strictly at the barb/catch lip (well outboard
+            # of Base's rigid front wall y_front — never rigid-shaft binding).
+            assert inter.bounding_box().ymin > box.y_front + 0.25, (
+                f"Rigid front-wall binding at ({base_h}/{lid_h}) ang={ang}: "
+                f"ymin={inter.bounding_box().ymin:.3f} vs y_front={box.y_front:.3f}"
+            )
+    assert max(arc_volumes) > 1.0, (
+        f"Snap latch shows insufficient barb retention at ({base_h}/{lid_h}): {arc_volumes}"
     )
 
     # Past snap disengagement through print-flat: zero collision.
-    for ang in (15.0, 45.0, 90.0, 135.0, 180.0):
-        box = HingedStorageBox(latch_type="snap", open_angle=ang, profile="fdm_standard")
+    for ang in (5.0, 15.0, 90.0, 180.0):
+        box = HingedStorageBox(
+            base_height=base_h, lid_height=lid_h, latch_type="snap",
+            open_angle=ang, profile="fdm_standard",
+        )
         iv = box.base_solid.intersect(box.lid_solid).volume
-        assert iv < 1e-4, f"Collision at open_angle={ang}: {iv:.6f} mm^3"
+        assert iv < 1e-4, f"Collision at ({base_h}/{lid_h}) open_angle={ang}: {iv:.6f} mm^3"
+
+
+@pytest.mark.parametrize(
+    "base_h,lid_h,latch_type",
+    [
+        (25.0, 15.0, "snap"),
+        (10.0, 6.0, "snap"),
+        (25.0, 15.0, "magnet"),
+        (8.0, 6.0, "magnet"),
+    ],
+)
+def test_print_flat_dfam_zero_cantilevers_and_zero_planar_overhangs(
+    base_h: float, lid_h: float, latch_type: str
+) -> None:
+    """At open_angle=180.0, alternating pedestals and exact-45° ramps yield zero
+    C2 unsupported cantilevers and zero planar >45° overhangs across all heights.
+    """
+    box = HingedStorageBox(
+        base_height=base_h,
+        lid_height=lid_h,
+        latch_type=latch_type,  # type: ignore[arg-type]
+        open_angle=180.0,
+        profile="fdm_standard",
+    )
+    for pname, psolid in [("Base", box.base_solid), ("Lid", box.lid_solid)]:
+        rep = run_dfam_check(psolid, checks=("topology", "c1", "c2"))
+        c1 = rep["checks"]["c1"]
+        c2 = rep["checks"]["c2"]
+        assert c2["ok"], f"{pname} ({base_h}/{lid_h} {latch_type}) failed C2: {c2}"
+        assert c1["horizontal_ceiling_area_mm2"] == 0.0, (
+            f"{pname} ({base_h}/{lid_h} {latch_type}) has horizontal ceilings: {c1}"
+        )
+        # Only tiny native PrintInPlaceHinge conical pin/socket micro-facets (< 5 mm^2)
+        # remain; any flattened boss/bridge ramp would exceed 50 mm^2.
+        assert c1["non_bridge_area_mm2"] < 5.0, (
+            f"{pname} ({base_h}/{lid_h} {latch_type}) has non-hinge overhang: {c1}"
+        )
 
 
 def test_magnet_latch_full_arc_clearance_and_coaxial_pockets() -> None:
@@ -256,6 +331,7 @@ def test_demo_returns_named_base_and_lid_pieces() -> None:
         {"dividers_x": 30},  # compartments < 4 mm
         {"dividers_y": 20},  # compartments < 4 mm
         {"length": 20.0},
+        {"length": 28.0, "latch_type": "snap"},
         {"width": 15.0},
         {"base_height": 5.0, "latch_type": "snap"},
         {"base_height": 3.0, "latch_type": "magnet"},
