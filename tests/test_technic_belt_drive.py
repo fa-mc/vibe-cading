@@ -47,25 +47,25 @@ def test_pulleys_and_belt_topology_and_envelope() -> None:
     idler = TechnicTimingPulley(teeth=14, bore="pin_free", profile="petg")
     belt = technic_belt_for_pulleys(p16, p24, stud_distance=6.0)
 
-    # Compact 12T hubs under wider petg tolerances reject mating_pins (< 0.90 mm wall) in
-    # two-piece mode and succeed cleanly with mating_pins=False; non-4 mm pitches balance pins.
+    # Compact 12T hubs under wider petg tolerances reject two-piece mating_pins (< 0.90 mm wall)
+    # and succeed cleanly with one_piece=True; non-4 mm pitches balance pins.
     with pytest.raises(ValueError, match="hub wall for mating_pins"):
-        TechnicTimingPulley(teeth=12, bore="axle", mating_pins=True, profile="petg")
+        TechnicTimingPulley(teeth=12, bore="axle", profile="petg")
     assert (
-        TechnicTimingPulley(teeth=12, bore="axle", mating_pins=False, profile="petg")
+        TechnicTimingPulley(teeth=12, bore="axle", one_piece=True, profile="petg")
         .solid.solid_count
         == 1
     )
     assert (
-        TechnicTimingPulley(teeth=16, bore="axle", pitch=3.0, mating_pins=True, profile="petg")
+        TechnicTimingPulley(teeth=16, bore="axle", pitch=3.0, profile="petg")
         .solid.solid_count
         == 1
     )
     with pytest.raises(ValueError, match="hub wall for mating_pins"):
-        TechnicTimingPulley(teeth=12, bore="pin_free", mating_pins=True, profile="petg")
-    idler_12 = TechnicTimingPulley(teeth=12, bore="pin_free", mating_pins=False, profile="petg")
+        TechnicTimingPulley(teeth=12, bore="pin_free", profile="petg")
+    idler_12 = TechnicTimingPulley(teeth=12, bore="pin_free", one_piece=True, profile="petg")
     assert idler_12.solid.solid_count == 1
-    assert idler_12.solid.bounding_box().zmax == pytest.approx(3.80, abs=1e-4)
+    assert idler_12.solid.bounding_box().zmax == pytest.approx(7.60, abs=1e-4)
 
     assert belt.layout is not None
     assert isinstance(belt, TechnicTimingBelt)
@@ -162,6 +162,10 @@ def test_technic_one_piece_pulley_and_drive() -> None:
     # All-one-piece TechnicBeltDrive.create(..., one_piece=True) emits 3 pieces, zero interference
     drive = TechnicBeltDrive.create(16, 24, stud_distance=6.0, one_piece=True, profile="petg")
     assert len(drive.assembly_pieces()) == 3
+    with pytest.raises(TypeError, match="mating_pins"):
+        TechnicTimingPulley(teeth=16, bore="axle", mating_pins=False)  # type: ignore[call-arg]
+    with pytest.raises(TypeError, match="mating_pins"):
+        TechnicBeltDrive.create(16, 24, mating_pins=False)  # type: ignore[call-arg]
     pa = drive.positioned_pulley_a()
     pb = drive.positioned_pulley_b()
     belt = drive.installed_belt_solid

@@ -5,7 +5,7 @@
 Defaults to a symmetric 2-half design (``one_piece=False``) where each pulley
 prints as TWO identical halves laid flange-down on ``Z = 0`` with zero
 overhangs, zero bridges, full-thickness (0.80 mm) crisp 90 deg square flange
-rims, and optional opposite-diagonal press-fit alignment pins with recessed
+rims, and opposite-diagonal press-fit alignment pins with recessed
 anti-squeeze-out glue pockets — the more robust choice for belt side-loads and
 high-torque/RC drives.
 
@@ -44,7 +44,7 @@ class TimingPulley:
     """FDM-printable double-flanged timing pulley (2-half robust default, optional 1-piece).
 
     By default (``one_piece=False``), ``.solid`` is ONE printable symmetric half
-    (``Z in [0, half_width]``, flange flat on ``Z = 0``, plus optional 1.20 mm
+    (``Z in [0, half_width]``, flange flat on ``Z = 0``, plus 1.20 mm
     tapered alignment pins and recessed glue-reservoir pockets on the mid-plane
     seam face) — print 2x and flip one half 180 deg for full-thickness 0.80 mm
     crisp 90 deg square flange rims (noticeably tougher against belt side-loads
@@ -80,11 +80,6 @@ class TimingPulley:
     belt_backing_thickness:
         Matching belt backing thickness in mm (sets pitch-line offset).
         Default 1.35 mm for TPU 95A.
-    mating_pins:
-        Whether to add two opposite-diagonal tapered alignment pins and two
-        deeper glue-reservoir pockets on the mid-plane seam face when
-        ``one_piece=False`` (automatically disabled when ``one_piece=True``).
-        Default ``True``.
     profile:
         Manufacturing tolerance profile (used for press-fit mating pin
         pocket clearance and subclass bore clearances). Defaults to the
@@ -96,12 +91,13 @@ class TimingPulley:
         Choose between the robust two-piece split design and single-piece print
         convenience. When ``False`` (default), builds one printable symmetric
         half (``Z in [0, half_width]``) with crisp full-thickness 90 deg square
-        flanges (print 2x — stronger flange rims for high-torque/RC drives).
+        flanges and opposite-diagonal mating pins / glue-reservoir pockets
+        (print 2x — stronger flange rims for high-torque/RC drives).
         When ``True``, builds a single monolithic support-free pulley
-        (``Z in [0, total_width]``) with zero glue and mirror-symmetric
-        ``<= 45 deg`` beveled flanges (``flange_radius`` capped to
-        ``tip_radius + min(flange_radial_overhang, flange_height)``, 0.80 mm at
-        default spec; thinner rim edge; short ~2.7–3.0 mm upper tooth-valley
+        (``Z in [0, total_width]``) with zero glue, no mating pins, and
+        mirror-symmetric ``<= 45 deg`` beveled flanges (``flange_radius`` capped
+        to ``tip_radius + min(flange_radial_overhang, flange_height)``, 0.80 mm
+        at default spec; thinner rim edge; short ~2.7–3.0 mm upper tooth-valley
         bridges at 4.0 mm pitch, recommended for compact pitches <= 5 mm on
         calibrated FDM printers).
     """
@@ -122,7 +118,6 @@ class TimingPulley:
         total_width: float = 7.60,
         bore: float | Bore | None = None,
         belt_backing_thickness: float = 1.35,
-        mating_pins: bool = True,
         profile: ProfileSpec = None,
         spec: BeltProfileSpec | None = None,
         one_piece: bool = False,
@@ -133,7 +128,7 @@ class TimingPulley:
 
         self.bore = bore
         self.one_piece = bool(one_piece)
-        self.mating_pins = False if self.one_piece else bool(mating_pins)
+        self.mating_pins = not self.one_piece
         self.spec = (
             spec
             if spec is not None
@@ -223,13 +218,13 @@ class TimingPulley:
                     f"(bore_r={r_bore:.2f}, root_r={self.root_radius:.2f}, "
                     f"inner_wall={inner_wall:.2f}, outer_wall={outer_wall:.2f}, "
                     f"adj_wall={adj_wall:.2f}; min {self._MIN_PIN_WALL:.2f} mm). "
-                    "Pass mating_pins=False, increase teeth, or use a smaller bore."
+                    "Use one_piece=True, increase teeth, or use a smaller bore."
                 )
             if d_pocket < h_pin + 0.10 or d_pocket >= self.spec.half_width - 0.40:
                 raise ValueError(
                     f"Pulley half_width ({self.spec.half_width:.2f} mm) is too thin "
                     f"for mating_pins (h_pin={h_pin:.2f} mm, d_pocket={d_pocket:.2f} mm); "
-                    "pass mating_pins=False or increase total_width."
+                    "use one_piece=True or increase total_width."
                 )
 
     def _mating_pin_geometry(self) -> tuple[float, float, float, float, float, float]:
