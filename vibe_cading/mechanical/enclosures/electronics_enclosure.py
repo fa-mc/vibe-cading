@@ -748,8 +748,9 @@ class ElectronicsEnclosure:
             (0.0, 0.0, self._vent_z_center)
         )
 
-        # Bound cutter strictly to the +/-Y side wall slabs so through-overcuts
-        # can never reach internal PCB standoffs or opposite-wall features.
+        # Translate the grille cutter directly onto each +/-Y wall before intersecting
+        # with its bounding slab so wide enclosures (width >= 200 mm) never outrun
+        # the grille primitive's +/-100 mm _THROUGH_OVERCUT and internal features stay untouched.
         slab_y_t = self.wall_thickness + 2.0
         slab_y_mid = self.inner_hy + self.wall_thickness / 2.0
         pos_slab = Solid.from_native(
@@ -760,7 +761,9 @@ class ElectronicsEnclosure:
             bd.Pos(0.0, -slab_y_mid, self._vent_z_center)
             * bd.Box(self._vent_x_span + 4.0, slab_y_t, slab_z_span)
         )
-        bounded_cutter = oriented.intersect(pos_slab.union(neg_slab))
+        pos_vent = oriented.translate((0.0, slab_y_mid, 0.0)).intersect(pos_slab)
+        neg_vent = oriented.translate((0.0, -slab_y_mid, 0.0)).intersect(neg_slab)
+        bounded_cutter = pos_vent.union(neg_vent)
         return base.cut(bounded_cutter)
 
     def _cut_keyholes(self, base: Solid) -> Solid:

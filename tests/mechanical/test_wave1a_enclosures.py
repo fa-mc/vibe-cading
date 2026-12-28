@@ -320,6 +320,38 @@ def test_enclosure_compact_screw_m3_keyhole_no_boss_gouge():
     assert c2["ok"], f"Unexpected boss cantilever ceiling: {c2}"
 
 
+@pytest.mark.parametrize("width", [202.0, 220.0])
+@pytest.mark.parametrize("ventilation", ["slots", "hex"])
+def test_enclosure_wide_side_wall_ventilation_pierces_both_walls(width, ventilation):
+    """Wide enclosures (width >= 200 mm) perforate both +/-Y walls cleanly with no blind pockets."""
+    enc = ElectronicsEnclosure(
+        length=120.0,
+        width=width,
+        height=35.0,
+        lid_style="snap_fit",
+        ventilation=ventilation,
+        pcb_mount=False,
+        profile="fdm_standard",
+    )
+    base = enc.base_solid
+    assert base.solid_count == 1 and is_valid_solid(base)
+    probe = SolidProbe(base)
+    half_y = width / 2.0
+    # Verify a single ray along Y pierces cleanly all the way across both -Y and +Y walls.
+    pierced_both = False
+    for dx in (0.0, -2.5, 2.5, -1.5, 1.5):
+        gaps = probe.ray_gaps(
+            (dx, 0.0, enc._vent_z_center),
+            (0.0, 1.0, 0.0),
+            -half_y - 1.0,
+            half_y + 1.0,
+        )
+        if any(a < -half_y and b > half_y for a, b in gaps):
+            pierced_both = True
+            break
+    assert pierced_both, f"width={width} ventilation={ventilation!r} failed to pierce both +/-Y walls"
+
+
 @pytest.mark.parametrize(
     "kwargs",
     [
