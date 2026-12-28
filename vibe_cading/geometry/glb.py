@@ -118,6 +118,9 @@ def _pack_flat_yup_mesh(
 
     pos_bytes = struct.pack(f"<{len(pos_floats)}f", *pos_floats)
     nrm_bytes = struct.pack(f"<{len(nrm_floats)}f", *nrm_floats)
+    # Accessor bounds describe the serialized float32 coordinates, not rounded CAD doubles.
+    min_yup = list(struct.unpack("<3f", struct.pack("<3f", *min_yup)))
+    max_yup = list(struct.unpack("<3f", struct.pack("<3f", *max_yup)))
     return pos_bytes, nrm_bytes, min_yup, max_yup, min_cad, max_cad, kept_tris
 
 
@@ -246,8 +249,8 @@ def pack_glb_bytes(
                 "componentType": _FLOAT,
                 "count": vertex_count,
                 "type": "VEC3",
-                "min": [round(v, 6) for v in min_yup],
-                "max": [round(v, 6) for v in max_yup],
+                "min": min_yup,
+                "max": max_yup,
             }
         )
 

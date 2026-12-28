@@ -114,6 +114,28 @@ def test_pack_glb_bytes_rejects_empty_degenerate_or_non_finite():
         pack_glb_bytes([(tri_verts, [(0, 1, 2)], "OutOfRangeRGB", (2.0, -0.5, 0.5), None)])
 
 
+@pytest.mark.parametrize("scale, offset", [
+    (1.0, (0.0000001, -0.0000002, 0.0000003)),
+    (1.23456789, (-0.87654321, 0.33333333, -1.23456789)),
+    (1.0, (0.0, 0.0, 0.0)),
+])
+def test_position_accessor_bounds_match_serialized_float32_vertices(scale, offset):
+    verts, tris = _unit_box_mesh()
+    verts = [tuple(scale * v[axis] + offset[axis] for axis in range(3)) for v in verts]
+    glb, _meta = pack_glb_bytes([(verts, tris, "Bounds", (0.5, 0.5, 0.5), None)])
+    gltf, binary = _parse_glb(glb)
+
+    accessor = gltf["accessors"][gltf["meshes"][0]["primitives"][0]["attributes"]["POSITION"]]
+    view = gltf["bufferViews"][accessor["bufferView"]]
+    start = view.get("byteOffset", 0) + accessor.get("byteOffset", 0)
+    positions = list(struct.iter_unpack("<fff", binary[start : start + accessor["count"] * 12]))
+    for bound, reducer in (("min", min), ("max", max)):
+        # glTF bounds have the accessor's component type, here IEEE float32.
+        declared = struct.unpack("<3f", struct.pack("<3f", *accessor[bound]))
+        expected = tuple(reducer(p[axis] for p in positions) for axis in range(3))
+        assert declared == expected
+
+
 def test_glb_module_imports_and_packs_with_zero_ocp_or_backends():
     env = os.environ.copy()
     existing_pp = env.get("PYTHONPATH", "")
