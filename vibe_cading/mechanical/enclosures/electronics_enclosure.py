@@ -1,0 +1,960 @@
+# SPDX-License-Identifier: Apache-2.0
+
+"""Parametric two-piece electronics enclosure (native ``build123d``).
+
+Implements :class:`~vibe_cading.protocols.PartProtocol` (``.solid``) and
+:class:`~vibe_cading.protocols.AssemblyProtocol` (``.to_assembly()`` and
+``.assembly_pieces()``) using lazy ``build123d`` imports and backend-neutral
+:class:`~vibe_cading.geometry.Solid` geometry.
+
+Coordinate system
+-----------------
+* Centered in X and Y around ``(0, 0)``: exterior spans
+  ``X ∈ [-length / 2, +length / 2]`` and ``Y ∈ [-width / 2, +width / 2]``.
+* ``Z = 0``: flat exterior bottom face of the box base (print-bed plane).
+* ``Z = height``: flat exterior top face of the seated lid.
+* ``lid_style="sliding"`` slides open along ``+X`` and stops against the
+  45-degree beveled groove on ``-X``.
+* Side-wall ventilation grilles (``"hex"`` / ``"slots"``) are cut through the
+  two long side walls (``±Y``), orthogonal to the ``±X`` snap-fit latches and
+  sliding-lid entry.
+"""
+
+from __future__ import annotations
+
+import math
+from typing import TYPE_CHECKING, Literal
+
+from vibe_cading._b123d_utils import require_build123d, rounded_box_b123d
+from vibe_cading.geometry import Assembly, Solid
+from vibe_cading.print_settings import ProfileSpec, ToleranceProfile, resolve_profile
+from vibe_cading.protocols import AssemblyPiece
+
+if TYPE_CHECKING:
+    pass
+
+_VALID_LID_STYLES: tuple[str, ...] = ("snap_fit", "screw_m3", "sliding")
+_VALID_VENTILATIONS: tuple[str, ...] = ("none", "hex", "slots")
+
+_VALUE_DOC = {
+    "ElectronicsEnclosure.lid_style": {
+        "snap_fit": "Tool-free lid retained by opposing CantileverSnapFit hooks on +/-X walls",
+        "screw_m3": "Four corner M3 HeatSetInsert bosses in base with counterbored lid screws",
+        "sliding": "45-degree printable tongue-and-groove slide-in lid opening along +X",
+    },
+    "ElectronicsEnclosure.ventilation": {
+        "none": "Solid enclosure walls with no ventilation cutouts",
+        "hex": "Hexagonal ventilation grilles on both +/-Y long side walls",
+        "slots": "Vertical slotted ventilation grilles on both +/-Y long side walls",
+    },
+}
+
+_API_RELATIONS = {
+    "ElectronicsEnclosure": {
+        "assembly_members": [],
+        "related_classes": [
+            "PcbStandoffs",
+            "HexVentilationGrille",
+            "SlottedVentilationGrille",
+            "CantileverSnapFit",
+            "HeatSetInsert",
+            "Keyhole",
+        ],
+        "mating_plane": (
+            "Centered in XY; base bed face at Z=0; seated lid top at Z=height "
+            "(mating split at Z=height-lid_thickness; sliding lid opens along +X)"
+        ),
+    },
+}
+
+# Fixed hardware & DfAM constants (all nominal mm, tolerance applied via profile).
+_CORNER_BOSS_RADIUS: float = 4.2        # Ø8.4 mm boss around Ø4.4 mm Voron M3 insert (>= 2.0 mm radial wall)
+_M3_SHAFT_CLEARANCE: float = 3.2        # ISO M3 clearance bore nominal
+_M3_HEAD_DIAMETER: float = 5.6          # M3 socket/pan head counterbore nominal
+_M3_HEAD_DEPTH: float = 2.4             # Counterbore recess depth leaving >= 2.0 mm bearing floor
+_SNAP_BEAM_THICKNESS: float = 1.35      # 3 x 0.45 mm extrusion width
+_SNAP_INSERTION_ANGLE: float = 30.0
+_SNAP_RETENTION_ANGLE: float = 45.0     # Support-free both on upside-down lid & upright base
+_STANDOFF_OD: float = 5.6               # >= 1.45 mm radial wall around toleranced M3 pilot bore (SC4)
+_STANDOFF_HOLE_DIA: float = 2.4
+_KEYHOLE_HEAD_DIA: float = 7.0
+_KEYHOLE_SHAFT_DIA: float = 3.8
+_KEYHOLE_SLOT_LENGTH: float = 6.0
+_BOOLEAN_OVERLAP: float = 0.25          # Overlap into host walls/floors for clean OCCT unions
+
+
+def _validate_positive_float(value: object, name: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{name} must be a finite number (got {value!r})")
+    fval = float(value)
+    if not math.isfinite(fval) or fval <= 0.0:
+        raise ValueError(f"{name} must be finite and > 0 (got {value!r})")
+    return fval
+
+
+class ElectronicsEnclosure:
+    """Parametric two-piece 3D-printable electronics enclosure (base + lid).
+
+    Composes existing ``vibe_cading`` hardware primitives —
+    :class:`~vibe_cading.mechanical.enclosures.pcb_standoff.PcbStandoffs`,
+    :class:`~vibe_cading.mechanical.enclosures.ventilation.HexVentilationGrille`,
+    :class:`~vibe_cading.mechanical.enclosures.ventilation.SlottedVentilationGrille`,
+    :class:`~vibe_cading.mechanical.joints.snap_fit.CantileverSnapFit`,
+    :class:`~vibe_cading.mechanical.inserts.HeatSetInsert`,
+    :class:`~vibe_cading.mechanical.holes.CounterboreHole`, and
+    :class:`~vibe_cading.mechanical.holes.Keyhole` — with all clearances driven
+    by :class:`~vibe_cading.print_settings.ToleranceProfile`.
+
+    Parameters
+    ----------
+    length:
+        Exterior X dimension in mm (default ``90.0``).
+    width:
+        Exterior Y dimension in mm (default ``60.0``).
+    height:
+        Total assembled exterior Z height in mm (default ``35.0``).
+    wall_thickness:
+        Nominal wall and floor thickness in mm (``>= 1.2``; default ``2.4``).
+    lid_style:
+        Lid retention mechanism: ``"snap_fit"`` (opposing cantilever snap hooks),
+        ``"screw_m3"`` (4 corner M3 heat-set inserts + counterbored lid), or
+        ``"sliding"`` (45-degree printable tongue-and-groove slide-in lid).
+    ventilation:
+        Side-wall airflow cutout pattern on ``±Y`` walls: ``"none"``, ``"hex"``,
+        or ``"slots"`` (default ``"slots"``).
+    pcb_mount:
+        When ``True`` (default), add 4 symmetric internal PCB standoffs on the
+        base floor, positioned clear of walls and corner bosses.
+    keyhole_mounts:
+        When ``True``, cut 2 wall-mounting keyhole slots through the base bottom
+        wall (default ``False``).
+    profile:
+        Tolerance profile (``ToleranceProfile | str | None``). ``None`` resolves
+        via :func:`~vibe_cading.print_settings.resolve_profile`.
+    """
+
+    def __init__(
+        self,
+        length: float = 90.0,
+        width: float = 60.0,
+        height: float = 35.0,
+        wall_thickness: float = 2.4,
+        lid_style: Literal["snap_fit", "screw_m3", "sliding"] = "snap_fit",
+        ventilation: Literal["none", "hex", "slots"] = "slots",
+        pcb_mount: bool = True,
+        keyhole_mounts: bool = False,
+        profile: ProfileSpec = None,
+    ) -> None:
+        self.length: float = _validate_positive_float(length, "length")
+        self.width: float = _validate_positive_float(width, "width")
+        self.height: float = _validate_positive_float(height, "height")
+        self.wall_thickness: float = _validate_positive_float(wall_thickness, "wall_thickness")
+
+        if lid_style not in _VALID_LID_STYLES:
+            raise ValueError(
+                f"lid_style must be one of {_VALID_LID_STYLES!r} (got {lid_style!r})"
+            )
+        if ventilation not in _VALID_VENTILATIONS:
+            raise ValueError(
+                f"ventilation must be one of {_VALID_VENTILATIONS!r} (got {ventilation!r})"
+            )
+        if not isinstance(pcb_mount, bool):
+            raise ValueError(f"pcb_mount must be a bool (got {pcb_mount!r})")
+        if not isinstance(keyhole_mounts, bool):
+            raise ValueError(f"keyhole_mounts must be a bool (got {keyhole_mounts!r})")
+
+        if self.wall_thickness < 1.2:
+            raise ValueError(
+                f"wall_thickness must be >= 1.2 mm for printable enclosure walls "
+                f"(got {self.wall_thickness})"
+            )
+
+        prof = resolve_profile(profile)
+        self.lid_style: Literal["snap_fit", "screw_m3", "sliding"] = lid_style
+        self.ventilation: Literal["none", "hex", "slots"] = ventilation
+        self.pcb_mount: bool = pcb_mount
+        self.keyhole_mounts: bool = keyhole_mounts
+        self._profile: ProfileSpec = profile
+        self._resolved_profile: ToleranceProfile = prof
+
+        # Pure-math derived dimensions (zero CAD kernel imports at init).
+        self.inner_hx: float = self.length / 2.0 - self.wall_thickness
+        self.inner_hy: float = self.width / 2.0 - self.wall_thickness
+        if self.inner_hx <= 6.0 or self.inner_hy <= 6.0:
+            raise ValueError(
+                f"Enclosure interior too small for wall_thickness={self.wall_thickness}: "
+                f"length={self.length}, width={self.width} yield inner cavity "
+                f"{2.0 * self.inner_hx:.2f} x {2.0 * self.inner_hy:.2f} mm (need > 12 mm each)"
+            )
+
+        self.corner_r: float = min(
+            3.5,
+            0.12 * min(self.length, self.width),
+            self.wall_thickness + 1.1,
+        )
+        self.inner_r: float = max(0.5, self.corner_r - self.wall_thickness)
+        self.floor_z: float = self.wall_thickness
+
+        clr_xy = prof.free.radial
+        clr_z = prof.free.axial
+
+        # Mode-specific vertical split and retention geometry.
+        if self.lid_style == "screw_m3":
+            self.lid_thickness: float = max(self.wall_thickness, 4.4)
+            self.lid_z0: float = self.height - self.lid_thickness
+            self.base_top_z: float = self.lid_z0 - clr_z
+            self._corner_offset: float = max(self.wall_thickness + 3.8, self.corner_r + 2.2)
+            self._boss_x: float = self.length / 2.0 - self._corner_offset
+            self._boss_y: float = self.width / 2.0 - self._corner_offset
+            if self._boss_x - _CORNER_BOSS_RADIUS < 2.0 or self._boss_y - _CORNER_BOSS_RADIUS < 2.0:
+                raise ValueError(
+                    f"Enclosure {self.length}x{self.width} mm is too small for 4 M3 corner bosses "
+                    f"(boss centers at +/-{self._boss_x:.2f}, +/-{self._boss_y:.2f})"
+                )
+            if self.base_top_z < self.floor_z + 6.5:
+                raise ValueError(
+                    f"height={self.height} mm is too short for lid_style='screw_m3' M3 heat-set "
+                    f"inserts (need base_top_z >= floor_z + 6.5 = {self.floor_z + 6.5:.2f} mm, "
+                    f"got {self.base_top_z:.2f} mm)"
+                )
+            self._vent_top_ref_z: float = self.base_top_z
+            self._vent_x_margin: float = self._corner_offset + _CORNER_BOSS_RADIUS + 3.0
+        elif self.lid_style == "snap_fit":
+            self.lid_thickness = max(self.wall_thickness, 2.4)
+            self.lid_z0 = self.height - self.lid_thickness
+            self.base_top_z = self.lid_z0 - clr_z
+            internal_h = self.base_top_z - self.floor_z
+            if internal_h < 10.0:
+                raise ValueError(
+                    f"height={self.height} mm is too short for lid_style='snap_fit' "
+                    f"(internal height {internal_h:.2f} mm < 10.0 mm)"
+                )
+            if self.inner_hx < 10.0 or self.inner_hy < 8.0:
+                raise ValueError(
+                    f"Enclosure {self.length}x{self.width} mm is too small for lid_style='snap_fit'"
+                )
+            self._snap_length: float = min(12.0, max(5.5, internal_h - 4.0))
+            self._snap_hook_depth: float = min(
+                0.85, max(clr_xy + 0.40, 0.07 * self._snap_length)
+            )
+            self._snap_width: float = min(14.0, max(6.0, 2.0 * self.inner_hy * 0.26))
+            self._snap_h_insertion: float = (
+                self._snap_hook_depth / math.tan(math.radians(_SNAP_INSERTION_ANGLE))
+            )
+            if self._snap_length + self._snap_h_insertion + 1.5 > internal_h:
+                raise ValueError(
+                    f"height={self.height} mm cannot fit snap-fit cantilever hooks "
+                    f"(need internal height >= {self._snap_length + self._snap_h_insertion + 1.5:.2f} mm)"
+                )
+            self._vent_top_ref_z = self.base_top_z
+            self._vent_x_margin = self.wall_thickness + self.corner_r + 5.0
+        else:  # sliding
+            # >= 2.8 mm lid allows 0.85 mm toe + 1.0 mm 45-deg bevel + >= 0.95 mm top land
+            # so both base rail lip and lid bevel clear the 0.80 mm FDM c3 floor gate.
+            self.lid_thickness = max(self.wall_thickness, 2.8)
+            self.lid_z0 = self.height - self.lid_thickness
+            self.base_top_z = self.height
+            self._groove_floor_z: float = self.lid_z0 - clr_z
+            self._slide_toe_h: float = 0.85
+            self._slide_bevel_d: float = min(
+                1.0, max(0.75, (self.lid_thickness - self._slide_toe_h - 0.85))
+            )
+            # Margin from exterior wall so the open +X rail slot exits cleanly
+            # through the flat +X wall face without clipping corner fillets.
+            self._rail_outer_margin: float = max(self.wall_thickness, self.corner_r + 0.8)
+            self._y_groove_wide: float = self.width / 2.0 - self._rail_outer_margin
+            self._y_groove_narrow: float = self._y_groove_wide - self._slide_bevel_d
+            self._y_shelf: float = self._y_groove_narrow - 1.0
+            self._x_groove_wide: float = self.length / 2.0 - self._rail_outer_margin
+            self._x_groove_narrow: float = self._x_groove_wide - self._slide_bevel_d
+            self._x_shelf: float = self._x_groove_narrow - 1.0
+            self._ledge_in: float = self.inner_hy - self._y_shelf
+            # Vertical shelf edge height >= 0.85 mm prevents a knife-edge at the
+            # groove floor inner corner and satisfies FDM c3 floor >= 0.80 mm.
+            self._shelf_lip_h: float = 0.85
+            # Scale loft height by 1.45 (> sqrt(2)) so even the diagonal (-X, +/-Y)
+            # inner corners stay <= 44.3 deg (100% support-free FDM overhang).
+            self._ramp_h: float = math.ceil(self._ledge_in * 1.45 * 10.0) / 10.0
+            self._ramp_top_z: float = self._groove_floor_z - self._shelf_lip_h
+            self._ramp_bot_z: float = self._ramp_top_z - self._ramp_h
+            if self._y_shelf < 5.0 or self._x_shelf < 5.0:
+                raise ValueError(
+                    f"Enclosure {self.length}x{self.width} mm is too small for sliding lid rails "
+                    f"(shelf half-spans x={self._x_shelf:.2f}, y={self._y_shelf:.2f} mm < 5.0 mm)"
+                )
+            if self._ramp_bot_z < self.floor_z + 4.0:
+                raise ValueError(
+                    f"height={self.height} mm is too short for lid_style='sliding' 45-deg rail "
+                    f"supports (ramp bottom {self._ramp_bot_z:.2f} mm < floor + 4.0 mm)"
+                )
+            self._vent_top_ref_z = self._ramp_bot_z
+            self._vent_x_margin = self._rail_outer_margin + self._slide_bevel_d + 4.0
+
+        # PCB standoff layout (symmetric 4-post rectangle clear of walls & bosses).
+        usable_h = self._vent_top_ref_z - self.floor_z
+        self._standoff_h: float = min(6.0, max(3.5, usable_h * 0.25))
+        standoff_r = _STANDOFF_OD / 2.0
+        if self.pcb_mount:
+            if self.lid_style == "screw_m3":
+                pcb_x = self._boss_x - _CORNER_BOSS_RADIUS - standoff_r - 2.0
+                pcb_y = min(self.inner_hy - standoff_r - 3.5, self._boss_y - 2.0)
+            else:
+                pcb_x = self.inner_hx - standoff_r - 6.0
+                pcb_y = self.inner_hy - standoff_r - 5.5
+            if pcb_x < standoff_r + 2.5 or pcb_y < standoff_r + 2.5:
+                raise ValueError(
+                    f"Enclosure {self.length}x{self.width} mm is too small for pcb_mount=True "
+                    f"(computed standoff half-pitch x={pcb_x:.2f}, y={pcb_y:.2f} mm)"
+                )
+            self.pcb_positions: list[tuple[float, float]] = [
+                (-pcb_x, -pcb_y),
+                (pcb_x, -pcb_y),
+                (-pcb_x, pcb_y),
+                (pcb_x, pcb_y),
+            ]
+        else:
+            self.pcb_positions = []
+
+        # Keyhole mount layout on bottom floor.
+        if self.keyhole_mounts:
+            head_r = _KEYHOLE_HEAD_DIA / 2.0 + clr_xy
+            kh_half_y = head_r + _KEYHOLE_SLOT_LENGTH / 2.0
+            if self.inner_hy < kh_half_y + 2.5:
+                raise ValueError(
+                    f"Enclosure width={self.width} mm is too narrow for keyhole_mounts=True"
+                )
+            kh_x = min(self.length * 0.22, self.inner_hx - head_r - 5.0)
+            if kh_x < head_r + 3.0:
+                raise ValueError(
+                    f"Enclosure length={self.length} mm is too short for dual keyhole_mounts=True"
+                )
+            if self.pcb_mount:
+                pcb_y_abs = abs(self.pcb_positions[0][1])
+                if pcb_y_abs - standoff_r < kh_half_y + 1.5:
+                    raise ValueError(
+                        f"Enclosure width={self.width} mm cannot fit both keyhole_mounts=True "
+                        "and pcb_mount=True without overlap"
+                    )
+            self._keyhole_x: float = kh_x
+        else:
+            self._keyhole_x = 0.0
+
+        # Side-wall ventilation window bounds (strictly above standoffs & below top lip/ramp).
+        if self.ventilation != "none":
+            vent_z_min = self.floor_z + (self._standoff_h + 2.0 if self.pcb_mount else 4.0)
+            vent_z_max = self._vent_top_ref_z - (2.0 if self.lid_style == "sliding" else 3.5)
+            vent_h = vent_z_max - vent_z_min
+            vent_x_span = self.length - 2.0 * self._vent_x_margin
+            if vent_x_span < 12.0 or vent_h < 6.0:
+                raise ValueError(
+                    f"Enclosure {self.length}x{self.width}x{self.height} mm leaves insufficient "
+                    f"side-wall span for ventilation={self.ventilation!r} "
+                    f"(window {vent_x_span:.1f} x {vent_h:.1f} mm; need >= 12.0 x 6.0 mm)"
+                )
+            self._vent_z_center: float = 0.5 * (vent_z_min + vent_z_max)
+            self._vent_h: float = vent_h
+            self._vent_x_span: float = vent_x_span
+        else:
+            self._vent_z_center = 0.0
+            self._vent_h = 0.0
+            self._vent_x_span = 0.0
+
+        self._base_solid: Solid | None = None
+        self._lid_solid: Solid | None = None
+
+    @property
+    def tolerance(self) -> ToleranceProfile:
+        """Resolved :class:`ToleranceProfile` for this enclosure instance."""
+        return self._resolved_profile
+
+    @property
+    def base_solid(self) -> Solid:
+        """Lazy-built monolithic box base solid (``Z = 0`` bed plane)."""
+        if self._base_solid is None:
+            self._base_solid = self._build_base()
+        return self._base_solid
+
+    @property
+    def lid_solid(self) -> Solid:
+        """Lazy-built monolithic lid solid in seated assembled position."""
+        if self._lid_solid is None:
+            self._lid_solid = self._build_lid()
+        return self._lid_solid
+
+    def lid_print_solid(self) -> Solid:
+        """Return the lid oriented flat on ``Z = 0`` for support-free FDM printing.
+
+        * ``snap_fit``: flipped 180° around X so the flat top face rests on the
+          print bed and the 45°-retention cantilever hooks print upward.
+        * ``screw_m3`` and ``sliding``: translated upright onto ``Z = 0`` so
+          counterbores and 45° beveled edges face upward with zero overhangs.
+        """
+        lid = self.lid_solid
+        if self.lid_style == "snap_fit":
+            flipped = lid.rotate("X", 180.0, origin=(0.0, 0.0, 0.0))
+            bb = flipped.bounding_box()
+            return flipped.translate((0.0, 0.0, -bb.zmin))
+        bb = lid.bounding_box()
+        return lid.translate((0.0, 0.0, -bb.zmin))
+
+    def _make_snap_joint(self):
+        from vibe_cading.mechanical.joints.snap_fit import CantileverSnapFit
+
+        return CantileverSnapFit(
+            length=self._snap_length,
+            width=self._snap_width,
+            thickness=_SNAP_BEAM_THICKNESS,
+            hook_depth=self._snap_hook_depth,
+            insertion_angle=_SNAP_INSERTION_ANGLE,
+            retention_angle=_SNAP_RETENTION_ANGLE,
+            clearance=self._resolved_profile.free.radial,
+        )
+
+    def _snap_male_x0(self) -> float:
+        clr_xy = self._resolved_profile.free.radial
+        # Seat the deepest catch wall 0.2 mm into the inner wall face so the
+        # boolean never sits coplanar with inner_hx while keeping >= 1.0 mm outer wall.
+        wall_bite = min(0.2, max(0.0, self.wall_thickness - 1.0))
+        return self.inner_hx + wall_bite - (_SNAP_BEAM_THICKNESS + self._snap_hook_depth + clr_xy)
+
+    def _build_base_shell_open_top(self) -> Solid:
+        outer = rounded_box_b123d(
+            self.length,
+            self.width,
+            self.base_top_z,
+            self.corner_r,
+            center=(0.0, 0.0, 0.0),
+        )
+        cavity = rounded_box_b123d(
+            2.0 * self.inner_hx,
+            2.0 * self.inner_hy,
+            self.base_top_z - self.floor_z + 2.0,
+            self.inner_r,
+            center=(0.0, 0.0, self.floor_z),
+        )
+        return outer.cut(cavity)
+
+    def _build_sliding_base_shell(self) -> Solid:
+        bd = require_build123d("ElectronicsEnclosure")
+        outer = rounded_box_b123d(
+            self.length,
+            self.width,
+            self.height,
+            self.corner_r,
+            center=(0.0, 0.0, 0.0),
+        )
+
+        # Lower cavity below the <=45-degree underside shelf ramp (exact boundary at _ramp_bot_z
+        # so unioning with ramp_cav creates zero horizontal undercut step).
+        lower_h = self._ramp_bot_z - self.floor_z
+        lower_cav = rounded_box_b123d(
+            2.0 * self.inner_hx,
+            2.0 * self.inner_hy,
+            lower_h,
+            self.inner_r,
+            center=(0.0, 0.0, self.floor_z),
+        )
+
+        # Lofted <=45-degree transition from full lower cavity to narrower upper shelf opening.
+        # Both cross-sections share the same +X inner wall (+inner_hx) and 8-edge rounded loop.
+        upper_cx = 0.5 * (-self._x_shelf + self.inner_hx)
+        upper_lx = self.inner_hx + self._x_shelf
+        upper_ly = 2.0 * self._y_shelf
+        r_lo = self.inner_r
+        r_hi = min(self.inner_r, 0.4 * min(upper_lx, upper_ly))
+
+        with bd.BuildPart() as ramp_bp:
+            with bd.BuildSketch(bd.Plane.XY.offset(self._ramp_bot_z)):
+                bd.RectangleRounded(2.0 * self.inner_hx, 2.0 * self.inner_hy, r_lo)
+            with bd.BuildSketch(bd.Plane.XY.offset(self._ramp_top_z)):
+                with bd.Locations((upper_cx, 0.0)):
+                    bd.RectangleRounded(upper_lx, upper_ly, r_hi)
+            bd.loft(ruled=True)
+        ramp_cav = Solid.from_native(ramp_bp)
+
+        # Upper vertical opening from _ramp_top_z (giving a blunt _shelf_lip_h edge) through top.
+        upper_cav = rounded_box_b123d(
+            upper_lx,
+            upper_ly,
+            self.height - self._ramp_top_z + 2.0,
+            r_hi,
+            center=(upper_cx, 0.0, self._ramp_top_z),
+        )
+
+        total_cav = lower_cav.union(ramp_cav).union(upper_cav)
+        base = outer.cut(total_cav)
+
+        # Cut the 3-wall 45-degree tongue-and-groove slide channel (open at +X, beveled stop at -X).
+        # Built cleanly as the intersection of YZ and XZ trapezoid extrusions so all three
+        # bevel walls miter cleanly at 45 degrees with exact analytic profile clearances.
+        z0 = self._groove_floor_z
+        z1 = self.lid_z0 + self._slide_toe_h
+        z2 = z1 + self._slide_bevel_d
+        z_top = self.height + 2.0
+        x_open_hi = self.length / 2.0 + 2.0
+        x_open_lo = -self._x_groove_wide - 2.0
+
+        yz_pts = [
+            (-self._y_groove_wide, z0),
+            (self._y_groove_wide, z0),
+            (self._y_groove_wide, z1),
+            (self._y_groove_narrow, z2),
+            (self._y_groove_narrow, z_top),
+            (-self._y_groove_narrow, z_top),
+            (-self._y_groove_narrow, z2),
+            (-self._y_groove_wide, z1),
+        ]
+        # Plane.YZ has local X=+Y, local Y=+Z, normal=+X.
+        with bd.BuildPart() as yz_bp:
+            with bd.BuildSketch(bd.Plane.YZ.offset(x_open_lo)):
+                bd.Polygon(*yz_pts, align=None)
+            bd.extrude(amount=x_open_hi - x_open_lo)
+
+        xz_pts = [
+            (-self._x_groove_wide, z0),
+            (x_open_hi, z0),
+            (x_open_hi, z_top),
+            (-self._x_groove_narrow, z_top),
+            (-self._x_groove_narrow, z2),
+            (-self._x_groove_wide, z1),
+        ]
+        # Plane.XZ has local X=+X, local Y=+Z, normal=-Y -> offset(+half) & extrude(-span) covers [-half, +half].
+        y_span_half = self._y_groove_wide + 2.0
+        with bd.BuildPart() as xz_bp:
+            with bd.BuildSketch(bd.Plane.XZ.offset(y_span_half)):
+                bd.Polygon(*xz_pts, align=None)
+            bd.extrude(amount=-(2.0 * y_span_half))
+
+        groove_cutter = Solid.from_native(yz_bp).intersect(Solid.from_native(xz_bp))
+        return base.cut(groove_cutter)
+
+    def _add_screw_m3_bosses(self, base: Solid) -> Solid:
+        bd = require_build123d("ElectronicsEnclosure")
+        from vibe_cading.mechanical.inserts import HeatSetInsert
+
+        boss_h = self.base_top_z - (self.floor_z - _BOOLEAN_OVERLAP)
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
+
+        # Build 4 corner cylindrical bosses + corner tie-webs filling the corner quadrants,
+        # then intersect with the outer rounded box envelope so exterior fillets stay pristine.
+        with bd.BuildPart() as boss_bp:
+            for sx in (-1.0, 1.0):
+                for sy in (-1.0, 1.0):
+                    bx = sx * self._boss_x
+                    by = sy * self._boss_y
+                    with bd.Locations((bx, by, self.floor_z - _BOOLEAN_OVERLAP)):
+                        bd.Cylinder(radius=_CORNER_BOSS_RADIUS, height=boss_h, align=align_min)
+                    # Tie boss cleanly to adjacent X and Y corner walls.
+                    wx_lo = min(bx, sx * (self.inner_hx + _BOOLEAN_OVERLAP))
+                    wx_hi = max(bx, sx * (self.inner_hx + _BOOLEAN_OVERLAP))
+                    wy_lo = min(by, sy * (self.inner_hy + _BOOLEAN_OVERLAP))
+                    wy_hi = max(by, sy * (self.inner_hy + _BOOLEAN_OVERLAP))
+                    with bd.Locations(
+                        (0.5 * (wx_lo + wx_hi), by, self.floor_z - _BOOLEAN_OVERLAP)
+                    ):
+                        bd.Box(
+                            wx_hi - wx_lo,
+                            2.0 * _CORNER_BOSS_RADIUS,
+                            boss_h,
+                            align=align_min,
+                        )
+                    with bd.Locations(
+                        (bx, 0.5 * (wy_lo + wy_hi), self.floor_z - _BOOLEAN_OVERLAP)
+                    ):
+                        bd.Box(
+                            2.0 * _CORNER_BOSS_RADIUS,
+                            wy_hi - wy_lo,
+                            boss_h,
+                            align=align_min,
+                        )
+                    with bd.Locations(
+                        (
+                            0.5 * (wx_lo + wx_hi),
+                            0.5 * (wy_lo + wy_hi),
+                            self.floor_z - _BOOLEAN_OVERLAP,
+                        )
+                    ):
+                        bd.Box(wx_hi - wx_lo, wy_hi - wy_lo, boss_h, align=align_min)
+
+        outer_clip = rounded_box_b123d(
+            self.length,
+            self.width,
+            self.base_top_z,
+            self.corner_r,
+            center=(0.0, 0.0, 0.0),
+        )
+        bosses = Solid.from_native(boss_bp).intersect(outer_clip)
+        base = base.union(bosses)
+
+        # Cut Voron M3 heat-set insert pockets into top of all 4 corner bosses.
+        insert = HeatSetInsert.voron("M3")
+        raw_cutter = insert.to_cutter(profile=self._resolved_profile)
+        # Add 0.15 mm entry overcut above Z=0 so the top boss face is cleanly broken.
+        entry_cap = Solid.from_native(
+            bd.Cylinder(radius=insert.r_top, height=0.15, align=align_min)
+        )
+        insert_cutter = raw_cutter.union(entry_cap)
+        for sx in (-1.0, 1.0):
+            for sy in (-1.0, 1.0):
+                base = base.cut(
+                    insert_cutter.translate(
+                        (sx * self._boss_x, sy * self._boss_y, self.base_top_z)
+                    )
+                )
+        return base
+
+    def _add_snap_fit_catches(self, base: Solid) -> Solid:
+        bd = require_build123d("ElectronicsEnclosure")
+        clr_xy = self._resolved_profile.free.radial
+        snap = self._make_snap_joint()
+        x0 = self._snap_male_x0()
+
+        # Boss sits inward of the +X / -X wall so cutting CantileverSnapFit.to_cutter()
+        # leaves a sturdy 45-degree retention catch ledge and side guide cheeks.
+        x_cutter_front_shaft = x0 + _SNAP_BEAM_THICKNESS + clr_xy
+        x_boss_in = x_cutter_front_shaft - 0.35
+        x_boss_out = self.inner_hx + _BOOLEAN_OVERLAP
+        boss_y_w = self._snap_width + 2.0 * clr_xy + 3.2
+
+        # CantileverSnapFit.to_cutter() sets catch_z = length + clearance in native +Z.
+        # Shifting by -2*clr_xy before 180-deg flip places the female catch ledge at
+        # Z = lid_z0 - length + clr_xy (strictly +clr_xy above the seated male barb tip)
+        # so seated interference is 0 while lifting the lid in +Z hits positive retention.
+        native_cutter = snap.to_cutter(profile=self._resolved_profile).translate(
+            (0.0, 0.0, -2.0 * clr_xy)
+        )
+        z_pocket_bot = self.lid_z0 - (
+            self._snap_length + self._snap_h_insertion + snap._CUTTER_ENTRY_OVERLAP - 2.0 * clr_xy
+        )
+        boss_flat_bot = max(self.floor_z, z_pocket_bot - 1.0)
+        boss_depth = x_boss_out - x_boss_in
+        ramp_bot = boss_flat_bot - boss_depth
+
+        if ramp_bot <= self.floor_z + 0.5:
+            # Extend straight to floor on compact boxes (zero overhang).
+            pts_xz = [
+                (x_boss_in, self.floor_z - _BOOLEAN_OVERLAP),
+                (x_boss_out, self.floor_z - _BOOLEAN_OVERLAP),
+                (x_boss_out, self.base_top_z),
+                (x_boss_in, self.base_top_z),
+            ]
+        else:
+            # 45-degree self-supporting underside ramp into the inner wall.
+            pts_xz = [
+                (x_boss_out, ramp_bot),
+                (x_boss_out, self.base_top_z),
+                (x_boss_in, self.base_top_z),
+                (x_boss_in, boss_flat_bot),
+            ]
+
+        with bd.BuildPart() as pos_boss_bp:
+            with bd.BuildSketch(bd.Plane.XZ):
+                bd.Polygon(*pts_xz, align=None)
+            bd.extrude(amount=boss_y_w / 2.0, both=True)
+        pos_boss = Solid.from_native(pos_boss_bp)
+        neg_boss = pos_boss.rotate("Z", 180.0, origin=(0.0, 0.0, 0.0))
+        base = base.union(pos_boss).union(neg_boss)
+
+        pos_cutter = native_cutter.rotate("X", 180.0, origin=(0.0, 0.0, 0.0)).translate(
+            (x0, 0.0, self.lid_z0)
+        )
+        neg_cutter = pos_cutter.rotate("Z", 180.0, origin=(0.0, 0.0, 0.0))
+        base = base.cut(pos_cutter).cut(neg_cutter)
+        return base
+
+    def _add_pcb_standoffs(self, base: Solid) -> Solid:
+        from vibe_cading.mechanical.enclosures.pcb_standoff import PcbStandoffs
+
+        standoffs = PcbStandoffs(
+            positions=self.pcb_positions,
+            height=self._standoff_h + _BOOLEAN_OVERLAP,
+            outer_diameter=_STANDOFF_OD,
+            hole_diameter=_STANDOFF_HOLE_DIA,
+            hole_depth=min(self._standoff_h - 0.8, 5.0),
+            profile=self._resolved_profile,
+        )
+        return base.union(standoffs.solid.translate((0.0, 0.0, self.floor_z - _BOOLEAN_OVERLAP)))
+
+    def _cut_ventilation(self, base: Solid) -> Solid:
+        bd = require_build123d("ElectronicsEnclosure")
+        from vibe_cading.mechanical.enclosures.ventilation import (
+            HexVentilationGrille,
+            SlottedVentilationGrille,
+        )
+
+        if self.ventilation == "hex":
+            hex_r = min(2.4, max(1.8, (self._vent_h - 2.0) / 3.8))
+            grille = HexVentilationGrille(
+                width=self._vent_x_span,
+                length=self._vent_h,
+                thickness=self.wall_thickness,
+                hex_radius=hex_r,
+                spacing=1.6,
+            )
+        else:
+            slot_len = max(4.0, self._vent_h - 2.0)
+            grille = SlottedVentilationGrille(
+                width=self._vent_x_span,
+                length=self._vent_h,
+                thickness=self.wall_thickness,
+                slot_width=2.4,
+                slot_length=slot_len,
+                spacing=2.6,
+            )
+
+        raw_vent = grille.to_cutter(profile=self._resolved_profile)
+        if raw_vent.is_empty:
+            return base
+
+        # Rotate Z-normal grille onto Y-normal (+/-Y side walls) and position at vent window.
+        oriented = raw_vent.rotate("X", 90.0, origin=(0.0, 0.0, 0.0)).translate(
+            (0.0, 0.0, self._vent_z_center)
+        )
+
+        # Bound cutter strictly to the +/-Y side wall slabs so through-overcuts
+        # can never reach internal PCB standoffs or opposite-wall features.
+        slab_y_t = self.wall_thickness + 2.0
+        slab_y_mid = self.inner_hy + self.wall_thickness / 2.0
+        pos_slab = Solid.from_native(
+            bd.Pos(0.0, slab_y_mid, self._vent_z_center)
+            * bd.Box(self._vent_x_span + 4.0, slab_y_t, self._vent_h + 4.0)
+        )
+        neg_slab = Solid.from_native(
+            bd.Pos(0.0, -slab_y_mid, self._vent_z_center)
+            * bd.Box(self._vent_x_span + 4.0, slab_y_t, self._vent_h + 4.0)
+        )
+        bounded_cutter = oriented.intersect(pos_slab.union(neg_slab))
+        return base.cut(bounded_cutter)
+
+    def _cut_keyholes(self, base: Solid) -> Solid:
+        bd = require_build123d("ElectronicsEnclosure")
+        from vibe_cading.mechanical.holes import Keyhole
+
+        kh = Keyhole(
+            head_diameter=_KEYHOLE_HEAD_DIA,
+            shaft_diameter=_KEYHOLE_SHAFT_DIA,
+            length=_KEYHOLE_SLOT_LENGTH,
+            depth=self.wall_thickness,
+            profile=self._resolved_profile,
+        )
+        # Rotate +90 deg around Z so narrow slot runs along +Y (box hangs downward on wall screws),
+        # centered vertically around Y=0.
+        raw_kh = kh.to_cutter(profile=self._resolved_profile).rotate(
+            "Z", 90.0, origin=(0.0, 0.0, 0.0)
+        ).translate((0.0, -_KEYHOLE_SLOT_LENGTH / 2.0, self.floor_z))
+
+        # Bound strictly to the bottom floor slab so through-overcut never grazes upper walls.
+        floor_slab = Solid.from_native(
+            bd.Pos(0.0, 0.0, self.floor_z / 2.0)
+            * bd.Box(self.length, self.width, self.floor_z + 2.0)
+        )
+        kh_cutter = raw_kh.intersect(floor_slab)
+        base = base.cut(kh_cutter.translate((-self._keyhole_x, 0.0, 0.0)))
+        base = base.cut(kh_cutter.translate((self._keyhole_x, 0.0, 0.0)))
+        return base
+
+    def _build_base(self) -> Solid:
+        if self.lid_style == "sliding":
+            base = self._build_sliding_base_shell()
+        else:
+            base = self._build_base_shell_open_top()
+
+        if self.lid_style == "screw_m3":
+            base = self._add_screw_m3_bosses(base)
+        elif self.lid_style == "snap_fit":
+            base = self._add_snap_fit_catches(base)
+
+        if self.pcb_mount:
+            base = self._add_pcb_standoffs(base)
+        if self.ventilation != "none":
+            base = self._cut_ventilation(base)
+        if self.keyhole_mounts:
+            base = self._cut_keyholes(base)
+
+        assert base.solid_count == 1, (
+            f"ElectronicsEnclosure base expected 1 solid, got {base.solid_count}"
+        )
+        return base
+
+    def _build_lid(self) -> Solid:
+        if self.lid_style == "sliding":
+            lid = self._build_sliding_lid()
+        elif self.lid_style == "screw_m3":
+            lid = self._build_screw_m3_lid()
+        else:
+            lid = self._build_snap_fit_lid()
+
+        assert lid.solid_count == 1, (
+            f"ElectronicsEnclosure lid expected 1 solid, got {lid.solid_count}"
+        )
+        return lid
+
+    def _build_screw_m3_lid(self) -> Solid:
+        from vibe_cading.mechanical.holes import CounterboreHole
+
+        lid = rounded_box_b123d(
+            self.length,
+            self.width,
+            self.lid_thickness,
+            self.corner_r,
+            center=(0.0, 0.0, self.lid_z0),
+        )
+        cb = CounterboreHole(
+            shaft_diameter=_M3_SHAFT_CLEARANCE,
+            shaft_depth=self.lid_thickness,
+            head_diameter=_M3_HEAD_DIAMETER,
+            head_depth=_M3_HEAD_DEPTH,
+            head_type="cylinder",
+            profile=self._resolved_profile,
+        )
+        cb_cutter = cb.to_cutter(profile=self._resolved_profile)
+        for sx in (-1.0, 1.0):
+            for sy in (-1.0, 1.0):
+                lid = lid.cut(
+                    cb_cutter.translate((sx * self._boss_x, sy * self._boss_y, self.height))
+                )
+        return lid
+
+    def _build_snap_fit_lid(self) -> Solid:
+        bd = require_build123d("ElectronicsEnclosure")
+        clr_xy = self._resolved_profile.free.radial
+
+        lid = rounded_box_b123d(
+            self.length,
+            self.width,
+            self.lid_thickness,
+            self.corner_r,
+            center=(0.0, 0.0, self.lid_z0),
+        )
+
+        # Opposing CantileverSnapFit hooks protruding downward (-Z) from the lid underside
+        # into the +/-X wall catch pockets.
+        snap = self._make_snap_joint()
+        x0 = self._snap_male_x0()
+        # Overlap into the lid plate by min(0.8, lid_thickness * 0.4) so hooks stay inside lid top.
+        heel_overlap = min(0.8, self.lid_thickness * 0.4)
+        pos_hook = snap.male(overlap=heel_overlap).rotate(
+            "X", 180.0, origin=(0.0, 0.0, 0.0)
+        ).translate((x0, 0.0, self.lid_z0))
+        neg_hook = pos_hook.rotate("Z", 180.0, origin=(0.0, 0.0, 0.0))
+        lid = lid.union(pos_hook).union(neg_hook)
+
+        # Short registration alignment ribs along +/-Y inner walls (well clear of +/-X snap zones).
+        rib_len = min(self.length * 0.55, 2.0 * (self.inner_hx - 8.0))
+        rib_t = 1.6
+        rib_drop = 2.0
+        if rib_len >= 6.0 and self.inner_hy - clr_xy - rib_t > 2.0:
+            y_rib_center = self.inner_hy - clr_xy - rib_t / 2.0
+            align_max = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MAX)
+            pos_rib = Solid.from_native(
+                bd.Pos(0.0, y_rib_center, self.lid_z0 + _BOOLEAN_OVERLAP)
+                * bd.Box(rib_len, rib_t, rib_drop + _BOOLEAN_OVERLAP, align=align_max)
+            )
+            neg_rib = Solid.from_native(
+                bd.Pos(0.0, -y_rib_center, self.lid_z0 + _BOOLEAN_OVERLAP)
+                * bd.Box(rib_len, rib_t, rib_drop + _BOOLEAN_OVERLAP, align=align_max)
+            )
+            lid = lid.union(pos_rib).union(neg_rib)
+
+        return lid
+
+    def _build_sliding_lid(self) -> Solid:
+        bd = require_build123d("ElectronicsEnclosure")
+        clr_xy = self._resolved_profile.free.radial
+
+        z0 = self.lid_z0
+        z1 = z0 + self._slide_toe_h
+        z2 = z1 + self._slide_bevel_d
+        z_top = self.height
+
+        y_wide = self._y_groove_wide - clr_xy
+        y_narrow = self._y_groove_narrow - clr_xy
+        x_front_wide = -self._x_groove_wide + clr_xy
+        x_front_narrow = -self._x_groove_narrow + clr_xy
+        x_back = self.length / 2.0
+
+        yz_pts = [
+            (-y_wide, z0),
+            (y_wide, z0),
+            (y_wide, z1),
+            (y_narrow, z2),
+            (y_narrow, z_top),
+            (-y_narrow, z_top),
+            (-y_narrow, z2),
+            (-y_wide, z1),
+        ]
+        with bd.BuildPart() as yz_bp:
+            with bd.BuildSketch(bd.Plane.YZ.offset(x_front_wide - 1.0)):
+                bd.Polygon(*yz_pts, align=None)
+            bd.extrude(amount=(x_back - x_front_wide) + 2.0)
+
+        xz_pts = [
+            (x_front_wide, z0),
+            (x_back, z0),
+            (x_back, z_top),
+            (x_front_narrow, z_top),
+            (x_front_narrow, z2),
+            (x_front_wide, z1),
+        ]
+        y_span_half = y_wide + 1.0
+        with bd.BuildPart() as xz_bp:
+            with bd.BuildSketch(bd.Plane.XZ.offset(y_span_half)):
+                bd.Polygon(*xz_pts, align=None)
+            bd.extrude(amount=-(2.0 * y_span_half))
+
+        lid = Solid.from_native(yz_bp).intersect(Solid.from_native(xz_bp))
+
+        # Subtle thumb-pull grip recess near +X edge (45-degree chamfered walls, zero overhangs).
+        grip_w = min(18.0, 2.0 * y_narrow * 0.45)
+        grip_depth = 0.7
+        grip_x_hi = x_back - 3.0
+        grip_x_lo = grip_x_hi - 4.5
+        if grip_w >= 6.0 and grip_x_lo > x_front_narrow + 4.0 and self.lid_thickness >= 2.2:
+            grip_pts = [
+                (grip_x_lo, z_top + 0.2),
+                (grip_x_hi, z_top + 0.2),
+                (grip_x_hi - grip_depth, z_top - grip_depth),
+                (grip_x_lo + grip_depth, z_top - grip_depth),
+            ]
+            with bd.BuildPart() as grip_bp:
+                with bd.BuildSketch(bd.Plane.XZ):
+                    bd.Polygon(*grip_pts, align=None)
+                bd.extrude(amount=grip_w / 2.0, both=True)
+            lid = lid.cut(Solid.from_native(grip_bp))
+
+        return lid
+
+    def to_assembly(self) -> Assembly:
+        """Return a backend-neutral :class:`Assembly` of ``Box Base`` and ``Lid``."""
+        asm = Assembly(name="ElectronicsEnclosure")
+        asm.add(
+            self.base_solid,
+            name="Box Base",
+            color="steelblue",
+            explosion_vector=(0.0, 0.0, -0.5),
+            material_role="structural",
+        )
+        lid_exp = (1.5, 0.0, 0.0) if self.lid_style == "sliding" else (0.0, 0.0, 1.5)
+        asm.add(
+            self.lid_solid,
+            name="Lid",
+            color="lightsteelblue",
+            explosion_vector=lid_exp,
+            material_role="structural",
+        )
+        return asm
+
+    def assembly_pieces(self) -> list[AssemblyPiece]:
+        """Return ``(solid, name, color)`` tuples for the base and lid."""
+        return self.to_assembly().assembly_pieces()
+
+    @property
+    def solid(self) -> Solid:
+        """Return the assembled two-body compound of base and lid."""
+        return self.to_assembly().solid
+
+    @classmethod
+    def demo(cls, **kwargs) -> list[AssemblyPiece]:
+        """Return a viewer-ready multi-part assembly of the enclosure."""
+        enc = cls(**kwargs)
+        return enc.assembly_pieces()

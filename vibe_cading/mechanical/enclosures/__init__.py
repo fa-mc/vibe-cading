@@ -13,6 +13,8 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from .cable_clip import CableClip
+    from .electronics_enclosure import ElectronicsEnclosure
+    from .gridfinity_bin import GridfinityBin
     from .knob import RibbedKnob
     from .pcb_standoff import PcbStandoffs
     from .ventilation import HexVentilationGrille, SlottedVentilationGrille
@@ -20,6 +22,8 @@ if TYPE_CHECKING:
 
 _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     "CableClip": (".cable_clip", "CableClip"),
+    "ElectronicsEnclosure": (".electronics_enclosure", "ElectronicsEnclosure"),
+    "GridfinityBin": (".gridfinity_bin", "GridfinityBin"),
     "RibbedKnob": (".knob", "RibbedKnob"),
     "PcbStandoffs": (".pcb_standoff", "PcbStandoffs"),
     "HexVentilationGrille": (".ventilation", "HexVentilationGrille"),
@@ -29,6 +33,8 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
 
 __all__ = [
     "CableClip",
+    "ElectronicsEnclosure",
+    "GridfinityBin",
     "RibbedKnob",
     "PcbStandoffs",
     "HexVentilationGrille",
