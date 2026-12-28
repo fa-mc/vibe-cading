@@ -265,12 +265,42 @@ def test_counterbore_exact_boundary_thickness_under_cnc() -> None:
 
 
 @pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"width": 30.0, "gusset_style": "side_ribs", "bolt_size": "M4", "holes_per_leg": 2},
+        {"width": 30.0, "gusset_style": "side_ribs", "bolt_size": "M5", "holes_per_leg": 2},
+        {"width": 30.0, "gusset_style": "side_ribs", "bolt_size": "M5", "holes_per_leg": 2, "slotted": True},
+        {"width": 30.0, "gusset_style": "center_rib", "bolt_size": "M5", "holes_per_leg": 2},
+        {"width": 24.0, "gusset_style": "side_ribs", "bolt_size": "M4", "holes_per_leg": 2},
+        {"width": 24.0, "gusset_style": "center_rib", "bolt_size": "M4", "holes_per_leg": 2},
+    ],
+)
+def test_iso_socket_head_bolts_clear_gusset_ribs(kwargs: dict) -> None:
+    """Nominal MetricMachineScrew socket heads seated on Leg A have zero rib clash."""
+    from vibe_cading.mechanical.screws.metric import MetricMachineScrew
+
+    b = MountingBracket(profile="fdm_standard", **kwargs)
+    screw = MetricMachineScrew.from_size(
+        b.bolt_size, length=12.0, head_type="socket"
+    ).solid
+    for hy in b.hole_ys:
+        seated = screw.translate((b.hole_x, hy, b.thickness))
+        iv = b.solid.intersect(seated).volume
+        assert iv < 1e-4, f"Socket head clashed with rib for {kwargs} at y={hy}: {iv:.4f} mm^3"
+
+
+@pytest.mark.parametrize(
     "bad_kwargs",
     [
         {"gusset_style": "center_rib", "holes_per_leg": 1},
         {"gusset_style": "center_rib", "holes_per_leg": 3},
-        {"gusset_style": "side_ribs", "width": 12.0, "bolt_size": "M5", "holes_per_leg": 2},
-        {"gusset_style": "center_rib", "width": 14.0, "bolt_size": "M5", "holes_per_leg": 2},
+        {"gusset_style": "side_ribs", "width": 10.0, "bolt_size": "M4", "holes_per_leg": 1},
+        {"gusset_style": "side_ribs", "width": 12.0, "bolt_size": "M5", "holes_per_leg": 1},
+        {"gusset_style": "side_ribs", "width": 20.0, "bolt_size": "M4", "holes_per_leg": 2},
+        {"gusset_style": "side_ribs", "width": 20.0, "bolt_size": "M4", "holes_per_leg": 2, "slotted": True},
+        {"gusset_style": "side_ribs", "width": 22.0, "bolt_size": "M5", "holes_per_leg": 2},
+        {"gusset_style": "center_rib", "width": 18.0, "bolt_size": "M4", "holes_per_leg": 2},
+        {"gusset_style": "center_rib", "width": 20.0, "bolt_size": "M5", "holes_per_leg": 2},
         {"gusset_style": "none", "width": 8.0, "bolt_size": "M5", "holes_per_leg": 2},
         {"leg_a": 10.0, "thickness": 5.0, "bolt_size": "M4"},
         {"leg_b": 10.0, "thickness": 5.0, "bolt_size": "M4"},

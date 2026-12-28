@@ -333,8 +333,13 @@ class MountingBracket:
         min_edge_wall = max(1.2, 0.4 * d_bore)
         # Preferred outer edge clearance keeps bore-to-edge ligament >= 1.15*d_bore.
         pref_outer_margin = max(min_edge_wall, 1.15 * d_bore - (r_foot - r_bore))
-        min_hole_gap = max(1.5, 0.5 * d_bore)
-        pref_pitch = 3.0 * d_bore
+        # Always reserve ISO socket-head clearance against gusset ribs and
+        # adjacent bolt heads even when counterbore=False or slotted=True.
+        head_extra = max(0.0, r_head - r_foot)
+        min_rib_margin = _MIN_RIB_CLEARANCE + head_extra
+        pref_rib_margin = max(min_rib_margin, _PREF_RIB_CLEARANCE + head_extra)
+        min_hole_gap = max(1.5, 0.5 * d_bore, 2.0 * head_extra + 0.5)
+        pref_pitch = max(3.0 * d_bore, 2.0 * r_head + 1.0)
 
         if gusset_style == "center_rib":
             if holes_per_leg % 2 == 1:
@@ -348,7 +353,7 @@ class MountingBracket:
             span_hi = width_f / 2.0
             # Keep first hole far enough from Y=0 to prefer >= 3*d_bore pitch across rib.
             pref_lo_center = max(
-                _PREF_RIB_CLEARANCE,
+                pref_rib_margin,
                 0.5 * pref_pitch - r_foot - span_lo,
             )
             pos_ys = _distribute_centers(
@@ -356,7 +361,7 @@ class MountingBracket:
                 span_hi,
                 half_count,
                 r_foot=r_foot,
-                min_lo=_MIN_RIB_CLEARANCE,
+                min_lo=min_rib_margin,
                 min_hi=min_edge_wall,
                 pref_lo=pref_lo_center,
                 pref_hi=pref_outer_margin,
@@ -370,7 +375,7 @@ class MountingBracket:
             span_hi = width_f / 2.0 - rib_thickness
             # Outer plate edge is at ±width/2 (rib_thickness further out than rib face).
             pref_rib_side = max(
-                _PREF_RIB_CLEARANCE,
+                pref_rib_margin,
                 pref_outer_margin - rib_thickness,
             )
             hole_ys = _distribute_centers(
@@ -378,8 +383,8 @@ class MountingBracket:
                 span_hi,
                 holes_per_leg,
                 r_foot=r_foot,
-                min_lo=_MIN_RIB_CLEARANCE,
-                min_hi=_MIN_RIB_CLEARANCE,
+                min_lo=min_rib_margin,
+                min_hi=min_rib_margin,
                 pref_lo=pref_rib_side,
                 pref_hi=pref_rib_side,
                 min_gap=min_hole_gap,

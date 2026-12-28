@@ -161,8 +161,8 @@ def test_hinge_conical_pins_interlock_with_axial_clearance() -> None:
         (100.0, 70.0, 35.0, 8.0),
         (100.0, 70.0, 40.0, 6.0),
         (40.0, 40.0, 10.0, 6.0),
-        (60.0, 25.0, 25.0, 8.0),
-        (60.0, 35.0, 10.0, 25.0),
+        (60.0, 35.0, 25.0, 8.0),
+        (75.0, 45.0, 12.0, 25.0),
     ],
 )
 def test_snap_latch_kinematic_retention_and_no_rigid_wall_binding(
@@ -210,6 +210,7 @@ def test_snap_latch_kinematic_retention_and_no_rigid_wall_binding(
     "base_h,lid_h,latch_type",
     [
         (25.0, 15.0, "snap"),
+        (40.0, 20.0, "snap"),  # tall base entering z_at_anchor >= 0 spring trim branch
         (10.0, 6.0, "snap"),
         (25.0, 15.0, "magnet"),
         (8.0, 6.0, "magnet"),
@@ -382,10 +383,14 @@ def test_demo_returns_named_base_and_lid_pieces() -> None:
         {"base_height": 3.0, "latch_type": "magnet"},
         {"lid_height": 3.0},
         {"length": -50.0},
-        # Extreme height-difference-to-width ratios that break snap arc retention.
+        # Extreme height-difference-to-width ratios / arc deflection exceeding PLA strain.
         {"length": 50.0, "width": 22.0, "base_height": 50.0, "lid_height": 6.0, "latch_type": "snap"},
         {"length": 80.0, "width": 40.0, "base_height": 80.0, "lid_height": 6.0, "latch_type": "snap"},
         {"length": 50.0, "width": 22.0, "base_height": 10.0, "lid_height": 40.0, "latch_type": "snap"},
+        {"length": 40.0, "width": 40.0, "base_height": 10.0, "lid_height": 44.0, "latch_type": "snap"},
+        {"length": 60.0, "width": 25.0, "base_height": 10.0, "lid_height": 33.0, "latch_type": "snap"},
+        {"length": 40.0, "width": 40.0, "base_height": 42.0, "lid_height": 8.0, "latch_type": "snap"},
+        {"length": 100.0, "width": 70.0, "base_height": 55.0, "lid_height": 6.0, "latch_type": "snap"},
     ],
 )
 def test_invalid_parameters_raise_value_error(bad_kwargs: dict) -> None:

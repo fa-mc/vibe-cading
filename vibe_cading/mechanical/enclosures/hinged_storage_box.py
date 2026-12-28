@@ -71,7 +71,10 @@ _SNAP_MIN_SPRING_LENGTH: float = 20.0  # L_eff >= 16.5 mm -> eps <= 0.67% (SF >=
 _SNAP_MAX_SPRING_LENGTH: float = 26.0
 # Maximum opening-arc tangent tilt from vertical so the 45° snap barb retains
 # cleanly without slipping out (base >> lid) or over-deflecting (lid >> base).
-_SNAP_MAX_ARC_TILT_DEG: float = 22.0
+_SNAP_MAX_ARC_TILT_DEG: float = 16.0
+# Safe PLA bending-strain ceilings using exact circular-arc peak deflection.
+_SNAP_MAX_LEFF_STRAIN: float = 0.010
+_SNAP_MAX_INBOARD_STRAIN: float = 0.0145
 
 # Magnet latch defaults (composed via DiscMagnet.d6x2).
 _MAGNET_DIAMETER: float = 6.0
@@ -281,6 +284,7 @@ class HingedStorageBox:
         snap_clearance = 0.0
         snap_spring_len = 0.0
         snap_effective_arm = 0.0
+        snap_peak_deflection = 0.0
         snap_strain = 0.0
         snap_tongue_len = 0.0
         snap_h_ins = 0.0
@@ -294,7 +298,7 @@ class HingedStorageBox:
             snap_clearance = max(0.05, prof.free.radial)
             snap_spring_len = min(
                 _SNAP_MAX_SPRING_LENGTH,
-                max(_SNAP_MIN_SPRING_LENGTH, flat_x_span * 0.28),
+                max(_SNAP_MIN_SPRING_LENGTH, flat_x_span * 0.40),
             )
             snap_total_x = _SNAP_ANCHOR_WIDTH + snap_spring_len
             if snap_total_x + 2.0 > flat_x_span:
@@ -310,16 +314,6 @@ class HingedStorageBox:
                     f"base_height={base_h_f:.2f} mm is too short for the front snap clasp "
                     f"(need >= {min_snap_rim + gap_z:.2f} mm)"
                 )
-
-            # True cantilever load-application arm from anchor end to tongue center.
-            tip_offset = 0.5 * _SNAP_TONGUE_WIDTH + _SNAP_TIP_END_MARGIN
-            snap_effective_arm = snap_spring_len - tip_offset
-            snap_strain = (
-                1.5
-                * _SNAP_SPRING_THICKNESS
-                * _SNAP_HOOK_DEPTH
-                / (snap_effective_arm * snap_effective_arm)
-            )
 
             # Validate opening-arc tangent tilt at the front clasp relative to
             # the 45° snap barb (prevents retention loss when base >> lid and
@@ -349,13 +343,65 @@ class HingedStorageBox:
                 0.0,
                 math.asin(ratio) - math.atan2(dz_tip, r_front),
             ) + math.radians(1.5)
-            # Maximum inward (-Y) sweep of any point along the tongue inner face
-            # over theta in [0, theta_clear].
+            # Exact inward-sweep clearance: (r_front + gap)*cos(theta) - dz_rim*sin(theta) > r_front.
+            cos_th = max(0.2, math.cos(theta_clear))
             inward_sweep = (
-                r_front * (1.0 - math.cos(theta_clear))
-                + max(0.0, dz_rim) * math.sin(theta_clear)
-            )
+                r_front * (1.0 - cos_th) + max(0.0, dz_rim) * math.sin(theta_clear)
+            ) / cos_th
             snap_back_gap = max(snap_clearance + 0.4, inward_sweep + 0.45)
+
+            # Closed-form circular-arc peak spring deflection & retention check
+            # for the barb tip rising from z_barb to base_rim_z.
+            y_barb_rel = r_front + snap_back_gap + _SNAP_TONGUE_THICKNESS + _SNAP_HOOK_DEPTH
+            z_barb_rel = (base_rim_z - snap_tongue_len) - z_pivot
+            r_barb = math.hypot(y_barb_rel, z_barb_rel)
+            if z_barb_rel <= 0.0 <= dz_rim:
+                y_max_arc = r_barb
+            elif dz_rim < 0.0:
+                y_max_arc = math.sqrt(max(0.0, r_barb * r_barb - dz_rim * dz_rim))
+            else:
+                y_max_arc = y_barb_rel
+            snap_peak_deflection = _SNAP_HOOK_DEPTH + max(0.0, y_max_arc - y_barb_rel)
+
+            # True cantilever load-application arm from anchor end to tongue center.
+            tip_offset = 0.5 * _SNAP_TONGUE_WIDTH + _SNAP_TIP_END_MARGIN
+            snap_effective_arm = snap_spring_len - tip_offset
+            snap_inboard_arm = snap_effective_arm - 0.5 * _SNAP_TONGUE_WIDTH
+            snap_strain = (
+                1.5
+                * _SNAP_SPRING_THICKNESS
+                * snap_peak_deflection
+                / (snap_effective_arm * snap_effective_arm)
+            )
+            snap_inboard_strain = (
+                1.5
+                * _SNAP_SPRING_THICKNESS
+                * snap_peak_deflection
+                / (snap_inboard_arm * snap_inboard_arm)
+            )
+            if (
+                snap_strain > _SNAP_MAX_LEFF_STRAIN
+                or snap_inboard_strain > _SNAP_MAX_INBOARD_STRAIN
+            ):
+                raise ValueError(
+                    f"latch_type='snap' circular-arc deflection "
+                    f"({snap_peak_deflection:.2f} mm) exceeds safe PLA strain "
+                    f"(L_eff strain={snap_strain * 100:.2f}%, inboard="
+                    f"{snap_inboard_strain * 100:.2f}%); use latch_type='magnet', "
+                    "increase length, or reduce lid_height - base_height"
+                )
+
+            # Ensure positive radial barb engagement remains >= 0.5 * hook_depth
+            # when the barb tip reaches Base's catch lip shelf (base_height >> lid_height).
+            z_shelf_rel = (base_rim_z - _SNAP_CATCH_LIP_HEIGHT) - z_pivot
+            y_at_shelf = math.sqrt(max(0.0, r_barb * r_barb - z_shelf_rel * z_shelf_rel))
+            eff_engagement = y_at_shelf - (y_barb_rel - _SNAP_HOOK_DEPTH + snap_clearance)
+            if eff_engagement < 0.50 * _SNAP_HOOK_DEPTH:
+                raise ValueError(
+                    f"latch_type='snap' inward opening arc reduces radial barb "
+                    f"engagement to {eff_engagement:.2f} mm (< {0.50 * _SNAP_HOOK_DEPTH:.2f} mm); "
+                    "use latch_type='magnet' or reduce base_height - lid_height"
+                )
         else:
             mag_depth = _MAGNET_THICKNESS + prof.slip.axial
             mag_pocket_r = _MAGNET_DIAMETER / 2.0 + prof.slip.radial
@@ -418,6 +464,7 @@ class HingedStorageBox:
 
         self.snap_spring_length: float = snap_spring_len
         self.snap_effective_arm: float = snap_effective_arm
+        self.snap_peak_deflection: float = snap_peak_deflection
         self.snap_spring_strain: float = snap_strain
         self.snap_tongue_width: float = _SNAP_TONGUE_WIDTH
         self.snap_tongue_length: float = snap_tongue_len
@@ -589,10 +636,14 @@ class HingedStorageBox:
                     (x_right, z_tip_bot),
                     (x_bed_start, 0.0),
                 ]
+            # Start cleanly past the full XY root fillet (y_bar_inner - r_root)
+            # while staying strictly outboard of Base's front wall so no thin
+            # vertical fillet fin remains on tall bases.
+            y_trim_in = max(self.y_front + 0.1, y_bar_inner - r_root - 0.5)
             with bd.BuildPart() as bp_trim:
-                with bd.BuildSketch(bd.Plane.XZ.offset(-(y_bar_inner - 1.0))):
+                with bd.BuildSketch(bd.Plane.XZ.offset(-y_trim_in)):
                     bd.Polygon(*trim_pts, align=None)
-                bd.extrude(amount=-(_SNAP_SPRING_THICKNESS + 2.0))
+                bd.extrude(amount=-(y_bar_outer + 1.0 - y_trim_in))
             base_spring = base_spring.cut(Solid.from_native(bp_trim))
 
         # 2. Base 45°-beveled top catch lip at the free tip of the leaf spring.
