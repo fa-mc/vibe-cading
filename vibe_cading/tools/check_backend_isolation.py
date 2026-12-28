@@ -109,6 +109,8 @@ LAYER_B_MODULES: tuple[str, ...] = (
     "vibe_cading.mechanical.joints.protocol",
     "vibe_cading.mechanical.gears.base",
     "vibe_cading.mechanical.enclosures.cable_clip",
+    "vibe_cading.mechanical.enclosures.electronics_enclosure",
+    "vibe_cading.mechanical.enclosures.gridfinity_bin",
     "vibe_cading.rc.wheels.hub_interfaces",
     "vibe_cading.rc.wheels.faces.protocol",
     "vibe_cading.tools.model_loader",
