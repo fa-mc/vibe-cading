@@ -53,11 +53,10 @@ class TechnicTimingPulley(TimingPulley):
     Parameters
     ----------
     teeth:
-        Number of pulley teeth (at default 4.0 mm pitch with ``one_piece=False``
-        and ``mating_pins=True``: ``>= 12`` on ``fdm_standard`` / ``>= 13`` on
-        ``petg`` for ``bore="axle"``, and ``>= 13`` for ``pin_free``/``pin_slip``;
-        with ``one_piece=True`` or ``mating_pins=False``: ``>= 11`` axle /
-        ``>= 12`` pin). Default 16.
+        Number of pulley teeth (at default 4.0 mm pitch with ``one_piece=False``:
+        ``>= 12`` on ``fdm_standard`` / ``>= 13`` on ``petg`` for ``bore="axle"``,
+        and ``>= 13`` for ``pin_free``/``pin_slip``; with ``one_piece=True``:
+        ``>= 11`` axle / ``>= 12`` pin). Default 16.
     bore:
         Center mounting bore: ``"axle"`` for a Lego Technic cross-axle,
         ``"pin_free"`` for a free-spinning idler, or ``"pin_slip"`` for a
@@ -73,11 +72,6 @@ class TechnicTimingPulley(TimingPulley):
     pin_holes:
         Whether to add 4 Lego Technic grid pin holes at ``(±8, 0), (0, ±8)``.
         ``None`` (default) auto-enables them when ``root_radius >= 12.0 mm``.
-    mating_pins:
-        Whether to add press-fit opposite-diagonal alignment pins and
-        glue-reservoir pockets on the mid-plane seam face when
-        ``one_piece=False`` (automatically disabled when ``one_piece=True``).
-        Default ``True``.
     profile:
         Manufacturing tolerance profile. Defaults to active global profile.
     spec:
@@ -85,13 +79,15 @@ class TechnicTimingPulley(TimingPulley):
     one_piece:
         Choose between the robust two-piece split design and single-piece print
         convenience. When ``False`` (default), builds one printable symmetric
-        half with full-thickness 0.80 mm crisp 90 deg square flanges (print 2x —
-        more robust rims against belt side-loads and RC impacts). When ``True``,
-        builds a single monolithic support-free pulley (``Z in [0, total_width]``)
-        with zero glue, mirror-symmetric ``<= 45 deg`` beveled flanges
-        (``flange_radius`` capped to ``tip_radius + min(flange_radial_overhang,
-        flange_height)``, 0.80 mm at default spec; thinner rim edge), and short
-        upper tooth-valley bridges (~2.7–3.0 mm chord at 4.0 mm pitch).
+        half with full-thickness 0.80 mm crisp 90 deg square flanges and
+        opposite-diagonal press-fit alignment pins / glue-reservoir pockets
+        (print 2x — more robust rims against belt side-loads and RC impacts).
+        When ``True``, builds a single monolithic support-free pulley
+        (``Z in [0, total_width]``) with zero glue, no mating pins,
+        mirror-symmetric ``<= 45 deg`` beveled flanges (``flange_radius`` capped
+        to ``tip_radius + min(flange_radial_overhang, flange_height)``, 0.80 mm
+        at default spec; thinner rim edge), and short upper tooth-valley bridges
+        (~2.7–3.0 mm chord at 4.0 mm pitch).
     """
 
     _AUTO_PIN_HOLE_MIN_ROOT_R: float = 12.0
@@ -104,7 +100,6 @@ class TechnicTimingPulley(TimingPulley):
         total_width: float = 7.60,
         belt_backing_thickness: float = 1.35,
         pin_holes: bool | None = None,
-        mating_pins: bool = True,
         profile: ProfileSpec = None,
         spec: BeltProfileSpec | None = None,
         one_piece: bool = False,
@@ -120,7 +115,6 @@ class TechnicTimingPulley(TimingPulley):
             total_width=total_width,
             bore=None,
             belt_backing_thickness=belt_backing_thickness,
-            mating_pins=mating_pins,
             one_piece=one_piece,
             profile=profile,
             spec=spec,
