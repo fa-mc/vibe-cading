@@ -5542,6 +5542,7 @@
         "vibe_cading.mechanical.enclosures.pcb_standoff.PcbStandoffs",
         "vibe_cading.mechanical.enclosures.ventilation.HexVentilationGrille",
         "vibe_cading.mechanical.enclosures.ventilation.SlottedVentilationGrille",
+        "vibe_cading.mechanical.holes.CounterboreHole",
         "vibe_cading.mechanical.holes.Keyhole",
         "vibe_cading.mechanical.inserts.HeatSetInsert",
         "vibe_cading.mechanical.joints.snap_fit.CantileverSnapFit"
@@ -5552,7 +5553,7 @@
       "module": "vibe_cading.mechanical.enclosures.gridfinity_bin",
       "name": "GridfinityBin",
       "fqn": "vibe_cading.mechanical.enclosures.gridfinity_bin.GridfinityBin",
-      "doc": "Parametric monolithic Gridfinity 42 mm modular storage bin.\n\nParameters\n----------\nunits_x:\n    Bin width in 42 mm Gridfinity grid units (``>= 1``; default ``2``).\nunits_y:\n    Bin depth in 42 mm Gridfinity grid units (``>= 1``; default ``1``).\nheight_units:\n    Bin body height in 7 mm Gridfinity height units (``>= 1``; default ``3``).\ndividers_x:\n    Number of internal divider walls splitting the X span into\n    ``dividers_x + 1`` compartments (``>= 0``; default ``0``).\ndividers_y:\n    Number of internal divider walls splitting the Y span into\n    ``dividers_y + 1`` compartments (``>= 0``; default ``0``).\nstacking_lip:\n    When ``True`` (default), add a 45-degree printable Gridfinity stacking\n    lip sized with ``profile.free.radial`` clearance so upper bins nest\n    cleanly with zero overlap.\nmagnet_holes:\n    When ``True`` (default), cut 4 corner 6\u00d72 mm disc magnet pockets per\n    42\u00d742 mm base cell using :meth:`DiscMagnet.d6x2().to_cutter`.\nfinger_scoop:\n    When ``True`` (default), add a curved inner finger scoop along the front\n    (``-Y``) floor edge of each Y compartment for small-part retrieval.\nlabel_tab:\n    When ``True`` (default), add a 45-degree printable top angled label\n    shelf along the rear (``+Y``) inner wall facing forward toward the user.\nprofile:\n    Tolerance profile (``ToleranceProfile | str | None``). ``None`` resolves\n    via :func:`~vibe_cading.print_settings.resolve_profile`.",
+      "doc": "Parametric monolithic Gridfinity 42 mm modular storage bin.\n\nParameters\n----------\nunits_x:\n    Bin width in 42 mm Gridfinity grid units (``>= 1``; default ``2``).\nunits_y:\n    Bin depth in 42 mm Gridfinity grid units (``>= 1``; default ``1``).\nheight_units:\n    Bin body height in 7 mm Gridfinity height units (``>= 1``; default ``3``).\ndividers_x:\n    Number of internal divider walls splitting the X span into\n    ``dividers_x + 1`` compartments (``>= 0``; default ``0``).\ndividers_y:\n    Number of internal divider walls splitting the Y span into\n    ``dividers_y + 1`` compartments (``>= 0``; default ``0``).\nstacking_lip:\n    When ``True`` (default), add a 45-degree printable Gridfinity stacking\n    lip sized with ``profile.free.radial`` clearance so upper bins nest\n    cleanly with zero overlap.\nmagnet_holes:\n    When ``True`` (default), cut 4 corner 6\u00d72 mm disc magnet pockets per\n    42\u00d742 mm base cell using :meth:`DiscMagnet.d6x2().to_cutter`.\nfinger_scoop:\n    When ``True`` (default), add a curved inner finger scoop along the front\n    (``-Y``) floor edge of each Y compartment for small-part retrieval.\n    Gracefully omitted on shallow ``height_units=1`` bins where cavity\n    height cannot accommodate a functional radius.\nlabel_tab:\n    When ``True`` (default), add a 45-degree printable top angled label\n    shelf along the rear (``+Y``) inner wall facing forward toward the user.\n    Gracefully omitted on shallow ``height_units=1`` bins.\nprofile:\n    Tolerance profile (``ToleranceProfile | str | None``). ``None`` resolves\n    via :func:`~vibe_cading.print_settings.resolve_profile`.\n\nNotes\n-----\nOn multi-cell bins with both ``units_x >= 2`` and ``units_y >= 2``, the\nauthentic 41.5 mm Gridfinity base feet leave a 0.50 mm ``+``-shaped seam at\n``Z = 4.75`` mm touching all four outer walls; conservative single-direction\nbridge checkers (``dfam_check.check_bridges``) may flag this intersecting\nseam as ``free_edge_blocks_strands`` even though every local gap is tiny\nand prints cleanly without supports.",
       "constructors": [
         {
           "kind": "init",
@@ -6816,7 +6817,9 @@
       ],
       "design": null,
       "assembly_members": [],
-      "related_classes": [],
+      "related_classes": [
+        "vibe_cading.mechanical.enclosures.electronics_enclosure.ElectronicsEnclosure"
+      ],
       "mating_plane": null
     },
     {

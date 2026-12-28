@@ -58,6 +58,7 @@ _API_RELATIONS = {
             "SlottedVentilationGrille",
             "CantileverSnapFit",
             "HeatSetInsert",
+            "CounterboreHole",
             "Keyhole",
         ],
         "mating_plane": (
@@ -71,10 +72,12 @@ _API_RELATIONS = {
 _CORNER_BOSS_RADIUS: float = 4.2        # Ø8.4 mm boss around Ø4.4 mm Voron M3 insert (>= 2.0 mm radial wall)
 _M3_SHAFT_CLEARANCE: float = 3.2        # ISO M3 clearance bore nominal
 _M3_HEAD_DIAMETER: float = 5.6          # M3 socket/pan head counterbore nominal
-_M3_HEAD_DEPTH: float = 2.4             # Counterbore recess depth leaving >= 2.0 mm bearing floor
+_M3_HEAD_DEPTH: float = 2.4             # Leaves >= 1.75 mm bearing floor under lid_thickness=4.4 after axial tol
 _SNAP_BEAM_THICKNESS: float = 1.35      # 3 x 0.45 mm extrusion width
 _SNAP_INSERTION_ANGLE: float = 30.0
 _SNAP_RETENTION_ANGLE: float = 45.0     # Support-free both on upside-down lid & upright base
+_SNAP_EPS_ALLOW: float = 0.015          # Conservative PLA elastic strain ceiling
+_SNAP_TARGET_SF: float = 2.0            # Minimum bending strain safety factor across all valid heights
 _STANDOFF_OD: float = 5.6               # >= 1.45 mm radial wall around toleranced M3 pilot bore (SC4)
 _STANDOFF_HOLE_DIA: float = 2.4
 _KEYHOLE_HEAD_DIA: float = 7.0
@@ -224,19 +227,33 @@ class ElectronicsEnclosure:
             self.lid_z0 = self.height - self.lid_thickness
             self.base_top_z = self.lid_z0 - clr_z
             internal_h = self.base_top_z - self.floor_z
-            if internal_h < 10.0:
-                raise ValueError(
-                    f"height={self.height} mm is too short for lid_style='snap_fit' "
-                    f"(internal height {internal_h:.2f} mm < 10.0 mm)"
-                )
             if self.inner_hx < 10.0 or self.inner_hy < 8.0:
                 raise ValueError(
                     f"Enclosure {self.length}x{self.width} mm is too small for lid_style='snap_fit'"
                 )
-            self._snap_length: float = min(12.0, max(5.5, internal_h - 4.0))
-            self._snap_hook_depth: float = min(
-                0.85, max(clr_xy + 0.40, 0.07 * self._snap_length)
+            # Size cantilever beam length and hook deflection so peak bending strain
+            # satisfies eps_max = 1.5*t*y/L^2 <= _SNAP_EPS_ALLOW / _SNAP_TARGET_SF (SF >= 2.0)
+            # across every accepted height, compensating for Z-layer bending on the flat-printed lid.
+            snap_len = min(18.0, internal_h - 4.0)
+            eps_design = _SNAP_EPS_ALLOW / _SNAP_TARGET_SF
+            min_hook_for_retention = clr_xy + 0.40
+            max_hook_by_strain = (
+                (eps_design * snap_len * snap_len) / (1.5 * _SNAP_BEAM_THICKNESS)
+                if snap_len > 0.0
+                else 0.0
             )
+            if snap_len < 10.0 or max_hook_by_strain < min_hook_for_retention:
+                min_len_req = math.sqrt(
+                    (1.5 * _SNAP_BEAM_THICKNESS * min_hook_for_retention) / eps_design
+                )
+                min_h_req = self.floor_z + self.lid_thickness + clr_z + min_len_req + 4.0
+                raise ValueError(
+                    f"height={self.height} mm is too short for lid_style='snap_fit' within "
+                    f"PLA bending strain SF >= {_SNAP_TARGET_SF:.1f} "
+                    f"(need height >= {min_h_req:.1f} mm)"
+                )
+            self._snap_length: float = snap_len
+            self._snap_hook_depth: float = min(0.85, max_hook_by_strain)
             self._snap_width: float = min(14.0, max(6.0, 2.0 * self.inner_hy * 0.26))
             self._snap_h_insertion: float = (
                 self._snap_hook_depth / math.tan(math.radians(_SNAP_INSERTION_ANGLE))
@@ -335,6 +352,16 @@ class ElectronicsEnclosure:
                         f"Enclosure width={self.width} mm cannot fit both keyhole_mounts=True "
                         "and pcb_mount=True without overlap"
                     )
+            if self.lid_style == "screw_m3":
+                # Keep keyhole envelope (including screw-head passage) clear of all 4 corner
+                # M3 bosses and corner tie-webs on either X or Y with >= 1.5 mm margin.
+                boss_clear_x = self._boss_x - _CORNER_BOSS_RADIUS
+                boss_clear_y = self._boss_y - _CORNER_BOSS_RADIUS
+                if (kh_x + head_r + 1.5 > boss_clear_x) and (kh_half_y + 1.5 > boss_clear_y):
+                    raise ValueError(
+                        f"Enclosure {self.length}x{self.width} mm cannot fit keyhole_mounts=True "
+                        "clear of the four M3 corner bosses"
+                    )
             self._keyhole_x: float = kh_x
         else:
             self._keyhole_x = 0.0
@@ -384,8 +411,11 @@ class ElectronicsEnclosure:
     def lid_print_solid(self) -> Solid:
         """Return the lid oriented flat on ``Z = 0`` for support-free FDM printing.
 
-        * ``snap_fit``: flipped 180° around X so the flat top face rests on the
-          print bed and the 45°-retention cantilever hooks print upward.
+        * ``snap_fit``: flipped 180° around X so the flat top cosmetic face rests
+          on the print bed and the 45°-retention cantilever hooks print upward
+          along ``+Z`` (accepted ST12 orientation trade-off: bending strain is
+          capped at ``SF >= 2.0`` across all valid heights to compensate for
+          FDM inter-layer bending anisotropy).
         * ``screw_m3`` and ``sliding``: translated upright onto ``Z = 0`` so
           counterbores and 45° beveled edges face upward with zero overhangs.
         """
@@ -691,16 +721,23 @@ class ElectronicsEnclosure:
                 hex_radius=hex_r,
                 spacing=1.6,
             )
+            slab_z_span = self._vent_h + 4.0
         else:
+            # Extend SlottedVentilationGrille slot length by slot_width (2*r) and clip
+            # the Z slab cleanly to slot_len so the top of each vertical side-wall slot
+            # forms a flat 2.4 mm horizontal bridge (c1=0 non-bridge overhang, c2 pass)
+            # instead of an unsupported 90-deg semicircular horizontal arch (DfAM OH3).
+            slot_w = 2.4
             slot_len = max(4.0, self._vent_h - 2.0)
             grille = SlottedVentilationGrille(
                 width=self._vent_x_span,
-                length=self._vent_h,
+                length=self._vent_h + slot_w,
                 thickness=self.wall_thickness,
-                slot_width=2.4,
-                slot_length=slot_len,
+                slot_width=slot_w,
+                slot_length=slot_len + slot_w,
                 spacing=2.6,
             )
+            slab_z_span = slot_len
 
         raw_vent = grille.to_cutter(profile=self._resolved_profile)
         if raw_vent.is_empty:
@@ -717,11 +754,11 @@ class ElectronicsEnclosure:
         slab_y_mid = self.inner_hy + self.wall_thickness / 2.0
         pos_slab = Solid.from_native(
             bd.Pos(0.0, slab_y_mid, self._vent_z_center)
-            * bd.Box(self._vent_x_span + 4.0, slab_y_t, self._vent_h + 4.0)
+            * bd.Box(self._vent_x_span + 4.0, slab_y_t, slab_z_span)
         )
         neg_slab = Solid.from_native(
             bd.Pos(0.0, -slab_y_mid, self._vent_z_center)
-            * bd.Box(self._vent_x_span + 4.0, slab_y_t, self._vent_h + 4.0)
+            * bd.Box(self._vent_x_span + 4.0, slab_y_t, slab_z_span)
         )
         bounded_cutter = oriented.intersect(pos_slab.union(neg_slab))
         return base.cut(bounded_cutter)
@@ -743,10 +780,12 @@ class ElectronicsEnclosure:
             "Z", 90.0, origin=(0.0, 0.0, 0.0)
         ).translate((0.0, -_KEYHOLE_SLOT_LENGTH / 2.0, self.floor_z))
 
-        # Bound strictly to the bottom floor slab so through-overcut never grazes upper walls.
+        # Bound strictly to the bottom floor slab (1.0 mm waste break below Z=0, only
+        # 0.15 mm break above floor_z) so through-overcut never grazes upper features.
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         floor_slab = Solid.from_native(
-            bd.Pos(0.0, 0.0, self.floor_z / 2.0)
-            * bd.Box(self.length, self.width, self.floor_z + 2.0)
+            bd.Pos(0.0, 0.0, -1.0)
+            * bd.Box(self.length, self.width, self.floor_z + 1.15, align=align_min)
         )
         kh_cutter = raw_kh.intersect(floor_slab)
         base = base.cut(kh_cutter.translate((-self._keyhole_x, 0.0, 0.0)))

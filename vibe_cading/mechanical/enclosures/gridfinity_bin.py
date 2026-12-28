@@ -63,7 +63,7 @@ _FOOT_MID_INSET: float = _FOOT_UPPER_CHAMFER_H  # 2.15 mm
 _MAGNET_HALF_PITCH: float = 13.0
 
 # Bin structural & interior constants.
-_WALL_THICKNESS: float = 1.70           # ~3.8 extrusion widths (rigid walls + clean 1U lip ramp)
+_WALL_THICKNESS: float = 1.80           # 4 x 0.45 mm extrusion widths (true 45-deg 1U lip ramp for all profiles)
 _FLOOR_Z: float = 5.80                  # 1.05 mm (> 0.90 mm SC1) above foot bridge, >= 3.55 mm above magnets
 _DIVIDER_THICKNESS: float = 1.20
 _MIN_COMPARTMENT_SPAN: float = 4.0      # Minimum usable compartment width (mm)
@@ -109,12 +109,24 @@ class GridfinityBin:
     finger_scoop:
         When ``True`` (default), add a curved inner finger scoop along the front
         (``-Y``) floor edge of each Y compartment for small-part retrieval.
+        Gracefully omitted on shallow ``height_units=1`` bins where cavity
+        height cannot accommodate a functional radius.
     label_tab:
         When ``True`` (default), add a 45-degree printable top angled label
         shelf along the rear (``+Y``) inner wall facing forward toward the user.
+        Gracefully omitted on shallow ``height_units=1`` bins.
     profile:
         Tolerance profile (``ToleranceProfile | str | None``). ``None`` resolves
         via :func:`~vibe_cading.print_settings.resolve_profile`.
+
+    Notes
+    -----
+    On multi-cell bins with both ``units_x >= 2`` and ``units_y >= 2``, the
+    authentic 41.5 mm Gridfinity base feet leave a 0.50 mm ``+``-shaped seam at
+    ``Z = 4.75`` mm touching all four outer walls; conservative single-direction
+    bridge checkers (``dfam_check.check_bridges``) may flag this intersecting
+    seam as ``free_edge_blocks_strands`` even though every local gap is tiny
+    and prints cleanly without supports.
     """
 
     def __init__(
@@ -181,8 +193,10 @@ class GridfinityBin:
             )
 
         # Stacking lip dimensions derived from ToleranceProfile so upper bins
-        # seat at Z = body_height with exact uniform radial clearance.
+        # seat at Z = body_height (and gravity-seat down to body_height - clr_lip)
+        # with exact uniform radial clearance.
         clr_lip = min(0.45, max(0.0, self._resolved_profile.free.radial))
+        self._clr_lip: float = clr_lip
         self._lip_d_top: float = _LIP_TOP_FLAT
         self._lip_d_vert: float = _FOOT_MID_INSET - clr_lip
         self._lip_d_bot: float = _FOOT_BOTTOM_INSET - clr_lip
@@ -334,8 +348,10 @@ class GridfinityBin:
         bd = require_build123d("GridfinityBin")
         align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
 
-        # Keep divider tops cleanly below body_height so stacked upper bins never collide.
-        div_top_z = self.body_height - (0.4 if self.height_units >= 2 else 0.2)
+        # Keep divider tops cleanly below gravity-seated upper bins (body_height - clr_lip).
+        base_drop = 0.4 if self.height_units >= 2 else 0.2
+        seat_drop = max(base_drop, self._clr_lip + 0.15) if self.stacking_lip else base_drop
+        div_top_z = self.body_height - seat_drop
         div_z0 = self.floor_z - _BOOLEAN_OVERLAP
         div_h = div_top_z - div_z0
         if div_h <= 0.3:
@@ -395,7 +411,7 @@ class GridfinityBin:
             _SCOOP_NOMINAL_RADIUS,
             max(0.0, cavity_h - 1.5),
             self.inner_y * 0.35,
-            self._compartment_y * 0.45,
+            self._compartment_y * 0.40,
         )
         if r_scoop < 1.5:
             return None
@@ -430,14 +446,16 @@ class GridfinityBin:
             return None
         bd = require_build123d("GridfinityBin")
 
-        # Keep label shelf top below body_height (on 0.20 mm layer grid) so stacked bins never collide.
-        z_top = self.body_height - 0.6
+        # Keep label shelf top below gravity-seated upper bins (body_height - clr_lip)
+        # while staying on the 0.20 mm layer grid for standard profiles (0.6 mm drop).
+        seat_drop = max(0.6, self._clr_lip + 0.15) if self.stacking_lip else 0.6
+        z_top = self.body_height - seat_drop
         cavity_h = z_top - self.floor_z
         tab_depth = min(
             _LABEL_TAB_NOMINAL_DEPTH,
             max(0.0, cavity_h - _LABEL_TAB_TIP_H - 1.0),
             self.inner_y * 0.35,
-            self._compartment_y * 0.55,
+            self._compartment_y * 0.45,
         )
         if tab_depth < 2.0:
             return None

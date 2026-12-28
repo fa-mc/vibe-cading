@@ -15,7 +15,7 @@ import pytest
 from tests._geom_probe import SolidProbe, is_valid_solid
 from vibe_cading.geometry import Assembly, Solid
 from vibe_cading.mechanical.enclosures import ElectronicsEnclosure, GridfinityBin
-from vibe_cading.print_settings import get_profile
+from vibe_cading.print_settings import FitGrade, ToleranceProfile, get_profile
 from vibe_cading.protocols import AssemblyProtocol, PartProtocol
 from vibe_cading.tools.dfam_check import (
     check_bridges,
@@ -240,9 +240,9 @@ def test_enclosure_feature_positive_controls():
 
 @pytest.mark.parametrize("lid_style", ["snap_fit", "screw_m3", "sliding"])
 def test_enclosure_print_dfam_and_snap_strain(lid_style):
-    """All 3 lid styles pass c1/c2/c3b/c5 support-free DfAM on base and print-oriented lid."""
-    enc = ElectronicsEnclosure(lid_style=lid_style, ventilation="none", profile="fdm_standard")
-    for label, solid in (("base", enc.base_solid), ("lid_print", enc.lid_print_solid())):
+    """All 3 lid styles pass c1/c2/c3b/c5 support-free DfAM including default slots & hex."""
+    enc_none = ElectronicsEnclosure(lid_style=lid_style, ventilation="none", profile="fdm_standard")
+    for label, solid in (("base", enc_none.base_solid), ("lid_print", enc_none.lid_print_solid())):
         c1 = check_overhangs(solid)
         c2 = check_bridges(solid)
         c3b = check_small_holes(solid)
@@ -251,6 +251,13 @@ def test_enclosure_print_dfam_and_snap_strain(lid_style):
         assert c2["ok"], f"{lid_style} {label} c2: {c2}"
         assert c3b["ok"], f"{lid_style} {label} c3b: {c3b}"
         assert c5["ok"], f"{lid_style} {label} c5: {c5}"
+
+    # Default ventilation="slots" must be support-free (flat horizontal bridge tops, zero C1 arcs).
+    enc_slots = ElectronicsEnclosure(lid_style=lid_style, ventilation="slots", profile="fdm_standard")
+    c1_slots = check_overhangs(enc_slots.base_solid)
+    c2_slots = check_bridges(enc_slots.base_solid)
+    assert c1_slots["ok"] and c1_slots["non_bridge_area_mm2"] == 0.0, f"{lid_style} slots c1: {c1_slots}"
+    assert c2_slots["ok"], f"{lid_style} slots c2: {c2_slots}"
 
     if lid_style == "snap_fit":
         hex_enc = ElectronicsEnclosure(
@@ -261,16 +268,56 @@ def test_enclosure_print_dfam_and_snap_strain(lid_style):
         assert c1_hex["ok"] and c1_hex["non_bridge_area_mm2"] == 0.0, c1_hex
         assert c2_hex["ok"], c2_hex
 
-        st3 = check_cantilever_strain(
-            length_mm=enc._snap_length,
-            thickness_mm=1.35,
-            deflection_mm=enc._snap_hook_depth,
-            width_mm=enc._snap_width,
-            profile="uniform",
-            eps_allow=0.015,
-            safety_factor=1.2,
-        )
-        assert st3["strain_ok"], f"Snap-fit peak strain exceeded PLA limit: {st3}"
+        # Verify SC3 bending strain (true +Z print arm_axis) meets SF >= 2.0 at default
+        # height=35 mm and near-minimum valid height=22 mm.
+        for h_val in (35.0, 22.0):
+            e_h = ElectronicsEnclosure(
+                height=h_val, lid_style="snap_fit", ventilation="none", profile="fdm_standard"
+            )
+            st3 = check_cantilever_strain(
+                length_mm=e_h._snap_length,
+                thickness_mm=1.35,
+                deflection_mm=e_h._snap_hook_depth,
+                width_mm=e_h._snap_width,
+                profile="uniform",
+                arm_axis=(0.0, 0.0, 1.0),
+                eps_allow=0.015,
+                safety_factor=2.0,
+            )
+            assert st3["strain_ok"] and st3["effective_safety_factor"] >= 2.0 - 1e-3, (
+                f"height={h_val} exceeded PLA SF>=2.0 strain limit: {st3}"
+            )
+
+
+def test_enclosure_compact_screw_m3_keyhole_no_boss_gouge():
+    """Compact screw_m3 + keyhole_mounts either rejects overlap or keeps bosses pristine."""
+    for l_val, w_val in ((38.0, 26.0), (40.0, 28.0)):
+        with pytest.raises(ValueError, match="corner bosses"):
+            ElectronicsEnclosure(
+                length=l_val,
+                width=w_val,
+                height=30.0,
+                lid_style="screw_m3",
+                ventilation="none",
+                pcb_mount=False,
+                keyhole_mounts=True,
+                profile="fdm_standard",
+            )
+
+    # Valid compact screw_m3 + keyhole_mounts passes c2 with zero cantilever boss gouge.
+    valid_kh = ElectronicsEnclosure(
+        length=56.0,
+        width=44.0,
+        height=30.0,
+        lid_style="screw_m3",
+        ventilation="none",
+        pcb_mount=False,
+        keyhole_mounts=True,
+        profile="fdm_standard",
+    )
+    assert valid_kh.base_solid.solid_count == 1 and is_valid_solid(valid_kh.base_solid)
+    c2 = check_bridges(valid_kh.base_solid)
+    assert c2["ok"], f"Unexpected boss cantilever ceiling: {c2}"
 
 
 @pytest.mark.parametrize(
@@ -286,6 +333,8 @@ def test_enclosure_print_dfam_and_snap_strain(lid_style):
         {"keyhole_mounts": 1},
         {"length": 15.0, "width": 15.0},
         {"height": 10.0, "lid_style": "snap_fit"},
+        {"height": 18.0, "lid_style": "snap_fit", "ventilation": "none", "pcb_mount": False},
+        {"height": 20.0, "lid_style": "snap_fit", "ventilation": "none", "pcb_mount": False},
         {"height": 10.0, "lid_style": "screw_m3"},
         {"height": 10.0, "lid_style": "sliding"},
         {"length": 20.0, "width": 20.0, "lid_style": "screw_m3", "ventilation": "none", "pcb_mount": False},
@@ -421,6 +470,40 @@ def test_gridfinity_default_passes_dfam():
     assert c2["ok"], c2
     assert c3b["ok"], c3b
     assert c5["ok"], c5
+
+
+@pytest.mark.parametrize("profile_name", ["resin_precise", "cnc", "fdm_standard"])
+def test_gridfinity_1u_lip_ramp_stays_45_deg_under_tight_profiles(profile_name):
+    """1U stacking-lip underside stays <= 45 deg even for low-clearance profiles."""
+    gb = GridfinityBin(units_x=1, units_y=1, height_units=1, profile=profile_name)
+    c1 = check_overhangs(gb.solid)
+    assert c1["ok"] and c1["non_bridge_area_mm2"] == 0.0, f"{profile_name} 1U c1: {c1}"
+
+
+def test_gridfinity_gravity_seated_stacking_under_loose_profile():
+    """Gravity-seated upper bin (Z = body_height - clr_lip) clears dividers & label tab."""
+    loose_fdm = ToleranceProfile(
+        name="loose_fdm_test",
+        process="fdm",
+        free=FitGrade(radial=0.30, axial=0.30),
+        slip=FitGrade(radial=0.15, axial=0.25),
+        press=FitGrade(radial=0.05, axial=0.20),
+    )
+    for hu in (1, 3):
+        gb = GridfinityBin(
+            units_x=1,
+            units_y=1,
+            height_units=hu,
+            dividers_x=1,
+            stacking_lip=True,
+            label_tab=True,
+            profile=loose_fdm,
+        )
+        # Upper bin descends onto the 45-deg lip bevels down to Z = body_height - clr_lip.
+        upper_gravity = gb.solid.translate((0.0, 0.0, gb.body_height - gb._clr_lip + 0.02))
+        ov = gb.solid.intersect(upper_gravity)
+        vol = 0.0 if ov.is_empty else ov.volume
+        assert vol < 1e-4, f"Gravity-seated {hu}U overlap {vol:.6f} mm3 under loose profile"
 
 
 @pytest.mark.parametrize(
