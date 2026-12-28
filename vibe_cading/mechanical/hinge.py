@@ -347,15 +347,16 @@ class PrintInPlaceHinge:
             ).translate((0.0, y_mid, 0.0))
             knuckles_solid = knuckle if knuckles_solid is None else knuckles_solid.union(knuckle)
 
-        # Cut female cavities (which only ever exist on B leaf knuckles)
+        leaf = plate if knuckles_solid is None else plate.union(knuckles_solid)
+
+        # Cut female cavities AFTER unioning plate and knuckles so the leaf
+        # plate does not refill the lower portion of the conical sockets.
         if knuckles_solid is not None:
             for (left_idx, right_idx, y_gap) in self._gaps_list:
                 if left_idx % 2 == 0:
-                    knuckles_solid = knuckles_solid.cut(self._build_socket(y_gap, 1))
+                    leaf = leaf.cut(self._build_socket(y_gap, 1))
                 elif right_idx % 2 == 0:
-                    knuckles_solid = knuckles_solid.cut(self._build_socket(y_gap, -1))
-
-        leaf = plate if knuckles_solid is None else plate.union(knuckles_solid)
+                    leaf = leaf.cut(self._build_socket(y_gap, -1))
 
         if self.screw_holes:
             # Centers for leaf_b: same Y offsets, but X is negated (−X direction).

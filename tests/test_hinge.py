@@ -205,3 +205,18 @@ def test_parametric_scale_large_leaf() -> None:
     assert abs(y_vals[0] - 15.0) < 1e-6, (
         f"Expected |Y|=15.0 for 60mm width, got {y_vals}"
     )
+
+
+# ── T_LEAVES_NON_INTERSECTING — Leaf A and Leaf B have zero interference ─────
+
+@pytest.mark.parametrize("angle", [0.0, 90.0, 180.0])
+def test_leaves_zero_interference_across_angles(angle: float) -> None:
+    """Female conical sockets are cut after plate-knuckle union so Leaf A and
+    Leaf B maintain strictly zero intersection (< 1e-4 mm³) across pivot angles.
+    """
+    h = PrintInPlaceHinge(screw_holes=False, angle=angle, profile="fdm_standard")
+    assert h.leaf_a.solid_count == 1
+    assert h.leaf_b.solid_count == 1
+    iv = h.leaf_a.intersect(h.leaf_b).volume
+    assert iv < 1e-4, f"Leaf A and Leaf B intersect at angle={angle}: vol={iv:.6f} mm³"
+
