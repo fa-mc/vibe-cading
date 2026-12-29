@@ -258,6 +258,14 @@ def test_two_piece_geometry_corners_dovetails_detent_and_screw():
         # Curved R=9.5 rear tail encloses SG90 rear tab corner (±6.30, 15.80), cuts outer corner (±10.0, 14.8):
         assert p_clamp.contains((sx * 6.30, 15.80, 3.0))
         assert not p_clamp.contains((sx * 10.0, 14.8, 3.0))
+        # Lower outer cheek (Z in [0, 4.6]) closes the side-wall gap between Base's Y=4.2 lip
+        # and the 6.0 mm U-body shoulder (Y=5.75) while staying clear of Base's lip & upper corner,
+        # and its 45 deg front-outer bevel clears the protruding square corner (sx*11.95, 4.30).
+        assert p_clamp.contains((sx * 11.2, 4.5, 2.3))
+        assert p_clamp.contains((sx * 11.8, 5.2, 2.3))
+        assert not p_clamp.contains((sx * 11.2, 4.2, 2.3))
+        assert not p_clamp.contains((sx * 11.2, 5.0, 5.0))
+        assert not p_clamp.contains((sx * 11.95, 4.30, 2.3))
 
     # Inner servo body cutout open for X in [-6.8, +6.8], Y < 11.1; solid rear wall behind Y = 11.1:
     assert not p_clamp.contains((0.0, 10.9, 3.0))

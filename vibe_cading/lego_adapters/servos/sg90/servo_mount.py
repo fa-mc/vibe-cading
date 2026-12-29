@@ -1069,16 +1069,69 @@ class ServoMountClamp:
         )
         return rail.union(detent)
 
+    def _build_side_cheek_right(self, bd) -> Solid:
+        """Build the +X lower outer cheek (Z = 0 -> DOVETAIL_RAIL_HEIGHT) closing the side-wall gap.
+
+        ``ServoMountBase`` relieves its outer slot lip behind ``Y = DOVETAIL_LIP_Y_END``
+        (``4.20 mm``) below ``dovetail_slot_top_z``, whereas the full-height
+        ``6.0 mm`` clamp U-body starts at ``Y = FRONT_SHOULDER_Y`` (``5.75 mm``)
+        to clear Base's upper ``R = 4.0 mm`` corner. This ``4.60 mm`` tall cheek
+        bridges ``Y = DOVETAIL_LIP_Y_END + slip.radial`` back into the U-body's
+        straight outer wall (tucking cleanly under Base's upper corner roof with
+        zero interference along the slide path) and eliminates the exposed
+        ``~1.55 mm`` side-wall notch without changing ``ServoMountBase``.
+        """
+        gap = self.profile.slip.radial
+        # Anchor inboard inside the dovetail rail neck so the rail's inner X=7.90
+        # face and 0.20 mm B1 bed chamfer remain continuous and undisturbed.
+        x_in = ServoMountBase.DOVETAIL_X_IN + self.DOVETAIL_B1_CHAMFER
+        x_out = self.outer_x
+        y_front = ServoMountBase.DOVETAIL_LIP_Y_END + gap
+        # Keep the rear anchor on the U-body's straight outer wall (never past
+        # where the rear_corner_r tail arc begins at REAR_Y_MAX - rear_corner_r).
+        y_back = min(self.REAR_Y_MAX - self.rear_corner_r, self.BASE_REAR_Y + 0.5)
+        z_height = ServoMountBase.DOVETAIL_RAIL_HEIGHT
+
+        # 45 deg vertical bevel at the front-outer corner blends flush with Base's
+        # R = 4.0 rear corner arc at Y = DOVETAIL_LIP_Y_END (X = 11.57 mm).
+        corner_r = min(self.BASE_CORNER_R, max(0.0, x_out - self.arm_inner_x - 0.5))
+        dy_lip = ServoMountBase.DOVETAIL_LIP_Y_END - (self.BASE_REAR_Y - corner_r)
+        if corner_r > 0.0 and 0.0 < dy_lip < corner_r:
+            x_base_at_lip = (x_out - corner_r) + math.sqrt(
+                corner_r * corner_r - dy_lip * dy_lip
+            )
+            ch_front = max(
+                0.0,
+                min(x_out - x_base_at_lip, x_out - x_in - 0.5, y_back - y_front - 0.5),
+            )
+        else:
+            ch_front = 0.0
+
+        pts = [(x_in, y_front, 0.0)]
+        if ch_front > 1e-4:
+            pts.append((x_out - ch_front, y_front, 0.0))
+            pts.append((x_out, y_front + ch_front, 0.0))
+        else:
+            pts.append((x_out, y_front, 0.0))
+        pts.extend([(x_out, y_back, 0.0), (x_in, y_back, 0.0)])
+
+        face = bd.Face(bd.Wire.make_polygon(pts, close=True))
+        return Solid.from_native(
+            bd.extrude(face, amount=z_height, dir=(0.0, 0.0, 1.0))
+        )
+
     def _build(self) -> Solid:
         bd = require_build123d("ServoMountClamp")
         clamp = self._build_u_body(bd)
 
         rail_right = self._build_dovetail_rail_right(bd)
-        rail_left = Solid.from_native(
-            bd.mirror(bd.Solid(rail_right.to_ocp()), about=bd.Plane.YZ)
+        cheek_right = self._build_side_cheek_right(bd)
+        side_right = rail_right.union(cheek_right)
+        side_left = Solid.from_native(
+            bd.mirror(bd.Solid(side_right.to_ocp()), about=bd.Plane.YZ)
         )
-        clamp = clamp.union(rail_right)
-        clamp = clamp.union(rail_left)
+        clamp = clamp.union(side_right)
+        clamp = clamp.union(side_left)
 
         # 45 deg countersunk rear servo-tab screw hole at (0.0, 13.5, 0.0).
         # Overcut 0.10 mm past CLAMP_HEIGHT into waste air so the through-bore exits cleanly.
