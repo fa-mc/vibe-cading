@@ -11,7 +11,7 @@ Covers:
    ``resin_precise``, volume monotonicity, and parameter validation guards.
 2. Exact feature geometry: ``R = 4.0 mm`` upper corners on all 4 edges of
    ``ServoMountBase`` transitioning via a support-free ``<= 43.5 deg`` bevel
-   (``Z = 7.8 -> 6.0 mm``) into a straight ``6.0 mm`` lower rear skirt (fixing
+   (``Z = 7.2 -> 5.4 mm``) into a straight ``5.4 mm`` lower rear skirt (fixing
    both the legacy ``Z = 6.0`` cantilevered step and the side-wall gap),
    symmetric 45 deg horizontal Y-dovetail slots + 45 deg frustum snap-detent
    recesses with full-length ``>= 1.35 mm`` outer walls to ``Y = 6.4 mm``,
@@ -120,7 +120,7 @@ def test_two_piece_mount_valid_bboxes_and_profile_propagation(profile: str):
     assert bb_c.ymin == pytest.approx(ServoMountBase.DOVETAIL_RAIL_Y_END, abs=1e-4)
     assert bb_c.ymax == pytest.approx(16.8, abs=1e-4)
     assert bb_c.zmin == pytest.approx(0.0, abs=1e-4)
-    assert bb_c.zmax == pytest.approx(6.0, abs=1e-4)
+    assert bb_c.zmax == pytest.approx(5.4, abs=1e-4)
 
     # Assembly (.solid) and bed-ready print plate (.print_plate()).
     assert asm.solid.solid_count == 2
@@ -208,8 +208,8 @@ def test_two_piece_geometry_corners_dovetails_detent_and_screw():
     p_base = SolidProbe(base.solid)
     p_clamp = SolidProbe(clamp.solid)
 
-    # 1. R = 4.0 mm corners on front edges at all Z and upper rear edges (Z >= 7.8 mm);
-    #    lower 6.0 mm rear skirt runs straight to (±12.0, +6.4) for a flush wall to Clamp.
+    # 1. R = 4.0 mm corners on front edges at all Z and upper rear edges (Z >= 7.2 mm);
+    #    lower 5.4 mm rear skirt runs straight to (±12.0, +6.4) for a flush wall to Clamp.
     for z in (3.0, 18.0):
         for sx in (-1.0, 1.0):
             # Front corner around (±8.0, -13.6): rounded R=4.0 at all Z -> (sx*11.5, -17.1) is air.
@@ -219,13 +219,13 @@ def test_two_piece_geometry_corners_dovetails_detent_and_screw():
                 assert not p_base.contains((sx * 11.5, 5.9, z)), f"Upper rear corner not rounded at Z={z}"
                 assert p_base.contains((sx * 10.6, 5.0, z))
             else:
-                # Lower 6.0 mm rear skirt is straight X=±12.0 to Y=+6.4 -> (sx*11.5, 5.9, 3.0) is solid.
+                # Lower 5.4 mm rear skirt is straight X=±12.0 to Y=+6.4 -> (sx*11.5, 5.9, 3.0) is solid.
                 assert p_base.contains((sx * 11.5, 5.9, z)), f"Lower rear skirt missing at Z={z}"
                 assert p_base.contains((sx * 11.3, 3.0, z))
-        # Verify the <=43.5 deg rear-corner bevel tapers across Z = 6.0 -> 7.8 mm along corner diagonal:
-        # At (sx*11.4, 5.8) (r_from_axis = 4.81 mm), Z=6.5 is inside cone (r=5.23), Z=7.6 is outside (r=4.19).
-        assert p_base.contains((sx * 11.4, 5.8, 6.5))
-        assert not p_base.contains((sx * 11.4, 5.8, 7.6))
+        # Verify the <=43.5 deg rear-corner bevel tapers across Z = 5.4 -> 7.2 mm along corner diagonal:
+        # At (sx*11.4, 5.8) (r_from_axis = 4.81 mm), Z=5.9 is inside cone (r=5.23), Z=7.0 is outside (r=4.19).
+        assert p_base.contains((sx * 11.4, 5.8, 5.9))
+        assert not p_base.contains((sx * 11.4, 5.8, 7.0))
 
     # 2. Horizontal 45 deg Y-dovetail slot in Base (blind stop at Y=1.3, full-length outer wall to Y=6.4).
     for sx in (-1.0, 1.0):
@@ -282,9 +282,9 @@ def test_two_piece_geometry_corners_dovetails_detent_and_screw():
     assert not p_clamp.contains((6.5, 10.9, 3.0))
     assert p_clamp.contains((0.0, 11.5, 3.0))
 
-    # 45 deg countersunk rear servo-tab screw through-bore at (0.0, 13.5, 0.0 -> 6.0):
+    # 45 deg countersunk rear servo-tab screw through-bore at (0.0, 13.5, 0.0 -> 5.4):
     assert not p_clamp.contains((0.0, 13.5, 0.2))
-    assert not p_clamp.contains((0.0, 13.5, 5.9))
+    assert not p_clamp.contains((0.0, 13.5, 5.3))
     assert not p_clamp.contains((1.15, 13.5, 0.15))   # inside 45 deg CS cone (r=1.25 at Z=0.15)
     assert p_clamp.contains((1.15, 13.5, 0.70))        # solid outside R=0.80 bore above CS
 
