@@ -16,7 +16,9 @@ for the design rationale.
 
 from __future__ import annotations
 
+import inspect
 import math
+import numbers
 import warnings
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING
@@ -82,7 +84,7 @@ def _inv_involute(y: float) -> float:
 
 
 def _require_finite_float(name: str, value: object) -> float:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
+    if isinstance(value, bool) or not isinstance(value, numbers.Real):
         raise ValueError(f"{name} must be a finite number, got {value!r}")
     fval = float(value)
     if not math.isfinite(fval):
@@ -91,14 +93,44 @@ def _require_finite_float(name: str, value: object) -> float:
 
 
 def _require_int(name: str, value: object) -> int:
-    if isinstance(value, bool) or not isinstance(value, int):
+    if isinstance(value, bool):
         raise ValueError(f"{name} must be an integer, got {value!r}")
-    return value
+    if isinstance(value, numbers.Integral):
+        return int(value)
+    if isinstance(value, numbers.Real):
+        fval = float(value)
+        if math.isfinite(fval) and fval.is_integer():
+            return int(fval)
+    raise ValueError(f"{name} must be an integer, got {value!r}")
+
+
+_GEAR_INTERNAL_MODULES: frozenset[str] = frozenset({
+    "vibe_cading.mechanical.gears.base",
+    "vibe_cading.mechanical.gears.spur",
+    "vibe_cading.mechanical.gears.helical",
+    "vibe_cading.mechanical.gears.bevel",
+})
+
+
+def _caller_stacklevel() -> int:
+    """Return ``warnings.warn`` stacklevel pointing to the first frame outside gear constructors."""
+    frame = inspect.currentframe()
+    level = 1
+    try:
+        while frame is not None:
+            mod_name = frame.f_globals.get("__name__", "")
+            if mod_name not in _GEAR_INTERNAL_MODULES:
+                return max(2, level - 1)
+            frame = frame.f_back
+            level += 1
+        return 2
+    finally:
+        del frame
 
 
 def _bore_max_radius(bore: float | Bore) -> float:
     """Return the maximum radial extent of a gear bore specification."""
-    if isinstance(bore, (int, float)) and not isinstance(bore, bool):
+    if isinstance(bore, numbers.Real) and not isinstance(bore, bool):
         diam = _require_finite_float("bore", bore)
         if diam <= 0.0:
             raise ValueError(f"bore diameter must be positive, got {diam}")
@@ -315,6 +347,7 @@ class Gear(ABC):
         phi = math.radians(self.pressure_angle)
         z_min_base = int(2.0 / (math.sin(phi) ** 2))
         z_min_shifted = z_min_base * (1.0 - self.profile_shift)
+        warn_level = _caller_stacklevel()
         if self.teeth < z_min_shifted:
             rec_x = 1.0 - self.teeth * (math.sin(phi) ** 2) / 2.0
             warnings.warn(
@@ -324,7 +357,7 @@ class Gear(ABC):
                 f"profile_shift={self.profile_shift:.3f}; consider increasing "
                 f"teeth or using profile_shift >= {rec_x:.3f}.",
                 UserWarning,
-                stacklevel=3,
+                stacklevel=warn_level,
             )
 
         if self.module < _FDM_FINE_MODULE_THRESHOLD:
@@ -332,7 +365,7 @@ class Gear(ABC):
                 f"module={self.module} mm is below {_FDM_FINE_MODULE_THRESHOLD} mm "
                 "and produces very fine teeth for standard 0.4 mm FDM nozzles.",
                 UserWarning,
-                stacklevel=3,
+                stacklevel=warn_level,
             )
 
     @property
@@ -470,7 +503,11 @@ class Gear(ABC):
         ``backlash`` thinning (mm, split evenly across both flanks), and
         addendum modification ``tip_shortening`` (in module units).  With
         defaults (``profile_shift=0.0, backlash=0.0, tip_shortening=0.0``),
-        unshifted gears with ``r_f < r_b`` match legacy output bit-for-bit.
+        unshifted gears at standard pressure angles (where nominal topland
+        ``s_a >= 0.25 * module``, e.g. 14.5°–25°) with ``r_f < r_b`` match
+        legacy output bit-for-bit; steeper pressure angles on small pinions
+        whose nominal tip narrows below ``0.25 * module`` are truncated for
+        printability.
         """
         z = _require_int("teeth", teeth)
         n_flank_i = int(n_flank)
@@ -567,7 +604,7 @@ class Gear(ABC):
 
         from vibe_cading.geometry import GeometryError, Solid
 
-        if isinstance(bore, (int, float)) and not isinstance(bore, bool):
+        if isinstance(bore, numbers.Real) and not isinstance(bore, bool):
             spec: Bore = _legacy_round_bore(float(bore))
         else:
             spec = bore

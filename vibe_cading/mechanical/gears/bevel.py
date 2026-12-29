@@ -105,7 +105,11 @@ class BevelGear(Gear):
         Number of sample points on each involute flank.  Default 32.
     profile_shift : float
         Dimensionless ISO 21771 / DIN 3960 profile shift coefficient ``x``
-        applied to the heel tooth profile.  Default ``0.0``.
+        applied to the heel tooth profile.  Default ``0.0``.  Because mating
+        straight-bevel gears share a fixed pitch apex, mating pairs should
+        use balanced opposite shifts (``x₁ + x₂ ≈ 0``, e.g. ``+x`` on the
+        pinion and ``-x`` on the wheel) to avoid tooth interference in
+        :meth:`mesh_with`.
 
     Attributes
     ----------
@@ -349,8 +353,26 @@ class BevelGear(Gear):
         -----
         This is intended for layout / SVG preview / assembly only; it does
         not drive a motion simulation or represent a kinematically-accurate
-        rolling mesh.
+        rolling mesh.  Because the pitch apexes fix the relative cone
+        geometry, mating bevel pairs with non-zero profile shift should use
+        balanced opposite shifts (``x₁ + x₂ ≈ 0``); a ``UserWarning`` is
+        emitted when ``|x₁ + x₂| > 1e-6``.
         """
+        if (
+            isinstance(other, BevelGear)
+            and abs(self.profile_shift + other.profile_shift) > 1e-6
+        ):
+            warnings.warn(
+                f"BevelGear.mesh_with: unbalanced profile shifts "
+                f"({self.profile_shift:+.3f} + {other.profile_shift:+.3f} = "
+                f"{self.profile_shift + other.profile_shift:+.3f} != 0) can "
+                "cause tooth interference at the fixed pitch-apex pose; use "
+                "balanced opposite shifts (x1 + x2 == 0) for apex-coincident "
+                "bevel pairs.",
+                UserWarning,
+                stacklevel=2,
+            )
+
         self_solid = self.solid
 
         # Determine the other gear's apex Z (it may differ from self's).

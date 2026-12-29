@@ -213,7 +213,7 @@ def test_shifted_center_distance_and_zero_interference_mesh_with_positive_contro
 
 
 def test_helical_and_bevel_forward_profile_shift() -> None:
-    """HelicalGear and BevelGear cleanly forward optional profile_shift."""
+    """HelicalGear (including crossed mesh) and BevelGear cleanly forward profile_shift."""
     hg = HelicalGear(
         module=1.5, teeth=12, face_width=8.0, helix_angle=20.0, bore=4.0, profile_shift=0.35
     )
@@ -222,12 +222,74 @@ def test_helical_and_bevel_forward_profile_shift() -> None:
     assert hg.solid.solid_count == 1
     assert is_valid_solid(hg.solid)
 
-    bg = BevelGear(
-        module=2.0, teeth=12, mate_teeth=24, face_width=5.0, bore=4.0, profile_shift=0.35
+    # Shifted crossed-helical center distance & zero-overlap mesh (with unshifted control
+    # and positive control at unshifted r1 + r2). Use n_flank=8 for fast helical B-Rep
+    # boolean intersection while preserving full tooth-envelope accuracy.
+    for x in (0.0, 0.2, 0.4):
+        ha = HelicalGear(
+            module=1.0, teeth=18, face_width=8.0, helix_angle=45.0, n_flank=8, profile_shift=x
+        )
+        hb = HelicalGear(
+            module=1.0, teeth=18, face_width=8.0, helix_angle=45.0, n_flank=8, profile_shift=x
+        )
+        expected_cd = ha.pitch_radius + hb.pitch_radius + (2.0 * x) * ha.normal_module
+        assert math.isclose(ha.crossed_center_distance_to(hb), expected_cd, abs_tol=1e-9)
+        sa, sb = ha.crossed_mesh_with(hb)
+        assert sa.intersect(sb).volume < 1e-4, f"crossed mesh overlap at x={x}"
+        if x >= 0.2:
+            # Positive control: pulling shifted pair back to unshifted r1 + r2 collides.
+            sb_unshifted = sb.translate((-2.0 * x * ha.normal_module, 0.0, 0.0))
+            assert sa.intersect(sb_unshifted).volume > 0.5, f"positive control at x={x}"
+
+    # HelicalGear undercut warning attributes to this caller file, not helical.py / base.py.
+    with warnings.catch_warnings(record=True) as caught_h:
+        warnings.simplefilter("always")
+        HelicalGear(module=1.0, teeth=12, face_width=6.0, helix_angle=20.0)
+    h_warns = [w for w in caught_h if issubclass(w.category, UserWarning)]
+    assert h_warns and Path(h_warns[0].filename).name == Path(__file__).name
+
+    # BevelGear: balanced opposite shifts produce no mesh_with warning; unbalanced shifts warn.
+    bg_pos = BevelGear(
+        module=2.0, teeth=12, mate_teeth=24, face_width=5.0, bore=4.0,
+        pressure_angle=25.0, profile_shift=0.35,
     )
-    assert bg.profile_shift == pytest.approx(0.35)
-    assert bg.solid.solid_count == 1
-    assert is_valid_solid(bg.solid)
+    bg_neg = BevelGear(
+        module=2.0, teeth=24, mate_teeth=12, face_width=5.0, bore=4.0,
+        pressure_angle=25.0, profile_shift=-0.35,
+    )
+    assert bg_pos.profile_shift == pytest.approx(0.35)
+    assert bg_pos.solid.solid_count == 1
+    assert is_valid_solid(bg_pos.solid)
+    with warnings.catch_warnings(record=True) as caught_bal:
+        warnings.simplefilter("always")
+        bg_pos.mesh_with(bg_neg)
+    assert not [w for w in caught_bal if issubclass(w.category, UserWarning)]
+
+    bg_unbal = BevelGear(
+        module=2.0, teeth=24, mate_teeth=12, face_width=5.0, bore=4.0,
+        pressure_angle=25.0, profile_shift=0.0,
+    )
+    with warnings.catch_warnings(record=True) as caught_unbal:
+        warnings.simplefilter("always")
+        bg_pos.mesh_with(bg_unbal)
+    assert any(
+        "unbalanced profile shifts" in str(w.message).lower()
+        for w in caught_unbal
+        if issubclass(w.category, UserWarning)
+    )
+
+
+def test_numeric_coercion_backward_compatibility() -> None:
+    """Whole floats and Real/Integral numbers coerce cleanly; fractional teeth and bools fail."""
+    g = SpurGear(module=1, teeth=20.0, face_width=5, bore=4)  # type: ignore[arg-type]
+    assert g.teeth == 20 and isinstance(g.teeth, int)
+    assert g.module == 1.0 and g.face_width == 5.0
+    with pytest.raises(ValueError, match="integer"):
+        SpurGear(module=1.0, teeth=20.5, face_width=5.0)  # type: ignore[arg-type]
+    with pytest.raises(ValueError):
+        SpurGear(module=True, teeth=20, face_width=5.0)  # type: ignore[arg-type]
+    with pytest.raises(ValueError):
+        SpurGear(module=1.0, teeth=True, face_width=5.0)  # type: ignore[arg-type]
 
 
 def test_gear_hard_validation_errors() -> None:
@@ -326,6 +388,8 @@ def test_planetary_default_protocols_pieces_and_kinematics() -> None:
 
     assert gb.ring_teeth == 36
     assert gb.gear_ratio == pytest.approx(4.0)
+    assert gb.sun_planet_contact_ratio > 1.0
+    assert gb.planet_ring_contact_ratio > 1.0
     # Auto profile shift kicks in for 12T (< 17T) with exact matched shift x_r = x_s + 2*x_p.
     assert gb.sun_profile_shift > 0.25
     assert gb.planet_profile_shift > 0.25
@@ -505,6 +569,83 @@ def test_planetary_positive_controls_carrier_and_radial_shift() -> None:
     assert carrier_shifted.intersect(gb.planet_solids[0]).volume > 5.0
     planet_inward = gb.planet_solids[0].translate((-1.5, 0.0, 0.0))
     assert planet_inward.intersect(gb.sun_solid).volume > 5.0
+
+
+@pytest.mark.parametrize(
+    ("label", "kwargs"),
+    [
+        ("default_12_12_36", {"profile": "fdm_standard"}),
+        (
+            "compact_8_10_28",
+            {
+                "module": 1.25,
+                "sun_teeth": 8,
+                "planet_teeth": 10,
+                "num_planets": 3,
+                "bore_diameter": 4.0,
+                "profile": "fdm_standard",
+            },
+        ),
+    ],
+)
+def test_planetary_rolling_kinematics_over_full_tooth_pitch(
+    label: str, kwargs: dict
+) -> None:
+    """Rolling the planetary train across a full sun tooth pitch stays interference-free."""
+    gb = PlanetaryGearbox(**kwargs)
+    sun0 = gb.sun_solid
+    ring = gb.ring_solid
+    # Canonical planet centered at origin (undo Planet 1's initial pose).
+    phi_p0_deg = 180.0 / gb.planet_teeth + 180.0
+    p_origin = (
+        gb.planet_solids[0]
+        .translate((-gb.carrier_radius, 0.0, 0.0))
+        .rotate("Z", -phi_p0_deg)
+    )
+
+    # Sweep 6 phases covering one full sun tooth pitch (fixed ring):
+    #   d_theta_sun = d_theta_c * (1 + z_r / z_s)
+    #   d_phi_planet = d_theta_c * (1 - z_r / z_p)
+    n_steps = 6
+    full_sun_pitch_deg = 360.0 / gb.sun_teeth
+    for step in range(n_steps):
+        d_sun_deg = full_sun_pitch_deg * step / n_steps
+        d_car_deg = d_sun_deg / gb.gear_ratio
+        d_car_rad = math.radians(d_car_deg)
+        d_planet_deg = d_car_deg * (1.0 - gb.ring_teeth / gb.planet_teeth)
+
+        sun_k = sun0.rotate("Z", d_sun_deg)
+        px = gb.carrier_radius * math.cos(d_car_rad)
+        py = gb.carrier_radius * math.sin(d_car_rad)
+        p_k = p_origin.rotate("Z", phi_p0_deg + d_planet_deg).translate((px, py, 0.0))
+
+        assert sun_k.intersect(p_k).volume < 1e-4, f"{label} step {step}: sun-planet"
+        assert p_k.intersect(ring).volume < 1e-4, f"{label} step {step}: planet-ring"
+
+
+def test_planetary_low_contact_ratio_emits_warning() -> None:
+    """Very small tooth counts (e.g. 8/8/24) emit a low-contact-ratio UserWarning."""
+    with warnings.catch_warnings(record=True) as caught_def:
+        warnings.simplefilter("always")
+        PlanetaryGearbox(profile="fdm_standard")
+    assert not [
+        w
+        for w in caught_def
+        if issubclass(w.category, UserWarning) and "contact ratio" in str(w.message).lower()
+    ]
+
+    with warnings.catch_warnings(record=True) as caught_small:
+        warnings.simplefilter("always")
+        gb8 = PlanetaryGearbox(
+            module=1.0, sun_teeth=8, planet_teeth=8, num_planets=4, bore_diameter=3.0,
+            profile="fdm_standard",
+        )
+    assert min(gb8.sun_planet_contact_ratio, gb8.planet_ring_contact_ratio) < 1.0
+    assert any(
+        "contact ratio" in str(w.message).lower()
+        for w in caught_small
+        if issubclass(w.category, UserWarning)
+    )
 
 
 def test_planetary_large_sun_root_above_base_builds() -> None:

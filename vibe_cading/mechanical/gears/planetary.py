@@ -136,6 +136,24 @@ class PlanetaryGearbox:
     profile:
         Tolerance profile (``ToleranceProfile | str | None``). ``None``
         resolves via :func:`~vibe_cading.print_settings.resolve_profile`.
+
+    Notes
+    -----
+    Design scope & limitations:
+
+    * **No axial planet retention:** Planet axle pins terminate flush at
+      ``Z = face_width`` with a 45° top lead-in chamfer for drop-in assembly;
+      add an external housing lid, washer, or retaining clip when axial
+      containment under load is required.
+    * **Plain round slip-fit bores:** Both the sun input bore and the planet
+      carrier's central output bore are plain round bores
+      (``bore_diameter + 2 * profile.slip.radial``) without keys or D-flats;
+      pair with an external hub/coupler, set-screw collar, or adhesive fit to
+      transmit significant torque.
+    * **Contact ratio on very small pinions:** Configurations with very low
+      tooth counts (e.g. 6T–8T) may yield transverse contact ratio ``< 1.0``
+      and emit a ``UserWarning`` (check :attr:`sun_planet_contact_ratio` and
+      :attr:`planet_ring_contact_ratio`).
     """
 
     def __init__(
@@ -250,7 +268,7 @@ class PlanetaryGearbox:
 
         (
             self.sun_pitch_radius,
-            _sun_rb,
+            self.sun_base_radius,
             self.sun_root_radius,
             self.sun_tip_radius,
             _sun_hb,
@@ -264,7 +282,7 @@ class PlanetaryGearbox:
         )
         (
             self.planet_pitch_radius,
-            _planet_rb,
+            self.planet_base_radius,
             self.planet_root_radius,
             self.planet_tip_radius,
             _planet_hb,
@@ -394,6 +412,42 @@ class PlanetaryGearbox:
         self.pin_base_fillet_radius: float = (
             target_pin_fillet if target_pin_fillet >= 0.25 else 0.0
         )
+
+        # ISO 21771 transverse contact ratios for both sun-planet and planet-ring meshes.
+        base_pitch = math.pi * self.module * math.cos(phi)
+        a_sin_aw = self.carrier_radius * math.sin(alpha_w)
+        sun_active = math.sqrt(
+            max(0.0, self.sun_tip_radius ** 2 - self.sun_base_radius ** 2)
+        )
+        planet_active = math.sqrt(
+            max(0.0, self.planet_tip_radius ** 2 - self.planet_base_radius ** 2)
+        )
+        ring_active = math.sqrt(
+            max(
+                0.0,
+                self._ring_gear.tip_radius ** 2 - self._ring_gear.base_radius ** 2,
+            )
+        )
+        self.sun_planet_contact_ratio: float = (
+            sun_active + planet_active - a_sin_aw
+        ) / base_pitch
+        self.planet_ring_contact_ratio: float = (
+            planet_active - ring_active + a_sin_aw
+        ) / base_pitch
+
+        if (
+            self.sun_planet_contact_ratio < 1.0
+            or self.planet_ring_contact_ratio < 1.0
+        ):
+            warnings.warn(
+                f"Low transverse contact ratio for {self.sun_teeth}/{self.planet_teeth}/"
+                f"{self.ring_teeth} planetary gearset: sun-planet="
+                f"{self.sun_planet_contact_ratio:.2f}, planet-ring="
+                f"{self.planet_ring_contact_ratio:.2f} (< 1.0 may run roughly "
+                "under load; increase tooth counts for smoother continuous mesh).",
+                UserWarning,
+                stacklevel=2,
+            )
 
         if self.module < _FDM_FINE_MODULE_THRESHOLD:
             warnings.warn(
