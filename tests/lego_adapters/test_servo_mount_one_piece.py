@@ -18,13 +18,12 @@ Covers:
 3. Automated DfAM-FDM verification (``run_dfam_check`` on print-ready ``.solid``)
    across ``fdm_standard`` and ``petg`` with a positive control on a synthetic
    stepped cantilever block proving C2 catches cantilevered steps:
-   ``topology.ok == True``, **``0.000 mm^2``** C1 non-bridge overhangs (all 4
-   horizontal side-wall pin holes use truncated teardrops pointing ``+Z_print``),
-   **``0``** failed C2 ceilings across all 16 horizontal bridges (top blind pin
-   holes retain BOTH ``1.0 mm`` counterbores with ``counterbore_chamfer="far"``
-   on the bed-opening face; side pin counterbores carry a ``0.20 mm x 45 deg``
-   corner-fillet mouth chamfer), ``c3b.ok == True``, and zero floating islands
-   in ``c5``.
+   ``topology.ok == True``, **``0.000 mm^2``** non-cylinder C1 overhangs (the 4
+   horizontal side-wall pin holes are plain round LEGO Technic holes, accepted
+   under OH3 as ``<= 6.2 mm`` circular bores), **``0``** failed C2 ceilings
+   across all 8 horizontal blind-hole roofs (top blind pin holes retain BOTH
+   ``1.0 mm`` counterbores with ``counterbore_chamfer="far"`` on the bed-opening
+   face), ``c3b.ok == True``, and zero floating islands in ``c5``.
 4. Positive-controlled kinematic interference sweep across ``theta in [0..60] deg``
    confirming zero boolean overlap (``< 1e-4 mm^3``) between
    ``ServoMountOnePiece.assembled_solid()`` and ``Sg90Servo``, ``ShaftCrown``,
@@ -93,8 +92,7 @@ def test_servo_mount_one_piece_valid_and_exact_bboxes(profile: str):
     assert bb_a.zmin == pytest.approx(0.0, abs=1e-4)
     assert bb_a.zmax == pytest.approx(21.2, abs=1e-4)
 
-    # Verify side-wall Technic pin hole bore tracks profile.slip.radial (+Z_asm circular arc)
-    # and truncated teardrop flat roof along -Z_asm (+Z_print = UP during printing).
+    # Verify side-wall Technic pin hole bore is plain round and tracks profile.slip.radial.
     expected_bore_r = PIN_HOLE_DIAMETER / 2.0 + prof.slip.radial
     probe = SolidProbe(s_asm)
     z_pos_ivs = probe.ray_intervals((9.0, 2.4, 9.2), (0.0, 0.0, 1.0), 0.0, 4.0)
@@ -102,9 +100,7 @@ def test_servo_mount_one_piece_valid_and_exact_bboxes(profile: str):
     assert z_pos_ivs[0][0] == pytest.approx(expected_bore_r, abs=1e-3)
     z_neg_ivs = probe.ray_intervals((9.0, 2.4, 9.2), (0.0, 0.0, -1.0), 0.0, 4.0)
     assert len(z_neg_ivs) >= 1
-    assert z_neg_ivs[0][0] == pytest.approx(
-        expected_bore_r + mount.SIDE_PIN_TEARDROP_CAP_OFFSET, abs=1e-3
-    )
+    assert z_neg_ivs[0][0] == pytest.approx(expected_bore_r, abs=1e-3)
 
 
 def test_servo_mount_one_piece_profile_volume_ordering_and_guards():
@@ -250,7 +246,7 @@ def test_servo_mount_one_piece_buttress_holes_and_screws():
         assert not probe_asm.contains((x, y, 21.0)), f"Top axle hole ({x}, {y}) mouth blocked"
 
     # 5. Side-wall LEGO pin holes (2 per side at Y = 2.4, -13.6; Z = 9.2; 1 stud = 8 mm deep;
-    #    outer counterbore R = 3.1 mm only, truncated teardrop pointing +Z_print / -Z_asm).
+    #    plain round bore + outer counterbore R = 3.1 mm only).
     for y in mount.PIN_HOLE_YS:
         y_p = -y
         for sign in (-1.0, 1.0):
@@ -260,9 +256,9 @@ def test_servo_mount_one_piece_buttress_holes_and_screws():
             # Outer counterbore annulus (R = 2.8 mm from bore center) open at |X| = 11.5, solid at |X| = 10.5.
             assert not probe_asm.contains((sign * 11.5, y, 9.2 + 2.8))
             assert probe_asm.contains((sign * 10.5, y, 9.2 + 2.8))
-            # Truncated teardrop roof points +Z_print (-Z_asm): bore cap at +2.65, CB cap at +3.30.
-            assert probe_print.ray_intervals((sign * 9.0, y_p, 12.0), (0.0, 0.0, 1.0), 0.0, 5.0)[0][0] == pytest.approx(2.65, abs=1e-3)
-            assert probe_print.ray_intervals((sign * 11.4, y_p, 12.0), (0.0, 0.0, 1.0), 0.0, 5.0)[0][0] == pytest.approx(3.30, abs=1e-3)
+            # Plain round bore (R=2.45) and outer counterbore (R=3.10) along +Z_print.
+            assert probe_print.ray_intervals((sign * 9.0, y_p, 12.0), (0.0, 0.0, 1.0), 0.0, 5.0)[0][0] == pytest.approx(2.45, abs=1e-3)
+            assert probe_print.ray_intervals((sign * 11.4, y_p, 12.0), (0.0, 0.0, 1.0), 0.0, 5.0)[0][0] == pytest.approx(3.10, abs=1e-3)
             # Full nominal round LEGO pin (R=2.40) + flange (R=3.05) clear cleanly in all 4 directions.
             for dy, dz in ((1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)):
                 assert not probe_asm.contains((sign * 9.0, y + 2.40 * dy, 9.2 + 2.40 * dz))
@@ -296,7 +292,7 @@ def test_servo_mount_one_piece_buttress_holes_and_screws():
 
 @pytest.mark.parametrize("profile", ["fdm_standard", "petg"])
 def test_dfam_servo_mount_one_piece_exact_deviations_and_zero_cantilevers(profile: str):
-    """Exact DfAM audit: zero C1 non-bridge overhangs (0.000 mm^2), zero C2 failures, zero islands."""
+    """Exact DfAM audit: zero non-cylinder C1 overhangs (8 OH3 side bores/CBs), zero C2 failures."""
     mount = ServoMountOnePiece(profile=profile)
     report = run_dfam_check(mount.solid, checks=["topology", "c1", "c2", "c3b", "c5"])
     checks = report["checks"]
@@ -304,16 +300,19 @@ def test_dfam_servo_mount_one_piece_exact_deviations_and_zero_cantilevers(profil
     assert checks["topology"]["ok"], checks["topology"]
     assert checks["topology"]["solids"] == 1
 
-    # C1: Strictly zero non-bridge overhangs (45 deg rear buttress, 45 deg top bed-opening
-    # counterbore chamfers, and horizontal truncated-teardrop side pin holes).
-    assert checks["c1"]["ok"], f"C1 overhang failure: {checks['c1']}"
-    assert checks["c1"]["non_bridge_area_mm2"] == pytest.approx(0.0, abs=1e-6)
+    # C1: Zero non-cylinder overhangs; only the 8 accepted OH3 circular side pin bores + CBs.
+    bad_c1 = [
+        r for r in checks["c1"]["regions"]
+        if r["type"] not in ("horizontal_ceiling", "CYLINDER")
+    ]
+    assert bad_c1 == [], f"Unexpected non-cylinder C1 overhang: {bad_c1}"
+    cyl_c1 = [r for r in checks["c1"]["regions"] if r["type"] == "CYLINDER"]
+    assert len(cyl_c1) == 8, f"Expected 8 side-pin CYLINDER C1 regions, got {len(cyl_c1)}: {cyl_c1}"
 
-    # C2: Zero failed ceilings across all 16 horizontal bridges (8 top blind-hole roofs +
-    # 4 horizontal side-pin bore flat caps + 4 horizontal side-pin counterbore flat caps).
+    # C2: Zero failed ceilings across all 8 horizontal blind-hole roofs (4 top OH5 ledges eliminated).
     assert checks["c2"]["ok"], f"C2 ceiling failure: {checks['c2']}"
     assert checks["c2"]["failed_count"] == 0
-    assert len(checks["c2"]["ceilings"]) == 16
+    assert len(checks["c2"]["ceilings"]) == 8
 
     # C3b & C5: Zero small-hole flags and zero floating islands.
     assert checks["c3b"]["ok"], checks["c3b"]
