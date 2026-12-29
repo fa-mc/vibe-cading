@@ -9,14 +9,17 @@ Covers:
    ``.solid`` and zero-overlap ``.print_plate()`` on ``ServoMountAssembly``),
    ``profile`` propagation across ``fdm_standard``, ``petg``, and
    ``resin_precise``, volume monotonicity, and parameter validation guards.
-2. Exact feature geometry: full-height ``R = 4.0 mm`` fillets on all 4 corners
-   of ``ServoMountBase`` (fixing the legacy ``Z = 6.0`` cantilevered step),
+2. Exact feature geometry: ``R = 4.0 mm`` upper corners on all 4 edges of
+   ``ServoMountBase`` transitioning via a support-free ``<= 43.5 deg`` bevel
+   (``Z = 7.8 -> 6.0 mm``) into a straight ``6.0 mm`` lower rear skirt (fixing
+   both the legacy ``Z = 6.0`` cantilevered step and the side-wall gap),
    symmetric 45 deg horizontal Y-dovetail slots + 45 deg frustum snap-detent
-   recesses, matching 45 deg rails with 45 deg lead-in chamfers and tactile
-   snap-detent bumps on ``ServoMountClamp``, ``R = 9.5 mm`` curved rear tail
-   enclosing the SG90 rear tab corners ``(±6.30, 15.80)``, flush concentric
-   rear-corner wrap trimmed cleanly without feather edges, inner servo cutout,
-   and 45 deg countersunk rear servo-tab screw bore.
+   recesses with full-length ``>= 1.35 mm`` outer walls to ``Y = 6.4 mm``,
+   matching 45 deg rails with 45 deg lead-in chamfers and tactile snap-detent
+   bumps on ``ServoMountClamp``, ``R = 9.5 mm`` curved rear tail enclosing the
+   SG90 rear tab corners ``(±6.30, 15.80)``, flat front mating face at
+   ``Y = 6.4 + slip.radial``, inner servo cutout, and 45 deg countersunk rear
+   servo-tab screw bore.
 3. Positive-controlled kinematic interlock & interference verification:
    ``0.000 mm^3`` seated interference across profiles, positive mechanical
    interlock in ``-Z`` (``> 3.0 mm^3``) and ``+Z`` (``> 10.0 mm^3``), positive
@@ -199,26 +202,32 @@ def test_two_piece_profile_volume_ordering_and_guards():
 
 
 def test_two_piece_geometry_corners_dovetails_detent_and_screw():
-    """Verify full-height R=4.0 corners, 45 deg Y-dovetails, detent, curved tail, and 45 deg screw."""
+    """Verify R=4.0 corners, <=43.5 deg lower rear skirt, 45 deg Y-dovetails, detent, curved tail, and screw."""
     base = ServoMountBase(profile="fdm_standard")
     clamp = ServoMountClamp(profile="fdm_standard")
     p_base = SolidProbe(base.solid)
     p_clamp = SolidProbe(clamp.solid)
 
-    # 1. Full-height R = 4.0 mm corners on ALL 4 vertical edges of Base (both Z=3.0 and Z=18.0).
+    # 1. R = 4.0 mm corners on front edges at all Z and upper rear edges (Z >= 7.8 mm);
+    #    lower 6.0 mm rear skirt runs straight to (±12.0, +6.4) for a flush wall to Clamp.
     for z in (3.0, 18.0):
         for sx in (-1.0, 1.0):
-            # Outside R=4.0 rear corner around (±8.0, 2.4): (sx*11.5, 5.9) -> d=4.95 > 4.0 -> air.
-            assert not p_base.contains((sx * 11.5, 5.9, z)), f"Rear corner not rounded at Z={z}"
-            # Front corner around (±8.0, -13.6): (sx*11.5, -17.1) -> air.
+            # Front corner around (±8.0, -13.6): rounded R=4.0 at all Z -> (sx*11.5, -17.1) is air.
             assert not p_base.contains((sx * 11.5, -17.1, z)), f"Front corner not rounded at Z={z}"
-            # Solid inside rear corner (below slot at Z=18.0; outside slot at Z=3.0 -> X=11.3, Y=3.0).
             if z > 10.0:
+                # Upper rear corner rounded R=4.0 -> (sx*11.5, 5.9) is air, (sx*10.6, 5.0) is solid.
+                assert not p_base.contains((sx * 11.5, 5.9, z)), f"Upper rear corner not rounded at Z={z}"
                 assert p_base.contains((sx * 10.6, 5.0, z))
             else:
+                # Lower 6.0 mm rear skirt is straight X=±12.0 to Y=+6.4 -> (sx*11.5, 5.9, 3.0) is solid.
+                assert p_base.contains((sx * 11.5, 5.9, z)), f"Lower rear skirt missing at Z={z}"
                 assert p_base.contains((sx * 11.3, 3.0, z))
+        # Verify the <=43.5 deg rear-corner bevel tapers across Z = 6.0 -> 7.8 mm along corner diagonal:
+        # At (sx*11.4, 5.8) (r_from_axis = 4.81 mm), Z=6.5 is inside cone (r=5.23), Z=7.6 is outside (r=4.19).
+        assert p_base.contains((sx * 11.4, 5.8, 6.5))
+        assert not p_base.contains((sx * 11.4, 5.8, 7.6))
 
-    # 2. Horizontal 45 deg Y-dovetail slot in Base (blind stop at Y=1.3, clean outer lip end at Y=4.2).
+    # 2. Horizontal 45 deg Y-dovetail slot in Base (blind stop at Y=1.3, full-length outer wall to Y=6.4).
     for sx in (-1.0, 1.0):
         # Solid ahead of blind stop Y=1.3:
         assert p_base.contains((sx * 9.0, 1.0, 2.5))
@@ -232,10 +241,11 @@ def test_two_piece_geometry_corners_dovetails_detent_and_screw():
         # 45 deg bevel at Z=1.4 (slot outer wall at 9.35 + (1.4 - 0.8) = 9.95):
         assert not p_base.contains((sx * 9.7, 3.0, 1.4))
         assert p_base.contains((sx * 10.2, 3.0, 1.4))
-        # Outer lip cleanly relieved behind Y=4.2 (zero feather edge against R=4.0 corner):
+        # Full-length straight outer slot wall (>= 1.35 mm) runs continuously to Y=6.4 (zero side-wall gap):
         assert p_base.contains((sx * 11.1, 4.0, 3.0))
-        assert not p_base.contains((sx * 11.1, 4.4, 3.0))
-        # Solid roof intact above slot_top_z=4.80 and below side pin counterbore Z=6.10:
+        assert p_base.contains((sx * 11.1, 5.5, 3.0))
+        assert p_base.contains((sx * 11.5, 6.3, 3.0))
+        # Solid roof intact above slot_top_z=4.80 and below side pin counterbore Z=5.70:
         assert p_base.contains((sx * 9.2, 3.0, 5.5))
         # Detent recess open at plateau (X=10.70, Y=2.25, Z=3.2), solid outside at Y=3.5:
         assert not p_base.contains((sx * 10.70, 2.25, 3.2))
@@ -258,6 +268,14 @@ def test_two_piece_geometry_corners_dovetails_detent_and_screw():
         # Curved R=9.5 rear tail encloses SG90 rear tab corner (±6.30, 15.80), cuts outer corner (±10.0, 14.8):
         assert p_clamp.contains((sx * 6.30, 15.80, 3.0))
         assert not p_clamp.contains((sx * 10.0, 14.8, 3.0))
+        # Flat front mating face at Y = BASE_REAR_Y + slip.radial (6.45 mm FDM) meets Base's straight skirt flush:
+        assert p_clamp.contains((sx * 11.5, 6.48, 3.0))
+        assert not p_clamp.contains((sx * 11.5, 6.42, 3.0))
+
+    # Verify Clamp flat front mating face tracks petg slip.radial (6.55 mm):
+    p_clamp_petg = SolidProbe(ServoMountClamp(profile="petg").solid)
+    assert p_clamp_petg.contains((11.5, 6.58, 3.0))
+    assert not p_clamp_petg.contains((11.5, 6.52, 3.0))
 
     # Inner servo body cutout open for X in [-6.8, +6.8], Y < 11.1; solid rear wall behind Y = 11.1:
     assert not p_clamp.contains((0.0, 10.9, 3.0))
@@ -476,7 +494,7 @@ def test_dfam_servo_mount_clamp_100_percent_support_free(profile: str):
     assert checks["c5"]["islands_z"] == []
     assert report["ok"]
 
-    # Fine-spacing C3 guard ensuring front corner wrap wings have zero razor-thin slivers.
+    # Fine-spacing C3 guard ensuring dovetail rails and flat front shoulders have zero thin slivers.
     fine_c3 = run_dfam_check(clamp.solid, checks=["c3"], spacing=0.20)["checks"]["c3"]
     assert fine_c3["ok"], f"Fine-spacing C3 failure on clamp: {fine_c3}"
 
