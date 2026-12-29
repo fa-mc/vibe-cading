@@ -7,7 +7,7 @@ Provides both:
 * **Upgraded 2-piece support-free, glue-free mount** (:class:`ServoMountBase`,
   :class:`ServoMountClamp`, :class:`ServoMountAssembly`): ``24 x 24 x 21.2 mm``
   base with ``R = 4.0 mm`` vertical corners on all 4 upper sides transitioning
-  at ``<= 43.5 deg`` into a straight ``6.0 mm`` lower rear skirt and symmetric
+  at ``<= 43.5 deg`` into a straight ``5.4 mm`` lower rear skirt and symmetric
   45 deg horizontal Y-dovetail slots + tactile snap-detent recesses, mating
   flush with a flat-printing ``R = 9.5 mm`` curved-tail clamp arm featuring
   matching 45 deg rails, 45 deg lead-in chamfers, compliant snap-detent bumps,
@@ -246,7 +246,7 @@ _API_RELATIONS = {
     "ServoMountClamp": {
         "related_classes": ["Sg90Servo"],
         "mating_plane": (
-            "Z=0 bottom face (print bed & servo-tab top seat), CLAMP_HEIGHT=6.0; "
+            "Z=0 bottom face (print bed & servo-tab top seat), CLAMP_HEIGHT=5.4; "
             "45-deg horizontal dovetail rails slide -Y into ServoMountBase "
             "(Y in [1.5, 6.4], Z in [0, 4.6])"
         ),
@@ -277,8 +277,8 @@ class ServoMountBase:
     mechanically (glue-free) with :class:`ServoMountClamp` via symmetric 45 deg
     horizontal Y-dovetail slots with tactile snap-detent recesses on both rear
     pillars. All four upper vertical outer corners carry ``R = corner_r``
-    (``4.0 mm``) fillets; below ``Z = 7.80 mm``, the two rear corners transition
-    at ``<= 43.5 deg`` into a straight ``6.00 mm`` lower rear skirt
+    (``4.0 mm``) fillets; below ``Z = 7.20 mm``, the two rear corners transition
+    at ``<= 43.5 deg`` into a straight ``5.40 mm`` lower rear skirt
     (``X = ±12.0`` continuously to ``Y = +6.40 mm``), eliminating both the
     legacy ``Z = 6.0`` cantilevered corner steps and any side-wall gap against
     :class:`ServoMountClamp`.
@@ -325,8 +325,8 @@ class ServoMountBase:
         Full height from open bottom to top face (mm). Default 21.2.
     corner_r : float
         Outer vertical corner fillet radius on the front corners (full height)
-        and upper rear corners (``Z >= 7.80 mm``, transitioning via a
-        ``<= 43.5 deg`` bevel into the straight ``6.0 mm`` lower rear skirt)
+        and upper rear corners (``Z >= 7.20 mm``, transitioning via a
+        ``<= 43.5 deg`` bevel into the straight ``5.4 mm`` lower rear skirt)
         (mm). Default 4.0.
     cavity_depth : float
         Depth of the open-bottom servo cavity (Z = 0 -> shelf). Default 4.5.
@@ -410,11 +410,11 @@ class ServoMountBase:
     DOVETAIL_RAIL_HEIGHT: float = 4.6 # nominal rail Z height (leaves solid roof below side CB)
     DOVETAIL_SLOT_Y_END: float = 1.3  # blind forward stop (3.88 mm radial wall to collar, +0.4 mm behind Y=+0.9)
     DOVETAIL_RAIL_Y_END: float = 1.5  # rail front tip (0.20 mm axial clearance to blind slot end)
-    # Lower rear skirt matching ServoMountClamp.CLAMP_HEIGHT (6.0 mm): keeps the
+    # Lower rear skirt matching ServoMountClamp.CLAMP_HEIGHT (5.4 mm): keeps the
     # outer ±X base walls straight to Y = +6.40 mm (zero side-wall gap, full-length
     # 1.35 mm dovetail outer walls) and flares smoothly at <= 43.5 deg into the upper
     # R = 4.0 mm rear corners (support-free when printed upside-down).
-    REAR_SKIRT_HEIGHT: float = 6.0
+    REAR_SKIRT_HEIGHT: float = 5.4
     REAR_CORNER_BEVEL_HEIGHT: float = 1.8
     DETENT_RECESS_Y_MIN: float = 1.7
     DETENT_RECESS_Y_MAX: float = 2.8
@@ -568,12 +568,12 @@ class ServoMountBase:
     def _outer_shell(self) -> Solid:
         """24 x 24 mm shell with R = corner_r vertical corners and a <= 43.5 deg lower rear skirt.
 
-        Above ``Z = REAR_SKIRT_HEIGHT + bevel_h`` (``7.80 mm`` default), all 4
+        Above ``Z = REAR_SKIRT_HEIGHT + bevel_h`` (``7.20 mm`` default), all 4
         vertical corners carry ``R = corner_r`` (``4.0 mm``). Between
-        ``Z = 7.80 mm`` and ``Z = 6.00 mm``, the two rear corners transition via
+        ``Z = 7.20 mm`` and ``Z = 5.40 mm``, the two rear corners transition via
         a revolved ``<= 43.5 deg`` cone (100% support-free when printed
         upside-down) into straight ``X = ±outer_size/2`` walls running cleanly to
-        ``Y = rear_y`` across ``Z in [0.0, 6.0]``, mating flush with
+        ``Y = rear_y`` across ``Z in [0.0, 5.4]``, mating flush with
         :class:`ServoMountClamp` with zero side-wall notch and keeping full-width
         ``>= 1.35 mm`` dovetail outer walls to the rear face.
         """
@@ -863,7 +863,7 @@ class ServoMountClamp:
     against vertical spring thrust (``±Z``) without glue, clicks into place via
     dual compliant tactile snap-detent bumps, mates flush across a flat front
     face at ``Y = 6.40 + slip.radial`` against :class:`ServoMountBase`'s
-    straight ``6.0 mm`` lower rear skirt, and captures the rear SG90 / A370
+    straight ``5.4 mm`` lower rear skirt, and captures the rear SG90 / A370
     servo mounting tab via a 45 deg countersunk screw bore at
     ``(0.0, 13.5, 0.0)`` inside a broad ``R = 9.5 mm`` curved rear tail.
 
@@ -892,7 +892,7 @@ class ServoMountClamp:
 
     REAR_CORNER_R: float = 9.5
     REAR_Y_MAX: float = 16.8
-    CLAMP_HEIGHT: float = ServoMountBase.REAR_SKIRT_HEIGHT  # 6.0
+    CLAMP_HEIGHT: float = ServoMountBase.REAR_SKIRT_HEIGHT  # 5.4
     INNER_CUTOUT_Y: float = 11.1
     BASE_REAR_Y: float = ServoMountBase.SERVO_CENTER_Y + ServoMountBase.OUTER_SIZE / 2.0  # 6.4
 
@@ -945,7 +945,7 @@ class ServoMountClamp:
         self._solid: Solid = self._build()
 
     def _build_u_body(self, bd) -> Solid:
-        """Build the 6.0 mm tall U-body with a flat front mating face at ``BASE_REAR_Y + gap``."""
+        """Build the 5.4 mm tall U-body with a flat front mating face at ``BASE_REAR_Y + gap``."""
         gap = self.profile.slip.radial
         w_out = self.outer_x
         w_in = self.arm_inner_x
@@ -982,7 +982,7 @@ class ServoMountClamp:
 
         # Trace closed CCW perimeter starting from (-w_in, y_inner).
         # Front face sits flat at Y = BASE_REAR_Y + gap across ±w_out, mating
-        # flush against ServoMountBase's straight 6.0 mm rear skirt with zero gap.
+        # flush against ServoMountBase's straight 5.4 mm rear skirt with zero gap.
         _line((-w_in, y_inner), (w_in, y_inner))
         _line((w_in, y_inner), (w_in, y_base))
         _line((w_in, y_base), (w_out, y_base))
