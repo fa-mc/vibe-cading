@@ -8,7 +8,7 @@ Canonical, provider-neutral instruction set for AI coding agents working in `vib
 
 | Trigger | Read |
 |---|---|
-| Designing a 3D part for a user (intake, 2D draft, autonomous build) | [vibe/workflows/design-part.md](workflows/design-part.md) |
+| Designing a 3D part for a user (ambiguity check, 2D confirmation, autonomous build) | [vibe/workflows/design-part.md](workflows/design-part.md) |
 | Domain craft: FDM DfAM, structural sizing, materials, layman parametric UX, mesh remix | [vibe/skills/](skills/) (`dfam-fdm`, `structural-integrity`, `material-selection`, `parametric-design-ux`, `mesh-remix`) |
 | OCCT / `build123d` / CadQuery geometry, cutters, assemblies, sweeps, tolerances | [vibe/references/cad-pitfalls.md](references/cad-pitfalls.md) |
 | Reference drawings, `preview.py` orthographics, or STEP/STL reverse-engineering | [vibe/references/step-and-validation.md](references/step-and-validation.md) |
@@ -57,7 +57,7 @@ Full clauses: [vibe/references/git-and-pr-policy.md](references/git-and-pr-polic
 
 Overview: [docs/agentic-workflow.md](../docs/agentic-workflow.md).
 
-- **Designing Parts for Users:** Follow [vibe/workflows/design-part.md](workflows/design-part.md) — lightweight plain-language intent check (+ quick annotated 2D SVG draft when layout is non-obvious), then autonomous design/build with zero mid-build HITL.
+- **Designing Parts for Users:** Follow [vibe/workflows/design-part.md](workflows/design-part.md) — gauge task ambiguity first (skip straight to 3D when tightly specified; confirm plain-language intent and an annotated 2D SVG layout before 3D modeling on open-ended or non-obvious designs, treating partial corrections as Stage 1 updates), then build autonomously without mid-build engineering checkpoints.
 - **Repo Work:** The Main Agent (`strong`) handles design, code, and validation end-to-end without persona walls or mandatory design briefs (write a plan under `docs/design_plans/` only when requested or when planning a multi-PR architecture change; keep optional plans to high-level intent, datums, and trade-offs rather than mirroring exact constants, file lists, or review-round counts).
 - **Ad-Hoc Subagents:** Optionally delegate noisy scans (`cheap`), mechanical multi-file edits / STEP digests (`mid`), or isolated heavy tasks (`strong`) — always name the tier explicitly.
 - **Pre-PR Fresh-Context Review ([vibe/agents/reviewer.md](agents/reviewer.md), `strong`):** Load the reviewer persona cold with **only** the local diff/file paths under review (never author hypotheses or prior findings). On `BLOCK`, fix locally and spawn a fresh reviewer.

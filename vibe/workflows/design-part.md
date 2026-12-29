@@ -2,21 +2,24 @@
 
 Lightweight workflow for designing printable parametric 3D parts with an AI agent. External agent sessions can load this file plus [`vibe/skills/`](../skills/) without repo-maintainer git or PR rules *(Stage 2–3 tool paths below assume a `vibe-cading` checkout or the [`vibe-cading-engine` MCP server](../../docs/mcp.md); hosted sandboxes use `vibe_cading/tools/design_build.py`)*.
 
-Most users are **non-professionals** — keep the interaction fast, plain-English, and low-friction. Confirm *what* the user wants up front, then own the engineering details autonomously without dragging the user through mid-build checkpoints.
+Most users are **non-professionals** — keep the interaction fast, plain-English, and low-friction. Gauge task ambiguity up front: jump straight to 3D when the part is unambiguous, confirm a quick 2D layout first when the design is open-ended, and own internal engineering details autonomously once the layout is set.
 
 ---
 
-## Stage 1 — Light Intent Alignment (Fast, Plain Language)
+## Stage 1 — Ambiguity Check & Intent Alignment (Fast, Plain Language)
 
-Goal: make sure you understand the user's real-world intent before modeling — without overwhelming them.
+Goal: match interaction weight to task ambiguity — skip straight to modeling when clear, and lock down layout in 2D before writing 3D B-Rep code when open-ended.
 
-- **Ask only what you cannot safely assume.** Limit clarifying questions to **at most 1–3 short, plain-language questions** covering blocking intent or mating measurements (e.g., *"How thick is the desk?"*, *"Should it clamp on or screw in?"*). If the request is already clear, skip questions and start building.
-- **Do not ask about unrequested engineering details.** Never quiz a non-professional user on wall thickness, fillet radii, print orientation, overhang angles, tolerance profiles, or nozzle settings unless they explicitly bring them up.
-- **Quick 2D draft when layout could be misread.** Whenever the shape, orientation, or feature placement is non-obvious (brackets, clips, enclosures, multi-feature mounts), emit a **fast annotated 2D SVG schematic** (e.g., side + top outline with plain labels and the 2–5 key user dimensions, written directly in seconds without waiting for a 3D B-Rep build) so the user can visually confirm or steer layout in one glance. Skip the 2D draft for simple, unambiguous shapes.
+- **Evaluate task ambiguity first:**
+  - **Unambiguous / tightly specified → skip to Stage 2:** geometry, key dimensions, and feature placement are clear (simple standard shapes, known library primitives/presets, or a follow-up parameter tweak), or the user explicitly asks you to choose a layout and build right away. Skip questions and 2D drafting.
+  - **Obvious shape, missing scalar measurements → ask ≤ 1–3 plain-language questions:** when the shape cannot be misread and only blocking measurements are missing (e.g., *"How thick is the desk?"*, *"What diameter is the pipe?"*), skip the 2D draft and build once answered.
+  - **Open-ended design or non-obvious layout → confirm a 2D draft before 3D:** whenever multiple layouts, footprints, or mating patterns are plausible (e.g., brackets, mounts, clips, enclosures, adapters), a reference photo must be interpreted, open qualifiers appear (*"if possible"*, *"and/or"*), or requested features physically conflict, do quick dimension math first and emit a **fast annotated 2D SVG schematic** (e.g., front/top + side outline with plain labels, 2–5 key user dimensions, and any geometric conflict or layout trade-off called out — written directly in seconds without a 3D B-Rep build), paired with at most 1–3 blocking questions if needed. **Wait for explicit user confirmation of the 2D layout before starting 3D B-Rep modeling.** *(When unsure whether layout could be misread, take this 2D confirmation path. In a non-interactive/one-shot run where waiting is impossible, state the chosen layout, assumptions, and any geometric trade-offs up front instead.)*
+- **Partial corrections stay in Stage 1 (never implicit sign-off):** if the user supplies a corrected reference, answers only part of your blocking questions, or tweaks the requested features, treat that as a Stage 1 update — follow up on what remains unresolved (and revise + re-confirm the 2D SVG whenever a 2D layout is in play) before writing 3D code (unless the user explicitly tells you to skip confirmation and build).
+- **Separate layout trade-offs from internal engineering:** never quiz a non-professional user on unrequested engineering details (wall thickness, fillet radii, print orientation, overhang angles/reliefs, tolerance profiles, nozzle settings) unless the user brings them up — own those silently in Stage 2. Conversely, physical conflicts or compromises that alter user-visible shape, footprint, or mating features belong in Stage 1 and on the 2D draft.
 
-## Stage 2 — Autonomous Design & Build (No Mid-Build HITL)
+## Stage 2 — Autonomous Design & Build (No Mid-Build Engineering Checkpoints)
 
-Once intent is confirmed, run end-to-end without pausing for intermediate design approvals.
+Once Stage 1 clears (unambiguously specified, scalar answers received, or the user explicitly confirmed the 2D layout), run end-to-end without pausing for engineering approvals. *(Pause mid-build only if 3D B-Rep modeling uncovers an unresolvable conflict that forces changing a user-visible layout or mating feature.)*
 
 - **Own every unrequested engineering decision silently** using the domain skills:
   - [`dfam-fdm`](../skills/dfam-fdm/SKILL.md) — print-bed orientation, self-supporting overhangs/teardrops, wall/floor minimums, bridges, bed chamfers.
@@ -32,4 +35,4 @@ Once intent is confirmed, run end-to-end without pausing for intermediate design
 
 - **Default to 3MF first under the active tolerance profile:** export **3MF** first — prefer `vibe_cading/tools/export.py --format 3mf --embed-step` (automatically embeds [`ManufacturingIntent` v1.0](../../docs/manufacturing-intent.md) + `Metadata/source.step`; see [`export.md`](../commands/export.md)) or `export_3mf(..., embed_step=True, intent=...)` in Python, adding standalone STEP/STL/GLB as needed. Resolve directly under the active profile (preset `profile` > `PRINT_PROFILE` → `.env` → `fdm_standard`) without interrupting to ask; stop only if the user explicitly named an unrecognized filament/profile.
 - **Deliver cleanly:** provide the exported file(s) and/or a zero-server interactive 3D preview (`vibe_cading/tools/render_3d.py --compact`, works without VTK; see [`docs/viewer.md`](../../docs/viewer.md)) when helpful, plus a **1–2 line plain-English summary** of the key assumptions made and the tolerance profile used (e.g., *"Built with 3 mm walls, flat print orientation, and `fdm_standard` PLA clearances — tell me if you want it heavier-duty or for PETG"*).
-- **Fast iteration:** keep follow-up tweaks direct — adjust parameters, re-verify, and re-export without ceremony.
+- **Fast iteration:** keep follow-up scalar/parameter tweaks direct — adjust parameters, re-verify, and re-export without re-confirming in 2D; return to a quick 2D check when a follow-up adds, removes, or relocates a user-visible or mating feature whose placement could be misread.

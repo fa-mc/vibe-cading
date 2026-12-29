@@ -6,7 +6,7 @@
 
 | Context | Entry Point | Flow |
 |---|---|---|
-| **Designing a 3D part for a user** | [vibe/workflows/design-part.md](../vibe/workflows/design-part.md) | Light plain-language intent alignment (+ quick 2D SVG draft when layout is non-obvious) → autonomous design & build using [`vibe/skills/`](../vibe/skills/) → deliver with active-profile note. No mid-build HITL. |
+| **Designing a 3D part for a user** | [vibe/workflows/design-part.md](../vibe/workflows/design-part.md) | Gauge task ambiguity (jump straight to 3D when tightly specified; confirm plain-language intent + quick 2D SVG layout before 3D on open-ended/non-obvious designs) → autonomous design & build using [`vibe/skills/`](../vibe/skills/) → deliver with active-profile note. No mid-build engineering checkpoints. |
 | **Developing `vibe-cading` (repo PRs)** | [vibe/INSTRUCTIONS.md](../vibe/INSTRUCTIONS.md) | Work in `.worktrees/<slug>` → implement & run local tests/lint → 1 fresh-context pre-PR review on non-trivial diffs → open PR → green CI → autonomous squash-merge. |
 
 ## Seats & Pre-PR Review
