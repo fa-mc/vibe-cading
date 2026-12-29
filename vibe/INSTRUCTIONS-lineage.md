@@ -416,3 +416,36 @@ overhangs and 45° slopes (preferring `inner_outer` + `precise_wall`), forbiddin
 where external scarf ramps caused pitted bands and torn seams, and noting moderate
 PETG overhang fan (~65% vs. 90% over-chilling) plus `archimedeanchords` /
 small-area flow compensation for circular/slotted first-layer footprints.
+
+## Ambiguity-Gated Stage 1 → Stage 2 Transition (`vibe/workflows/design-part.md`)
+
+*Changed 2026-12-29 (explicit human policy sign-off).* Tightened Stage 1 →
+Stage 2 in [`vibe/workflows/design-part.md`](workflows/design-part.md) (and its
+summary lines in [`AGENTS.md`](../AGENTS.md),
+[`vibe/INSTRUCTIONS.md`](INSTRUCTIONS.md),
+[`docs/agentic-workflow.md`](../docs/agentic-workflow.md),
+[`CONTRIBUTING.md`](../CONTRIBUTING.md), and [`README.md`](../README.md)) to
+require an explicit task-ambiguity check before starting 3D B-Rep modeling.
+Supersedes item 1 of the 2026-12-19 *Streamlined Part-Design Workflow* entry
+(which treated the 2D SVG draft as optional without an explicit confirmation
+gate).
+
+*Triggering incident:* On an open-ended part request (a 1-stud-thick LEGO
+mounting plate for 540/550 motors with a Control+ XL front mounting surface),
+the agent drafted an initial 2D SVG and started asking clarifying questions,
+then treated a user's partial correction (a revised motor photo plus *"Having
+the front patterns only is OK"*) as full Stage 1 sign-off and jumped straight
+into Stage 2 (`build123d` scripting, STEP export, DfAM/structural loops) without
+ever getting confirmation on an updated 2D layout — even though the 540/550
+Ø13 mm front boss physically overlapped the Control+ XL ±8 mm pin holes.
+
+*Why ambiguity gating rather than a blanket pre-build pause:* Requiring a 2D
+draft on every part would reintroduce unnecessary friction on unambiguous
+requests, library primitives, and follow-up parameter tweaks. Separating three
+Stage 1 paths (tightly specified → jump straight to 3D; obvious shape with
+missing scalar dimensions → ask ≤ 1–3 questions only; open-ended/non-obvious
+layout or conflicting constraints → confirm an annotated 2D SVG first), treating
+partial corrections as Stage 1 updates rather than implicit sign-off, and
+classifying user-visible geometric conflicts as Stage 1 layout trade-offs (not
+silent Stage 2 engineering details) keeps simple builds fast while preventing
+premature 3D modeling on open designs.

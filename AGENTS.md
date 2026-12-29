@@ -10,14 +10,14 @@ in this repository. Whatever harness you run, start here.
 ## Read this first
 
 - **Working on this repository:** load [`vibe/INSTRUCTIONS.md`](vibe/INSTRUCTIONS.md) in full — canonical repo invariants, git/worktree rules, verification standards, and CAD conventions.
-- **Designing a 3D part for an end user:** load [`vibe/workflows/design-part.md`](vibe/workflows/design-part.md) + [`vibe/skills/`](vibe/skills/) — lightweight non-professional intake, quick 2D draft, and autonomous build *(also load [`vibe/INSTRUCTIONS.md`](vibe/INSTRUCTIONS.md) when working inside this repo checkout)*.
+- **Designing a 3D part for an end user:** load [`vibe/workflows/design-part.md`](vibe/workflows/design-part.md) + [`vibe/skills/`](vibe/skills/) — ambiguity-gated intent & 2D layout confirmation followed by autonomous build *(also load [`vibe/INSTRUCTIONS.md`](vibe/INSTRUCTIONS.md) when working inside this repo checkout)*.
 
 ## Repository layout for agents
 
 | Path | What it is |
 |---|---|
 | [`vibe/INSTRUCTIONS.md`](vibe/INSTRUCTIONS.md) | **Canonical** tool-neutral repo instruction set — read this at cold start when developing `vibe-cading`. |
-| [`vibe/workflows/design-part.md`](vibe/workflows/design-part.md) | Standalone end-user part-design workflow (light intent check + quick 2D SVG draft → autonomous build). |
+| [`vibe/workflows/design-part.md`](vibe/workflows/design-part.md) | Standalone end-user part-design workflow (ambiguity check + 2D SVG confirmation when open-ended → autonomous build). |
 | [`vibe/skills/`](vibe/skills/) | Modeling-tool-agnostic design skills (`dfam-fdm`, `structural-integrity`, `material-selection`, `parametric-design-ux`, `mesh-remix`) with optional stack adapters under `references/stacks/`. |
 | [`vibe/references/`](vibe/references/) | On-demand detailed references (CAD pitfalls, STEP/drawing analysis, on-demand previews/demos, git/PR policy). |
 | [`vibe/agents/reviewer.md`](vibe/agents/reviewer.md) | Sole shipped subagent persona (`strong` tier) — fresh-context pre-PR verifier for non-trivial diffs and instruction-graph edits. |
