@@ -64,6 +64,7 @@ def test_all_six_assemblies_detected_with_solid_accessor(artifact):
         "PrintInPlaceHinge",
         "HingedStorageBox",
         "ElectronicsEnclosure",
+        "PlanetaryGearbox",
     }
     actual_assemblies = {
         rec["name"]
@@ -126,6 +127,9 @@ def test_assembly_members_for_all_six_assemblies(by_name):
     ]
     assert by_name["PrintInPlaceHinge"]["assembly_members"] == []
     assert by_name["HingedStorageBox"]["assembly_members"] == []
+    assert by_name["PlanetaryGearbox"]["assembly_members"] == [
+        "vibe_cading.mechanical.gears.ring.InternalRingGear",
+    ]
 
 
 def test_schema_1_4_key_order_immediately_after_design(artifact):
@@ -234,6 +238,17 @@ def test_seeded_kits_relations_and_mating_planes(by_name):
     )
     assert by_name["MountingBracket"]["mating_plane"] is not None
     assert "Z=0" in by_name["MountingBracket"]["mating_plane"]
+
+    # PlanetaryGearbox & InternalRingGear
+    assert by_name["PlanetaryGearbox"]["mating_plane"] is not None
+    assert "Z=0" in by_name["PlanetaryGearbox"]["mating_plane"]
+    assert "vibe_cading.mechanical.gears.spur.SpurGear" in (
+        by_name["PlanetaryGearbox"]["related_classes"]
+    )
+    assert by_name["InternalRingGear"]["mating_plane"] is not None
+    assert "vibe_cading.mechanical.gears.planetary.PlanetaryGearbox" in (
+        by_name["InternalRingGear"]["related_classes"]
+    )
 
     # Fused RC/Lego adapters
     assert "vibe_cading.rc.hex_hub_bearing.hex_hub_nut.HexHubNut" in (

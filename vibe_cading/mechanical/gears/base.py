@@ -17,6 +17,7 @@ for the design rationale.
 from __future__ import annotations
 
 import math
+import warnings
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING
 
@@ -32,6 +33,222 @@ if TYPE_CHECKING:
 ISO_STANDARD_MODULES: tuple[float, ...] = (
     0.5, 0.8, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0,
 )
+
+# ISO 21771 / DIN 3960 minimum circular topland factor (s_a >= 0.25 * m) used
+# when truncating positive-shifted pinions so tooth tips stay printable and
+# never pinch to a knife edge or self-intersect.
+_MIN_TOPLAND_FACTOR: float = 0.25
+_MIN_GEAR_TEETH: int = 6
+_FDM_FINE_MODULE_THRESHOLD: float = 0.8
+
+
+def _involute_fn(alpha_rad: float) -> float:
+    """Standard involute function ``inv(alpha) = tan(alpha) - alpha``."""
+    return math.tan(alpha_rad) - alpha_rad
+
+
+def _inv_involute(y: float) -> float:
+    """Invert ``tan(alpha) - alpha = y`` for ``alpha in [0, pi/2)``.
+
+    Uses Newton-Raphson safeguarded by strict bracketing so convergence is
+    unconditional and accurate to ``< 1e-13`` rad across all physical gear
+    pressure angles.
+    """
+    if not math.isfinite(y) or y < 0.0:
+        raise ValueError(f"Inverse involute requires finite y >= 0, got {y}")
+    if y == 0.0:
+        return 0.0
+
+    lo = 0.0
+    hi = math.pi / 2.0 - 1e-9
+    alpha = min((3.0 * y) ** (1.0 / 3.0), hi) if y < 1.0 else math.atan(y + 1.0)
+    for _ in range(64):
+        f = math.tan(alpha) - alpha - y
+        if abs(f) < 1e-14:
+            return alpha
+        if f > 0.0:
+            hi = alpha
+        else:
+            lo = alpha
+        tan_a = math.tan(alpha)
+        df = tan_a * tan_a
+        if df > 1e-15:
+            cand = alpha - f / df
+            if lo < cand < hi:
+                alpha = cand
+                continue
+        alpha = 0.5 * (lo + hi)
+    return alpha
+
+
+def _require_finite_float(name: str, value: object) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{name} must be a finite number, got {value!r}")
+    fval = float(value)
+    if not math.isfinite(fval):
+        raise ValueError(f"{name} must be finite, got {value!r}")
+    return fval
+
+
+def _require_int(name: str, value: object) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"{name} must be an integer, got {value!r}")
+    return value
+
+
+def _bore_max_radius(bore: float | Bore) -> float:
+    """Return the maximum radial extent of a gear bore specification."""
+    if isinstance(bore, (int, float)) and not isinstance(bore, bool):
+        diam = _require_finite_float("bore", bore)
+        if diam <= 0.0:
+            raise ValueError(f"bore diameter must be positive, got {diam}")
+        return diam / 2.0
+    if isinstance(bore, Bore):
+        pts = bore.profile_2d()
+        if len(pts) < 3:
+            raise ValueError(
+                f"Bore profile must contain at least 3 points, got {len(pts)}"
+            )
+        return max(math.hypot(px, py) for px, py in pts)
+    raise TypeError(
+        f"bore must be a float diameter, a Bore instance, or None; got {type(bore).__name__}"
+    )
+
+
+def _compute_external_gear_radii(
+    module: float,
+    teeth: int,
+    pressure_angle: float = 20.0,
+    profile_shift: float = 0.0,
+    *,
+    backlash: float = 0.0,
+    tip_shortening: float = 0.0,
+) -> tuple[float, float, float, float, float]:
+    """Compute ISO 21771 / DIN 3960 radii and base half-angle for an external gear.
+
+    Returns ``(pitch_radius, base_radius, root_radius, tip_radius, half_base)``
+    with automatic topland truncation enforcing ``s_a >= 0.25 * module`` so
+    positive-shifted pinions (e.g. 8T at ``x = +0.53``) never pinch or
+    self-intersect.
+    """
+    m = _require_finite_float("module", module)
+    z = _require_int("teeth", teeth)
+    pa = _require_finite_float("pressure_angle", pressure_angle)
+    x = _require_finite_float("profile_shift", profile_shift)
+    bl = _require_finite_float("backlash", backlash)
+    k = _require_finite_float("tip_shortening", tip_shortening)
+
+    if m <= 0.0:
+        raise ValueError(f"module must be positive, got {m}")
+    if z < _MIN_GEAR_TEETH:
+        raise ValueError(
+            f"teeth must be >= {_MIN_GEAR_TEETH} for a valid involute gear, got {z}"
+        )
+    if not (0.0 < pa < 60.0):
+        raise ValueError(
+            f"pressure_angle must satisfy 0 < pressure_angle < 60°, got {pa}"
+        )
+    if bl < 0.0:
+        raise ValueError(f"backlash must be >= 0, got {bl}")
+    if k < 0.0:
+        raise ValueError(f"tip_shortening must be >= 0, got {k}")
+
+    phi = math.radians(pa)
+    r_p = m * z / 2.0
+    r_b = r_p * math.cos(phi)
+    r_f = r_p - (1.25 - x) * m
+    if r_f <= 0.0:
+        raise ValueError(
+            f"profile_shift={x} yields non-positive root_radius={r_f:.4f} mm "
+            f"for module={m}, teeth={z}"
+        )
+
+    r_a_nom = r_p + (1.0 + x - k) * m
+    if r_a_nom <= r_p:
+        raise ValueError(
+            f"profile_shift={x} (tip_shortening={k}) yields tip_radius="
+            f"{r_a_nom:.4f} mm <= pitch_radius={r_p:.4f} mm"
+        )
+
+    inv_phi = _involute_fn(phi)
+    psi_p = math.pi / (2.0 * z) + 2.0 * x * math.tan(phi) / z
+    half_base = psi_p + inv_phi - (bl / 2.0) / r_b
+    if half_base <= 0.0:
+        raise ValueError(
+            f"profile_shift={x} and backlash={bl} yield non-positive base "
+            f"tooth angular half-thickness ({half_base:.6f} rad)"
+        )
+
+    s_min = _MIN_TOPLAND_FACTOR * m
+
+    def _tooth_thickness(r: float) -> float:
+        if r <= r_b:
+            return 2.0 * r * half_base
+        alpha = math.acos(min(1.0, r_b / r))
+        return 2.0 * r * (half_base - _involute_fn(alpha))
+
+    if _tooth_thickness(r_a_nom) >= s_min:
+        r_a = r_a_nom
+    else:
+        # s(alpha) = 2*r_b*(half_base - tan(alpha) + alpha)/cos(alpha) is
+        # unimodal with a unique peak where half_base + alpha - 2*tan(alpha)=0.
+        # Locate r_lo >= r_p at or past that peak so _tooth_thickness is
+        # strictly decreasing on [r_lo, r_a_nom].
+        alpha_nom = math.acos(min(1.0, r_b / r_a_nom))
+        if half_base + phi - 2.0 * math.tan(phi) > 0.0:
+            lo_a, hi_a = phi, min(alpha_nom, math.pi / 2.0 - 1e-6)
+            for _ in range(60):
+                mid_a = 0.5 * (lo_a + hi_a)
+                if half_base + mid_a - 2.0 * math.tan(mid_a) > 0.0:
+                    lo_a = mid_a
+                else:
+                    hi_a = mid_a
+            r_lo = r_b / math.cos(0.5 * (lo_a + hi_a))
+        else:
+            r_lo = r_p
+
+        if _tooth_thickness(r_lo) < s_min:
+            raise ValueError(
+                f"profile_shift={x} cannot achieve minimum topland thickness "
+                f"0.25*m ({s_min:.4f} mm) above pitch_radius={r_p:.4f} mm"
+            )
+
+        lo_r, hi_r = r_lo, r_a_nom
+        for _ in range(60):
+            mid_r = 0.5 * (lo_r + hi_r)
+            if _tooth_thickness(mid_r) >= s_min:
+                lo_r = mid_r
+            else:
+                hi_r = mid_r
+        r_a = lo_r
+
+    if r_a <= r_p:
+        raise ValueError(
+            f"profile_shift={x} collapses tip_radius={r_a:.4f} mm <= "
+            f"pitch_radius={r_p:.4f} mm after topland truncation"
+        )
+
+    t_tip = math.sqrt((r_a / r_b) ** 2 - 1.0)
+    inv_at_tip = t_tip - math.atan(t_tip)
+    if half_base <= inv_at_tip:
+        raise ValueError(
+            f"profile_shift={x} causes self-intersecting tooth tips "
+            f"(half_base={half_base:.6f} <= inv_tip={inv_at_tip:.6f})"
+        )
+
+    pitch_angle = 2.0 * math.pi / z
+    if r_f >= r_b:
+        t_root = math.sqrt((r_f / r_b) ** 2 - 1.0)
+        inv_at_root = t_root - math.atan(t_root)
+    else:
+        inv_at_root = 0.0
+    if 2.0 * (half_base - inv_at_root) >= pitch_angle:
+        raise ValueError(
+            f"profile_shift={x} causes adjacent teeth to overlap at "
+            f"root_radius={r_f:.4f} mm"
+        )
+
+    return r_p, r_b, r_f, r_a, half_base
 
 
 class Gear(ABC):
@@ -54,36 +271,69 @@ class Gear(ABC):
         face_width: float,
         bore: float | Bore | None = None,
         pressure_angle: float = 20.0,
+        profile_shift: float = 0.0,
     ) -> None:
-        self.module = float(module)
-        self.teeth = int(teeth)
-        self.face_width = float(face_width)
+        self.module = _require_finite_float("module", module)
+        self.teeth = _require_int("teeth", teeth)
+        self.face_width = _require_finite_float("face_width", face_width)
         # Accept either a plain bore-diameter float (legacy interface) or a
         # composable :class:`Bore` instance (new Phase 6 interface).  ``None``
         # still means "no bore" — solid hub.
         self.bore = bore
-        self.pressure_angle = float(pressure_angle)
+        self.pressure_angle = _require_finite_float("pressure_angle", pressure_angle)
+        self.profile_shift = _require_finite_float("profile_shift", profile_shift)
 
-        if self.module <= 0:
+        if self.module <= 0.0:
             raise ValueError(f"module must be positive, got {self.module}")
-        if self.face_width <= 0:
+        if self.face_width <= 0.0:
             raise ValueError(f"face_width must be positive, got {self.face_width}")
 
+        (
+            self.pitch_radius,
+            self.base_radius,
+            self.root_radius,
+            self.tip_radius,
+            _half_base,
+        ) = _compute_external_gear_radii(
+            module=self.module,
+            teeth=self.teeth,
+            pressure_angle=self.pressure_angle,
+            profile_shift=self.profile_shift,
+        )
+
+        if self.bore is not None:
+            bore_max_r = _bore_max_radius(self.bore)
+            if bore_max_r >= self.root_radius:
+                raise ValueError(
+                    f"bore maximum radius ({bore_max_r:.3f} mm) encroaches on "
+                    f"root_radius ({self.root_radius:.3f} mm) for "
+                    f"module={self.module}, teeth={self.teeth}, "
+                    f"profile_shift={self.profile_shift}. "
+                    "Reduce bore size or increase tooth count / profile shift."
+                )
+
         phi = math.radians(self.pressure_angle)
-        z_min = int(2.0 / math.sin(phi) ** 2)
-        if self.teeth < z_min:
-            raise ValueError(
-                f"teeth={self.teeth} would cause undercut; minimum for "
-                f"pressure_angle={self.pressure_angle}° is {z_min}. "
-                "Increase tooth count or use profile shift."
+        z_min_base = int(2.0 / (math.sin(phi) ** 2))
+        z_min_shifted = z_min_base * (1.0 - self.profile_shift)
+        if self.teeth < z_min_shifted:
+            rec_x = 1.0 - self.teeth * (math.sin(phi) ** 2) / 2.0
+            warnings.warn(
+                f"teeth={self.teeth} is below the shift-adjusted undercut "
+                f"threshold z_min(x)={z_min_shifted:.2f} for "
+                f"pressure_angle={self.pressure_angle}° and "
+                f"profile_shift={self.profile_shift:.3f}; consider increasing "
+                f"teeth or using profile_shift >= {rec_x:.3f}.",
+                UserWarning,
+                stacklevel=3,
             )
 
-        # Derived radii for standard involute gears
-        m, z = self.module, self.teeth
-        self.pitch_radius = m * z / 2.0
-        self.base_radius = self.pitch_radius * math.cos(phi)
-        self.tip_radius = self.pitch_radius + m          # addendum = m
-        self.root_radius = self.pitch_radius - 1.25 * m  # dedendum = 1.25 m
+        if self.module < _FDM_FINE_MODULE_THRESHOLD:
+            warnings.warn(
+                f"module={self.module} mm is below {_FDM_FINE_MODULE_THRESHOLD} mm "
+                "and produces very fine teeth for standard 0.4 mm FDM nozzles.",
+                UserWarning,
+                stacklevel=3,
+            )
 
     @property
     @abstractmethod
@@ -92,12 +342,36 @@ class Gear(ABC):
         ...
 
     def center_distance_to(self, other: "Gear") -> float:
-        """Standard centre-to-centre operating distance to another gear."""
-        if self.module != other.module:
+        """Standard operating centre-to-centre distance to another external gear.
+
+        For unshifted pairs (``x1 + x2 == 0``), returns the exact reference
+        distance ``r_p1 + r_p2``.  For shifted pairs (``x1 + x2 != 0``), solves
+        the ISO 21771 / DIN 3960 operating involute equation
+        ``inv(alpha_w) = inv(phi) + 2 * tan(phi) * (x1 + x2) / (z1 + z2)``
+        and returns ``a' = (r_p1 + r_p2) * cos(phi) / cos(alpha_w)``.
+        """
+        if not math.isclose(self.module, other.module, rel_tol=0.0, abs_tol=1e-9):
             raise ValueError("Gears must have the same module to mesh properly.")
-        if self.pressure_angle != other.pressure_angle:
+        if not math.isclose(
+            self.pressure_angle, other.pressure_angle, rel_tol=0.0, abs_tol=1e-9
+        ):
             raise ValueError("Gears must have the same pressure angle to mesh properly.")
-        return self.pitch_radius + other.pitch_radius
+        a_std = self.pitch_radius + other.pitch_radius
+        x_sum = self.profile_shift + other.profile_shift
+        if abs(x_sum) < 1e-12:
+            return a_std
+
+        phi = math.radians(self.pressure_angle)
+        inv_aw = _involute_fn(phi) + (
+            2.0 * math.tan(phi) * x_sum / (self.teeth + other.teeth)
+        )
+        if inv_aw <= 0.0:
+            raise ValueError(
+                f"Combined profile_shift ({x_sum:.4f}) yields non-positive "
+                f"operating involute ({inv_aw:.6f}); gears cannot mesh."
+            )
+        alpha_w = _inv_involute(inv_aw)
+        return a_std * math.cos(phi) / math.cos(alpha_w)
 
     # ------------------------------------------------------------------
     # Shared involute primitives (Phase 6 — T6.1 / T6.2)
@@ -125,6 +399,10 @@ class Gear(ABC):
         teeth: int,
         pressure_angle: float = 20.0,
         n_flank: int = 32,
+        profile_shift: float = 0.0,
+        *,
+        backlash: float = 0.0,
+        tip_shortening: float = 0.0,
     ) -> list[tuple[float, float]]:
         """Return the 2D involute flank curve for a single tooth.
 
@@ -136,24 +414,22 @@ class Gear(ABC):
 
         The flank is sampled from the base-circle tangent point (or the
         root circle when the base lies inside the root) up to the tip
-        circle.  Coordinate convention: gear centre at ``(0, 0)``, tooth
-        symmetric about ``y = 0``, ``x > 0``.
+        circle (after ISO 21771 / DIN 3960 topland truncation when shifted).
+        Coordinate convention: gear centre at ``(0, 0)``, tooth symmetric
+        about ``y = 0``, ``x > 0``.
         """
-        m = float(module)
-        z = int(teeth)
-        phi = math.radians(float(pressure_angle))
+        _r_p, r_b, r_f, r_a, half_base = _compute_external_gear_radii(
+            module=module,
+            teeth=teeth,
+            pressure_angle=pressure_angle,
+            profile_shift=profile_shift,
+            backlash=backlash,
+            tip_shortening=tip_shortening,
+        )
 
-        pitch_radius = m * z / 2.0
-        r_b = pitch_radius * math.cos(phi)
-        r_a = pitch_radius + m
-        r_f = pitch_radius - 1.25 * m
-
-        inv_phi = math.tan(phi) - phi
-        t_tip = math.sqrt((r_a / r_b) ** 2 - 1)
-        half_base = math.pi / (2.0 * z) + inv_phi
-
+        t_tip = math.sqrt((r_a / r_b) ** 2 - 1.0)
         if r_f >= r_b:
-            t_root = math.sqrt((r_f / r_b) ** 2 - 1)
+            t_root = math.sqrt((r_f / r_b) ** 2 - 1.0)
         else:
             t_root = 0.0
 
@@ -176,6 +452,10 @@ class Gear(ABC):
         n_flank: int = 32,
         n_tip: int | None = None,
         n_root: int | None = None,
+        profile_shift: float = 0.0,
+        *,
+        backlash: float = 0.0,
+        tip_shortening: float = 0.0,
     ) -> list[tuple[float, float]]:
         """Return the full CCW gear cross-section as ``(x, y)`` tuples.
 
@@ -183,36 +463,40 @@ class Gear(ABC):
         :class:`HelicalGear` extrude (the latter with twist).  The sketch
         is closed (first and last points are adjacent across the seam
         between the last tooth's right root and the first tooth's left
-        root) and may be passed directly to ``cq.Workplane.polyline(...)
-        .close()``.
+        root) and may be passed directly to polygon wire builders.
 
-        The math matches the pre-Phase-6 ``SpurGear._gear_profile_points``
-        algorithm bit-for-bit so that geometry-parity holds across the
-        refactor.  See Phase 6 §T6.6 in the design artifact.
+        Supports ISO 21771 / DIN 3960 profile shift (``profile_shift``),
+        automatic topland truncation (``s_a >= 0.25 * module``), normal flank
+        ``backlash`` thinning (mm, split evenly across both flanks), and
+        addendum modification ``tip_shortening`` (in module units).  With
+        defaults (``profile_shift=0.0, backlash=0.0, tip_shortening=0.0``),
+        unshifted gears with ``r_f < r_b`` match legacy output bit-for-bit.
         """
-        m = float(module)
-        z = int(teeth)
-        phi = math.radians(float(pressure_angle))
+        z = _require_int("teeth", teeth)
         n_flank_i = int(n_flank)
         n_tip_i = int(n_tip) if n_tip is not None else max(2, n_flank_i // 8)
         n_root_i = int(n_root) if n_root is not None else max(3, n_flank_i // 8)
 
-        pitch_radius = m * z / 2.0
-        r_b = pitch_radius * math.cos(phi)
-        r_a = pitch_radius + m
-        r_f = pitch_radius - 1.25 * m
+        _r_p, r_b, r_f, r_a, half_base = _compute_external_gear_radii(
+            module=module,
+            teeth=z,
+            pressure_angle=pressure_angle,
+            profile_shift=profile_shift,
+            backlash=backlash,
+            tip_shortening=tip_shortening,
+        )
 
-        inv_phi = math.tan(phi) - phi
-        t_tip = math.sqrt((r_a / r_b) ** 2 - 1)
+        t_tip = math.sqrt((r_a / r_b) ** 2 - 1.0)
         inv_at_tip = t_tip - math.atan(t_tip)
         pitch_angle = 2.0 * math.pi / z
-        half_base = math.pi / (2.0 * z) + inv_phi
 
         if r_f >= r_b:
-            t_root = math.sqrt((r_f / r_b) ** 2 - 1)
+            t_root = math.sqrt((r_f / r_b) ** 2 - 1.0)
+            inv_at_root = t_root - math.atan(t_root)
             use_stub = False
         else:
             t_root = 0.0
+            inv_at_root = 0.0
             use_stub = True
 
         pts: list[tuple[float, float]] = []
@@ -222,7 +506,11 @@ class Gear(ABC):
             theta_lb = tc + half_base
             theta_rt = tc - half_base + inv_at_tip
             theta_lt = tc + half_base - inv_at_tip
-            theta_nr = tc + pitch_angle - half_base
+            # When r_f >= r_b, the left flank meets r_f at half_base - inv_at_root
+            # (and the next tooth's right flank at pitch_angle - half_base + inv_at_root).
+            # When r_f < r_b, inv_at_root == 0 so this matches theta_lb .. theta_nr exactly.
+            theta_root_start = tc + half_base - inv_at_root
+            theta_root_end = tc + pitch_angle - half_base + inv_at_root
 
             if use_stub:
                 pts.append((r_f * math.cos(theta_rb), r_f * math.sin(theta_rb)))
@@ -244,7 +532,7 @@ class Gear(ABC):
                 pts.append((r_f * math.cos(theta_lb), r_f * math.sin(theta_lb)))
 
             for j in range(1, n_root_i):
-                theta = theta_lb + (theta_nr - theta_lb) * j / n_root_i
+                theta = theta_root_start + (theta_root_end - theta_root_start) * j / n_root_i
                 pts.append((r_f * math.cos(theta), r_f * math.sin(theta)))
 
         return pts

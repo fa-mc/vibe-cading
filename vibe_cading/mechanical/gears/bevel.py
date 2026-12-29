@@ -103,6 +103,9 @@ class BevelGear(Gear):
         cones.
     n_flank : int
         Number of sample points on each involute flank.  Default 32.
+    profile_shift : float
+        Dimensionless ISO 21771 / DIN 3960 profile shift coefficient ``x``
+        applied to the heel tooth profile.  Default ``0.0``.
 
     Attributes
     ----------
@@ -141,6 +144,7 @@ class BevelGear(Gear):
         pressure_angle: float = 20.0,
         shaft_angle: float = 90.0,
         n_flank: int = 32,
+        profile_shift: float = 0.0,
     ) -> None:
         # Validate bevel-specific parameters before calling super().__init__
         # so that errors are clear before costly base-class validation.
@@ -155,9 +159,11 @@ class BevelGear(Gear):
                 f"shaft_angle must satisfy 0 < Σ < 180°, got {shaft_angle}"
             )
 
-        # Base-class validation: module > 0, face_width > 0, undercut floor,
+        # Base-class validation: module > 0, face_width > 0, undercut warning,
         # derived radii (pitch_radius, base_radius, tip_radius, root_radius).
-        super().__init__(module, teeth, face_width, bore, pressure_angle)
+        super().__init__(
+            module, teeth, face_width, bore, pressure_angle, profile_shift
+        )
 
         self.mate_teeth: int = mate_teeth
         self.shaft_angle: float = shaft_angle
@@ -245,6 +251,7 @@ class BevelGear(Gear):
             teeth=self.teeth,
             pressure_angle=self.pressure_angle,
             n_flank=self._n_flank,
+            profile_shift=self.profile_shift,
         )
 
         # Step 2: Toe profile — uniformly scale about (0,0).

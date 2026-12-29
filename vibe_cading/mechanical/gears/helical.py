@@ -52,6 +52,10 @@ class HelicalGear(SpurGear):
         When ``True``, build a herringbone (double-helical) gear: two
         opposite-hand halves of ``face_width / 2`` meeting at a chevron apex
         on the mid-plane.  Default ``False`` (single helix).
+    profile_shift : float
+        Dimensionless normal profile shift coefficient ``x_n`` (ISO 21771;
+        converted to transverse shift ``x_t = x_n * cos(helix_angle)``).
+        Default ``0.0``.
     """
 
     def __init__(
@@ -64,17 +68,20 @@ class HelicalGear(SpurGear):
         pressure_angle: float = 20.0,
         n_flank: int = 32,
         double_helix: bool = False,
+        profile_shift: float = 0.0,
     ) -> None:
         self.normal_module = float(module)
         self.helix_angle = float(helix_angle)
         self.normal_pressure_angle = float(pressure_angle)
         self.double_helix = bool(double_helix)
+        self.normal_profile_shift = float(profile_shift)
 
         # Calculate transverse properties — the 2D cross-section uses the
         # transverse module and transverse pressure angle, then we twist
         # the extrusion to produce the helix.
         beta_rad = math.radians(self.helix_angle)
         transverse_module = self.normal_module / math.cos(beta_rad)
+        transverse_profile_shift = self.normal_profile_shift * math.cos(beta_rad)
 
         # tan(alpha_t) = tan(alpha_n) / cos(beta)
         tan_alpha_t = (
@@ -90,6 +97,7 @@ class HelicalGear(SpurGear):
             bore=bore,
             pressure_angle=transverse_pressure_angle,
             n_flank=n_flank,
+            profile_shift=transverse_profile_shift,
         )
 
     def _twist_over(self, height: float) -> float:
@@ -143,6 +151,7 @@ class HelicalGear(SpurGear):
             teeth=self.teeth,
             pressure_angle=self.pressure_angle,
             n_flank=self._n_flank,
+            profile_shift=self.profile_shift,
         )
 
         if self.double_helix:

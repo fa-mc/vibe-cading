@@ -6175,7 +6175,7 @@
       "module": "vibe_cading.mechanical.gears.bevel",
       "name": "BevelGear",
       "fqn": "vibe_cading.mechanical.gears.bevel.BevelGear",
-      "doc": "Parametric straight-bevel involute gear (Tredgold scaled-section loft).\n\nInherits from :class:`Gear` and reuses its shared involute 2D primitive\n(:meth:`Gear.gear_blank_with_teeth_2d`) and bore-cutter logic.  The only\nbevel-specific construction is the conical loft: a heel toothed section\nat ``Z = 0`` lofted to a uniformly-scaled toe section at ``Z = _axial_height``\nvia :meth:`build123d.Solid.make_loft(..., ruled=True)`.\n\n**Simplification disclosure (T1 / T2 / R4):**\nThe tooth profile is arrayed using the **real tooth count z**, not the\nTredgold virtual back-cone tooth count ``z_v = z / cos \u03b4``.  This is a\n*further simplification* beyond strict back-cone-developed Tredgold, where\nthe planar section would be generated for a virtual gear of z_v teeth.\nThe practical difference at FDM print tolerances is negligible; it is\nexplicitly called out here so contributors are not misled into thinking the\nimplementation is a full Tredgold back-cone derivation.\n\nParameters\n----------\nmodule : float\n    Gear module (pitch diameter \u00f7 teeth).  Standard values: 0.5, 0.8,\n    1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0 mm \u2014 see\n    ``ISO_STANDARD_MODULES`` and :meth:`Gear.from_iso` for the ISO check.\nteeth : int\n    Number of teeth on this gear.  The undercut floor (governed by\n    the real tooth count at the base-class level) is conservative-safe\n    for bevel gears: since ``z_v = teeth / cos \u03b4 \u2265 teeth`` always\n    (``cos \u03b4 \u2208 (0, 1)`` for ``0 < \u03b4 < 90\u00b0``), if the real count clears\n    the undercut floor the virtual count clears it by a wider margin.\n    The :attr:`virtual_teeth` attribute exposes ``z_v`` for reference.\nmate_teeth : int\n    Tooth count of the meshing partner.  Together with ``shaft_angle``,\n    this drives the pitch-cone angle ``\u03b4`` via the formula\n    ``\u03b4 = atan2(sin \u03a3, (mate_teeth/teeth) + cos \u03a3)``.\nface_width : float\n    Cone-distance span (slant measurement, mm) from heel to toe.\n    Must be strictly less than ``outer_cone_distance`` (hard constraint);\n    exceeding ``outer_cone_distance / 3`` triggers a ``UserWarning``\n    (convention, not enforced).\nbore : float | Bore | None\n    Central through-bore.  Pass a plain diameter ``float`` for a round\n    bore, or a composable :class:`Bore` instance.  ``None`` = solid hub.\npressure_angle : float\n    Half-angle between the tooth face and the pitch-circle tangent\n    (degrees).  Default 20\u00b0.\nshaft_angle : float\n    Angle \u03a3 (degrees) between the two shaft axes.  Default 90\u00b0 (the\n    dominant RC/Lego right-angle drive case).  Must satisfy\n    ``0 < \u03a3 < 180``; 0\u00b0 and 180\u00b0 give degenerate parallel/anti-parallel\n    cones.\nn_flank : int\n    Number of sample points on each involute flank.  Default 32.\n\nAttributes\n----------\npitch_angle : float\n    Pitch-cone half-angle \u03b4 in **radians**.\n    ``\u03b4 = atan2(sin \u03a3, (mate_teeth/teeth) + cos \u03a3)``\n    For a 90\u00b0 miter pair (z == mate_teeth) \u03b4 = \u03c0/4 (45\u00b0).\nouter_cone_distance : float\n    Outer (heel) slant height ``A_o = pitch_radius / sin \u03b4`` (mm).\npitch_apex_z : float\n    ``Z``-coordinate of the pitch apex on the gear axis\n    (``A_o \u00b7 cos \u03b4 = pitch_radius / tan \u03b4``).\n    Used by :meth:`mesh_with` to pose the coincident-apex bevel pair.\nvirtual_teeth : float\n    Tredgold virtual (back-cone developed) tooth count\n    ``z_v = teeth / cos \u03b4``.  Exposed for reference; the actual profile\n    is generated for the *real* tooth count (see simplification disclosure\n    above).\n\nNotes\n-----\n**Datum:** The flat heel/mounting face sits at ``Z = 0``.  The conical\nbody tapers into ``+Z`` toward the pitch apex.  The bore axis is ``+Z``.\n\n**Origin:** ``(0, 0, 0)`` is the centre of the heel face (the gear axis\nintersects the heel plane here).",
+      "doc": "Parametric straight-bevel involute gear (Tredgold scaled-section loft).\n\nInherits from :class:`Gear` and reuses its shared involute 2D primitive\n(:meth:`Gear.gear_blank_with_teeth_2d`) and bore-cutter logic.  The only\nbevel-specific construction is the conical loft: a heel toothed section\nat ``Z = 0`` lofted to a uniformly-scaled toe section at ``Z = _axial_height``\nvia :meth:`build123d.Solid.make_loft(..., ruled=True)`.\n\n**Simplification disclosure (T1 / T2 / R4):**\nThe tooth profile is arrayed using the **real tooth count z**, not the\nTredgold virtual back-cone tooth count ``z_v = z / cos \u03b4``.  This is a\n*further simplification* beyond strict back-cone-developed Tredgold, where\nthe planar section would be generated for a virtual gear of z_v teeth.\nThe practical difference at FDM print tolerances is negligible; it is\nexplicitly called out here so contributors are not misled into thinking the\nimplementation is a full Tredgold back-cone derivation.\n\nParameters\n----------\nmodule : float\n    Gear module (pitch diameter \u00f7 teeth).  Standard values: 0.5, 0.8,\n    1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0 mm \u2014 see\n    ``ISO_STANDARD_MODULES`` and :meth:`Gear.from_iso` for the ISO check.\nteeth : int\n    Number of teeth on this gear.  The undercut floor (governed by\n    the real tooth count at the base-class level) is conservative-safe\n    for bevel gears: since ``z_v = teeth / cos \u03b4 \u2265 teeth`` always\n    (``cos \u03b4 \u2208 (0, 1)`` for ``0 < \u03b4 < 90\u00b0``), if the real count clears\n    the undercut floor the virtual count clears it by a wider margin.\n    The :attr:`virtual_teeth` attribute exposes ``z_v`` for reference.\nmate_teeth : int\n    Tooth count of the meshing partner.  Together with ``shaft_angle``,\n    this drives the pitch-cone angle ``\u03b4`` via the formula\n    ``\u03b4 = atan2(sin \u03a3, (mate_teeth/teeth) + cos \u03a3)``.\nface_width : float\n    Cone-distance span (slant measurement, mm) from heel to toe.\n    Must be strictly less than ``outer_cone_distance`` (hard constraint);\n    exceeding ``outer_cone_distance / 3`` triggers a ``UserWarning``\n    (convention, not enforced).\nbore : float | Bore | None\n    Central through-bore.  Pass a plain diameter ``float`` for a round\n    bore, or a composable :class:`Bore` instance.  ``None`` = solid hub.\npressure_angle : float\n    Half-angle between the tooth face and the pitch-circle tangent\n    (degrees).  Default 20\u00b0.\nshaft_angle : float\n    Angle \u03a3 (degrees) between the two shaft axes.  Default 90\u00b0 (the\n    dominant RC/Lego right-angle drive case).  Must satisfy\n    ``0 < \u03a3 < 180``; 0\u00b0 and 180\u00b0 give degenerate parallel/anti-parallel\n    cones.\nn_flank : int\n    Number of sample points on each involute flank.  Default 32.\nprofile_shift : float\n    Dimensionless ISO 21771 / DIN 3960 profile shift coefficient ``x``\n    applied to the heel tooth profile.  Default ``0.0``.\n\nAttributes\n----------\npitch_angle : float\n    Pitch-cone half-angle \u03b4 in **radians**.\n    ``\u03b4 = atan2(sin \u03a3, (mate_teeth/teeth) + cos \u03a3)``\n    For a 90\u00b0 miter pair (z == mate_teeth) \u03b4 = \u03c0/4 (45\u00b0).\nouter_cone_distance : float\n    Outer (heel) slant height ``A_o = pitch_radius / sin \u03b4`` (mm).\npitch_apex_z : float\n    ``Z``-coordinate of the pitch apex on the gear axis\n    (``A_o \u00b7 cos \u03b4 = pitch_radius / tan \u03b4``).\n    Used by :meth:`mesh_with` to pose the coincident-apex bevel pair.\nvirtual_teeth : float\n    Tredgold virtual (back-cone developed) tooth count\n    ``z_v = teeth / cos \u03b4``.  Exposed for reference; the actual profile\n    is generated for the *real* tooth count (see simplification disclosure\n    above).\n\nNotes\n-----\n**Datum:** The flat heel/mounting face sits at ``Z = 0``.  The conical\nbody tapers into ``+Z`` toward the pitch apex.  The bore axis is ``+Z``.\n\n**Origin:** ``(0, 0, 0)`` is the centre of the heel face (the gear axis\nintersects the heel plane here).",
       "constructors": [
         {
           "kind": "init",
@@ -6246,6 +6246,15 @@
               "type": "int",
               "required": false,
               "default": "32",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "profile_shift",
+              "type": "float",
+              "required": false,
+              "default": "0.0",
               "units": null,
               "allowed_values": null,
               "value_doc": null
@@ -6406,7 +6415,7 @@
       "module": "vibe_cading.mechanical.gears.helical",
       "name": "HelicalGear",
       "fqn": "vibe_cading.mechanical.gears.helical.HelicalGear",
-      "doc": "Parametric involute helical gear.\n\nParameters\n----------\nmodule : float\n    Normal module (mm). Standard values: 0.5, 1, 1.5, 2...\nteeth : int\n    Number of teeth.\nface_width : float\n    Axial thickness (mm).\nhelix_angle : float\n    Helix angle in degrees. Positive for right-hand, negative for left-hand.\n    For ``double_helix=True`` the sign sets the hand of the *bottom* half;\n    the top half is always the mirror image.\nbore : float | Bore | None\n    Central through-bore (see :class:`SpurGear`).\npressure_angle : float\n    Normal pressure angle in degrees. Default 20\u00b0.\nn_flank : int\n    Number of points per flank.\ndouble_helix : bool\n    When ``True``, build a herringbone (double-helical) gear: two\n    opposite-hand halves of ``face_width / 2`` meeting at a chevron apex\n    on the mid-plane.  Default ``False`` (single helix).",
+      "doc": "Parametric involute helical gear.\n\nParameters\n----------\nmodule : float\n    Normal module (mm). Standard values: 0.5, 1, 1.5, 2...\nteeth : int\n    Number of teeth.\nface_width : float\n    Axial thickness (mm).\nhelix_angle : float\n    Helix angle in degrees. Positive for right-hand, negative for left-hand.\n    For ``double_helix=True`` the sign sets the hand of the *bottom* half;\n    the top half is always the mirror image.\nbore : float | Bore | None\n    Central through-bore (see :class:`SpurGear`).\npressure_angle : float\n    Normal pressure angle in degrees. Default 20\u00b0.\nn_flank : int\n    Number of points per flank.\ndouble_helix : bool\n    When ``True``, build a herringbone (double-helical) gear: two\n    opposite-hand halves of ``face_width / 2`` meeting at a chevron apex\n    on the mid-plane.  Default ``False`` (single helix).\nprofile_shift : float\n    Dimensionless normal profile shift coefficient ``x_n`` (ISO 21771;\n    converted to transverse shift ``x_t = x_n * cos(helix_angle)``).\n    Default ``0.0``.",
       "constructors": [
         {
           "kind": "init",
@@ -6480,6 +6489,15 @@
               "units": null,
               "allowed_values": null,
               "value_doc": null
+            },
+            {
+              "name": "profile_shift",
+              "type": "float",
+              "required": false,
+              "default": "0.0",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
             }
           ]
         }
@@ -6492,6 +6510,97 @@
       "assembly_members": [],
       "related_classes": [],
       "mating_plane": null
+    },
+    {
+      "module": "vibe_cading.mechanical.gears.planetary",
+      "name": "PlanetaryGearbox",
+      "fqn": "vibe_cading.mechanical.gears.planetary.PlanetaryGearbox",
+      "doc": "Parametric planetary (epicyclic) gearbox assembly with auto profile shift.\n\nZero required constructor arguments; defaults produce a compact, FDM-ready\n4:1 reduction gearbox (``12T`` sun / ``12T`` planets / ``36T`` ring,\n``module = 1.25 mm``, 3 planets) demonstrating automatic positive profile\nshift and tolerance-profile-driven running clearances.\n\nParameters\n----------\nmodule:\n    Gear module in mm (default ``1.25``).\nsun_teeth:\n    Number of teeth on the central sun gear (``>= 6``, 8T+ explicitly\n    supported via automatic profile shift; default ``12``).\nplanet_teeth:\n    Number of teeth on each planet gear (``>= 6``; default ``12``).\nnum_planets:\n    Number of equally spaced planet gears: ``3``, ``4``, or ``5``\n    (default ``3``).  Must divide ``sun_teeth + ring_teeth``.\nface_width:\n    Axial thickness of the sun, planet, and ring gears in mm (default ``8.0``).\nbore_diameter:\n    Nominal shaft bore diameter in mm for both the sun input bore and the\n    matching planet-carrier central output bore (default ``5.0``).\nprofile:\n    Tolerance profile (``ToleranceProfile | str | None``). ``None``\n    resolves via :func:`~vibe_cading.print_settings.resolve_profile`.",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "module",
+              "type": "float",
+              "required": false,
+              "default": "1.25",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "sun_teeth",
+              "type": "int",
+              "required": false,
+              "default": "12",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "planet_teeth",
+              "type": "int",
+              "required": false,
+              "default": "12",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "num_planets",
+              "type": "int",
+              "required": false,
+              "default": "3",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "face_width",
+              "type": "float",
+              "required": false,
+              "default": "8.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "bore_diameter",
+              "type": "float",
+              "required": false,
+              "default": "5.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid",
+        "assembly"
+      ],
+      "design": null,
+      "assembly_members": [
+        "vibe_cading.mechanical.gears.ring.InternalRingGear"
+      ],
+      "related_classes": [
+        "vibe_cading.mechanical.gears.spur.SpurGear"
+      ],
+      "mating_plane": "Coaxial +Z gear axis centered at (0, 0); sun, planet, and ring gears span Z in [0, face_width] with flat bottoms on Z=0; planet carrier plate sits below Z=0 with axial clearance and integral axle pins rising through Z in [0, face_width]"
     },
     {
       "module": "vibe_cading.mechanical.gears.rack",
@@ -6558,10 +6667,117 @@
       "mating_plane": null
     },
     {
+      "module": "vibe_cading.mechanical.gears.ring",
+      "name": "InternalRingGear",
+      "fqn": "vibe_cading.mechanical.gears.ring.InternalRingGear",
+      "doc": "Parametric internal involute ring gear (inward-pointing teeth).\n\nSatisfies :class:`~vibe_cading.protocols.PartProtocol` (``.solid -> Solid``,\n``solid_count == 1``) with zero required constructor arguments and lazy\nnative ``build123d`` construction (zero CAD kernel imports at instantiation).\n\nParameters\n----------\nmodule:\n    Gear module in mm (default ``1.25``).\nteeth:\n    Number of internal teeth (default ``36``).\nface_width:\n    Axial thickness along ``+Z`` in mm (default ``8.0``).\nrim_thickness:\n    Radial wall thickness outside the outer tooth-root circle in mm\n    (must be ``> 0``; default ``3.0``).\npressure_angle:\n    Pressure angle in degrees (default ``20.0``).\nprofile_shift:\n    ISO 21771 / DIN 3960 profile shift coefficient ``x``; positive values\n    shift tooth spaces radially outward (default ``0.0``).\nn_flank:\n    Number of sample points per involute flank (default ``32``).\nbacklash:\n    Optional explicit normal flank space widening in mm (``>= 0``).\n    When ``None`` (default), resolves automatically to\n    ``profile.free.radial`` from the active tolerance profile.\nprofile:\n    Tolerance profile (``ToleranceProfile | str | None``). ``None``\n    resolves via :func:`~vibe_cading.print_settings.resolve_profile`.",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "module",
+              "type": "float",
+              "required": false,
+              "default": "1.25",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "teeth",
+              "type": "int",
+              "required": false,
+              "default": "36",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "face_width",
+              "type": "float",
+              "required": false,
+              "default": "8.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "rim_thickness",
+              "type": "float",
+              "required": false,
+              "default": "3.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "pressure_angle",
+              "type": "float",
+              "required": false,
+              "default": "20.0",
+              "units": "deg",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "profile_shift",
+              "type": "float",
+              "required": false,
+              "default": "0.0",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "n_flank",
+              "type": "int",
+              "required": false,
+              "default": "32",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "backlash",
+              "type": "float | None",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ],
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.mechanical.gears.planetary.PlanetaryGearbox",
+        "vibe_cading.mechanical.gears.spur.SpurGear"
+      ],
+      "mating_plane": "Coaxial +Z gear axis centered at (0, 0); flat bottom face sits on Z=0 and top face at Z=face_width; internal tooth Space 0 is centered on +X"
+    },
+    {
       "module": "vibe_cading.mechanical.gears.spur",
       "name": "SpurGear",
       "fqn": "vibe_cading.mechanical.gears.spur.SpurGear",
-      "doc": "Parametric involute spur gear (straight teeth).\n\nThe tooth profile is a true involute generated by unwinding a taut\nstring from the base circle.  Between teeth the profile follows the\nroot circle; below the base circle a straight radial stub connects the\nroot circle to the start of the involute.\n\nThe 2D toothed cross-section is supplied by\n:meth:`Gear.gear_blank_with_teeth_2d` \u2014 see :mod:`vibe_cading.mechanical.gears.base`\nfor the shared math.  This class only owns the straight extrusion.\n\nParameters\n----------\nmodule : float\n    Gear module (pitch diameter \u00f7 teeth).  Standard values: 0.5, 0.8,\n    1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0 mm \u2014 see\n    ``ISO_STANDARD_MODULES`` and :meth:`Gear.from_iso` for the ISO\n    check.\nteeth : int\n    Number of teeth.\nface_width : float\n    Axial thickness of the gear body (mm).  The gear extrudes from\n    ``Z = 0`` to ``Z = face_width``.\nbore : float | Bore | None\n    Central through-bore.  Pass a plain diameter ``float`` for a round\n    bore (legacy interface, equivalent to ``RoundBore(diameter=\u2026)``),\n    or a composable :class:`Bore` instance (``RoundBore``,\n    ``HexBore``, ``DBore``, ``KeyedBore``).  ``None`` = solid hub.\npressure_angle : float\n    Half-angle between the tooth face and the pitch-circle tangent\n    (degrees).  Default 20\u00b0.\nn_flank : int\n    Number of sample points on each involute flank.",
+      "doc": "Parametric involute spur gear (straight teeth).\n\nThe tooth profile is a true involute generated by unwinding a taut\nstring from the base circle.  Between teeth the profile follows the\nroot circle; below the base circle a straight radial stub connects the\nroot circle to the start of the involute.\n\nThe 2D toothed cross-section is supplied by\n:meth:`Gear.gear_blank_with_teeth_2d` \u2014 see :mod:`vibe_cading.mechanical.gears.base`\nfor the shared math.  This class only owns the straight extrusion.\n\nParameters\n----------\nmodule : float\n    Gear module (pitch diameter \u00f7 teeth).  Standard values: 0.5, 0.8,\n    1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0 mm \u2014 see\n    ``ISO_STANDARD_MODULES`` and :meth:`Gear.from_iso` for the ISO\n    check.\nteeth : int\n    Number of teeth.\nface_width : float\n    Axial thickness of the gear body (mm).  The gear extrudes from\n    ``Z = 0`` to ``Z = face_width``.\nbore : float | Bore | None\n    Central through-bore.  Pass a plain diameter ``float`` for a round\n    bore (legacy interface, equivalent to ``RoundBore(diameter=\u2026)``),\n    or a composable :class:`Bore` instance (``RoundBore``,\n    ``HexBore``, ``DBore``, ``KeyedBore``).  ``None`` = solid hub.\npressure_angle : float\n    Half-angle between the tooth face and the pitch-circle tangent\n    (degrees).  Default 20\u00b0.\nn_flank : int\n    Number of sample points on each involute flank.\nprofile_shift : float\n    Dimensionless ISO 21771 / DIN 3960 profile shift coefficient ``x``\n    (radial shift ``x * module``).  Default ``0.0`` (standard unshifted\n    gear).  Positive shift avoids undercut on low-tooth-count pinions\n    (e.g. ``profile_shift=0.53`` for an 8T 20\u00b0 PA pinion), with automatic\n    topland truncation keeping tip width ``>= 0.25 * module``.",
       "constructors": [
         {
           "kind": "init",
@@ -6618,6 +6834,15 @@
               "units": null,
               "allowed_values": null,
               "value_doc": null
+            },
+            {
+              "name": "profile_shift",
+              "type": "float",
+              "required": false,
+              "default": "0.0",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
             }
           ]
         }
@@ -6628,7 +6853,10 @@
       ],
       "design": null,
       "assembly_members": [],
-      "related_classes": [],
+      "related_classes": [
+        "vibe_cading.mechanical.gears.planetary.PlanetaryGearbox",
+        "vibe_cading.mechanical.gears.ring.InternalRingGear"
+      ],
       "mating_plane": null
     },
     {
