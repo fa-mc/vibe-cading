@@ -6,9 +6,10 @@ Provides both:
 
 * **Upgraded 2-piece support-free, glue-free mount** (:class:`ServoMountBase`,
   :class:`ServoMountClamp`, :class:`ServoMountAssembly`): ``24 x 24 x 21.2 mm``
-  base with full-height ``R = 4.0 mm`` vertical corners on all 4 sides and
-  symmetric 45 deg horizontal Y-dovetail slots + tactile snap-detent recesses,
-  mating with a flat-printing ``R = 9.5 mm`` curved-tail clamp arm featuring
+  base with ``R = 4.0 mm`` vertical corners on all 4 upper sides transitioning
+  at ``<= 43.5 deg`` into a straight ``6.0 mm`` lower rear skirt and symmetric
+  45 deg horizontal Y-dovetail slots + tactile snap-detent recesses, mating
+  flush with a flat-printing ``R = 9.5 mm`` curved-tail clamp arm featuring
   matching 45 deg rails, 45 deg lead-in chamfers, compliant snap-detent bumps,
   and a 45 deg countersunk rear servo-tab screw hole.
 * **1-piece monolithic glue-free mount** (:class:`ServoMountOnePiece`): single
@@ -275,9 +276,12 @@ class ServoMountBase:
     Designed to accept an SG90 / Spektrum A370 micro-servo body and interlock
     mechanically (glue-free) with :class:`ServoMountClamp` via symmetric 45 deg
     horizontal Y-dovetail slots with tactile snap-detent recesses on both rear
-    pillars. All four vertical outer corners carry full-height ``R = corner_r``
-    (``4.0 mm``) fillets from ``Z = 0`` to ``Z = 21.2 mm``, eliminating the
-    legacy ``Z = 6.0`` cantilevered corner steps when printed upside-down.
+    pillars. All four upper vertical outer corners carry ``R = corner_r``
+    (``4.0 mm``) fillets; below ``Z = 7.80 mm``, the two rear corners transition
+    at ``<= 43.5 deg`` into a straight ``6.00 mm`` lower rear skirt
+    (``X = ±12.0`` continuously to ``Y = +6.40 mm``), eliminating both the
+    legacy ``Z = 6.0`` cantilevered corner steps and any side-wall gap against
+    :class:`ServoMountClamp`.
 
     Orientation
     -----------
@@ -320,8 +324,10 @@ class ServoMountBase:
     total_height : float
         Full height from open bottom to top face (mm). Default 21.2.
     corner_r : float
-        Full-height outer vertical corner fillet radius on all 4 corners (mm).
-        Default 4.0.
+        Outer vertical corner fillet radius on the front corners (full height)
+        and upper rear corners (``Z >= 7.80 mm``, transitioning via a
+        ``<= 43.5 deg`` bevel into the straight ``6.0 mm`` lower rear skirt)
+        (mm). Default 4.0.
     cavity_depth : float
         Depth of the open-bottom servo cavity (Z = 0 -> shelf). Default 4.5.
     cavity_half_x : float
@@ -398,13 +404,18 @@ class ServoMountBase:
     # (shared source of truth with ServoMountClamp).
     DOVETAIL_X_IN: float = 7.9        # nominal rail inner X (leaves >= 0.95 mm inner wall to X=6.8)
     DOVETAIL_X_NECK: float = 9.3      # nominal rail outer X at neck (1.40 mm neck width)
-    DOVETAIL_X_WIDE: float = 10.5     # nominal rail outer X at Z >= 2.0 (wall >= 1.35 mm at Y<=2.4, >= 0.92 mm at Y=4.2)
+    DOVETAIL_X_WIDE: float = 10.5     # nominal rail outer X at Z >= 2.0 (wall >= 1.35 mm all the way to Y=6.4)
     DOVETAIL_NECK_LAND_Z: float = 0.8 # 4 x 0.20 mm layers vertical neck (avoids 45 deg razor lip on Z=0)
     DOVETAIL_BEVEL_Z: float = 1.2     # Z=0.8 -> 2.0 (10.5 - 9.3 = 1.2 mm -> exact 45 deg self-supporting bevel)
-    DOVETAIL_RAIL_HEIGHT: float = 4.6 # nominal rail Z height (leaves solid roof below Z=6.1 side CB)
+    DOVETAIL_RAIL_HEIGHT: float = 4.6 # nominal rail Z height (leaves solid roof below side CB)
     DOVETAIL_SLOT_Y_END: float = 1.3  # blind forward stop (3.88 mm radial wall to collar, +0.4 mm behind Y=+0.9)
     DOVETAIL_RAIL_Y_END: float = 1.5  # rail front tip (0.20 mm axial clearance to blind slot end)
-    DOVETAIL_LIP_Y_END: float = 4.2   # trims Base outer slot lip cleanly before R=4.0 corner thins (< 0.90 mm)
+    # Lower rear skirt matching ServoMountClamp.CLAMP_HEIGHT (6.0 mm): keeps the
+    # outer ±X base walls straight to Y = +6.40 mm (zero side-wall gap, full-length
+    # 1.35 mm dovetail outer walls) and flares smoothly at <= 43.5 deg into the upper
+    # R = 4.0 mm rear corners (support-free when printed upside-down).
+    REAR_SKIRT_HEIGHT: float = 6.0
+    REAR_CORNER_BEVEL_HEIGHT: float = 1.8
     DETENT_RECESS_Y_MIN: float = 1.7
     DETENT_RECESS_Y_MAX: float = 2.8
     DETENT_RECESS_Z_MIN: float = 2.0
@@ -501,9 +512,10 @@ class ServoMountBase:
                 f"(reaches X={self.DOVETAIL_X_WIDE + clr_xy + self.DETENT_RECESS_DEPTH:.2f} >= {self._half:.2f})"
             )
         rear_y = self.servo_center_y + self._half
-        if not (self.DOVETAIL_SLOT_Y_END < self.DOVETAIL_LIP_Y_END < rear_y):
+        if rear_y <= self.DETENT_RECESS_Y_MAX + 0.5:
             raise ValueError(
-                f"rear_y ({rear_y:.2f}) must exceed DOVETAIL_LIP_Y_END ({self.DOVETAIL_LIP_Y_END})"
+                f"rear_y ({rear_y:.2f}) must exceed DETENT_RECESS_Y_MAX + 0.5 "
+                f"({self.DETENT_RECESS_Y_MAX + 0.5:.2f})"
             )
         mouth_chamfer = self.SIDE_PIN_MOUTH_CHAMFER if self.corner_r > 0.0 else 0.0
         side_cb_bottom_z = (
@@ -554,14 +566,67 @@ class ServoMountBase:
     # ── 1. Outer shell ───────────────────────────────────────────────────────
 
     def _outer_shell(self) -> Solid:
-        """Full-height 24 x 24 mm shell with R = corner_r fillets on all 4 vertical corners."""
-        return rounded_box_b123d(
+        """24 x 24 mm shell with R = corner_r vertical corners and a <= 43.5 deg lower rear skirt.
+
+        Above ``Z = REAR_SKIRT_HEIGHT + bevel_h`` (``7.80 mm`` default), all 4
+        vertical corners carry ``R = corner_r`` (``4.0 mm``). Between
+        ``Z = 7.80 mm`` and ``Z = 6.00 mm``, the two rear corners transition via
+        a revolved ``<= 43.5 deg`` cone (100% support-free when printed
+        upside-down) into straight ``X = ±outer_size/2`` walls running cleanly to
+        ``Y = rear_y`` across ``Z in [0.0, 6.0]``, mating flush with
+        :class:`ServoMountClamp` with zero side-wall notch and keeping full-width
+        ``>= 1.35 mm`` dovetail outer walls to the rear face.
+        """
+        shell = rounded_box_b123d(
             self.outer_size,
             self.outer_size,
             self.total_height,
             self.corner_r,
             center=(0.0, self.servo_center_y, 0.0),
         )
+        if self.corner_r <= 0.0:
+            return shell
+
+        bd = require_build123d("ServoMountBase")
+        rear_y = self.servo_center_y + self._half
+        cx = self._half - self.corner_r
+        cy = rear_y - self.corner_r
+        z_skirt = min(self.REAR_SKIRT_HEIGHT, self.total_height)
+        r_bot = self.corner_r * math.sqrt(2.0) + 0.05
+        bevel_h = max(
+            self.REAR_CORNER_BEVEL_HEIGHT,
+            round(math.ceil((r_bot - self.corner_r) / 0.2) * 0.2, 4),
+        )
+        z_top = min(z_skirt + bevel_h, self.total_height)
+
+        # Analytic revolved cylinder + <= 43.5 deg cone centered at the R = corner_r
+        # fillet axis, clipped to the rear-right corner quadrant (overlapped 0.5 mm
+        # inboard for a clean, seam-free boolean union).
+        pts = [
+            (0.0, 0.0),
+            (r_bot, 0.0),
+            (r_bot, z_skirt),
+            (self.corner_r, z_top),
+            (0.0, z_top),
+        ]
+        wire = bd.Wire.make_polygon([(r, 0.0, z) for r, z in pts], close=True)
+        cone_right = Solid.from_native(
+            bd.revolve(bd.Face(wire), axis=bd.Axis.Z)
+        ).translate((cx, cy, 0.0))
+        clip_right = Solid.from_native(
+            bd.Pos(cx - 0.5, cy - 0.5, 0.0)
+            * bd.Box(
+                self.corner_r + 0.5,
+                self.corner_r + 0.5,
+                z_top,
+                align=(bd.Align.MIN, bd.Align.MIN, bd.Align.MIN),
+            )
+        )
+        skirt_right = cone_right.intersect(clip_right)
+        skirt_left = Solid.from_native(
+            bd.mirror(bd.Solid(skirt_right.to_ocp()), about=bd.Plane.YZ)
+        )
+        return shell.union(skirt_right).union(skirt_left)
 
     # ── 2. Open-bottom servo cavity ──────────────────────────────────────────
 
@@ -704,12 +769,9 @@ class ServoMountBase:
         """Cut symmetric 45 deg horizontal Y-dovetail slots and snap-detent recesses.
 
         Slots run horizontally along +Y from the blind stop at ``Y = 1.3 mm``
-        to the clean outer lip termination at ``Y = 4.2 mm`` (where the outer
-        wall behind ``R = 4.0 mm`` remains ``>= 0.92 mm`` in PETG / ``>= 1.02 mm``
-        in FDM — eliminating any rear-corner knife-edge sliver). Behind
-        ``Y = 4.2 mm`` in the slot Z band ``[0, dovetail_slot_top_z]``, the outer
-        corner is relieved flush to ``X_in`` so only the inner pillar wall runs
-        back to ``Y = 6.4 mm``. When printed upside-down (:meth:`print_solid`),
+        straight out the flat rear skirt face at ``Y = 6.4 mm`` (keeping a solid
+        ``>= 1.35 mm`` outer slot wall all the way to the rear face with zero
+        notch or corner slivers). When printed upside-down (:meth:`print_solid`),
         the ``Z_asm = 0.8 -> 2.0 mm`` flare (above the 4-layer ``0.80 mm``
         vertical neck land) becomes an exact 45 deg self-supporting overhang,
         ``Z_asm = dovetail_slot_top_z`` becomes an upward-facing floor (zero
@@ -725,7 +787,6 @@ class ServoMountBase:
         z_bevel_top = z_land + self.DOVETAIL_BEVEL_Z
         z_top = self.dovetail_slot_top_z
         y_start = self.DOVETAIL_SLOT_Y_END
-        y_lip_end = self.DOVETAIL_LIP_Y_END
         # Extend well past rear (+Y) outer wall into waste air for clean boolean exit.
         rear_y = self.servo_center_y + self._half
         slot_len_y = (rear_y - y_start) + 2.0
@@ -761,19 +822,7 @@ class ServoMountBase:
             z_max=self.DETENT_RECESS_Z_MAX,
         )
 
-        # Trim the outer corner lip cleanly at Y = DOVETAIL_LIP_Y_END (4.2 mm) in the
-        # slot Z band [0, z_top] so the wall never feathers to zero against the R=4.0 arc.
-        lip_trim_right = Solid.from_native(
-            bd.Pos(x_in, y_lip_end, -bottom_overcut)
-            * bd.Box(
-                (self._half + 2.0) - x_in,
-                (rear_y + 2.0) - y_lip_end,
-                z_top + bottom_overcut,
-                align=(bd.Align.MIN, bd.Align.MIN, bd.Align.MIN),
-            )
-        )
-
-        cutter_right = slot_right.union(detent_right).union(lip_trim_right)
+        cutter_right = slot_right.union(detent_right)
         cutter_left = Solid.from_native(
             bd.mirror(bd.Solid(cutter_right.to_ocp()), about=bd.Plane.YZ)
         )
@@ -812,11 +861,11 @@ class ServoMountClamp:
     This U-shaped rear clamp slides horizontally along ``-Y`` into
     :class:`ServoMountBase`'s symmetric 45 deg dovetail slots, locks axially
     against vertical spring thrust (``±Z``) without glue, clicks into place via
-    dual compliant tactile snap-detent bumps, wraps concentrically around
-    :class:`ServoMountBase`'s ``R = 4.0 mm`` rounded rear corners without thin
-    feathered tips, and captures the rear SG90 / A370 servo mounting tab via a
-    45 deg countersunk screw bore at ``(0.0, 13.5, 0.0)`` inside a broad
-    ``R = 9.5 mm`` curved rear tail.
+    dual compliant tactile snap-detent bumps, mates flush across a flat front
+    face at ``Y = 6.40 + slip.radial`` against :class:`ServoMountBase`'s
+    straight ``6.0 mm`` lower rear skirt, and captures the rear SG90 / A370
+    servo mounting tab via a 45 deg countersunk screw bore at
+    ``(0.0, 13.5, 0.0)`` inside a broad ``R = 9.5 mm`` curved rear tail.
 
     Print orientation
     -----------------
@@ -833,9 +882,9 @@ class ServoMountClamp:
         Default 6.8.
     profile : ProfileSpec
         Manufacturing tolerance profile resolved via
-        :func:`~vibe_cading.print_settings.resolve_profile` for the concentric
-        rear-corner wrap clearance ``gap = profile.slip.radial``. Defaults to
-        ``None`` (active profile).
+        :func:`~vibe_cading.print_settings.resolve_profile` for the flat front
+        mating face clearance ``gap = profile.slip.radial`` at
+        ``Y = BASE_REAR_Y + gap``. Defaults to ``None`` (active profile).
     rear_corner_r : float
         Curved rear tail corner radius at ``Y = +16.8 mm`` (mm). Default 9.5
         (matching :attr:`ServoMountOnePiece.REAR_CORNER_R`).
@@ -843,13 +892,9 @@ class ServoMountClamp:
 
     REAR_CORNER_R: float = 9.5
     REAR_Y_MAX: float = 16.8
-    CLAMP_HEIGHT: float = 6.0
+    CLAMP_HEIGHT: float = ServoMountBase.REAR_SKIRT_HEIGHT  # 6.0
     INNER_CUTOUT_Y: float = 11.1
     BASE_REAR_Y: float = ServoMountBase.SERVO_CENTER_Y + ServoMountBase.OUTER_SIZE / 2.0  # 6.4
-    BASE_CORNER_R: float = ServoMountBase.CORNER_R  # 4.0
-    # Trims the concentric corner wrap back so the outer wing shoulder stays sturdy
-    # (>= 1.50 mm wide, zero feather edge, zero unprintable crevice to the rail).
-    FRONT_SHOULDER_Y: float = 5.75
 
     # Horizontal 45 deg dovetail rail & tactile snap-detent bump constants
     DOVETAIL_TIP_CHAMFER: float = 0.4
@@ -900,7 +945,7 @@ class ServoMountClamp:
         self._solid: Solid = self._build()
 
     def _build_u_body(self, bd) -> Solid:
-        """Build the 6.0 mm tall U-body with concentric front corner wrap and curved rear tail."""
+        """Build the 6.0 mm tall U-body with a flat front mating face at ``BASE_REAR_Y + gap``."""
         gap = self.profile.slip.radial
         w_out = self.outer_x
         w_in = self.arm_inner_x
@@ -909,34 +954,10 @@ class ServoMountClamp:
         y_inner = self.INNER_CUTOUT_Y
         rear_r = self.rear_corner_r
 
-        # Concentric wrap around ServoMountBase's R = 4.0 rear corner at (cx_wrap, cy_wrap).
-        corner_r = min(self.BASE_CORNER_R, max(0.0, w_out - w_in - 0.5))
-        cx_wrap = w_out - corner_r
-        cy_wrap = self.BASE_REAR_Y - corner_r
-        r_wrap = corner_r + gap
-
-        # Keep front shoulder Y at or behind where the wrap arc clears DOVETAIL_X_WIDE so
-        # no unprintable micro-crevice forms between the rail and the outer corner wing.
-        dx_rail = ServoMountBase.DOVETAIL_X_WIDE - cx_wrap
-        if 0.0 < dx_rail < r_wrap:
-            y_at_rail = cy_wrap + math.sqrt(r_wrap * r_wrap - dx_rail * dx_rail)
-        else:
-            y_at_rail = self.FRONT_SHOULDER_Y
-        y_shoulder = max(self.FRONT_SHOULDER_Y, y_at_rail)
-        if y_shoulder >= y_base - 0.05:
-            y_shoulder = y_base
-            x_shoulder = cx_wrap
-            has_wrap_arc = False
-        else:
-            dy_sh = y_shoulder - cy_wrap
-            dx_sh = math.sqrt(max(0.0, r_wrap * r_wrap - dy_sh * dy_sh))
-            x_shoulder = cx_wrap + dx_sh
-            has_wrap_arc = dx_sh > 1e-4
-
-        if y_max - rear_r <= y_shoulder + 0.05:
+        if y_max - rear_r <= y_base + 0.05:
             raise ValueError(
                 f"rear_corner_r ({rear_r}) is too large for rear_y_max ({y_max}) "
-                f"and front shoulder Y ({y_shoulder:.2f})"
+                f"and front mating face Y ({y_base:.2f})"
             )
 
         c45 = math.cos(math.pi / 4.0)
@@ -960,21 +981,14 @@ class ServoMountClamp:
             )
 
         # Trace closed CCW perimeter starting from (-w_in, y_inner).
+        # Front face sits flat at Y = BASE_REAR_Y + gap across ±w_out, mating
+        # flush against ServoMountBase's straight 6.0 mm rear skirt with zero gap.
         _line((-w_in, y_inner), (w_in, y_inner))
         _line((w_in, y_inner), (w_in, y_base))
-        _line((w_in, y_base), (cx_wrap, y_base))
-        if has_wrap_arc:
-            theta_sh = math.atan2(y_shoulder - cy_wrap, x_shoulder - cx_wrap)
-            theta_mid = 0.5 * (math.pi / 2.0 + theta_sh)
-            mid_pos = (
-                cx_wrap + r_wrap * math.cos(theta_mid),
-                cy_wrap + r_wrap * math.sin(theta_mid),
-            )
-            _arc((cx_wrap, y_base), mid_pos, (x_shoulder, y_shoulder))
-        _line((x_shoulder, y_shoulder), (w_out, y_shoulder))
+        _line((w_in, y_base), (w_out, y_base))
 
         if rear_r > 0.0:
-            _line((w_out, y_shoulder), (w_out, y_max - rear_r))
+            _line((w_out, y_base), (w_out, y_max - rear_r))
             _arc(
                 (w_out, y_max - rear_r),
                 (w_out - rear_r + rear_r * c45, y_max - rear_r + rear_r * c45),
@@ -986,17 +1000,13 @@ class ServoMountClamp:
                 (-w_out + rear_r - rear_r * c45, y_max - rear_r + rear_r * c45),
                 (-w_out, y_max - rear_r),
             )
-            _line((-w_out, y_max - rear_r), (-w_out, y_shoulder))
+            _line((-w_out, y_max - rear_r), (-w_out, y_base))
         else:
-            _line((w_out, y_shoulder), (w_out, y_max))
+            _line((w_out, y_base), (w_out, y_max))
             _line((w_out, y_max), (-w_out, y_max))
-            _line((-w_out, y_max), (-w_out, y_shoulder))
+            _line((-w_out, y_max), (-w_out, y_base))
 
-        _line((-w_out, y_shoulder), (-x_shoulder, y_shoulder))
-        if has_wrap_arc:
-            mid_neg = (-mid_pos[0], mid_pos[1])
-            _arc((-x_shoulder, y_shoulder), mid_neg, (-cx_wrap, y_base))
-        _line((-cx_wrap, y_base), (-w_in, y_base))
+        _line((-w_out, y_base), (-w_in, y_base))
         _line((-w_in, y_base), (-w_in, y_inner))
 
         face = bd.Face(bd.Wire(edges))
@@ -1069,69 +1079,16 @@ class ServoMountClamp:
         )
         return rail.union(detent)
 
-    def _build_side_cheek_right(self, bd) -> Solid:
-        """Build the +X lower outer cheek (Z = 0 -> DOVETAIL_RAIL_HEIGHT) closing the side-wall gap.
-
-        ``ServoMountBase`` relieves its outer slot lip behind ``Y = DOVETAIL_LIP_Y_END``
-        (``4.20 mm``) below ``dovetail_slot_top_z``, whereas the full-height
-        ``6.0 mm`` clamp U-body starts at ``Y = FRONT_SHOULDER_Y`` (``5.75 mm``)
-        to clear Base's upper ``R = 4.0 mm`` corner. This ``4.60 mm`` tall cheek
-        bridges ``Y = DOVETAIL_LIP_Y_END + slip.radial`` back into the U-body's
-        straight outer wall (tucking cleanly under Base's upper corner roof with
-        zero interference along the slide path) and eliminates the exposed
-        ``~1.55 mm`` side-wall notch without changing ``ServoMountBase``.
-        """
-        gap = self.profile.slip.radial
-        # Anchor inboard inside the dovetail rail neck so the rail's inner X=7.90
-        # face and 0.20 mm B1 bed chamfer remain continuous and undisturbed.
-        x_in = ServoMountBase.DOVETAIL_X_IN + self.DOVETAIL_B1_CHAMFER
-        x_out = self.outer_x
-        y_front = ServoMountBase.DOVETAIL_LIP_Y_END + gap
-        # Keep the rear anchor on the U-body's straight outer wall (never past
-        # where the rear_corner_r tail arc begins at REAR_Y_MAX - rear_corner_r).
-        y_back = min(self.REAR_Y_MAX - self.rear_corner_r, self.BASE_REAR_Y + 0.5)
-        z_height = ServoMountBase.DOVETAIL_RAIL_HEIGHT
-
-        # 45 deg vertical bevel at the front-outer corner blends flush with Base's
-        # R = 4.0 rear corner arc at Y = DOVETAIL_LIP_Y_END (X = 11.57 mm).
-        corner_r = min(self.BASE_CORNER_R, max(0.0, x_out - self.arm_inner_x - 0.5))
-        dy_lip = ServoMountBase.DOVETAIL_LIP_Y_END - (self.BASE_REAR_Y - corner_r)
-        if corner_r > 0.0 and 0.0 < dy_lip < corner_r:
-            x_base_at_lip = (x_out - corner_r) + math.sqrt(
-                corner_r * corner_r - dy_lip * dy_lip
-            )
-            ch_front = max(
-                0.0,
-                min(x_out - x_base_at_lip, x_out - x_in - 0.5, y_back - y_front - 0.5),
-            )
-        else:
-            ch_front = 0.0
-
-        pts = [(x_in, y_front, 0.0)]
-        if ch_front > 1e-4:
-            pts.append((x_out - ch_front, y_front, 0.0))
-            pts.append((x_out, y_front + ch_front, 0.0))
-        else:
-            pts.append((x_out, y_front, 0.0))
-        pts.extend([(x_out, y_back, 0.0), (x_in, y_back, 0.0)])
-
-        face = bd.Face(bd.Wire.make_polygon(pts, close=True))
-        return Solid.from_native(
-            bd.extrude(face, amount=z_height, dir=(0.0, 0.0, 1.0))
-        )
-
     def _build(self) -> Solid:
         bd = require_build123d("ServoMountClamp")
         clamp = self._build_u_body(bd)
 
         rail_right = self._build_dovetail_rail_right(bd)
-        cheek_right = self._build_side_cheek_right(bd)
-        side_right = rail_right.union(cheek_right)
-        side_left = Solid.from_native(
-            bd.mirror(bd.Solid(side_right.to_ocp()), about=bd.Plane.YZ)
+        rail_left = Solid.from_native(
+            bd.mirror(bd.Solid(rail_right.to_ocp()), about=bd.Plane.YZ)
         )
-        clamp = clamp.union(side_right)
-        clamp = clamp.union(side_left)
+        clamp = clamp.union(rail_right)
+        clamp = clamp.union(rail_left)
 
         # 45 deg countersunk rear servo-tab screw hole at (0.0, 13.5, 0.0).
         # Overcut 0.10 mm past CLAMP_HEIGHT into waste air so the through-bore exits cleanly.
