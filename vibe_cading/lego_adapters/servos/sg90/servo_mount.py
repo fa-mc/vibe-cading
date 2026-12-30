@@ -179,6 +179,57 @@ def _frustum_x_b123d(
     return Solid.from_native(bd.loft([f_back, f_base, f_tip], ruled=True))
 
 
+# ── Shared SG90 / 9g servo cavity + hollow rear gearbox relief helper ────────
+
+# Generous hollow rear gearbox corridor (Z = body top -> collar top, 4.5..8.7 mm)
+# replacing the tight SG90-only Ø 5.4 mm secondary gear-boss pocket so 9g metal-gear
+# servos (Spektrum A370, MG90S, etc.) drop in freely without trimming while keeping
+# full 7.8 mm (1-stud LEGO beam thickness) side pin sleeves and a 1.2 mm solid rear wall.
+_GEARBOX_RELIEF_WIDTH_X: float = 8.4
+_GEARBOX_RELIEF_REAR_WALL: float = 1.2
+
+
+def _cut_servo_cavity_with_gearbox_relief(
+    part: Solid,
+    *,
+    servo_center_y: float,
+    outer_size: float,
+) -> Solid:
+    """Cut the SG90 / A370 servo body, collar, shaft stub, and hollow rear gearbox pocket."""
+    servo_ref = Sg90Servo()
+    # Align servo mounting-tab top face flush against mount Z = 0.
+    z_shift = -(servo_ref.tab_z_bottom + servo_ref.tab_thickness)
+    servo_cutter = servo_ref.to_cutter().translate((0.0, servo_center_y, z_shift))
+    part = part.cut(servo_cutter)
+
+    # Open the rear secondary-gearbox zone into a clean hollow corridor from the
+    # shaft axis rearward to ``rear_y - 1.2 mm``, spanning ``X in [-4.2, +4.2]``
+    # (leaving 7.8 mm circular side-pin sleeves matching a standard LEGO Technic beam)
+    # and matching the exact main-collar ceiling Z (8.70 mm default).
+    body_top_z = servo_ref.body_height + servo_ref.cutter_clearance + z_shift
+    collar_top_z = (
+        servo_ref.body_height
+        + servo_ref.collar_height
+        + servo_ref.cutter_clearance
+        + z_shift
+    )
+    z_bot = body_top_z - 0.5
+    rear_y = servo_center_y + outer_size / 2.0
+    y_front = servo_center_y
+    y_rear = rear_y - _GEARBOX_RELIEF_REAR_WALL
+    relief_width_x = min(_GEARBOX_RELIEF_WIDTH_X, outer_size - 2.0 * (STUD_PITCH - 0.2))
+    if relief_width_x > 1.0 and y_rear > y_front + 1.0 and collar_top_z > z_bot + 0.1:
+        relief = rounded_box_b123d(
+            relief_width_x,
+            y_rear - y_front,
+            collar_top_z - z_bot,
+            0.0,
+            center=(0.0, 0.5 * (y_front + y_rear), z_bot),
+        )
+        part = part.cut(relief)
+    return part
+
+
 _API_RELATIONS = {
     "ServoMountBase": {
         "related_classes": ["ServoMountOnePiece", "Sg90Servo"],
@@ -568,21 +619,12 @@ class ServoMountBase:
     # ── 2. Open-bottom servo cavity ──────────────────────────────────────────
 
     def _cut_servo_cavity(self, part: Solid) -> Solid:
-        """Use the SG90 reference model to precisely cut the main cavity.
-
-        This inherently cuts the correct footprint, offset, and collar/gear boss voids.
-        """
-        servo_ref = Sg90Servo()
-
-        # The servo's tabs rest flush against Z=0 of this mount.
-        # So we align servo's Z=0 to mount's Z: -(tabZ + tabThickness)
-        z_shift = -(servo_ref.tab_z_bottom + servo_ref.tab_thickness)
-
-        # Default ``Sg90Servo`` is constructed with ``cutter_clearance=0.2``
-        # (the historical default); the new ``to_cutter(profile=None)``
-        # signature reads that clearance off ``self.cutter_clearance``.
-        servo_cutter = servo_ref.to_cutter().translate((0.0, self.servo_center_y, z_shift))
-        return part.cut(servo_cutter)
+        """Cut the SG90 / A370 servo body, collar, hollow rear gearbox corridor, and shaft pocket."""
+        return _cut_servo_cavity_with_gearbox_relief(
+            part,
+            servo_center_y=self.servo_center_y,
+            outer_size=self.outer_size,
+        )
 
     # ── 3. LEGO-style pin holes through X side walls ─────────────────────────
 
@@ -1547,11 +1589,12 @@ class ServoMountOnePiece:
         return part.cut(ceiling_clearance)
 
     def _cut_servo_cavity(self, part: Solid) -> Solid:
-        """Cut the SG90 / A370 servo body, collar, gear boss, and shaft stub pocket."""
-        servo_ref = Sg90Servo()
-        z_shift = -(servo_ref.tab_z_bottom + servo_ref.tab_thickness)
-        servo_cutter = servo_ref.to_cutter().translate((0.0, self.servo_center_y, z_shift))
-        return part.cut(servo_cutter)
+        """Cut the SG90 / A370 servo body, collar, hollow rear gearbox corridor, and shaft pocket."""
+        return _cut_servo_cavity_with_gearbox_relief(
+            part,
+            servo_center_y=self.servo_center_y,
+            outer_size=self.outer_size,
+        )
 
     def _cut_pin_holes(self, part: Solid) -> Solid:
         """Cut two plain round Technic pin holes per X side (1 stud deep, outer CB only)."""

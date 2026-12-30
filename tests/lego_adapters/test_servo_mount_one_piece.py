@@ -269,6 +269,19 @@ def test_servo_mount_one_piece_buttress_holes_and_screws():
             if y < 0.0:
                 assert probe_asm.contains((sign * (12.0 - STUD_PITCH - 0.5), y, 9.2))
 
+    # 5b. Hollow rear gearbox relief corridor (X in [-4.2, +4.2], Y in [-5.6, +5.2], Z in [4.5, 8.7]):
+    for sign in (-1.0, 1.0):
+        assert not probe_asm.contains((sign * 3.8, 4.5, 6.5))
+        assert not probe_asm.contains((sign * 3.8, 0.5, 8.3))
+        iv_x = probe_asm.ray_intervals((0.0, 4.5, 6.5), (sign, 0.0, 0.0), 0.0, 12.5)
+        assert len(iv_x) == 1 and iv_x[0][0] == pytest.approx(4.2, abs=0.05), iv_x
+        assert iv_x[0][1] >= 11.0, iv_x
+    assert not probe_asm.contains((0.0, 4.8, 8.3))
+    iv_y = probe_asm.ray_intervals((0.0, 0.0, 6.5), (0.0, 1.0, 0.0), 0.0, 20.0)
+    assert len(iv_y) == 1 and iv_y[0][0] == pytest.approx(5.2, abs=0.05), iv_y
+    assert iv_y[0][1] >= 14.0, iv_y   # runs into the solid rear buttress
+    assert probe_asm.contains((0.0, 3.0, 9.2))     # solid ceiling above Z = 8.70 mm
+
     # 6. Front & rear countersunk servo tab screw holes at Z = 0.0.
     # Front screw: (0, -14.3, 0), bore_r=0.80, bore_depth=9.0, cs_r=1.43, cs_depth=0.50.
     assert not probe_asm.contains((0.0, -14.3, 0.25))
