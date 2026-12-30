@@ -162,7 +162,7 @@ Before your first precision print, print [`ProfileCalibrationGauge`](vibe_cading
 | Preview models in offline 3D HTML/GLB or shaded PNGs | [docs/viewer.md](docs/viewer.md) |
 | Browse tool-agnostic CAD/DfAM engineering skills | [vibe/skills/](vibe/skills/) |
 | Design a 3D part with an AI agent (ambiguity-gated intake + 2D confirmation) | [vibe/workflows/design-part.md](vibe/workflows/design-part.md) |
-| Look up Lego Technic dimensions or fastener sizes | [docs/lego-technic.md](docs/lego-technic.md) · [docs/screws.md](docs/screws.md) |
+| Look up Lego Technic dimensions, fastener sizes, or 3D threads | [docs/lego-technic.md](docs/lego-technic.md) · [docs/screws.md](docs/screws.md) · [docs/threads.md](docs/threads.md) |
 | Set up, test, and contribute parts | [CONTRIBUTING.md](CONTRIBUTING.md) |
 | Understand the agentic workflow or onboard an AI agent | [docs/agentic-workflow.md](docs/agentic-workflow.md) · [AGENTS.md](AGENTS.md) |
 | Check release history & versioning policy | [CHANGELOG.md](CHANGELOG.md) · [docs/releasing.md](docs/releasing.md) |

@@ -8,7 +8,7 @@ The screw package ([`vibe_cading/mechanical/screws/`](../vibe_cading/mechanical/
 
 ### Key Concepts
 
-1.  **Simplified Geometry:** The screw models generate simplified 3D shapes (cylinders instead of true helical threads) returned as backend-neutral [`vibe_cading.geometry.Solid`](../vibe_cading/geometry/solid.py) values. This ensures boolean operations (cuts and unions) remain fast and mathematically stable.
+1.  **Simplified Geometry:** The screw models generate simplified 3D shapes (cylinders instead of true helical threads) returned as backend-neutral [`vibe_cading.geometry.Solid`](../vibe_cading/geometry/solid.py) values. This ensures boolean operations (cuts and unions) remain fast and mathematically stable. When you need true 3D helical threads (printed bolts, nuts, caps, or leadscrews), use [`vibe_cading.mechanical.threads`](threads.md).
 2.  **`to_cutter()`:** The primary use of a screw object is to call its `.to_cutter()` method. This generates the negative volume needed to subtract the screw's shape from your part.
 3.  **Coordinate Z=0 is the Mating Surface:** For all screws, Z=0 represents the surface of the part the screw is entering.
     *   For a **countersunk (flat) head**, the top of the head is at Z=0. The head extends down into the part (-Z).
