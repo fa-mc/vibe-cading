@@ -1,0 +1,940 @@
+# SPDX-License-Identifier: Apache-2.0
+
+"""Parametric 2D-printed curved-face foldable foosball generator.
+
+Architecture & Datums
+---------------------
+- **Origin & Print Frame:** ``(0, 0, 0)`` is the center of the central polar
+  pentagon's flat inner base on the build plate (``Z = 0``), with ``+Z`` as the
+  build direction.  When ``layout="pair"``, two identical 16-face half-nets are
+  placed symmetrically along ``±X`` centered on ``(0, 0, 0)``.
+- **Why 2D Folding Balances Weight:** A 32-face truncated icosahedron splits
+  into two **identical 16-face hemispheres** (1 polar pentagon + 5 ring-1
+  hexagons + 5 ring-2 pentagons + 5 ring-2 hexagons) with exact 5-fold
+  rotational symmetry.  Printing every tile flat on ``Z = 0`` guarantees an
+  identical layer stack across all 12 pentagons and across all 20 hexagons,
+  placing the folded ball's center of mass strictly at ``(0, 0, 0)``.
+- **True Spherical Outer Surface (+Z Curved Caps):** Each tile sits on its flat
+  inner base at ``Z = 0``, flares outward along exact radial bevel planes
+  (16.47° from vertical on pentagons; 20.91° on hexagons — well under FDM's 45°
+  limit, requiring zero supports), and rises into an analytical spherical cap
+  of radius ``ball_diameter / 2`` above the polyhedron chord plane
+  ``Z = wall_thickness``.
+- **Recessed Top Living-Hinge Bridges:** Each tile's upper perimeter is inset
+  by ``seam_gap / 2``, maintaining ``>= seam_gap`` separation between adjacent
+  tiles across all Z heights so domes never fuse during printing.  A thin
+  ``hinge_thickness`` horizontal bridge spans ``seam_gap`` at
+  ``Z ∈ [wall_thickness - hinge_thickness, wall_thickness]`` (strictly below
+  the outer sphere radius) so the folded hinge tucks inside a soccer-ball panel
+  seam groove while the lower beveled faces close tightly around the
+  chord-plane pivot (with ~0.1–0.15 mm mid-hinge compliance filled when bonded).
+"""
+
+from __future__ import annotations
+
+import math
+from typing import Literal
+
+from vibe_cading._b123d_utils import require_build123d
+from vibe_cading.design.intent import (
+    DesignAssumptions,
+    FitGradeSpec,
+    GeometryRef,
+    LayerHeightRange,
+    LoadCase,
+    ManufacturingIntent,
+    MaterialIntent,
+    MaterialRecommendation,
+    OrientationCandidate,
+    OrientationIntent,
+    PartIdentity,
+    PlaneFaceSelector,
+    PostProcessingStep,
+    PrinterGates,
+    Provenance,
+    ServiceEnvironment,
+    SlicingHints,
+    StructuralIntent,
+    SupportHint,
+    ToleranceContract,
+    ToleranceGradesSpec,
+    WholePartSelector,
+)
+from vibe_cading.design.schema import (
+    DesignMeta,
+    DesignSpec,
+    ParamSpec,
+    ParamValidationError,
+    PresetSpec,
+)
+from vibe_cading.geometry import Solid
+from vibe_cading.print_settings import ProfileSpec, ToleranceProfile, resolve_profile
+
+# ---------------------------------------------------------------------------
+# Exact dimensionless geometry of a unit-edge (a = 1) truncated icosahedron
+# ---------------------------------------------------------------------------
+_PHI: float = (1.0 + math.sqrt(5.0)) / 2.0
+# Circumradius of unit-edge truncated icosahedron: sqrt(58 + 18*sqrt(5)) / 4
+_RHO_CIRCUM: float = math.sqrt(58.0 + 18.0 * math.sqrt(5.0)) / 4.0
+# Regular polygon circumradii and apothems for unit edge a = 1
+_R_POLY_5: float = 1.0 / (2.0 * math.sin(math.pi / 5.0))
+_A_POLY_5: float = 1.0 / (2.0 * math.tan(math.pi / 5.0))
+_R_POLY_6: float = 1.0
+_A_POLY_6: float = math.sqrt(3.0) / 2.0
+# Face-plane distances from sphere center (unit edge a = 1)
+_RHO_5: float = math.sqrt(_RHO_CIRCUM**2 - _R_POLY_5**2)
+_RHO_6: float = math.sqrt(_RHO_CIRCUM**2 - _R_POLY_6**2)
+# Exact radial bevel flare slopes (tan(alpha) from vertical +Z)
+_TAN_ALPHA_5: float = _A_POLY_5 / _RHO_5  # tan(16.4728 deg) ~= 0.29568
+_TAN_ALPHA_6: float = _A_POLY_6 / _RHO_6  # tan(20.9052 deg) ~= 0.38197
+
+# Coupled geometric safety floors (mm)
+_MIN_BED_APOTHEM_MM: float = 1.80  # >= 3.6 mm flat pentagon pad on build plate
+_MIN_BEVEL_CONTACT_MM: float = 1.00  # >= 1.0 mm full-contact mating bevel wall
+_MIN_DOME_APOTHEM_MM: float = 1.50  # >= 3.0 mm upper spherical cap width
+_MAX_HINGE_STRAIN: float = 0.30  # <= 30% nominal single-fold outer-fiber strain
+_DEFAULT_LAYER_HEIGHT_MM: float = 0.20  # Target layer grid for hinge alignment
+_HINGE_WIDTH_FRACTION: float = 0.65  # Stop short of vertices to prevent 3-way clash
+_HINGE_OVERLAP_MM: float = 0.45  # Embed bridge solidly into both vertical walls
+_PAIR_GAP_MM: float = 6.0  # Clear bed gap between two halves in layout='pair'
+_WASTE_OVERCUT_MM: float = 2.0  # Overcut on waste faces to avoid OCCT coincidence
+
+
+def _rodrigues_matrix(
+    axis: tuple[float, float, float], angle_rad: float
+) -> tuple[tuple[float, float, float], ...]:
+    """Return a 3x3 rotation matrix for rotation by *angle_rad* around unit *axis*."""
+    ax, ay, az = axis
+    c = math.cos(angle_rad)
+    s = math.sin(angle_rad)
+    t = 1.0 - c
+    return (
+        (t * ax * ax + c, t * ax * ay - s * az, t * ax * az + s * ay),
+        (t * ax * ay + s * az, t * ay * ay + c, t * ay * az - s * ax),
+        (t * ax * az - s * ay, t * ay * az + s * ax, t * az * az + c),
+    )
+
+
+def _mat_vec(
+    m: tuple[tuple[float, float, float], ...], v: tuple[float, float, float]
+) -> tuple[float, float, float]:
+    return (
+        m[0][0] * v[0] + m[0][1] * v[1] + m[0][2] * v[2],
+        m[1][0] * v[0] + m[1][1] * v[1] + m[1][2] * v[2],
+        m[2][0] * v[0] + m[2][1] * v[1] + m[2][2] * v[2],
+    )
+
+
+def _cross(
+    a: tuple[float, float, float], b: tuple[float, float, float]
+) -> tuple[float, float, float]:
+    return (
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    )
+
+
+def _dot(a: tuple[float, float, float], b: tuple[float, float, float]) -> float:
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+
+
+def _norm(v: tuple[float, float, float]) -> float:
+    return math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
+
+
+def _unit(v: tuple[float, float, float]) -> tuple[float, float, float]:
+    n = _norm(v)
+    return (v[0] / n, v[1] / n, v[2] / n)
+
+
+def _compute_32_face_frames() -> list[tuple[int, tuple[float, float, float], tuple[float, float, float]]]:
+    """Return ``(sides, normal_unit, first_vertex_dir_unit)`` for all 32 faces.
+
+    Oriented so face 0 (North polar pentagon) has normal ``(0, 0, +1)`` and
+    each face's ``first_vertex_dir_unit`` points from its face center toward
+    vertex 0 in its tangent plane.
+    """
+
+    def even_perms(t: tuple[float, float, float]) -> list[tuple[float, float, float]]:
+        a, b, c = t
+        return [(a, b, c), (b, c, a), (c, a, b)]
+
+    verts_set: set[tuple[float, float, float]] = set()
+    for s1 in (-1.0, 1.0):
+        for s2 in (-1.0, 1.0):
+            for p in even_perms((0.0, s1 * 1.0, s2 * 3.0 * _PHI)):
+                verts_set.add((round(p[0], 10), round(p[1], 10), round(p[2], 10)))
+    for s1 in (-1.0, 1.0):
+        for s2 in (-1.0, 1.0):
+            for s3 in (-1.0, 1.0):
+                for p in even_perms((s1 * 1.0, s2 * (2.0 + _PHI), s3 * 2.0 * _PHI)):
+                    verts_set.add((round(p[0], 10), round(p[1], 10), round(p[2], 10)))
+                for p in even_perms((s1 * _PHI, s2 * 2.0, s3 * (2.0 * _PHI + 1.0))):
+                    verts_set.add((round(p[0], 10), round(p[1], 10), round(p[2], 10)))
+
+    verts = [_unit(v) for v in sorted(verts_set)]
+
+    ico_verts: list[tuple[float, float, float]] = []
+    for s1 in (-1.0, 1.0):
+        for s2 in (-1.0, 1.0):
+            for p in even_perms((0.0, s1 * 1.0, s2 * _PHI)):
+                ico_verts.append(_unit(p))
+
+    raw_faces: list[tuple[int, tuple[float, float, float], list[tuple[float, float, float]]]] = []
+    for n in ico_verts:
+        top5 = sorted(verts, key=lambda v: _dot(v, n), reverse=True)[:5]
+        raw_faces.append((5, n, top5))
+
+    ico_edge = min(
+        _norm((ico_verts[i][0] - ico_verts[j][0], ico_verts[i][1] - ico_verts[j][1], ico_verts[i][2] - ico_verts[j][2]))
+        for i in range(12)
+        for j in range(i + 1, 12)
+    )
+    for i in range(12):
+        for j in range(i + 1, 12):
+            dij = _norm((ico_verts[i][0] - ico_verts[j][0], ico_verts[i][1] - ico_verts[j][1], ico_verts[i][2] - ico_verts[j][2]))
+            if abs(dij - ico_edge) < 1e-4:
+                for k in range(j + 1, 12):
+                    dik = _norm((ico_verts[i][0] - ico_verts[k][0], ico_verts[i][1] - ico_verts[k][1], ico_verts[i][2] - ico_verts[k][2]))
+                    djk = _norm((ico_verts[j][0] - ico_verts[k][0], ico_verts[j][1] - ico_verts[k][1], ico_verts[j][2] - ico_verts[k][2]))
+                    if abs(dik - ico_edge) < 1e-4 and abs(djk - ico_edge) < 1e-4:
+                        n = _unit((
+                            ico_verts[i][0] + ico_verts[j][0] + ico_verts[k][0],
+                            ico_verts[i][1] + ico_verts[j][1] + ico_verts[k][1],
+                            ico_verts[i][2] + ico_verts[j][2] + ico_verts[k][2],
+                        ))
+                        top6 = sorted(verts, key=lambda v: _dot(v, n), reverse=True)[:6]
+                        raw_faces.append((6, n, top6))
+
+    # Align face 0 normal to +Z
+    n0 = raw_faces[0][1]
+    z_axis = (0.0, 0.0, 1.0)
+    c_ax = _cross(n0, z_axis)
+    if _norm(c_ax) < 1e-9:
+        r_align = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
+    else:
+        ang = math.acos(max(-1.0, min(1.0, _dot(n0, z_axis))))
+        r_align = _rodrigues_matrix(_unit(c_ax), ang)
+
+    frames: list[tuple[int, tuple[float, float, float], tuple[float, float, float]]] = []
+    for sides, n, fverts in raw_faces:
+        nr = _unit(_mat_vec(r_align, n))
+        v0 = _mat_vec(r_align, fverts[0])
+        # Project v0 onto face plane perpendicular to nr
+        proj_dot = _dot(v0, nr)
+        x_dir = _unit((
+            v0[0] - proj_dot * nr[0],
+            v0[1] - proj_dot * nr[1],
+            v0[2] - proj_dot * nr[2],
+        ))
+        frames.append((sides, nr, x_dir))
+
+    return frames
+
+
+class FoldableFoosball:
+    """2D-printed curved-face foldable foosball (truncated icosahedron half-net).
+
+    Prints completely flat on ``Z = 0`` as a symmetric 16-face half-net
+    (6 pentagons + 10 hexagons) with analytical ``+Z`` spherical caps,
+    self-supporting radial bevels, and recessed top living-hinge bridges.
+    Print two identical halves (or set ``layout="pair"``) and fold them into a
+    balanced, true-sphere 32-face foosball.
+
+    Coordinate frame:
+        ``(0, 0, 0)`` is the center of the central polar pentagon's flat inner
+        base on the print bed (``Z = 0``), with ``+Z`` as the build direction.
+    """
+
+    DESIGN = DesignSpec(
+        meta=DesignMeta(
+            slug="foldable-foosball",
+            name="2D-Printed Curved-Face Foldable Foosball",
+            version="1.0.0",
+            summary=(
+                "Balanced 32-face soccer-ball foosball printed flat in 2D with "
+                "true spherical caps in +Z and top living hinges that fold into "
+                "a smooth, weight-balanced ball."
+            ),
+            backend="build123d",
+            source_license="Apache-2.0",
+            instance_license="CC-BY-4.0",
+            print_rights="personal",
+            uses_profile=True,
+            default_view="iso_ne",
+        ),
+        params=(
+            ParamSpec(
+                name="ball_diameter",
+                type="float",
+                default=35.0,
+                label="Ball Diameter",
+                unit="mm",
+                min=26.0,
+                max=50.0,
+                step=0.5,
+                group="Ball Size",
+                description=(
+                    "Outer spherical diameter of the folded foosball "
+                    "(35 mm tournament standard; 32 mm for small home tables)."
+                ),
+            ),
+            ParamSpec(
+                name="wall_thickness",
+                type="float",
+                default=5.0,
+                label="Shell Wall Thickness",
+                unit="mm",
+                min=3.0,
+                max=8.0,
+                step=0.2,
+                group="Ball Size",
+                description=(
+                    "Radial wall thickness from the flat inner base to the "
+                    "hinge chord plane; thicker walls increase mass and impact "
+                    "stiffness."
+                ),
+            ),
+            ParamSpec(
+                name="layout",
+                type="enum",
+                default="single_half",
+                label="Print Bed Layout",
+                choices=("single_half", "pair"),
+                choice_labels=(
+                    ("single_half", "One 16-face half-net (print twice)"),
+                    ("pair", "Two identical half-nets side-by-side (complete ball)"),
+                ),
+                group="Print Layout",
+                description=(
+                    "Export a single 16-face half-net (print 2x for exact mass "
+                    "balance) or both identical halves side-by-side."
+                ),
+            ),
+            ParamSpec(
+                name="hinge_thickness",
+                type="float",
+                default=0.4,
+                label="Living Hinge Thickness",
+                unit="mm",
+                min=0.2,
+                max=0.8,
+                step=0.2,
+                group="Hinges & Seams",
+                advanced=True,
+                description=(
+                    "Thickness of the top living-hinge bridge (0.4 mm = two "
+                    "0.2 mm layers, ideal for PETG)."
+                ),
+            ),
+            ParamSpec(
+                name="seam_gap",
+                type="float",
+                default=0.8,
+                label="Panel Seam & Hinge Gap",
+                unit="mm",
+                min=0.5,
+                max=1.4,
+                step=0.1,
+                group="Hinges & Seams",
+                advanced=True,
+                description=(
+                    "Flat horizontal gap between adjacent upper tile walls "
+                    "(also sets the living-hinge bridge span and folded soccer "
+                    "seam groove width)."
+                ),
+            ),
+        ),
+        presets=(
+            PresetSpec(
+                id="tournament_35mm",
+                label="Tournament Standard (35 mm)",
+                values=(
+                    ("ball_diameter", 35.0),
+                    ("wall_thickness", 5.0),
+                    ("layout", "single_half"),
+                ),
+                description="Standard 35 mm tournament foosball (~19.9 g in PETG).",
+                recommended_profile="petg",
+            ),
+            PresetSpec(
+                id="mini_table_32mm",
+                label="Small Table (32 mm)",
+                values=(
+                    ("ball_diameter", 32.0),
+                    ("wall_thickness", 4.8),
+                    ("layout", "single_half"),
+                ),
+                description="Compact 32 mm foosball for smaller home tables (~15.5 g in PETG).",
+                recommended_profile="petg",
+            ),
+            PresetSpec(
+                id="home_table_36mm",
+                label="Large Home Table (36 mm)",
+                values=(
+                    ("ball_diameter", 36.0),
+                    ("wall_thickness", 5.6),
+                    ("layout", "single_half"),
+                ),
+                description="Heavier 36 mm foosball (~22.7 g in PETG).",
+                recommended_profile="petg",
+            ),
+        ),
+    )
+
+    def __init__(
+        self,
+        ball_diameter: float = 35.0,
+        wall_thickness: float = 5.0,
+        layout: Literal["single_half", "pair"] = "single_half",
+        hinge_thickness: float = 0.4,
+        seam_gap: float = 0.8,
+        profile: ProfileSpec = None,
+    ) -> None:
+        validated = self.DESIGN.validate_params(
+            {
+                "ball_diameter": ball_diameter,
+                "wall_thickness": wall_thickness,
+                "layout": layout,
+                "hinge_thickness": hinge_thickness,
+                "seam_gap": seam_gap,
+            }
+        )
+        self.ball_diameter: float = float(validated["ball_diameter"])
+        self.wall_thickness: float = float(validated["wall_thickness"])
+        self.layout: Literal["single_half", "pair"] = validated["layout"]
+        self.hinge_thickness: float = float(validated["hinge_thickness"])
+        self.seam_gap: float = float(validated["seam_gap"])
+        self.profile: ToleranceProfile = resolve_profile(profile)
+
+        # Derived exact truncated-icosahedron dimensions (mm)
+        self.ball_radius: float = self.ball_diameter / 2.0
+        self.edge_length: float = self.ball_radius / _RHO_CIRCUM
+        self.pent_circumradius: float = self.edge_length * _R_POLY_5
+        self.pent_apothem: float = self.edge_length * _A_POLY_5
+        self.hex_circumradius: float = self.edge_length * _R_POLY_6
+        self.hex_apothem: float = self.edge_length * _A_POLY_6
+        self.pent_face_dist: float = self.edge_length * _RHO_5
+        self.hex_face_dist: float = self.edge_length * _RHO_6
+        self.pent_dome_height: float = self.ball_radius - self.pent_face_dist
+        self.hex_dome_height: float = self.ball_radius - self.hex_face_dist
+        self.seam_inset: float = self.seam_gap / 2.0
+
+        self._validate_coupled_invariants()
+
+        self._pent_tile: Solid | None = None
+        self._hex_tile: Solid | None = None
+        self._half_solid: Solid | None = None
+        self._solid: Solid = self._build()
+
+    def _validate_coupled_invariants(self) -> None:
+        # 1. Pentagon flat bed base must remain wide enough for reliable bed adhesion.
+        pent_bed_apothem = self.pent_apothem - self.wall_thickness * _TAN_ALPHA_5
+        if pent_bed_apothem < _MIN_BED_APOTHEM_MM:
+            max_wall = (self.pent_apothem - _MIN_BED_APOTHEM_MM) / _TAN_ALPHA_5
+            raise ParamValidationError(
+                f"wall_thickness ({self.wall_thickness:.2f} mm) is too thick for "
+                f"ball_diameter={self.ball_diameter:.1f} mm (leaves only "
+                f"{pent_bed_apothem:.2f} mm pentagon bed apothem; need >= "
+                f"{_MIN_BED_APOTHEM_MM:.2f} mm). Reduce wall_thickness to <= "
+                f"{max_wall:.2f} mm or increase ball_diameter.",
+                field="wall_thickness",
+            )
+
+        # 2. Upper seam inset must keep domes clear of fusion under active profile.
+        min_gap = max(0.5, 2.0 * self.profile.free.radial)
+        if self.seam_gap < min_gap - 1e-9:
+            raise ParamValidationError(
+                f"seam_gap ({self.seam_gap:.2f} mm) is tighter than minimum "
+                f"non-fusing gap ({min_gap:.2f} mm) for profile "
+                f"{self.profile.name!r}. Increase seam_gap to >= {min_gap:.2f} mm.",
+                field="seam_gap",
+            )
+
+        # 3. Pentagon dome apothem must stay wide enough for clean spherical cap.
+        pent_dome_apothem = self.pent_apothem - self.seam_inset
+        if pent_dome_apothem < _MIN_DOME_APOTHEM_MM:
+            raise ParamValidationError(
+                f"seam_gap ({self.seam_gap:.2f} mm) trims pentagon cap to "
+                f"{pent_dome_apothem:.2f} mm apothem (need >= "
+                f"{_MIN_DOME_APOTHEM_MM:.2f} mm). Reduce seam_gap or increase "
+                f"ball_diameter.",
+                field="seam_gap",
+            )
+
+        # 4. Lower bevel mating face must retain >= 1.0 mm full-contact height
+        #    below the vertical seam knee, and the hinge bridge must sit strictly
+        #    above the knee on both pentagons and hexagons.
+        pent_knee_drop = self.seam_inset / _TAN_ALPHA_5
+        hex_knee_drop = self.seam_inset / _TAN_ALPHA_6
+        bevel_contact = self.wall_thickness - pent_knee_drop
+        if bevel_contact < _MIN_BEVEL_CONTACT_MM:
+            min_wall = pent_knee_drop + _MIN_BEVEL_CONTACT_MM
+            raise ParamValidationError(
+                f"wall_thickness ({self.wall_thickness:.2f} mm) with seam_gap="
+                f"{self.seam_gap:.2f} mm leaves only {bevel_contact:.2f} mm of "
+                f"solid bevel mating height on pentagons (need >= "
+                f"{_MIN_BEVEL_CONTACT_MM:.2f} mm). Increase wall_thickness to >= "
+                f"{min_wall:.2f} mm or reduce seam_gap.",
+                field="wall_thickness",
+            )
+        if self.hinge_thickness > hex_knee_drop - 0.15:
+            raise ParamValidationError(
+                f"hinge_thickness ({self.hinge_thickness:.2f} mm) extends below "
+                f"the hexagon vertical seam wall ({hex_knee_drop:.2f} mm tall). "
+                f"Reduce hinge_thickness to <= {hex_knee_drop - 0.15:.2f} mm "
+                f"or increase seam_gap.",
+                field="hinge_thickness",
+            )
+
+        # 5. Limit nominal single-fold outer-fiber strain across the steepest
+        #    hex-hex hinge (theta = 2 * alpha_6 ~= 0.730 rad): eps = t * theta / (2 * L).
+        max_fold_rad = 2.0 * math.atan(_TAN_ALPHA_6)
+        nominal_strain = (self.hinge_thickness * max_fold_rad) / (2.0 * self.seam_gap)
+        if nominal_strain > _MAX_HINGE_STRAIN:
+            max_t = (2.0 * self.seam_gap * _MAX_HINGE_STRAIN) / max_fold_rad
+            raise ParamValidationError(
+                f"hinge_thickness ({self.hinge_thickness:.2f} mm) with seam_gap="
+                f"{self.seam_gap:.2f} mm produces ~{nominal_strain * 100:.0f}% "
+                f"nominal single-fold bending strain (limit <= "
+                f"{_MAX_HINGE_STRAIN * 100:.0f}%). Reduce hinge_thickness to <= "
+                f"{max_t:.2f} mm or increase seam_gap.",
+                field="hinge_thickness",
+            )
+
+    @property
+    def solid(self) -> Solid:
+        """Printable flat 2D solid anchored on ``Z = 0``."""
+        return self._solid
+
+    def _build_master_tile(self, sides: int) -> Solid:
+        """Build one analytical curved-face tile centered at ``(0, 0, 0)``.
+
+        Vertex 0 points along ``+X`` (0°), flat inner base lies on ``Z = 0``,
+        and polyhedron chord plane lies on ``Z = wall_thickness``.
+        """
+        bd = require_build123d("FoldableFoosball")
+        h = self.wall_thickness
+        r_ball = self.ball_radius
+        if sides == 5:
+            r_nom = self.pent_circumradius
+            apothem = self.pent_apothem
+            face_dist = self.pent_face_dist
+            dome_h = self.pent_dome_height
+        else:
+            r_nom = self.hex_circumradius
+            apothem = self.hex_apothem
+            face_dist = self.hex_face_dist
+            dome_h = self.hex_dome_height
+
+        # Ball center in tile-local frame (below bed)
+        z_center = h - face_dist
+        z_top = h + dome_h + _WASTE_OVERCUT_MM
+
+        # Radial frustum scaling from apex at (0, 0, z_center)
+        r_bot = r_nom * (face_dist - h) / face_dist
+        r_top = r_nom * (z_top - z_center) / face_dist
+
+        bot_face = bd.Face(
+            bd.Wire.make_polygon(
+                [
+                    (
+                        r_bot * math.cos(2.0 * math.pi * i / sides),
+                        r_bot * math.sin(2.0 * math.pi * i / sides),
+                        0.0,
+                    )
+                    for i in range(sides)
+                ]
+            )
+        )
+        top_face = bd.Face(
+            bd.Wire.make_polygon(
+                [
+                    (
+                        r_top * math.cos(2.0 * math.pi * i / sides),
+                        r_top * math.sin(2.0 * math.pi * i / sides),
+                        z_top,
+                    )
+                    for i in range(sides)
+                ]
+            )
+        )
+        frustum = bd.loft([bot_face, top_face])
+
+        # Vertical inset prism creating the uniform seam groove & flat dome gap
+        r_inset = (apothem - self.seam_inset) / math.cos(math.pi / sides)
+        prism_face = bd.Face(
+            bd.Wire.make_polygon(
+                [
+                    (
+                        r_inset * math.cos(2.0 * math.pi * i / sides),
+                        r_inset * math.sin(2.0 * math.pi * i / sides),
+                        -1.0,
+                    )
+                    for i in range(sides)
+                ]
+            )
+        )
+        inset_prism = bd.extrude(prism_face, amount=z_top + 2.0)
+
+        # Analytical outer sphere centered at (0, 0, z_center)
+        sphere = bd.Sphere(r_ball).moved(bd.Location((0.0, 0.0, z_center)))
+
+        tile = Solid.from_native(frustum).intersect(
+            Solid.from_native(inset_prism)
+        ).intersect(Solid.from_native(sphere))
+        assert tile.solid_count == 1, (
+            f"Expected single solid for {sides}-gon tile, got {tile.solid_count}"
+        )
+        return tile
+
+    def _tile_placements_2d(
+        self,
+    ) -> tuple[
+        list[tuple[int, float, float, float]],
+        list[tuple[float, float, float]],
+    ]:
+        """Compute exact 2D tile centers/rotations and hinge bridge midpoints/angles.
+
+        Returns
+        -------
+        tiles:
+            16 tuples of ``(sides, cx, cy, rot_deg)`` where ``rot_deg`` is the
+            CCW rotation of vertex 0 from ``+X``.
+        hinges:
+            15 tuples of ``(mx, my, normal_angle_deg)`` where ``normal_angle_deg``
+            points perpendicular to the shared edge (along the bridge span).
+        """
+        a5 = self.pent_apothem
+        a6 = self.hex_apothem
+
+        rot_p0 = -90.0
+        tiles: list[tuple[int, float, float, float]] = [(5, 0.0, 0.0, rot_p0)]
+        hinges: list[tuple[float, float, float]] = []
+
+        for k in range(5):
+            # Ring 1: 5 hexagons attached to each edge of central pentagon P0
+            ang_deg = rot_p0 + 36.0 + 72.0 * k
+            ang = math.radians(ang_deg)
+            ca, sa = math.cos(ang), math.sin(ang)
+
+            h1x = (a5 + a6) * ca
+            h1y = (a5 + a6) * sa
+            rot_h1 = ang_deg + 30.0
+            tiles.append((6, h1x, h1y, rot_h1))
+            hinges.append((a5 * ca, a5 * sa, ang_deg))
+
+            # Ring 2a: 5 pentagons attached to the +60 deg edge of each H1
+            ang_p2_deg = ang_deg + 60.0
+            ang_p2 = math.radians(ang_p2_deg)
+            cp2, sp2 = math.cos(ang_p2), math.sin(ang_p2)
+            p2x = h1x + (a6 + a5) * cp2
+            p2y = h1y + (a6 + a5) * sp2
+            rot_p2 = ang_p2_deg + 180.0 - 36.0
+            tiles.append((5, p2x, p2y, rot_p2))
+            hinges.append((h1x + a6 * cp2, h1y + a6 * sp2, ang_p2_deg))
+
+            # Ring 2b: 5 hexagons attached to the straight-out (0 deg) edge of each H1
+            h2x = h1x + 2.0 * a6 * ca
+            h2y = h1y + 2.0 * a6 * sa
+            tiles.append((6, h2x, h2y, rot_h1))
+            hinges.append((h1x + a6 * ca, h1y + a6 * sa, ang_deg))
+
+        return tiles, hinges
+
+    def _build_half_net(self) -> Solid:
+        bd = require_build123d("FoldableFoosball")
+        pent_master = self._build_master_tile(5)
+        hex_master = self._build_master_tile(6)
+        self._pent_tile = pent_master
+        self._hex_tile = hex_master
+
+        tiles_spec, hinges_spec = self._tile_placements_2d()
+
+        # Master hinge bridge centered at (0, 0) in XY, spanning Z=[H-t, H]
+        span_x = self.seam_gap + 2.0 * _HINGE_OVERLAP_MM
+        width_y = self.edge_length * _HINGE_WIDTH_FRACTION
+        hinge_z_lo = self.wall_thickness - self.hinge_thickness
+        hinge_master = Solid.from_native(
+            bd.Box(
+                span_x,
+                width_y,
+                self.hinge_thickness,
+                align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN),
+            ).moved(bd.Location((0.0, 0.0, hinge_z_lo)))
+        )
+
+        # Fuse in a single multi-body union for fast, clean OCCT topology
+        parts: list[Solid] = []
+        for sides, cx, cy, rot_deg in tiles_spec:
+            master = pent_master if sides == 5 else hex_master
+            parts.append(master.rotate("Z", rot_deg).translate((cx, cy, 0.0)))
+        for mx, my, ang_deg in hinges_spec:
+            parts.append(hinge_master.rotate("Z", ang_deg).translate((mx, my, 0.0)))
+
+        native_shapes = [p.to_build123d() for p in parts]
+        fused = Solid.from_native(native_shapes[0].fuse(*native_shapes[1:]))
+        assert fused.solid_count == 1, (
+            f"Expected single monolithic half-net solid, got {fused.solid_count}"
+        )
+        return fused
+
+    def _build(self) -> Solid:
+        half = self._build_half_net()
+        self._half_solid = half
+        if self.layout == "single_half":
+            return half
+
+        bd = require_build123d("FoldableFoosball")
+        bb = half.bounding_box()
+        span_x = bb.xmax - bb.xmin
+        shift = (span_x + _PAIR_GAP_MM) / 2.0
+        left = half.translate((-shift, 0.0, 0.0))
+        right = half.translate((shift, 0.0, 0.0))
+        pair = Solid.from_native(bd.Compound([left.to_build123d(), right.to_build123d()]))
+        assert pair.solid_count == 2, (
+            f"Expected 2 solids for layout='pair', got {pair.solid_count}"
+        )
+        return pair
+
+    def folded_solids(self) -> list[Solid]:
+        """Return all 32 curved tiles positioned in their exact folded 3D ball.
+
+        Ball center lies at ``(0, 0, 0)`` with outer spherical surface at radius
+        ``ball_diameter / 2``.  Useful for kinematic interference checks, center
+        of mass balance verification, and 3D visualization.
+        """
+        bd = require_build123d("FoldableFoosball")
+        if self._pent_tile is None or self._hex_tile is None:
+            self._pent_tile = self._build_master_tile(5)
+            self._hex_tile = self._build_master_tile(6)
+
+        h = self.wall_thickness
+        result: list[Solid] = []
+        for sides, n_unit, x_unit in _compute_32_face_frames():
+            master = self._pent_tile if sides == 5 else self._hex_tile
+            face_dist = self.pent_face_dist if sides == 5 else self.hex_face_dist
+            # In master-tile local frame, ball center sits at (0, 0, h - face_dist).
+            # Shift so ball center is at local (0, 0, 0), then orient local (+X, +Y, +Z)
+            # onto (x_unit, n_unit x x_unit, n_unit).
+            local_z_shift = face_dist - h
+            plane = bd.Plane(
+                origin=(
+                    n_unit[0] * local_z_shift,
+                    n_unit[1] * local_z_shift,
+                    n_unit[2] * local_z_shift,
+                ),
+                x_dir=x_unit,
+                z_dir=n_unit,
+            )
+            moved = master.to_build123d().located(plane.location)
+            result.append(Solid.from_native(moved))
+        return result
+
+    def folded_preview(self) -> Solid:
+        """Return a compound of all 32 folded tiles for 3D visual preview."""
+        bd = require_build123d("FoldableFoosball")
+        return Solid.from_native(
+            bd.Compound([s.to_build123d() for s in self.folded_solids()])
+        )
+
+    def estimated_mass_grams(self, density_g_cm3: float = 1.27) -> float:
+        """Estimated mass (g) of the complete 32-face folded ball at 100% solid.
+
+        Defaults to PETG density (``1.27 g/cm³``).
+        """
+        assert self._half_solid is not None
+        full_volume_cm3 = (2.0 * self._half_solid.volume) / 1000.0
+        return full_volume_cm3 * density_g_cm3
+
+    def manufacturing_intent(self) -> ManufacturingIntent:
+        """Return validated ManufacturingIntent v1.0 for slicer-ready 3MF export."""
+        bb = self._solid.bounding_box()
+        p = self.profile
+        body_count = 1 if self.layout == "single_half" else 2
+        max_fold_rad = 2.0 * math.atan(_TAN_ALPHA_6)
+        strain_pct = (self.hinge_thickness * max_fold_rad) / (2.0 * self.seam_gap) * 100.0
+        lh = _DEFAULT_LAYER_HEIGHT_MM
+        hinge_lo = self.wall_thickness - self.hinge_thickness
+        on_grid = (
+            abs(self.wall_thickness / lh - round(self.wall_thickness / lh)) < 1e-3
+            and abs(hinge_lo / lh - round(hinge_lo / lh)) < 1e-3
+        )
+        hinge_layers = int(round(self.hinge_thickness / lh))
+        layer_note = (
+            f"Use {lh:.2f} mm layers through Z={self.wall_thickness:g} mm "
+            f"(exact {hinge_layers}-layer {self.hinge_thickness:g} mm hinge)"
+            if on_grid
+            else (
+                f"wall_thickness={self.wall_thickness:g} mm is off the {lh:.2f} mm "
+                f"layer grid; use 0.10 mm layers or adaptive layer height around "
+                f"Z={hinge_lo:.2f}–{self.wall_thickness:.2f} mm for exact "
+                f"{self.hinge_thickness:g} mm hinge thickness"
+            )
+        )
+        return ManufacturingIntent(
+            part=PartIdentity(
+                name=f"foldable_foosball_{self.ball_diameter:g}mm",
+                title=f"2D-Printed Curved-Face Foldable Foosball ({self.ball_diameter:g} mm)",
+                summary=(
+                    f"Flat-printed 16-face curved soccer-ball half-net ({self.layout}) "
+                    f"folding into a weight-balanced {self.ball_diameter:g} mm foosball."
+                ),
+                tags=("foosball", "foldable", "living-hinge", "balanced", "spherical"),
+            ),
+            geometry_ref=GeometryRef(
+                bbox_min_mm=(bb.xmin, bb.ymin, bb.zmin),
+                bbox_max_mm=(bb.xmax, bb.ymax, bb.zmax),
+                body_count=body_count,
+                source_format="3mf",
+            ),
+            tolerances=ToleranceContract(
+                baked_in=True,
+                process=p.process,
+                profile_name=p.name,
+                applied=True,
+                grades=ToleranceGradesSpec(
+                    free=FitGradeSpec(
+                        radial_mm=p.free.radial,
+                        axial_mm=p.free.axial,
+                        slot_mm=p.free.slot,
+                    ),
+                    slip=FitGradeSpec(
+                        radial_mm=p.slip.radial,
+                        axial_mm=p.slip.axial,
+                        slot_mm=p.slip.slot,
+                    ),
+                    press=FitGradeSpec(
+                        radial_mm=p.press.radial,
+                        axial_mm=p.press.axial,
+                        slot_mm=p.press.slot,
+                    ),
+                ),
+                design_assumptions=DesignAssumptions(
+                    nozzle_mm=0.40,
+                    line_width_mm=0.45,
+                    layer_height_mm=lh,
+                    max_overhang_deg=45.0,
+                    max_bridge_mm=10.0,
+                ),
+                xy_compensation_policy="preserve_zero",
+                elephant_foot_relief_modeled=False,
+            ),
+            environment=ServiceEnvironment(
+                service_temp_continuous_c=25.0,
+                service_temp_peak_c=35.0,
+                load_type="impact",
+                uv_outdoor=False,
+                moisture_exposure="indoor_dry",
+                chemical_exposure=("none",),
+                flex_required=True,
+            ),
+            material=MaterialIntent(
+                recommended=(
+                    MaterialRecommendation(
+                        family="PETG",
+                        strength="prefer",
+                        reason=(
+                            f"Ductile PETG (~50%+ elongation at break) accommodates the "
+                            f"~{strain_pct:.0f}% single-fold bending strain of the "
+                            f"{self.hinge_thickness:g} mm / {self.seam_gap:g} mm living "
+                            f"hinges and withstands high-impact foosball shots."
+                        ),
+                        rule_ref="material-selection:MAT3,MAT5",
+                    ),
+                    MaterialRecommendation(
+                        family="TPU",
+                        grade_hint="72D",
+                        strength="prefer",
+                        reason=(
+                            "Semi-rigid TPU ~72D offers ultra-durable living hinges "
+                            "and high impact resilience."
+                        ),
+                        rule_ref="material-selection:MAT3,MAT5",
+                    ),
+                ),
+                printer_gates=PrinterGates(
+                    nozzle_hardness="brass",
+                    enclosure_required=False,
+                    ventilation_required=False,
+                    drying_recommended=True,
+                ),
+            ),
+            orientation=OrientationIntent(
+                candidates=(
+                    OrientationCandidate(
+                        up_axis=(0.0, 0.0, 1.0),
+                        bed_face=PlaneFaceSelector(
+                            point_mm=(0.0, 0.0, 0.0),
+                            normal=(0.0, 0.0, -1.0),
+                            tolerance_mm=0.1,
+                        ),
+                        strength="must",
+                        reason=(
+                            "Flat inner tile bases on Z=0 guarantee identical layer "
+                            "stacks for mass balance, self-supporting <=21 deg bevels, "
+                            "and XY-continuous living-hinge bridges."
+                        ),
+                        rule_ref="dfam-fdm:O1",
+                    ),
+                ),
+                allow_auto_reorient=False,
+                adhesion_hint="brim_outer",
+            ),
+            structural=StructuralIntent(
+                safety_factor=3.0,
+                min_wall_thickness_mm=1.8,
+                min_wall_loops=4,
+                min_top_bottom_thickness_mm=1.2,
+                min_infill_pct=100.0,
+                preferred_infill_patterns=("concentric", "rectilinear"),
+                load_cases=(
+                    LoadCase(
+                        label="foosball_impact",
+                        kind="compression",
+                        axis=(0.0, 0.0, 1.0),
+                        duty="impact",
+                        reason="100% solid fill ensures uniform isotropic mass balance and shot durability.",
+                        rule_ref="structural-integrity:ST1",
+                    ),
+                ),
+            ),
+            slicing_hints=SlicingHints(
+                max_nozzle_mm=0.40,
+                layer_height_mm=LayerHeightRange(
+                    min_mm=0.12, target_mm=lh, max_mm=lh
+                ),
+                supports=SupportHint(
+                    policy="none",
+                    type="auto",
+                    interface_material=None,
+                    reason="Max overhang is 20.9 deg bevel flare; top hinges bridge <=1.4 mm.",
+                ),
+                seam_policy="avoid_mating_surfaces",
+                wall_generator="arachne",
+                wall_order="inner_outer",
+                cooling_note=(
+                    f"{layer_note}, a 3 mm outer brim, and ~0.15-0.20 mm elephant-foot "
+                    f"compensation (B1); optional 0.12 mm adaptive layers above "
+                    f"Z={self.wall_thickness:g} mm smooth the spherical domes."
+                ),
+            ),
+            post_processing=(
+                PostProcessingStep(
+                    kind="other",
+                    description=(
+                        "Remove outer brim, lightly deburr inner bed edges if needed so "
+                        "bevels seat flush, fold each 16-face half-net downward into a "
+                        "hemisphere, apply CA superglue along the internal beveled "
+                        "mating faces, and bond the two identical hemispheres at the "
+                        "equator."
+                    ),
+                    selector=WholePartSelector(),
+                ),
+            ),
+            provenance=Provenance(
+                generator="vibe-cading",
+                model_fqn="parts.foldable_foosball.foosball.FoldableFoosball",
+            ),
+        )

@@ -70,6 +70,226 @@
       "mating_plane": null
     },
     {
+      "module": "parts.foldable_foosball.foosball",
+      "name": "FoldableFoosball",
+      "fqn": "parts.foldable_foosball.foosball.FoldableFoosball",
+      "doc": "2D-printed curved-face foldable foosball (truncated icosahedron half-net).\n\nPrints completely flat on ``Z = 0`` as a symmetric 16-face half-net\n(6 pentagons + 10 hexagons) with analytical ``+Z`` spherical caps,\nself-supporting radial bevels, and recessed top living-hinge bridges.\nPrint two identical halves (or set ``layout=\"pair\"``) and fold them into a\nbalanced, true-sphere 32-face foosball.\n\nCoordinate frame:\n    ``(0, 0, 0)`` is the center of the central polar pentagon's flat inner\n    base on the print bed (``Z = 0``), with ``+Z`` as the build direction.",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "ball_diameter",
+              "type": "float",
+              "required": false,
+              "default": "35.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "wall_thickness",
+              "type": "float",
+              "required": false,
+              "default": "5.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "layout",
+              "type": "str",
+              "required": false,
+              "default": "'single_half'",
+              "units": null,
+              "allowed_values": [
+                "single_half",
+                "pair"
+              ],
+              "value_doc": null
+            },
+            {
+              "name": "hinge_thickness",
+              "type": "float",
+              "required": false,
+              "default": "0.4",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "seam_gap",
+              "type": "float",
+              "required": false,
+              "default": "0.8",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ],
+      "design": {
+        "meta": {
+          "slug": "foldable-foosball",
+          "name": "2D-Printed Curved-Face Foldable Foosball",
+          "version": "1.0.0",
+          "summary": "Balanced 32-face soccer-ball foosball printed flat in 2D with true spherical caps in +Z and top living hinges that fold into a smooth, weight-balanced ball.",
+          "backend": "build123d",
+          "visibility": "open",
+          "source_license": "Apache-2.0",
+          "instance_license": "CC-BY-4.0",
+          "print_rights": "personal",
+          "uses_profile": true,
+          "coordinate_frame": "cad_z_up_mm",
+          "default_view": "iso_ne",
+          "assets": [],
+          "callout_anchors": []
+        },
+        "params": [
+          {
+            "name": "ball_diameter",
+            "type": "float",
+            "default": 35.0,
+            "label": "Ball Diameter",
+            "unit": "mm",
+            "min": 26.0,
+            "max": 50.0,
+            "step": 0.5,
+            "choices": null,
+            "choice_labels": null,
+            "max_length": null,
+            "group": "Ball Size",
+            "advanced": false,
+            "description": "Outer spherical diameter of the folded foosball (35 mm tournament standard; 32 mm for small home tables)."
+          },
+          {
+            "name": "wall_thickness",
+            "type": "float",
+            "default": 5.0,
+            "label": "Shell Wall Thickness",
+            "unit": "mm",
+            "min": 3.0,
+            "max": 8.0,
+            "step": 0.2,
+            "choices": null,
+            "choice_labels": null,
+            "max_length": null,
+            "group": "Ball Size",
+            "advanced": false,
+            "description": "Radial wall thickness from the flat inner base to the hinge chord plane; thicker walls increase mass and impact stiffness."
+          },
+          {
+            "name": "layout",
+            "type": "enum",
+            "default": "single_half",
+            "label": "Print Bed Layout",
+            "unit": null,
+            "min": null,
+            "max": null,
+            "step": null,
+            "choices": [
+              "single_half",
+              "pair"
+            ],
+            "choice_labels": {
+              "single_half": "One 16-face half-net (print twice)",
+              "pair": "Two identical half-nets side-by-side (complete ball)"
+            },
+            "max_length": null,
+            "group": "Print Layout",
+            "advanced": false,
+            "description": "Export a single 16-face half-net (print 2x for exact mass balance) or both identical halves side-by-side."
+          },
+          {
+            "name": "hinge_thickness",
+            "type": "float",
+            "default": 0.4,
+            "label": "Living Hinge Thickness",
+            "unit": "mm",
+            "min": 0.2,
+            "max": 0.8,
+            "step": 0.2,
+            "choices": null,
+            "choice_labels": null,
+            "max_length": null,
+            "group": "Hinges & Seams",
+            "advanced": true,
+            "description": "Thickness of the top living-hinge bridge (0.4 mm = two 0.2 mm layers, ideal for PETG)."
+          },
+          {
+            "name": "seam_gap",
+            "type": "float",
+            "default": 0.8,
+            "label": "Panel Seam & Hinge Gap",
+            "unit": "mm",
+            "min": 0.5,
+            "max": 1.4,
+            "step": 0.1,
+            "choices": null,
+            "choice_labels": null,
+            "max_length": null,
+            "group": "Hinges & Seams",
+            "advanced": true,
+            "description": "Flat horizontal gap between adjacent upper tile walls (also sets the living-hinge bridge span and folded soccer seam groove width)."
+          }
+        ],
+        "presets": [
+          {
+            "id": "tournament_35mm",
+            "label": "Tournament Standard (35 mm)",
+            "values": {
+              "ball_diameter": 35.0,
+              "wall_thickness": 5.0,
+              "layout": "single_half"
+            },
+            "description": "Standard 35 mm tournament foosball (~19.9 g in PETG).",
+            "recommended_profile": "petg"
+          },
+          {
+            "id": "mini_table_32mm",
+            "label": "Small Table (32 mm)",
+            "values": {
+              "ball_diameter": 32.0,
+              "wall_thickness": 4.8,
+              "layout": "single_half"
+            },
+            "description": "Compact 32 mm foosball for smaller home tables (~15.5 g in PETG).",
+            "recommended_profile": "petg"
+          },
+          {
+            "id": "home_table_36mm",
+            "label": "Large Home Table (36 mm)",
+            "values": {
+              "ball_diameter": 36.0,
+              "wall_thickness": 5.6,
+              "layout": "single_half"
+            },
+            "description": "Heavier 36 mm foosball (~22.7 g in PETG).",
+            "recommended_profile": "petg"
+          }
+        ]
+      },
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
+    },
+    {
       "module": "parts.lego_42124.motor_370_bracket",
       "name": "Motor370Bracket",
       "fqn": "parts.lego_42124.motor_370_bracket.Motor370Bracket",
