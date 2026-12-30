@@ -194,9 +194,6 @@ def test_seeded_kits_relations_and_mating_planes(by_name):
     assert by_name["TimingBelt"]["mating_plane"] is not None
 
     # Servo mounts & 3-lobe servo saver
-    assert "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountOnePiece" in (
-        by_name["ServoMountAssembly"]["related_classes"]
-    )
     assert "vibe_cading.rc.servo.sg90.Sg90Servo" in (
         by_name["ServoMountAssembly"]["related_classes"]
     )
@@ -205,7 +202,7 @@ def test_seeded_kits_relations_and_mating_planes(by_name):
     )
     for saver_cls in ("ShaftCrown", "ShaftBody", "SpringSeatWasher"):
         assert by_name[saver_cls]["mating_plane"] is not None
-        assert "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountOnePiece" in (
+        assert "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountBase" in (
             by_name[saver_cls]["related_classes"]
         )
     assert "vibe_cading.lego_adapters.servos.shaft_body.ShaftBody" in (

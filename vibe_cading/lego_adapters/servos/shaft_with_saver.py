@@ -13,8 +13,8 @@ compression springs):
   -> top ``Z_world = 20.90 mm``); outputs a Lego Technic cross axle.
 - :class:`SpringSeatWasher`: Nests on ``ShaftBody``'s 44 deg flare to present a
   dead-flat spring seat at ``Z_world = 14.40 mm`` (``5.80 mm`` rest spring gap
-  up to :class:`ServoMountBase` / :class:`ServoMountOnePiece`'s ``Z = 20.20 mm``
-  pocket ceiling; ``4.40 mm`` min compressed height at full ``1.40 mm`` cam lift).
+  up to :class:`ServoMountBase`'s ``Z = 20.20 mm`` pocket ceiling; ``4.40 mm``
+  min compressed height at full ``1.40 mm`` cam lift).
 
 Preview individual parts or the assembled saver via ``render_3d.py``::
 
@@ -23,8 +23,6 @@ Preview individual parts or the assembled saver via ``render_3d.py``::
 """
 
 from __future__ import annotations
-
-from typing import Literal
 
 from vibe_cading.lego_adapters.servos.cam_utils import (  # noqa: F401
     CAM_APEX_FLAT_DEG,
@@ -63,7 +61,6 @@ def assemble(
     *,
     deflection_deg: float = 0.0,
     include_mount: bool = False,
-    mount_style: Literal["base", "one_piece"] = "base",
     include_servo: bool = False,
 ) -> list[AssemblyPiece]:
     """Assemble the 3-piece servo saver in world coordinates (optionally inside mount + servo).
@@ -77,16 +74,9 @@ def assemble(
     and both ``ShaftBody`` and ``SpringSeatWasher`` lift axially by
     :func:`cam_v_lift_for_angle`.
 
-    Pass ``include_mount=True`` with ``mount_style="base"`` (default, 2-piece
-    support-free, glue-free :class:`ServoMountBase`) or
-    ``mount_style="one_piece"`` (monolithic glue-free
-    :class:`ServoMountOnePiece` with 45 deg rear buttress).
+    Pass ``include_mount=True`` to include the 2-piece support-free, glue-free
+    :class:`ServoMountBase` housing.
     """
-    if mount_style not in ("base", "one_piece"):
-        raise ValueError(
-            f"mount_style must be 'base' or 'one_piece', got {mount_style!r}"
-        )
-
     crown = ShaftCrown(servo_profile=servo_profile, profile=profile)
     body = ShaftBody(profile=profile)
     washer = SpringSeatWasher(profile=profile)
@@ -94,10 +84,7 @@ def assemble(
     lift_z = cam_v_lift_for_angle(deflection_deg, cam_lift=crown.cam_lift, lobes=crown.cam_lobes)
 
     if include_mount or include_servo:
-        from vibe_cading.lego_adapters.servos.sg90.servo_mount import (
-            ServoMountBase,
-            ServoMountOnePiece,
-        )
+        from vibe_cading.lego_adapters.servos.sg90.servo_mount import ServoMountBase
         from vibe_cading.rc.servo.sg90 import Sg90Servo
 
         cy = ServoMountBase.SERVO_CENTER_Y
@@ -124,12 +111,8 @@ def assemble(
     ]
 
     if include_mount:
-        if mount_style == "one_piece":
-            mount_1p = ServoMountOnePiece(profile=profile)
-            pieces.append((mount_1p.assembled_solid(), "ServoMountOnePiece", "steelblue"))
-        else:
-            mount = ServoMountBase(profile=profile)
-            pieces.append((mount.solid, "ServoMountBase", "steelblue"))
+        mount = ServoMountBase(profile=profile)
+        pieces.append((mount.solid, "ServoMountBase", "steelblue"))
     if include_servo:
         servo_ref = Sg90Servo()
         z_shift = -(servo_ref.tab_z_bottom + servo_ref.tab_thickness)

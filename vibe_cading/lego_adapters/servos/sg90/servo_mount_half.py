@@ -64,7 +64,7 @@ from vibe_cading.lego.cutters.technic_pin_hole import (
     TECHNIC_PIN_CB_DIAMETER,
     TechnicPinHole,
 )
-from vibe_cading.lego_adapters.servos.shaft import Shaft
+from vibe_cading.lego_adapters.servos.cam_utils import SPRING_OD
 from vibe_cading.rc.servo.sg90 import Sg90Servo
 from vibe_cading.lego_adapters._wall_helpers import orient_to_neg_x, orient_to_pos_x
 from vibe_cading.mechanical.holes import CounterboreHole
@@ -347,8 +347,8 @@ class ServoCase:
         cy = self.servo_center_y
 
         # Spring pocket: OD 10.0 mm spring / R = 4.95 mm cam & washer with clearance.
-        # Shaft.OUTER_R = 5.00 mm -> spring_r = 5.15 mm (0.20 mm radial clearance to cam/washer).
-        spring_r = Shaft.OUTER_R + 0.15
+        # SPRING_OD / 2 = 5.00 mm -> spring_r = 5.15 mm (0.20 mm radial clearance to cam/washer).
+        spring_r = SPRING_OD / 2.0 + 0.15
 
         # Start inside the servo cavity (Z = 8.0) up to the 20.20 mm ceiling
         # (1.00 mm = 5 layers below TOTAL_HEIGHT = 21.20 mm).
