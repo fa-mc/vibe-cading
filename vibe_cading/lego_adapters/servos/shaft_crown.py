@@ -45,7 +45,6 @@ _API_RELATIONS = {
             "ShaftBody",
             "SpringSeatWasher",
             "ServoMountBase",
-            "ServoMountOnePiece",
             "Sg90Servo",
         ],
         "mating_plane": (

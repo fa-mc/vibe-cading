@@ -19,10 +19,11 @@ Covers:
    ``SpringSeatWasher``, ``ServoMountBase``, and ``Sg90Servo``, plus pilot
    engagement >= 0.60 mm at max lift and spring gap >= 5.80 mm at rest / >= 4.40 mm
    at max lift.
-4. Regression assertions on ``ServoMountBase``, ``ServoCase``, and rigid ``Shaft``
-   confirming exact 21.2 mm mount height, 24 x 24 mm footprint, all LEGO mounting
-   holes unchanged, 1.00 mm ceiling (Z = 20.20 -> 21.20 mm), R = 3.75 mm top exit
-   bore, and zero seated interference for rigid ``Shaft`` inside both housings.
+4. Regression assertions on ``ServoMountBase`` and ``ServoCase`` confirming
+   exact 21.2 mm mount height, 24 x 24 mm footprint, all LEGO mounting holes
+   unchanged, 1.00 mm ceiling (Z = 20.20 -> 21.20 mm), R = 3.75 mm top exit
+   bore, and rigid springless lockout-spacer seating (``SpringSeatWasher(height=7.00)``
+   at ``Z_world = 13.00 -> 20.00 mm``).
 """
 
 from __future__ import annotations
@@ -50,7 +51,6 @@ from vibe_cading.lego_adapters.servos.cam_utils import (
 )
 from vibe_cading.lego_adapters.servos.sg90.servo_mount import ServoMountBase
 from vibe_cading.lego_adapters.servos.sg90.servo_mount_half import ServoCase
-from vibe_cading.lego_adapters.servos.shaft import Shaft
 from vibe_cading.lego_adapters.servos.shaft_body import ShaftBody
 from vibe_cading.lego_adapters.servos.shaft_crown import ShaftCrown
 from vibe_cading.lego_adapters.servos.shaft_with_saver import (
@@ -121,13 +121,6 @@ def test_spring_seat_washer_flat_cylindrical_mode_and_boundary_guards():
     assert crown_no_nose.solid.bounding_box().zmax == pytest.approx(crown_no_nose.pilot_top_z, abs=1e-4)
     with pytest.raises(ValueError, match="pilot_nose_chamfer"):
         ShaftCrown(pilot_nose_chamfer=-0.1)
-
-    # Shaft validates negative neck_height and supports neck_height=0.0 cleanly.
-    with pytest.raises(ValueError, match="neck_height"):
-        Shaft(neck_height=-0.5)
-    s_zero_neck = Shaft(neck_height=0.0)
-    assert s_zero_neck.solid.solid_count == 1 and is_valid_solid(s_zero_neck.solid)
-    assert s_zero_neck.solid.bounding_box().zmax == pytest.approx(s_zero_neck.height, abs=1e-4)
 
 
 def test_cut_v_cam_handles_tall_blanks_without_uncut_caps():
@@ -374,7 +367,7 @@ def test_kinematic_sweep_and_positive_controls(profile: str):
     assert cam_v_lift_for_angle(60.0) == pytest.approx(CAM_LIFT, abs=1e-4)
 
 
-# ── 4. ServoMountBase, ServoCase & rigid Shaft regression guards ─────────────
+# ── 4. ServoMountBase, ServoCase & lockout spacer regression guards ──────────
 
 
 @pytest.mark.parametrize("cls", [ServoMountBase, ServoCase])
@@ -426,27 +419,63 @@ def test_servo_mount_pocket_updates_and_lego_hole_preservation(cls):
         assert not probe.contains((-10.5, y, 9.2)), f"-X side pin hole at Y={y} blocked"
 
 
-def test_rigid_shaft_clears_updated_mounts_and_servo():
-    """Rigid Shaft seats on Sg90Servo collar with zero interference against ServoMountBase & ServoCase."""
-    shaft = Shaft()
-    assert shaft.solid.solid_count == 1 and is_valid_solid(shaft.solid)
-    mount_base = ServoMountBase()
-    mount_case = ServoCase()
-    servo_ref = Sg90Servo()
+@pytest.mark.parametrize("profile", ["fdm_standard", "petg"])
+def test_lockout_spacer_seats_cleanly_inside_servo_mount_base(profile: str):
+    """SpringSeatWasher(height=7.00) seats at Z_world=13.00->20.00 mm with 0.000 mm^3 overlap."""
+    mount = ServoMountBase(profile=profile)
+    crown = ShaftCrown(servo_profile="SG90", profile=profile)
+    body = ShaftBody(profile=profile)
+    spacer = SpringSeatWasher(height=7.00, profile=profile)
 
-    cy = mount_base.SERVO_CENTER_Y
-    z_servo_shift = -(servo_ref.tab_z_bottom + servo_ref.tab_thickness)
-    servo_world = servo_ref.solid.translate((0.0, cy, z_servo_shift))
-    shaft_world = shaft.solid.translate((0.0, cy, SERVO_COLLAR_TOP_Z))
+    assert spacer.solid.solid_count == 1 and is_valid_solid(spacer.solid)
+    assert spacer.assembled_solid().solid_count == 1 and is_valid_solid(spacer.assembled_solid())
 
-    # Positive controls: dropping 0.30 mm hits servo collar; shifting +0.50 mm in X hits mount exit bore.
-    assert shaft.solid.translate((0.0, cy, SERVO_COLLAR_TOP_Z - 0.30)).intersect(servo_world).volume > 5.0
-    assert shaft.solid.translate((0.50, cy, SERVO_COLLAR_TOP_Z)).intersect(mount_base.solid).volume > 0.5
+    cy = mount.SERVO_CENTER_Y
+    crown_world = crown.assembled_solid().translate((0.0, cy, SERVO_COLLAR_TOP_Z))
+    body_world = body.assembled_solid().translate((0.0, cy, SERVO_COLLAR_TOP_Z + crown.disc_height))
+    spacer_world = spacer.assembled_solid().translate((0.0, cy, SpringSeatWasher.SEATED_Z_BOTTOM))
 
-    # Seated fit: strictly zero interference against servo and both mount variants.
-    assert shaft_world.intersect(servo_world).volume == pytest.approx(0.0, abs=1e-4)
-    assert shaft_world.intersect(mount_base.solid).volume == pytest.approx(0.0, abs=1e-4)
-    assert shaft_world.intersect(mount_case.solid).volume == pytest.approx(0.0, abs=1e-4)
+    bb = spacer_world.bounding_box()
+    assert bb.zmin == pytest.approx(13.00, abs=1e-4)
+    assert bb.zmax == pytest.approx(20.00, abs=1e-4)
+    assert mount.SPRING_CEILING_Z - bb.zmax == pytest.approx(0.20, abs=1e-4)
+
+    # Positive controls: lifting past the 0.20 mm axial clearance hits the 20.20 mm mount ceiling,
+    # and dropping -0.02 mm hits ShaftBody's 44 deg flare.
+    assert mount.solid.intersect(spacer_world.translate((0.0, 0.0, 0.30))).volume > 1.0
+    assert body_world.intersect(spacer_world.translate((0.0, 0.0, -0.02))).volume > 0.01
+
+    # Seated fit: strictly zero boolean overlap against mount, body, and crown.
+    assert spacer_world.intersect(mount.solid).volume == pytest.approx(0.0, abs=1e-4)
+    assert spacer_world.intersect(body_world).volume == pytest.approx(0.0, abs=1e-4)
+    assert spacer_world.intersect(crown_world).volume == pytest.approx(0.0, abs=1e-4)
+
+    # Kinematic slip-lockout check: within the 0.20 mm running clearance (theta=2 deg -> 0.108 mm lift)
+    # the spacer clears the ceiling; past ~3.7 deg (theta=10 deg, 60 deg) the ceiling hard-blocks cam lift.
+    lift_2 = cam_v_lift_for_angle(2.0, cam_lift=crown.cam_lift, lobes=crown.cam_lobes)
+    assert spacer_world.translate((0.0, 0.0, lift_2)).intersect(mount.solid).volume == pytest.approx(
+        0.0, abs=1e-4
+    )
+    for blocked_deg in (10.0, 60.0):
+        lift_blocked = cam_v_lift_for_angle(
+            blocked_deg, cam_lift=crown.cam_lift, lobes=crown.cam_lobes
+        )
+        inter_vol = spacer_world.translate((0.0, 0.0, lift_blocked)).intersect(mount.solid).volume
+        assert inter_vol > 5.0, (
+            f"Expected hard ceiling lockout at theta={blocked_deg} deg, got {inter_vol:.3f} mm^3"
+        )
+
+    # Also verify the 0.10 mm-layer lockout height (7.10 mm -> Z_world = 13.00 -> 20.10 mm).
+    spacer_fine = SpringSeatWasher(height=7.10, profile=profile)
+    spacer_fine_world = spacer_fine.assembled_solid().translate(
+        (0.0, cy, SpringSeatWasher.SEATED_Z_BOTTOM)
+    )
+    bb_fine = spacer_fine_world.bounding_box()
+    assert bb_fine.zmin == pytest.approx(13.00, abs=1e-4)
+    assert bb_fine.zmax == pytest.approx(20.10, abs=1e-4)
+    assert spacer_fine_world.intersect(mount.solid).volume == pytest.approx(0.0, abs=1e-4)
+    assert spacer_fine_world.intersect(body_world).volume == pytest.approx(0.0, abs=1e-4)
+    assert spacer_fine_world.intersect(crown_world).volume == pytest.approx(0.0, abs=1e-4)
 
 
 # ── 5. Assembly & demo smoke checks ──────────────────────────────────────────

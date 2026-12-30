@@ -26,7 +26,7 @@ Covers:
    forward stop in ``-Y``, positive tactile detent retention at ``+0.8 mm`` in
    ``+Y`` with full slide-out clearance at ``+6.0 mm``, and full ``0.000 mm^3``
    interference sweep against ``Sg90Servo``, ``ShaftCrown``, ``ShaftBody``,
-   ``SpringSeatWasher`` (``theta in [0..60] deg``), and rigid ``Shaft``.
+   and ``SpringSeatWasher`` (``theta in [0..60] deg``).
 4. Automated DfAM-FDM verification (``run_dfam_check``):
    - ``ServoMountBase.print_solid()``: ``topology.ok``, zero non-cylinder C1
      overhangs (plain round horizontal side pin holes remain circular as an
@@ -54,7 +54,6 @@ from vibe_cading.lego_adapters.servos.sg90.servo_mount import (
     ServoMountBase,
     ServoMountClamp,
 )
-from vibe_cading.lego_adapters.servos.shaft import Shaft
 from vibe_cading.lego_adapters.servos.shaft_body import ShaftBody
 from vibe_cading.lego_adapters.servos.shaft_crown import ShaftCrown
 from vibe_cading.lego_adapters.servos.shaft_with_saver import SERVO_COLLAR_TOP_Z
@@ -384,7 +383,7 @@ def test_two_piece_kinematic_interlock_and_detent_retention(profile: str):
 
 @pytest.mark.parametrize("profile", ["fdm_standard", "petg"])
 def test_two_piece_full_assembly_kinematic_sweep(profile: str):
-    """Zero interference for Base & Clamp against Sg90Servo, 3-piece saver (0..60 deg), and rigid Shaft."""
+    """Zero interference for Base & Clamp against Sg90Servo and 3-piece saver (0..60 deg)."""
     asm = ServoMountAssembly(profile=profile)
     base = asm.base.solid
     clamp = asm.clamp.solid
@@ -392,13 +391,11 @@ def test_two_piece_full_assembly_kinematic_sweep(profile: str):
     crown = ShaftCrown(servo_profile="SG90", profile=profile)
     body = ShaftBody(profile=profile)
     washer = SpringSeatWasher(profile=profile)
-    rigid_shaft = Shaft()
 
     cy = asm.base.servo_center_y
     z_servo_shift = -(servo_ref.tab_z_bottom + servo_ref.tab_thickness)
     servo_world = servo_ref.solid.translate((0.0, cy, z_servo_shift))
     crown_world = crown.assembled_solid().translate((0.0, cy, SERVO_COLLAR_TOP_Z))
-    shaft_world = rigid_shaft.solid.translate((0.0, cy, SERVO_COLLAR_TOP_Z))
 
     z_body_rest = SERVO_COLLAR_TOP_Z + crown.disc_height
     z_washer_bot_rest = SpringSeatWasher.SEATED_Z_BOTTOM
@@ -410,15 +407,12 @@ def test_two_piece_full_assembly_kinematic_sweep(profile: str):
     assert clamp.intersect(servo_world.translate((0.0, 1.0, 0.0))).volume > 5.0
     assert base.intersect(body_asm.translate((0.50, cy, z_body_rest))).volume > 0.5
     assert base.intersect(washer_asm.translate((0.0, cy, asm.base.SPRING_CEILING_Z - 0.2))).volume > 5.0
-    assert base.intersect(rigid_shaft.solid.translate((0.50, cy, SERVO_COLLAR_TOP_Z))).volume > 0.5
 
     # Seated static checks:
     assert base.intersect(servo_world).volume == pytest.approx(0.0, abs=1e-4)
     assert clamp.intersect(servo_world).volume == pytest.approx(0.0, abs=1e-4)
     assert base.intersect(crown_world).volume == pytest.approx(0.0, abs=1e-4)
     assert clamp.intersect(crown_world).volume == pytest.approx(0.0, abs=1e-4)
-    assert base.intersect(shaft_world).volume == pytest.approx(0.0, abs=1e-4)
-    assert clamp.intersect(shaft_world).volume == pytest.approx(0.0, abs=1e-4)
 
     # Full deflection sweep theta in [0, 10, ..., 60] deg:
     for theta_deg in range(0, 70, 10):
