@@ -449,3 +449,34 @@ partial corrections as Stage 1 updates rather than implicit sign-off, and
 classifying user-visible geometric conflicts as Stage 1 layout trade-offs (not
 silent Stage 2 engineering details) keeps simple builds fast while preventing
 premature 3D modeling on open designs.
+
+## Python 3MF Exports & Slicing Guidance in `ManufacturingIntent`
+
+*Added 2026-12-30 (operational/tooling refinement; no policy change).* Tightened
+[`vibe/workflows/design-part.md`](workflows/design-part.md) (Stage 3),
+[`vibe/INSTRUCTIONS.md`](INSTRUCTIONS.md) (§5),
+[`vibe/commands/export.md`](commands/export.md), and
+[`docs/manufacturing-intent.md`](../docs/manufacturing-intent.md) to make two
+export invariants explicit: (1) direct Python `export_3mf()`,
+`Solid.export_3mf()`, and `Assembly.export_3mf()` calls default silently to
+`intent=None` (unlike `export.py` / `design_build.py`), so custom Python exports
+must always synthesize and pass `intent=` via
+`vibe_cading.design.intent.synthesize_intent()` and verify
+`extract_intent_from_3mf()` is non-null on every exported `.3mf`; and (2) any
+part- or body-specific slicing, structural, orientation, or tolerance guidance
+the agent determines or recommends must be encoded directly in
+`ManufacturingIntent` rather than stated only in chat prose.
+
+*Triggering incident:* While building a custom 4-part 540/550 LEGO motor mount
+and couplers kit via a standalone Python script calling
+`export_3mf(..., embed_step=True)` and
+`Assembly.export_3mf(..., embed_step=True)`, the agent omitted `intent=`
+completely — leaving all 5 exported `.3mf` files without
+`Metadata/manufacturing_intent.json` — while stating concrete part- and
+body-specific slicing recommendations (6–8 concentric wall loops / 100% solid on
+couplers, 4 walls + 25% gyroid on plates, `wall_order="inner_outer"`,
+`scarf_seam="forbid"`, locked inverted orientation on the front nose, modeled
+elephant-foot relief, and baked-in PETG clearances) only in chat prose until the
+user asked whether they had been added to metadata. Providing a concise runnable
+Python pattern in `vibe/commands/export.md` closes the friction gap without
+bloating the always-loaded cold-start instructions.

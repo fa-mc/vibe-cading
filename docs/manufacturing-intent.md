@@ -87,3 +87,7 @@ python3 vibe_cading/tools/design_build.py --design vibe_cading.mechanical.enclos
 ```
 
 Pass `--no-intent` to `export.py` to emit bare `.3mf` or `.step` geometry without embedded metadata.
+
+## Python Export Usage
+
+Unlike `export.py` and `design_build.py`, direct Python `export_3mf()`, `Solid.export_3mf()`, and `Assembly.export_3mf()` calls default to `intent=None` and do not auto-embed metadata (nor read a model's `manufacturing_intent()` hook — read any existing hook first with `vibe_cading.design.protocol.get_manufacturing_intent(instance)`). Synthesize `intent=` with `vibe_cading.design.intent.synthesize_intent()` (passing `declared=ManufacturingIntent(...)` for part- or body-specific structural, orientation, tolerance, and slicing rules, with `PartIdentity(..., bodies=asm.to_body_specs())` on assemblies), pass `intent=` + `embed_step=True`, and verify round-trip metadata via `extract_intent_from_3mf(path)`. See [`vibe/commands/export.md`](../vibe/commands/export.md) for a minimal runnable pattern.
