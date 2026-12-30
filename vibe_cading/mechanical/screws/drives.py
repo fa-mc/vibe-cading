@@ -193,6 +193,9 @@ class TorxDrive:
         "T20": (3.86, 2.5),
         "T25": (4.43, 3.0),
         "T30": (5.52, 3.5),
+        "T40": (6.65, 4.0),
+        "T50": (8.83, 4.8),
+        "T55": (11.22, 5.5),
     }
 
     def __init__(self, point_to_point_diameter: float, depth: float, taper_angle: float = 8.0):
@@ -201,7 +204,10 @@ class TorxDrive:
         self.taper_angle = float(taper_angle)
 
     @classmethod
-    def from_size(cls, size: Literal["T5", "T6", "T8", "T10", "T15", "T20", "T25", "T30"]) -> "TorxDrive":
+    def from_size(
+        cls,
+        size: Literal["T5", "T6", "T8", "T10", "T15", "T20", "T25", "T30", "T40", "T50", "T55"],
+    ) -> "TorxDrive":
         size = size.upper()
         if size not in cls.TORX_SIZES:
             raise ValueError(f"Unknown Torx size: {size}. Available sizes: {list(cls.TORX_SIZES.keys())}")

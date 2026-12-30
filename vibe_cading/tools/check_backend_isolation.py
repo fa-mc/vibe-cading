@@ -143,6 +143,7 @@ LAYER_B_MODULES: tuple[str, ...] = (
     "vibe_cading.mechanical.enclosures.zip_tie",
     "vibe_cading.mechanical.joints.dovetail",
     "vibe_cading.mechanical.joints.snap_fit",
+    "vibe_cading.mechanical.screws._thread_helpers",
     "vibe_cading.mechanical.screws.drives",
     "vibe_cading.mechanical.screws.metric",
     "vibe_cading.mechanical.screws.imperial",

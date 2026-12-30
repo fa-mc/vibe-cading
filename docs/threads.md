@@ -60,6 +60,34 @@ Internal thread clearances resolve via `vibe_cading.print_settings.resolve_profi
 
 ## Examples
 
+### Opt-in Fastener Integration (`render_threads=True` & `fit="threaded"`)
+
+Standard fastener classes in [docs/screws.md](screws.md) (`MetricMachineScrew`, `ImperialMachineScrew`, `SetScrew`, `MetricHexNut`, `MetricNylocNut`, `MetricSquareNut`) default to `render_threads=False` (fast smooth cylinders) and delegate directly to `ScrewThread` when `render_threads=True` or `to_cutter(fit="threaded")` is requested. All threaded screw shafts, threaded nuts, and `fit="threaded"` cutters share world `Z = 0` phase registration:
+
+```python
+import build123d as bd
+from vibe_cading.geometry import Solid
+from vibe_cading.mechanical.nuts import MetricHexNut
+from vibe_cading.mechanical.screws import ImperialMachineScrew, MetricMachineScrew
+
+# Printable horizontal-axis M10 bolt + matching M10 hex nut
+bolt = MetricMachineScrew.from_size(
+    "M10", length=50.0, head_type="socket", render_threads=True, flat_sides=0.12
+).solid
+nut = MetricHexNut.from_size(
+    "M10", render_threads=True, thread_profile="fdm_standard"
+).solid
+
+# Direct 3D-threaded plate bore (including counterbore recess) for a 3/8-16 bolt
+seat_bolt = ImperialMachineScrew.from_size(
+    "3/8-16", length=25.0, head_type="socket", render_threads=True, flat_sides=0.12
+)
+plate = Solid.from_native(
+    bd.Box(32.0, 32.0, 25.0, align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MAX))
+)
+threaded_plate = plate.cut(seat_bolt.to_cutter(profile="fdm_standard", fit="threaded"))
+```
+
 ### Printed Bolt & Mating Nut
 
 ```python

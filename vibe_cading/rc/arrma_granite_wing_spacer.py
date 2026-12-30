@@ -76,6 +76,10 @@ _VALUE_DOC = {
         "M3":   "M3 machine screw clearance bore (3.2 mm nominal + 2 * free.radial; default)",
         "M4":   "M4 machine screw clearance bore (4.3 mm nominal + 2 * free.radial)",
         "M5":   "M5 machine screw clearance bore (5.3 mm nominal + 2 * free.radial)",
+        "M6":   "M6 machine screw clearance bore (6.6 mm nominal + 2 * free.radial)",
+        "M8":   "M8 machine screw clearance bore (9.0 mm nominal + 2 * free.radial)",
+        "M10":  "M10 machine screw clearance bore (11.0 mm nominal + 2 * free.radial)",
+        "M12":  "M12 machine screw clearance bore (13.5 mm nominal + 2 * free.radial)",
     },
     "ArrmaGraniteWingSpacer.counterbore_bridge": {
         "stepped":  "OH5(b) two-layer stepped bridge (slot then square, support-free, no post-processing; default)",
@@ -107,10 +111,13 @@ class ArrmaGraniteWingSpacer:
         Overall outer length along Y matching each stand pad (mm). Default ``33.0``.
     end_corner_radius : float
         Plan-view corner fillet radius on each ``33 × 14 mm`` end column (mm). Default ``3.0``.
-    screw_size : Literal["M2", "M2.5", "M3", "M4", "M5"]
+    screw_size : Literal["M2", "M2.5", "M3", "M4", "M5", "M6", "M8", "M10", "M12"]
         Metric fastener size controlling clearance bore diameter via
-        ``METRIC_SIZES`` and ``profile.free.radial``.
-        Allowed values: ``"M2"``, ``"M2.5"``, ``"M3"``, ``"M4"``, ``"M5"``.
+        ``METRIC_SIZES`` and ``profile.free.radial``. Sizes larger than ``"M4"``
+        require enlarging ``boss_diameter`` and end-column dimensions to keep
+        minimum wall thickness.
+        Allowed values: ``"M2"``, ``"M2.5"``, ``"M3"``, ``"M4"``, ``"M5"``,
+        ``"M6"``, ``"M8"``, ``"M10"``, ``"M12"``.
     boss_diameter : float
         Nominal outer diameter of each raised ``+Z`` locating boss (mm). Default ``7.0``.
     boss_height : float
@@ -179,7 +186,7 @@ class ArrmaGraniteWingSpacer:
         width: float = DEFAULT_WIDTH,
         height: float = DEFAULT_HEIGHT,
         end_corner_radius: float = DEFAULT_END_CORNER_RADIUS,
-        screw_size: Literal["M2", "M2.5", "M3", "M4", "M5"] = "M3",
+        screw_size: Literal["M2", "M2.5", "M3", "M4", "M5", "M6", "M8", "M10", "M12"] = "M3",
         boss_diameter: float = DEFAULT_BOSS_DIAMETER,
         boss_height: float = DEFAULT_BOSS_HEIGHT,
         arm_width: float = DEFAULT_ARM_WIDTH,

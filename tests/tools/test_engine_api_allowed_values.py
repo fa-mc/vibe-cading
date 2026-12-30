@@ -107,21 +107,37 @@ def _find_param(records: list, fqn_tail: str, ctor_name: str, param: str) -> dic
 
 # Group A — size families (dict-key / classmethod-local-dict authority → EQUALITY)
 _GROUP_A: dict[tuple[str, str, str], list[str]] = {
-    ("MetricMachineScrew", "from_size", "size"): ["M2", "M2.5", "M3", "M4", "M5"],
-    ("ImperialMachineScrew", "from_size", "size"): ["4-40", "6-32", "8-32", "10-24", "1/4-20"],
+    ("MetricMachineScrew", "from_size", "size"): [
+        "M2", "M2.5", "M3", "M4", "M5", "M6", "M8", "M10", "M12",
+    ],
+    ("ImperialMachineScrew", "from_size", "size"): [
+        "4-40", "6-32", "8-32", "10-24", "1/4-20", "5/16-18", "3/8-16",
+    ],
     ("PlasticsScrew", "from_size", "size"): ["M2", "M2.5", "M3", "M4", "M5"],
-    ("SetScrew", "from_size", "size"): ["M2", "M2.5", "M3", "M4", "M5"],
+    ("SetScrew", "from_size", "size"): [
+        "M2", "M2.5", "M3", "M4", "M5", "M6", "M8", "M10", "M12",
+    ],
     ("WoodScrew", "__init__", "size"): ["#2", "#4", "#6", "#8", "#10", "3/16"],
     ("PhillipsDrive", "from_size", "size"): ["PH00", "PH0", "PH1", "PH2", "PH3"],
-    ("TorxDrive", "from_size", "size"): ["T5", "T6", "T8", "T10", "T15", "T20", "T25", "T30"],
-    ("MetricHexNut", "from_size", "size"): ["M2", "M2.5", "M3", "M4", "M5", "M6", "M8"],
-    ("MetricSquareNut", "from_size", "size"): ["M2", "M2.5", "M3", "M4", "M5", "M6"],
-    ("MetricNylocNut", "from_size", "size"): ["M2.5", "M3", "M4", "M5", "M6", "M8"],
+    ("TorxDrive", "from_size", "size"): [
+        "T5", "T6", "T8", "T10", "T15", "T20", "T25", "T30", "T40", "T50", "T55",
+    ],
+    ("MetricHexNut", "from_size", "size"): [
+        "M2", "M2.5", "M3", "M4", "M5", "M6", "M8", "M10", "M12",
+    ],
+    ("MetricSquareNut", "from_size", "size"): [
+        "M2", "M2.5", "M3", "M4", "M5", "M6", "M8", "M10",
+    ],
+    ("MetricNylocNut", "from_size", "size"): [
+        "M2.5", "M3", "M4", "M5", "M6", "M8", "M10", "M12",
+    ],
     ("TNut", "from_size", "size"): ["M3", "M4", "M5"],
     ("HexStandoff", "from_size", "size"): ["M2", "M2.5", "M3", "M4", "4-40", "6-32"],
     ("HeatSetInsert", "voron", "size"): ["M3", "M4"],
     ("HeatSetInsert", "ruthex", "size"): ["M2", "M2.5", "M3", "M3_short", "M4", "M5"],
-    ("ArrmaGraniteWingSpacer", "__init__", "screw_size"): ["M2", "M2.5", "M3", "M4", "M5"],
+    ("ArrmaGraniteWingSpacer", "__init__", "screw_size"): [
+        "M2", "M2.5", "M3", "M4", "M5", "M6", "M8", "M10", "M12",
+    ],
 }
 
 # Group B — head_type (raising if/elif → EQUALITY-by-acceptance)
@@ -216,9 +232,21 @@ _GROUP_K: dict[tuple[str, str, str], list[str]] = {
     ("MountingBracket", "__init__", "bolt_size"): ["M3", "M4", "M5"],
 }
 
+# Group L — Threaded nut internal thread_fit enum options (closed Literal set)
+_NUT_THREAD_FITS = ["free", "slip"]
+_GROUP_L: dict[tuple[str, str, str], list[str]] = {
+    ("MetricHexNut", "__init__", "thread_fit"): _NUT_THREAD_FITS,
+    ("MetricHexNut", "from_size", "thread_fit"): _NUT_THREAD_FITS,
+    ("MetricNylocNut", "__init__", "thread_fit"): _NUT_THREAD_FITS,
+    ("MetricNylocNut", "from_size", "thread_fit"): _NUT_THREAD_FITS,
+    ("MetricSquareNut", "__init__", "thread_fit"): _NUT_THREAD_FITS,
+    ("MetricSquareNut", "from_size", "thread_fit"): _NUT_THREAD_FITS,
+}
+
 _ALL_EMITTED = {
     **_GROUP_A, **_GROUP_B, **_GROUP_C, **_GROUP_D, **_GROUP_E,
     **_GROUP_F, **_GROUP_G, **_GROUP_H, **_GROUP_I, **_GROUP_J, **_GROUP_K,
+    **_GROUP_L,
 }
 
 
@@ -230,7 +258,9 @@ _ALL_EMITTED = {
 def test_in_scope_param_emits_declared_set(records):
     """Row 1 (R1/R3/R11): an in-scope param emits its exact ordered set."""
     p = _find_param(records, "MetricMachineScrew", "from_size", "size")
-    assert p["allowed_values"] == ["M2", "M2.5", "M3", "M4", "M5"]
+    assert p["allowed_values"] == [
+        "M2", "M2.5", "M3", "M4", "M5", "M6", "M8", "M10", "M12",
+    ]
     assert p["type"] == "str"
 
 
@@ -617,6 +647,19 @@ def test_drift_group_k_hinged_box_and_bracket_equality(artifact):
     )
 
 
+# --- Group L: Metric nut thread_fit runtime authority → EQUALITY ---
+
+
+@pytest.mark.parametrize("site", sorted(_GROUP_L))
+def test_drift_group_l_nut_thread_fit_equality(site, artifact):
+    """Group L: declared nut thread_fit Literal == _VALID_THREAD_FITS."""
+    from vibe_cading.mechanical.nuts.metric import _VALID_THREAD_FITS
+    declared = set(_emitted_params(artifact)[site]["allowed_values"])
+    assert declared == set(_VALID_THREAD_FITS), (
+        f"{site}: Literal {sorted(declared)} != authority {sorted(_VALID_THREAD_FITS)}"
+    )
+
+
 # --- Cross-check: the declared Literal AST matches the emitted artifact ---
 
 
@@ -636,7 +679,7 @@ def test_artifact_matches_source_literal(site, artifact):
 def test_emitted_site_count(artifact):
     """The artifact emits exactly the Coverage-list emitted-site set.
 
-    61 emitted sites = Coverage Groups A(15)+B(7)+C(9)+D(2)+E(9)+F(8)+G(1)+H(2)+I(3)+J(2)+K(3);
+    67 emitted sites = Coverage Groups A(15)+B(7)+C(9)+D(2)+E(9)+F(8)+G(1)+H(2)+I(3)+J(2)+K(3)+L(6);
     the keyword-only TechnicPinHole.standard.fit is NOT emitted.
     """
     emitted = {
@@ -648,7 +691,7 @@ def test_emitted_site_count(artifact):
         f"missing: {set(_ALL_EMITTED) - emitted}; "
         f"extra: {emitted - set(_ALL_EMITTED)}"
     )
-    assert len(emitted) == 61
+    assert len(emitted) == 67
 
 
 def test_standard_fit_kwonly_not_emitted(artifact):
@@ -689,13 +732,22 @@ def test_nyloc_override_preserves_inherited_init(artifact):
     init = next(
         ctor for ctor in nyloc["constructors"] if ctor["name"] == "__init__"
     )
-    # Inherited from MetricHexNut.__init__(width_flats, thickness, thread_diameter).
+    # Inherited from MetricHexNut.__init__.
     assert [p["name"] for p in init["params"]] == [
-        "width_flats", "thickness", "thread_diameter",
+        "width_flats",
+        "thickness",
+        "thread_diameter",
+        "pitch",
+        "render_threads",
+        "thread_profile",
+        "thread_fit",
     ]
-    # The inherited init params carry no Literal → free-form.
+    # Only thread_fit carries a Literal; the other inherited params stay free-form.
     for p in init["params"]:
-        assert p["allowed_values"] is None
+        if p["name"] == "thread_fit":
+            assert p["allowed_values"] == ["free", "slip"]
+        else:
+            assert p["allowed_values"] is None
 
 
 # ---------------------------------------------------------------------------
