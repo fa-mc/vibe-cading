@@ -349,7 +349,11 @@ class Gear(ABC):
         z_min_shifted = z_min_base * (1.0 - self.profile_shift)
         warn_level = _caller_stacklevel()
         if self.teeth < z_min_shifted:
-            rec_x = 1.0 - self.teeth * (math.sin(phi) ** 2) / 2.0
+            rec_x_t = 1.0 - self.teeth * (math.sin(phi) ** 2) / 2.0
+            if hasattr(self, "helix_angle"):
+                rec_x = rec_x_t / math.cos(math.radians(float(self.helix_angle)))
+            else:
+                rec_x = rec_x_t
             warnings.warn(
                 f"teeth={self.teeth} is below the shift-adjusted undercut "
                 f"threshold z_min(x)={z_min_shifted:.2f} for "
@@ -674,9 +678,23 @@ class Gear(ABC):
 
         This produces a visually-meshed pair for any gear count, but is
         intended for layout / SVG preview only; it does not drive a
-        motion simulation.
+        motion simulation.  For heavily shifted pairs without external
+        addendum modification (``tip_shortening``), a ``UserWarning`` is
+        emitted when tip-to-root clearance at the operating centre distance
+        drops to ``<= 0``.
         """
         cd = self.center_distance_to(other)
+        tip_clr_1 = cd - self.tip_radius - other.root_radius
+        tip_clr_2 = cd - other.tip_radius - self.root_radius
+        if tip_clr_1 <= 0.0 or tip_clr_2 <= 0.0:
+            warnings.warn(
+                f"Gear.mesh_with: non-positive tip-to-root clearance at operating "
+                f"center distance {cd:.4f} mm (clr_1={tip_clr_1:.4f} mm, "
+                f"clr_2={tip_clr_2:.4f} mm); heavily shifted gears require "
+                "addendum shortening to avoid root collision.",
+                UserWarning,
+                stacklevel=2,
+            )
         self_solid = self.solid
 
         # Half-pitch of the OTHER gear in degrees plus a 180° flip so its

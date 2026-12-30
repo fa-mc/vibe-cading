@@ -75,11 +75,11 @@ class BevelGear(Gear):
         1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0 mm — see
         ``ISO_STANDARD_MODULES`` and :meth:`Gear.from_iso` for the ISO check.
     teeth : int
-        Number of teeth on this gear.  The undercut floor (governed by
-        the real tooth count at the base-class level) is conservative-safe
+        Number of teeth on this gear.  The undercut warning threshold (governed
+        by the real tooth count at the base-class level) is conservative-safe
         for bevel gears: since ``z_v = teeth / cos δ ≥ teeth`` always
         (``cos δ ∈ (0, 1)`` for ``0 < δ < 90°``), if the real count clears
-        the undercut floor the virtual count clears it by a wider margin.
+        the undercut threshold the virtual count clears it by a wider margin.
         The :attr:`virtual_teeth` attribute exposes ``z_v`` for reference.
     mate_teeth : int
         Tooth count of the meshing partner.  Together with ``shaft_angle``,
@@ -224,7 +224,7 @@ class BevelGear(Gear):
 
         # Virtual (Tredgold back-cone developed) tooth count for reference.
         # z_v = teeth / cos δ >= teeth always (cos δ < 1 for 0 < δ < 90°).
-        # Exposed so contributors understand the conservative-safe undercut floor.
+        # Exposed so contributors understand the conservative-safe undercut threshold.
         self.virtual_teeth: float = self.teeth / math.cos(delta)
 
         # Lazily build the solid on first `.solid` access so instantiation

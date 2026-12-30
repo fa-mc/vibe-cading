@@ -213,7 +213,7 @@ class PlanetaryGearbox:
                 f"Assembly symmetry violated: (sun_teeth + ring_teeth) = "
                 f"({self.sun_teeth} + {ring_t}) = {self.sun_teeth + ring_t} "
                 f"is not divisible by num_planets={self.num_planets}. "
-                f"Nearby valid choices: sun_teeth in {near_sun} "
+                f"Nearby symmetry-valid choices: sun_teeth in {near_sun} "
                 f"(with planet_teeth={self.planet_teeth}), "
                 f"planet_teeth in {near_planet} "
                 f"(with sun_teeth={self.sun_teeth})"
@@ -432,7 +432,7 @@ class PlanetaryGearbox:
             sun_active + planet_active - a_sin_aw
         ) / base_pitch
         self.planet_ring_contact_ratio: float = (
-            planet_active - ring_active + a_sin_aw
+            planet_active + a_sin_aw - max(ring_active, a_sin_aw)
         ) / base_pitch
 
         if (

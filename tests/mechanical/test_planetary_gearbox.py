@@ -211,6 +211,18 @@ def test_shifted_center_distance_and_zero_interference_mesh_with_positive_contro
     s1_bad, s2_bad = g1.mesh_with(g2, phase=180.0 / g2.teeth)
     assert s1_bad.intersect(s2_bad).volume > 5.0
 
+    # Heavily shifted unshortened spur pair warns on non-positive tip-to-root clearance.
+    gh1 = SpurGear(module=1.0, teeth=20, face_width=5.0, profile_shift=0.8)
+    gh2 = SpurGear(module=1.0, teeth=20, face_width=5.0, profile_shift=0.8)
+    with warnings.catch_warnings(record=True) as caught_tip:
+        warnings.simplefilter("always")
+        gh1.mesh_with(gh2)
+    assert any(
+        "tip-to-root clearance" in str(w.message).lower()
+        for w in caught_tip
+        if issubclass(w.category, UserWarning)
+    )
+
 
 def test_helical_and_bevel_forward_profile_shift() -> None:
     """HelicalGear (including crossed mesh) and BevelGear cleanly forward profile_shift."""
@@ -586,6 +598,17 @@ def test_planetary_positive_controls_carrier_and_radial_shift() -> None:
                 "profile": "fdm_standard",
             },
         ),
+        (
+            "unshifted_18_18_54",
+            {
+                "module": 1.25,
+                "sun_teeth": 18,
+                "planet_teeth": 18,
+                "num_planets": 3,
+                "bore_diameter": 6.0,
+                "profile": "fdm_standard",
+            },
+        ),
     ],
 )
 def test_planetary_rolling_kinematics_over_full_tooth_pitch(
@@ -673,7 +696,7 @@ def test_planetary_validation_errors() -> None:
     with pytest.raises(ValueError, match="symmetry") as exc_info:
         PlanetaryGearbox(sun_teeth=8, planet_teeth=8, num_planets=3)
     msg = str(exc_info.value)
-    assert "Nearby valid choices" in msg and "4" in msg
+    assert "Nearby symmetry-valid choices" in msg and "4" in msg
     # Planet-to-planet tip collision: (10 + 40) % 5 == 0 passes symmetry, but 5x 15T planets collide.
     with pytest.raises(ValueError, match="collision"):
         PlanetaryGearbox(sun_teeth=10, planet_teeth=15, num_planets=5)
