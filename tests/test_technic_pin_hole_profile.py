@@ -25,7 +25,6 @@ from vibe_cading.lego.constants import PIN_HOLE_DIAMETER
 from vibe_cading.lego.cutters.technic_pin_hole import (
     TECHNIC_PIN_CB_DEPTH,
     TECHNIC_PIN_CB_DIAMETER,
-    TECHNIC_PIN_TEARDROP_CAP_OFFSET,
     TechnicPinHole,
     _VALUE_DOC,
 )
@@ -188,7 +187,7 @@ def test_counterbore_ends_rejects_an_unknown_token() -> None:
         TechnicPinHole(depth=8.0, counterbore_ends="top")
 
 
-# ── 6. Opt-in FDM printability: counterbore_chamfer & teardrop ───────────────
+# ── 6. Opt-in FDM printability: counterbore_chamfer ──────────────────────────
 
 
 def test_fdm_options_default_equivalence_and_value_doc() -> None:
@@ -198,11 +197,8 @@ def test_fdm_options_default_equivalence_and_value_doc() -> None:
         depth=8.0,
         profile="fdm_standard",
         counterbore_chamfer="none",
-        teardrop="none",
     )
     assert default_h.counterbore_chamfer == "none"
-    assert default_h.teardrop == "none"
-    assert default_h.teardrop_cap_offset == pytest.approx(TECHNIC_PIN_TEARDROP_CAP_OFFSET)
     assert default_h.to_cutter().volume == pytest.approx(explicit_none.to_cutter().volume, rel=1e-12)
     assert default_h.to_cutter().cut(explicit_none.to_cutter()).volume == pytest.approx(0.0, abs=1e-9)
     assert explicit_none.to_cutter().cut(default_h.to_cutter()).volume == pytest.approx(0.0, abs=1e-9)
@@ -211,9 +207,11 @@ def test_fdm_options_default_equivalence_and_value_doc() -> None:
     assert set(_VALUE_DOC["TechnicPinHole.counterbore_chamfer"]) == {
         "none", "entry", "far", "both",
     }
-    assert set(_VALUE_DOC["TechnicPinHole.teardrop"]) == {
-        "none", "pointed", "truncated",
-    }
+    assert "TechnicPinHole.teardrop" not in _VALUE_DOC
+    with pytest.raises(TypeError):
+        TechnicPinHole(depth=8.0, teardrop="truncated")  # type: ignore[call-arg]
+    with pytest.raises(TypeError):
+        TechnicPinHole.standard(depth=8.0, teardrop="truncated")  # type: ignore[call-arg]
 
 
 @pytest.mark.parametrize("chamfer", ["entry", "far", "both"])
@@ -308,69 +306,9 @@ def test_counterbore_chamfer_validation_errors() -> None:
         TechnicPinHole.standard(depth=2.5, profile="fdm_standard", counterbore_chamfer="entry")
 
 
-@pytest.mark.parametrize("mode", ["pointed", "truncated"])
-def test_teardrop_geometry_apex_clearance_and_cap_width(mode: str) -> None:
-    """Teardrop apex points along +Y, encloses 100% of nominal circle r, and has exact cap width."""
-    cap_offset = 0.20
-    h = TechnicPinHole.standard(
-        depth=8.0,
-        profile="fdm_standard",
-        counterbore_ends="both",
-        teardrop=mode,
-        teardrop_cap_offset=cap_offset,
-    )
-    sol = h.to_cutter()
-    assert sol.solid_count == 1 and is_valid_solid(sol)
-    probe = SolidProbe(sol)
-
-    for z, r in ((0.5, TECHNIC_PIN_CB_DIAMETER / 2.0), (4.0, h.diameter / 2.0), (7.5, TECHNIC_PIN_CB_DIAMETER / 2.0)):
-        # Bottom (-Y) and horizontal (±X) directions match nominal circle radius r.
-        for d in ((1.0, 0.0, 0.0), (-1.0, 0.0, 0.0), (0.0, -1.0, 0.0)):
-            ivs = probe.ray_intervals((0.0, 0.0, z), d, 0.0, 6.0)
-            assert ivs[0][1] == pytest.approx(r, abs=1e-3)
-
-        # +Y apex reaches r*sqrt(2) (pointed) or r + cap_offset (truncated).
-        y_top = probe.ray_intervals((0.0, 0.0, z), (0.0, 1.0, 0.0), 0.0, 6.0)[0][1]
-        if mode == "pointed":
-            assert y_top == pytest.approx(r * math.sqrt(2.0), abs=1e-3)
-        else:
-            expected_y_cap = r + cap_offset
-            expected_u_cap = r * (math.sqrt(2.0) - 1.0) - cap_offset
-            assert y_top == pytest.approx(expected_y_cap, abs=1e-3)
-            # Measure truncated flat-cap half-width just below y_cap.
-            x_cap_half = probe.ray_intervals(
-                (0.0, expected_y_cap - 0.01, z), (1.0, 0.0, 0.0), 0.0, 4.0
-            )[0][1]
-            assert x_cap_half == pytest.approx(expected_u_cap + 0.01, abs=1e-3)
-
-        # 100% clearance of full nominal circle of radius r across all angles.
-        for deg in range(0, 360, 15):
-            ang = math.radians(deg)
-            assert probe.contains(((r - 0.01) * math.cos(ang), (r - 0.01) * math.sin(ang), z))
-
-
-def test_teardrop_validation_and_mutual_exclusion_errors() -> None:
-    """Invalid teardrop tokens, out-of-range cap offsets, and chamfer+teardrop combos raise ValueError."""
-    with pytest.raises(ValueError, match="teardrop"):
-        TechnicPinHole(depth=8.0, teardrop="flat")
-    with pytest.raises(ValueError, match="teardrop_cap_offset"):
-        TechnicPinHole.standard(depth=8.0, teardrop="truncated", teardrop_cap_offset=0.0)
-    with pytest.raises(ValueError, match="teardrop_cap_offset"):
-        TechnicPinHole.standard(depth=8.0, teardrop="truncated", teardrop_cap_offset=-0.1)
-    with pytest.raises(ValueError, match="teardrop_cap_offset"):
-        TechnicPinHole.standard(depth=8.0, teardrop="truncated", teardrop_cap_offset=True)
-    with pytest.raises(ValueError, match="teardrop_cap_offset"):
-        # Exceeds r_bore * (sqrt(2) - 1) ≈ 1.015 mm
-        TechnicPinHole.standard(depth=8.0, profile="fdm_standard", teardrop="truncated", teardrop_cap_offset=1.05)
-    with pytest.raises(ValueError, match="cannot be combined"):
-        TechnicPinHole.standard(depth=8.0, counterbore_chamfer="entry", teardrop="truncated")
-    with pytest.raises(ValueError, match="cannot be combined"):
-        TechnicPinHole.standard(depth=8.0, counterbore_chamfer="far", teardrop="pointed")
-
-
-def test_dfam_block_with_chamfer_and_horizontal_truncated_teardrop() -> None:
-    """DfAM check passes C1=0 and C2 ok=True on FDM pin-hole blocks, with positive controls."""
-    # 1. Vertical bed-opening counterbore: positive control ("none" fails C2) vs "entry" (passes).
+def test_dfam_block_with_counterbore_chamfer() -> None:
+    """DfAM check passes C1=0 and C2 ok=True on FDM chamfered pin-hole block, with positive control."""
+    # Vertical bed-opening counterbore: positive control ("none" fails C2) vs "entry" (passes).
     blk_v = box_solid(14.0, 14.0, 8.0, centered=(True, True, False))
     plain_v = blk_v.cut(
         TechnicPinHole.standard(depth=8.0, profile="fdm_standard", counterbore_chamfer="none").to_cutter()
@@ -388,32 +326,3 @@ def test_dfam_block_with_chamfer_and_horizontal_truncated_teardrop() -> None:
     assert rep_chamf_v["checks"]["c2"]["ok"]
     assert rep_chamf_v["checks"]["c2"]["failed_count"] == 0
     assert rep_chamf_v["checks"]["c5"]["ok"]
-
-    # 2. Horizontal pin hole: positive control ("none" fails C1) vs "truncated" (+Y -> +Z UP, passes C1 & C2).
-    blk_h = box_solid(8.0, 14.0, 14.0, centered=(True, True, False))
-    plain_h_cutter = (
-        TechnicPinHole.standard(depth=8.02, profile="fdm_standard", teardrop="none")
-        .to_cutter()
-        .rotate("Z", 90.0)
-        .rotate("Y", 90.0)
-        .translate((-4.0, 0.0, 7.0))
-    )
-    rep_plain_h = run_dfam_check(blk_h.cut(plain_h_cutter), checks=["c1"])
-    assert rep_plain_h["checks"]["c1"]["non_bridge_area_mm2"] > 1.0, (
-        "Positive control: round horizontal bore must trigger C1 cylinder overhang"
-    )
-
-    td_h_cutter = (
-        TechnicPinHole.standard(depth=8.02, profile="fdm_standard", teardrop="truncated")
-        .to_cutter()
-        .rotate("Z", 90.0)
-        .rotate("Y", 90.0)
-        .translate((-4.0, 0.0, 7.0))
-    )
-    rep_td_h = run_dfam_check(blk_h.cut(td_h_cutter), checks=["topology", "c1", "c2", "c5"])
-    assert rep_td_h["checks"]["topology"]["ok"]
-    assert rep_td_h["checks"]["c1"]["ok"]
-    assert rep_td_h["checks"]["c1"]["non_bridge_area_mm2"] == pytest.approx(0.0, abs=1e-6)
-    assert rep_td_h["checks"]["c2"]["ok"]
-    assert rep_td_h["checks"]["c2"]["failed_count"] == 0
-    assert rep_td_h["checks"]["c5"]["ok"]
