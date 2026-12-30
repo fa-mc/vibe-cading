@@ -207,7 +207,7 @@ def test_flat_net_tile_separation_prevents_fusion_or_overlap() -> None:
 
 
 def test_hinge_driven_fold_kinematics_concentric_sphere_and_overfold_control() -> None:
-    """Fold the actual 2D net around its hinges_spec axes and verify zero interference."""
+    """Fold the 16 bare 2D tiles around their hinges_spec axes (zero tile interference)."""
     bd = require_build123d("test_foldable_foosball")
     model = FoldableFoosball(ball_diameter=32.0, wall_thickness=4.8, profile="petg")
 
@@ -316,10 +316,11 @@ def test_legal_parameter_corners_build_monolithic(kwargs: dict) -> None:
     model = FoldableFoosball(**kwargs, profile="petg")
     assert model.solid.solid_count == 1
     assert model.solid.bounding_box().zmin == pytest.approx(0.0, abs=1e-4)
-    # Volume must exceed the sum of the 16 disjoint tiles (adds 15 hinge bridges;
-    # any accidental tile-to-tile overlap would reduce volume below the tile sum).
+    # Exact analytical volume conservation: 16 disjoint tiles + 15 free-span hinge bridges.
+    # Any tile-to-tile overlap (even smaller than the hinge volume) drops volume below this sum.
     tile_sum = 6.0 * model._build_master_tile(5).volume + 10.0 * model._build_master_tile(6).volume
-    assert model.solid.volume > tile_sum
+    hinge_bridge_vol = 15.0 * model.seam_gap * model.hinge_thickness * (0.65 * model.edge_length)
+    assert model.solid.volume == pytest.approx(tile_sum + hinge_bridge_vol, abs=1e-2)
 
 
 def test_invalid_inputs_and_coupled_invariants_raise() -> None:

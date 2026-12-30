@@ -27,7 +27,8 @@ Architecture & Datums
   ``Z ∈ [wall_thickness - hinge_thickness, wall_thickness]`` (strictly below
   the outer sphere radius) so the folded hinge tucks inside a soccer-ball panel
   seam groove while the lower beveled faces close tightly around the
-  chord-plane pivot (with ~0.1–0.15 mm mid-hinge compliance filled when bonded).
+  chord-plane pivot (with ~0.16–0.35 mm mid-hinge compliance depending on
+  ``hinge_thickness``, filled when bonded).
 """
 
 from __future__ import annotations
@@ -836,10 +837,10 @@ class FoldableFoosball:
                         family="PETG",
                         strength="prefer",
                         reason=(
-                            f"Ductile PETG (~50%+ elongation at break) accommodates the "
-                            f"~{strain_pct:.0f}% single-fold bending strain of the "
-                            f"{self.hinge_thickness:g} mm / {self.seam_gap:g} mm living "
-                            f"hinges and withstands high-impact foosball shots."
+                            f"Ductile PETG accommodates the ~{strain_pct:.0f}% nominal "
+                            f"single-fold bending strain of the {self.hinge_thickness:g} mm / "
+                            f"{self.seam_gap:g} mm living hinges (verify foldability on one "
+                            f"coupon for stiff blends) and withstands high-impact foosball shots."
                         ),
                         rule_ref="material-selection:MAT3,MAT5",
                     ),
@@ -912,6 +913,7 @@ class FoldableFoosball:
                     reason="Max overhang is 20.9 deg bevel flare; top hinges bridge <=1.4 mm.",
                 ),
                 seam_policy="avoid_mating_surfaces",
+                scarf_seam="forbid",
                 wall_generator="arachne",
                 wall_order="inner_outer",
                 cooling_note=(
