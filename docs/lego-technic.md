@@ -175,15 +175,12 @@ already the FDM-friendly edge of the Cailliau range, so widening it
 further would risk flange-seat loss.
 
 For support-free FDM parts, `TechnicPinHole` and `TechnicPinHole.standard()`
-also expose backward-compatible keyword-only printability options (all
-defaulting to `"none"` so standard geometry stays unchanged):
-`counterbore_chamfer` (`"none" | "entry" | "far" | "both"`) adds an exact 45°
-internal conical transition inboard of the selected `1.0 mm` counterbore(s) to
-eliminate bed-opening OH5 annular overhangs while keeping the collar seat (and
-any upward-facing retention shoulder) intact; `teardrop` (`"none" | "pointed" |
-"truncated"`, with `teardrop_cap_offset = 0.20 mm` and apex along local `+Y`)
-converts both bore and counterbore(s) to 45° teardrops for horizontal OH3
-bores while clearing a full nominal round LEGO pin and flange.
+also expose a backward-compatible keyword-only printability option (defaulting
+to `"none"` so standard geometry stays unchanged): `counterbore_chamfer`
+(`"none" | "entry" | "far" | "both"`) adds an exact 45° internal conical
+transition inboard of the selected `1.0 mm` counterbore(s) to eliminate
+bed-opening OH5 annular overhangs while keeping the collar seat (and any
+upward-facing retention shoulder) intact.
 
 **Hole-axis convention.** Liftarm pin holes pass perpendicular to beam
 length. In this project's convention:
