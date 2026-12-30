@@ -75,7 +75,7 @@ Each line below is a complete parametric build — browse [`vibe_cading/`](vibe_
 | ISO gears | `SpurGear.from_iso(module=1.0, teeth=20, face_width=5.0)` | ISO module + teeth → spur, helical, herringbone, bevel & rack profiles |
 | Timing belt drives | `TechnicBeltDrive.create(teeth_a=16, teeth_b=24, stud_distance=6.0)` | Two-pulley kinematic solver + matched toothed belt & Technic axle bores |
 | Modular RC wheel | `ModularRcWheel(preset="2.2_mt", hub_interface="basher_5bolt", faceplate="mesh")` | 3-piece scale wheel: swappable faceplates, hub standards & axle hexes |
-| Fasteners & nuts | `MetricMachineScrew.from_size("M3", length=12)` | M2–M5 screws (socket/flat/pan; hex/Torx/Phillips/slotted) & M2–M8 nuts with `.to_cutter()` |
+| Fasteners & nuts | `MetricMachineScrew.from_size("M10", length=20, render_threads=True)` | M2–M12 & UNC screws (socket/flat/pan; hex/Torx/Phillips/slotted) & M2–M12 nuts with opt-in `render_threads` & `.to_cutter(fit="threaded")` |
 | Snap-fit joint | `CantileverSnapFit(hook_depth=1.5, retention_angle=90)` | `.male()` solid / profile-cleared `.to_cutter()` cavity |
 | Lego Technic | `LegoTechnicBeam(length_in_studs=5)` | 8&nbsp;mm stud-grid beams, liftarms, axles & `65414` differential couplers |
 

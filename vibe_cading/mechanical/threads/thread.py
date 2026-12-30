@@ -320,11 +320,13 @@ def _build_thread_solid(
         tile = tile.intersect(flat_box)
 
     # Partition [0, length] into full 1-lead tiles + optional fractional tail.
+    # Snap sub-50-nm tails (within sewing tolerance 1e-5) so ultra-thin sliver
+    # tiles never collapse during boundary sewing.
     n_full = int(length // lead)
     rem = length - n_full * lead
-    if rem < 1e-6:
+    if rem < 5e-5 and n_full > 0:
         rem = 0.0
-    elif lead - rem < 1e-6:
+    elif lead - rem < 5e-5:
         n_full += 1
         rem = 0.0
 
@@ -390,11 +392,12 @@ def _build_thread_solid(
     for idx, (seg, z_a, z_b) in enumerate(chamfered_segments):
         z_bot = z_a if idx > 0 else None
         z_top = z_b if idx < n_seg - 1 else None
+        seam_tol = min(1e-4, 0.25 * (z_b - z_a))
         fexp = TopExp_Explorer(seg.to_ocp(), TopAbs_FACE)
         while fexp.More():
             face = TopoDS.Face_s(fexp.Current())
             fexp.Next()
-            if _is_internal_z_seam(face, z_bot, z_top):
+            if _is_internal_z_seam(face, z_bot, z_top, tol=seam_tol):
                 continue
             faces.append(face)
 
