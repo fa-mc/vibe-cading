@@ -82,9 +82,10 @@ def _assert_kinematic_mating(
 
     assert bolt_in_count > 10, f"Sweep found too few bolt interior samples ({bolt_in_count})"
     assert seated_hits == 0, f"Expected 0 seated interference hits, got {seated_hits}"
-    assert pullout_hits > 0, (
-        "Expected positive axial pull-out interference at +pitch/2, got 0 "
-        "(threads not engaging!)"
+    min_pullout = max(4, int(0.10 * bolt_in_count))
+    assert pullout_hits >= min_pullout, (
+        f"Expected >= {min_pullout} axial pull-out hits at +pitch/2 "
+        f"(10% of {bolt_in_count} bolt interior samples), got {pullout_hits}"
     )
 
 
@@ -417,11 +418,19 @@ def test_dfam_c1_overhang_positive_control_and_fdm_safe():
     assert c1_fdm["ok"] is True
     assert c1_fdm["non_bridge_area_mm2"] == 0.0
 
-    # Buttress 47.5/7 deg -> MUST pass C1 with 0.0 mm2 overhang
-    butt = ScrewThread(ThreadSpec.buttress(20.0, pitch=4.0), length=12.0).solid
-    c1_butt = check_overhangs(butt)
+    # Buttress 47.5/7 deg -> external upright passes C1 with 0.0 mm2 overhang,
+    # and cut nut flipped 180 deg also passes C1 with 0.0 mm2 overhang
+    butt_th = ScrewThread(ThreadSpec.buttress(20.0, pitch=4.0), length=12.0)
+    c1_butt = check_overhangs(butt_th.solid)
     assert c1_butt["ok"] is True
     assert c1_butt["non_bridge_area_mm2"] == 0.0
+    butt_nut = box_solid(30.0, 30.0, 12.0).cut(
+        butt_th.to_cutter(profile="fdm_standard", fit="slip")
+    )
+    butt_nut_flipped = butt_nut.rotate("X", 180.0).translate((0.0, 0.0, 12.0))
+    c1_butt_nut = check_overhangs(butt_nut_flipped)
+    assert c1_butt_nut["ok"] is True
+    assert c1_butt_nut["non_bridge_area_mm2"] == 0.0
 
 
 # ---------------------------------------------------------------------------

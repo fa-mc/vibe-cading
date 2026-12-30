@@ -9441,7 +9441,7 @@
         {
           "kind": "classmethod",
           "name": "buttress",
-          "doc": "Create an asymmetric buttress thread spec.\n\nDefaults combine an FDM-safe ``47.5\u00b0`` lower flank (``42.5\u00b0`` overhang\nfrom vertical) with a steep ``7.0\u00b0`` high-axial-load upper flank.",
+          "doc": "Create an asymmetric buttress thread spec.\n\nDefaults combine an FDM-safe ``47.5\u00b0`` lower flank (``42.5\u00b0`` overhang\nfrom vertical when printing the external thread upright in ``+Z``) with\na steep ``7.0\u00b0`` high-axial-load upper flank facing ``+Z``.\n\nNotes\n-----\n* **Load direction:** the steep ``7.0\u00b0`` load-bearing flank faces\n  ``+Z`` (resisting axial load pushing a mating nut toward ``-Z`` /\n  compressing the stud). For a tension bolt with its head at ``Z = 0``\n  via :meth:`ScrewThread.male`, swap the flanks\n  (``lower_flank_deg=7.0, upper_flank_deg=47.5``) and print tip-down.\n* **Internal nut orientation:** an internal buttress nut cut by\n  :meth:`ScrewThread.to_cutter` inverts the flank slopes and should be\n  flipped 180\u00b0 about X/Y to print support-free (unlike symmetric\n  :meth:`fdm` 95\u00b0 nuts, which print support-free either way).\n* **Clearance:** because pure-radial clearance scales as\n  ``1 / sin(min(lower, upper))``, prefer ``fit=\"slip\"`` (or a coarser\n  pitch) for FDM buttress threads to limit axial backlash.",
           "params": [
             {
               "name": "major_diameter",

@@ -29,7 +29,7 @@ from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.print_settings import ProfileSpec, resolve_profile
 from vibe_cading.protocols import AssemblyPiece
 
-from .spec import ThreadSpec
+from .spec import ThreadSpec, _require_finite_float
 
 if TYPE_CHECKING:
     from vibe_cading.geometry import Solid
@@ -58,15 +58,6 @@ _API_RELATIONS = {
         ),
     },
 }
-
-
-def _require_finite_float(name: str, value: float) -> float:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise ValueError(f"{name} must be a finite number, got {value!r}")
-    fval = float(value)
-    if not math.isfinite(fval):
-        raise ValueError(f"{name} must be finite, got {value!r}")
-    return fval
 
 
 def _normalize_chamfer_ends(
