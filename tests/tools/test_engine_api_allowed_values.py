@@ -243,10 +243,15 @@ _GROUP_L: dict[tuple[str, str, str], list[str]] = {
     ("MetricSquareNut", "from_size", "thread_fit"): _NUT_THREAD_FITS,
 }
 
+# Group M — FoldableFoosball print layout enum option (closed Literal set)
+_GROUP_M: dict[tuple[str, str, str], list[str]] = {
+    ("FoldableFoosball", "__init__", "layout"): ["single_half", "pair"],
+}
+
 _ALL_EMITTED = {
     **_GROUP_A, **_GROUP_B, **_GROUP_C, **_GROUP_D, **_GROUP_E,
     **_GROUP_F, **_GROUP_G, **_GROUP_H, **_GROUP_I, **_GROUP_J, **_GROUP_K,
-    **_GROUP_L,
+    **_GROUP_L, **_GROUP_M,
 }
 
 
@@ -679,7 +684,7 @@ def test_artifact_matches_source_literal(site, artifact):
 def test_emitted_site_count(artifact):
     """The artifact emits exactly the Coverage-list emitted-site set.
 
-    67 emitted sites = Coverage Groups A(15)+B(7)+C(9)+D(2)+E(9)+F(8)+G(1)+H(2)+I(3)+J(2)+K(3)+L(6);
+    68 emitted sites = Coverage Groups A(15)+B(7)+C(9)+D(2)+E(9)+F(8)+G(1)+H(2)+I(3)+J(2)+K(3)+L(6)+M(1);
     the keyword-only TechnicPinHole.standard.fit is NOT emitted.
     """
     emitted = {
@@ -691,7 +696,7 @@ def test_emitted_site_count(artifact):
         f"missing: {set(_ALL_EMITTED) - emitted}; "
         f"extra: {emitted - set(_ALL_EMITTED)}"
     )
-    assert len(emitted) == 67
+    assert len(emitted) == 68
 
 
 def test_standard_fit_kwonly_not_emitted(artifact):

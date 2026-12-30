@@ -1,0 +1,360 @@
+# SPDX-License-Identifier: Apache-2.0
+
+"""Unit, flat-net clearance, hinge-fold kinematics, and UX tests for FoldableFoosball."""
+
+from __future__ import annotations
+
+import math
+import re
+
+import pytest
+
+from parts.foldable_foosball import FoldableFoosball
+from parts.foldable_foosball.foosball import _TAN_ALPHA_5, _TAN_ALPHA_6
+from vibe_cading._b123d_utils import require_build123d
+from vibe_cading.design import (
+    DesignProtocol,
+    ManufacturingIntentProtocol,
+    ParamValidationError,
+    get_design_spec,
+    get_manufacturing_intent,
+)
+from vibe_cading.geometry import Solid
+
+
+def _place_unfused_flat_tiles(model: FoldableFoosball) -> list[Solid]:
+    """Place the 16 individual tiles using the generator's exact 2D net coordinates."""
+    pent_master = model._build_master_tile(5)
+    hex_master = model._build_master_tile(6)
+    tiles_spec, _ = model._tile_placements_2d()
+    return [
+        (pent_master if sides == 5 else hex_master)
+        .rotate("Z", rot_deg)
+        .translate((cx, cy, 0.0))
+        for sides, cx, cy, rot_deg in tiles_spec
+    ]
+
+
+def _fold_flat_net_via_hinges(model: FoldableFoosball, fraction: float) -> list[Solid]:
+    """Fold the actual 16 flat-placed tiles around their ``hinges_spec`` axes at Z=H."""
+    bd = require_build123d("test_foldable_foosball")
+    flat_tiles = _place_unfused_flat_tiles(model)
+    _, hinges_spec = model._tile_placements_2d()
+    h = model.wall_thickness
+
+    theta_hp_deg = math.degrees(math.atan(_TAN_ALPHA_5) + math.atan(_TAN_ALPHA_6))
+    theta_hh_deg = math.degrees(2.0 * math.atan(_TAN_ALPHA_6))
+
+    def _hinge_axis(idx: int):
+        mx, my, ang_deg = hinges_spec[idx]
+        ang = math.radians(ang_deg)
+        # Tangent 90 deg CCW from outward radial normal folds child tile downward (-Z)
+        return bd.Axis((mx, my, h), (-math.sin(ang), math.cos(ang), 0.0))
+
+    folded: list[Solid] = [flat_tiles[0]]
+    for k in range(5):
+        ax_p0_h1 = _hinge_axis(3 * k)
+        ax_h1_p2 = _hinge_axis(3 * k + 1)
+        ax_h1_h2 = _hinge_axis(3 * k + 2)
+
+        h1_shape = flat_tiles[1 + 3 * k].to_build123d().rotate(ax_p0_h1, fraction * theta_hp_deg)
+        p2_shape = (
+            flat_tiles[2 + 3 * k]
+            .to_build123d()
+            .rotate(ax_h1_p2, fraction * theta_hp_deg)
+            .rotate(ax_p0_h1, fraction * theta_hp_deg)
+        )
+        h2_shape = (
+            flat_tiles[3 + 3 * k]
+            .to_build123d()
+            .rotate(ax_h1_h2, fraction * theta_hh_deg)
+            .rotate(ax_p0_h1, fraction * theta_hp_deg)
+        )
+        folded.extend(
+            [
+                Solid.from_native(h1_shape),
+                Solid.from_native(p2_shape),
+                Solid.from_native(h2_shape),
+            ]
+        )
+    return folded
+
+
+def _pairwise_interference(solids: list[Solid]) -> float:
+    total = 0.0
+    for i in range(len(solids)):
+        bi = solids[i].bounding_box()
+        for j in range(i + 1, len(solids)):
+            bj = solids[j].bounding_box()
+            if (
+                bi.xmax < bj.xmin - 0.05
+                or bj.xmax < bi.xmin - 0.05
+                or bi.ymax < bj.ymin - 0.05
+                or bj.ymax < bi.ymin - 0.05
+                or bi.zmax < bj.zmin - 0.05
+                or bj.zmax < bi.zmin - 0.05
+            ):
+                continue
+            total += solids[i].intersect(solids[j]).volume
+    return total
+
+
+def test_default_35mm_single_half_topology_and_balance() -> None:
+    model = FoldableFoosball(profile="petg")
+    solid = model.solid
+    assert solid.solid_count == 1
+
+    bb = solid.bounding_box()
+    assert bb.zmin == pytest.approx(0.0, abs=1e-4)
+    assert bb.zmax == pytest.approx(model.wall_thickness + model.hex_dome_height, abs=1e-4)
+
+    # Exact 5-fold rotational symmetry places 2D center of mass at (0, 0)
+    com_x, com_y, com_z = solid.center_of_mass
+    assert abs(com_x) < 1e-4
+    assert abs(com_y) < 1e-4
+    assert 0.0 < com_z < bb.zmax
+
+    # Tight mass check against computed 35 mm PETG target (~19.86 g)
+    assert model.estimated_mass_grams() == pytest.approx(19.86, rel=0.02)
+
+
+def test_32mm_small_table_and_pair_layout() -> None:
+    half = FoldableFoosball(ball_diameter=32.0, wall_thickness=4.8, profile="petg")
+    pair = FoldableFoosball(
+        ball_diameter=32.0,
+        wall_thickness=4.8,
+        layout="pair",
+        profile="petg",
+    )
+    assert half.solid.solid_count == 1
+    assert pair.solid.solid_count == 2
+    assert pair.solid.volume == pytest.approx(2.0 * half.solid.volume, rel=1e-5)
+
+    pbb = pair.solid.bounding_box()
+    assert pbb.zmin == pytest.approx(0.0, abs=1e-4)
+    # Pair is centered symmetrically along X around (0, 0)
+    assert pbb.xmin == pytest.approx(-pbb.xmax, abs=1e-4)
+
+
+def test_design_presets_masses_and_manufacturing_intent_protocols() -> None:
+    model = FoldableFoosball(ball_diameter=32.0, wall_thickness=4.8, profile="petg")
+    assert isinstance(model, DesignProtocol)
+    assert isinstance(model, ManufacturingIntentProtocol)
+
+    spec = get_design_spec(model)
+    assert spec is not None
+    assert spec.meta.slug == "foldable-foosball"
+
+    intent = get_manufacturing_intent(model)
+    assert intent is not None
+    assert intent.slicing_hints.supports.policy == "none"
+    assert intent.orientation.adhesion_hint == "brim_outer"
+    assert intent.structural.min_infill_pct == 100.0
+
+    # Every declared preset must build cleanly, land both hinge Z faces on the
+    # 0.20 mm layer grid, and match its published PETG mass within 2%.
+    layer_h = 0.20
+    for preset in spec.presets:
+        preset_model = FoldableFoosball(
+            **preset.values_dict(),
+            profile=preset.recommended_profile,
+        )
+        assert preset_model.solid.solid_count == 1
+
+        hinge_hi = preset_model.wall_thickness
+        hinge_lo = preset_model.wall_thickness - preset_model.hinge_thickness
+        assert hinge_hi / layer_h == pytest.approx(round(hinge_hi / layer_h), abs=1e-6), (
+            f"Preset {preset.id!r} hinge top Z={hinge_hi} off 0.20 mm layer grid"
+        )
+        assert hinge_lo / layer_h == pytest.approx(round(hinge_lo / layer_h), abs=1e-6), (
+            f"Preset {preset.id!r} hinge bottom Z={hinge_lo} off 0.20 mm layer grid"
+        )
+
+        match = re.search(r"~([0-9]+(?:\.[0-9]+)?)\s*g", preset.description)
+        assert match is not None, f"Preset {preset.id!r} missing mass figure in description"
+        stated_g = float(match.group(1))
+        assert preset_model.estimated_mass_grams() == pytest.approx(stated_g, rel=0.02)
+
+    # Dynamic intent text reflects custom hinge_thickness & off-grid wall_thickness
+    custom_intent = FoldableFoosball(
+        ball_diameter=35.0,
+        wall_thickness=5.5,
+        seam_gap=1.2,
+        hinge_thickness=0.6,
+        profile="petg",
+    ).manufacturing_intent()
+    assert "0.6 mm / 1.2 mm" in custom_intent.material.recommended[0].reason
+    assert "off the 0.20 mm layer grid" in custom_intent.slicing_hints.cooling_note
+
+
+def test_flat_net_tile_separation_prevents_fusion_or_overlap() -> None:
+    """Every pair of unfused flat-placed tiles must be separated by >= seam_gap."""
+    model = FoldableFoosball(ball_diameter=32.0, wall_thickness=4.8, profile="petg")
+    flat_tiles = _place_unfused_flat_tiles(model)
+    assert len(flat_tiles) == 16
+
+    native = [t.to_build123d() for t in flat_tiles]
+    min_dist = float("inf")
+    for i in range(len(native)):
+        for j in range(i + 1, len(native)):
+            d = native[i].distance_to(native[j])
+            if d < min_dist:
+                min_dist = d
+
+    assert min_dist >= model.seam_gap - 1e-3, (
+        f"Adjacent flat tiles too close ({min_dist:.4f} mm < seam_gap={model.seam_gap:.4f} mm)"
+    )
+
+
+def test_hinge_driven_fold_kinematics_concentric_sphere_and_overfold_control() -> None:
+    """Fold the 16 bare 2D tiles around their hinges_spec axes (zero tile interference)."""
+    bd = require_build123d("test_foldable_foosball")
+    model = FoldableFoosball(ball_diameter=32.0, wall_thickness=4.8, profile="petg")
+
+    # Sweep fold trajectory (25%, 60%, 90%, 100% folded) — zero interference at every station
+    for frac in (0.25, 0.60, 0.90, 1.00):
+        station_tiles = _fold_flat_net_via_hinges(model, frac)
+        overlap = _pairwise_interference(station_tiles)
+        assert overlap == pytest.approx(0.0, abs=1e-4), (
+            f"Unexpected interference {overlap:.4f} mm^3 at fold fraction {frac}"
+        )
+
+    # At 100% folded, all 16 spherical caps must be concentric on the true sphere
+    center_z = model.wall_thickness - model.pent_face_dist
+    r_expected = model.ball_radius
+    folded_100 = _fold_flat_net_via_hinges(model, 1.00)
+    sphere_faces = 0
+    for tile in folded_100:
+        for face in tile.to_build123d().faces():
+            if face.geom_type == bd.GeomType.SPHERE:
+                sphere_faces += 1
+                c = face.center()
+                r_actual = math.sqrt(c.X**2 + c.Y**2 + (c.Z - center_z) ** 2)
+                assert r_actual == pytest.approx(r_expected, abs=1e-3)
+    assert sphere_faces == 16
+
+    # Positive control: over-folding to 105% must produce strong solid interference
+    overfolded = _fold_flat_net_via_hinges(model, 1.05)
+    assert _pairwise_interference(overfolded) > 10.0
+
+
+def test_folded_32_tile_full_ball_balance_and_equator_clearance() -> None:
+    """Full 32-tile folded ball has exact (0, 0, 0) CoM and zero inter-half overlap."""
+    model = FoldableFoosball(ball_diameter=32.0, wall_thickness=4.8, profile="petg")
+    folded = model.folded_solids()
+    assert len(folded) == 32
+
+    total_vol = 0.0
+    cx = cy = cz = 0.0
+    north: list[Solid] = []
+    south: list[Solid] = []
+    for tile in folded:
+        v = tile.volume
+        tx, ty, tz = tile.center_of_mass
+        total_vol += v
+        cx += v * tx
+        cy += v * ty
+        cz += v * tz
+        if tz > 0.0:
+            north.append(tile)
+        else:
+            south.append(tile)
+    assert len(north) == 16
+    assert len(south) == 16
+    assert abs(cx / total_vol) < 1e-4
+    assert abs(cy / total_vol) < 1e-4
+    assert abs(cz / total_vol) < 1e-4
+
+    # Zero interference across all touching North-South equator pairs
+    equator_overlap = 0.0
+    for nt in north:
+        bn = nt.bounding_box()
+        for st in south:
+            bs = st.bounding_box()
+            if (
+                bn.xmax < bs.xmin - 0.05
+                or bs.xmax < bn.xmin - 0.05
+                or bn.ymax < bs.ymin - 0.05
+                or bs.ymax < bn.ymin - 0.05
+                or bn.zmax < bs.zmin - 0.05
+                or bs.zmax < bn.zmin - 0.05
+            ):
+                continue
+            equator_overlap += nt.intersect(st).volume
+    assert equator_overlap == pytest.approx(0.0, abs=1e-4)
+
+    # Positive control: rotating Southern hemisphere by 36 deg misaligns the
+    # zigzag equator and must produce heavy inter-half overlap (> 100 mm^3).
+    rotated_south = [st.rotate("Z", 36.0) for st in south]
+    misaligned_overlap = 0.0
+    for nt in north:
+        bn = nt.bounding_box()
+        for st in rotated_south:
+            bs = st.bounding_box()
+            if (
+                bn.xmax < bs.xmin - 0.05
+                or bs.xmax < bn.xmin - 0.05
+                or bn.ymax < bs.ymin - 0.05
+                or bs.ymax < bn.ymin - 0.05
+                or bn.zmax < bs.zmin - 0.05
+                or bs.zmax < bn.zmin - 0.05
+            ):
+                continue
+            misaligned_overlap += nt.intersect(st).volume
+    assert misaligned_overlap > 100.0
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"ball_diameter": 26.0, "wall_thickness": 3.5, "seam_gap": 0.6, "hinge_thickness": 0.4},
+        {"ball_diameter": 50.0, "wall_thickness": 8.0, "seam_gap": 1.2, "hinge_thickness": 0.6},
+        {"ball_diameter": 35.0, "wall_thickness": 3.0, "seam_gap": 0.5, "hinge_thickness": 0.2},
+    ],
+)
+def test_legal_parameter_corners_build_monolithic(kwargs: dict) -> None:
+    model = FoldableFoosball(**kwargs, profile="petg")
+    assert model.solid.solid_count == 1
+    assert model.solid.bounding_box().zmin == pytest.approx(0.0, abs=1e-4)
+    # Exact analytical volume conservation: 16 disjoint tiles + 15 free-span hinge bridges.
+    # Any tile-to-tile overlap (even smaller than the hinge volume) drops volume below this sum.
+    tile_sum = 6.0 * model._build_master_tile(5).volume + 10.0 * model._build_master_tile(6).volume
+    hinge_bridge_vol = 15.0 * model.seam_gap * model.hinge_thickness * (0.65 * model.edge_length)
+    assert model.solid.volume == pytest.approx(tile_sum + hinge_bridge_vol, abs=1e-2)
+
+
+def test_invalid_inputs_and_coupled_invariants_raise() -> None:
+    with pytest.raises(ParamValidationError):
+        FoldableFoosball(ball_diameter=15.0)
+    with pytest.raises(ParamValidationError):
+        FoldableFoosball(ball_diameter=float("nan"))
+    with pytest.raises(ParamValidationError):
+        FoldableFoosball(layout="invalid")  # type: ignore[arg-type]
+
+    # Coupled invariant: wall too thick for small 26 mm ball (collapses pentagon bed pad)
+    with pytest.raises(ParamValidationError, match="bed apothem"):
+        FoldableFoosball(ball_diameter=26.0, wall_thickness=7.5, profile="petg")
+
+    # Coupled invariant: wide seam_gap + thin wall leaves < 1 mm bevel contact height
+    with pytest.raises(ParamValidationError, match="bevel mating height"):
+        FoldableFoosball(ball_diameter=35.0, wall_thickness=3.0, seam_gap=1.4, profile="petg")
+
+    # Coupled invariant: hinge thicker than vertical seam wall above hex bevel knee
+    with pytest.raises(ParamValidationError, match="hinge_thickness"):
+        FoldableFoosball(
+            ball_diameter=35.0,
+            wall_thickness=5.0,
+            seam_gap=0.5,
+            hinge_thickness=0.8,
+            profile="petg",
+        )
+
+    # Coupled invariant: excessive single-fold bending strain (0.8 mm hinge / 0.8 mm gap ~= 36%)
+    with pytest.raises(ParamValidationError, match="bending strain"):
+        FoldableFoosball(
+            ball_diameter=35.0,
+            wall_thickness=5.0,
+            seam_gap=0.8,
+            hinge_thickness=0.8,
+            profile="petg",
+        )
