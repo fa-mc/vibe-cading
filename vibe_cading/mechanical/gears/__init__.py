@@ -16,7 +16,9 @@ if TYPE_CHECKING:
     from .bevel import BevelGear
     from .bore import Bore, DBore, HexBore, KeyedBore, RoundBore
     from .helical import HelicalGear
+    from .planetary import PlanetaryGearbox
     from .rack import RackGear
+    from .ring import InternalRingGear
     from .spur import SpurGear
 
 _EXPORTS: dict[str, tuple[str, str]] = {
@@ -31,6 +33,8 @@ _EXPORTS: dict[str, tuple[str, str]] = {
     "HelicalGear": ("vibe_cading.mechanical.gears.helical", "HelicalGear"),
     "RackGear": ("vibe_cading.mechanical.gears.rack", "RackGear"),
     "BevelGear": ("vibe_cading.mechanical.gears.bevel", "BevelGear"),
+    "InternalRingGear": ("vibe_cading.mechanical.gears.ring", "InternalRingGear"),
+    "PlanetaryGearbox": ("vibe_cading.mechanical.gears.planetary", "PlanetaryGearbox"),
 }
 
 __all__ = [
@@ -45,6 +49,8 @@ __all__ = [
     "HelicalGear",
     "RackGear",
     "BevelGear",
+    "InternalRingGear",
+    "PlanetaryGearbox",
 ]
 
 

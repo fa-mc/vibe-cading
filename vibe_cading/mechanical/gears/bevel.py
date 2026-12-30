@@ -75,11 +75,11 @@ class BevelGear(Gear):
         1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0 mm — see
         ``ISO_STANDARD_MODULES`` and :meth:`Gear.from_iso` for the ISO check.
     teeth : int
-        Number of teeth on this gear.  The undercut floor (governed by
-        the real tooth count at the base-class level) is conservative-safe
+        Number of teeth on this gear.  The undercut warning threshold (governed
+        by the real tooth count at the base-class level) is conservative-safe
         for bevel gears: since ``z_v = teeth / cos δ ≥ teeth`` always
         (``cos δ ∈ (0, 1)`` for ``0 < δ < 90°``), if the real count clears
-        the undercut floor the virtual count clears it by a wider margin.
+        the undercut threshold the virtual count clears it by a wider margin.
         The :attr:`virtual_teeth` attribute exposes ``z_v`` for reference.
     mate_teeth : int
         Tooth count of the meshing partner.  Together with ``shaft_angle``,
@@ -103,6 +103,13 @@ class BevelGear(Gear):
         cones.
     n_flank : int
         Number of sample points on each involute flank.  Default 32.
+    profile_shift : float
+        Dimensionless ISO 21771 / DIN 3960 profile shift coefficient ``x``
+        applied to the heel tooth profile.  Default ``0.0``.  Because mating
+        straight-bevel gears share a fixed pitch apex, mating pairs should
+        use balanced opposite shifts (``x₁ + x₂ ≈ 0``, e.g. ``+x`` on the
+        pinion and ``-x`` on the wheel) to avoid tooth interference in
+        :meth:`mesh_with`.
 
     Attributes
     ----------
@@ -141,6 +148,7 @@ class BevelGear(Gear):
         pressure_angle: float = 20.0,
         shaft_angle: float = 90.0,
         n_flank: int = 32,
+        profile_shift: float = 0.0,
     ) -> None:
         # Validate bevel-specific parameters before calling super().__init__
         # so that errors are clear before costly base-class validation.
@@ -155,9 +163,11 @@ class BevelGear(Gear):
                 f"shaft_angle must satisfy 0 < Σ < 180°, got {shaft_angle}"
             )
 
-        # Base-class validation: module > 0, face_width > 0, undercut floor,
+        # Base-class validation: module > 0, face_width > 0, undercut warning,
         # derived radii (pitch_radius, base_radius, tip_radius, root_radius).
-        super().__init__(module, teeth, face_width, bore, pressure_angle)
+        super().__init__(
+            module, teeth, face_width, bore, pressure_angle, profile_shift
+        )
 
         self.mate_teeth: int = mate_teeth
         self.shaft_angle: float = shaft_angle
@@ -214,7 +224,7 @@ class BevelGear(Gear):
 
         # Virtual (Tredgold back-cone developed) tooth count for reference.
         # z_v = teeth / cos δ >= teeth always (cos δ < 1 for 0 < δ < 90°).
-        # Exposed so contributors understand the conservative-safe undercut floor.
+        # Exposed so contributors understand the conservative-safe undercut threshold.
         self.virtual_teeth: float = self.teeth / math.cos(delta)
 
         # Lazily build the solid on first `.solid` access so instantiation
@@ -245,6 +255,7 @@ class BevelGear(Gear):
             teeth=self.teeth,
             pressure_angle=self.pressure_angle,
             n_flank=self._n_flank,
+            profile_shift=self.profile_shift,
         )
 
         # Step 2: Toe profile — uniformly scale about (0,0).
@@ -342,8 +353,26 @@ class BevelGear(Gear):
         -----
         This is intended for layout / SVG preview / assembly only; it does
         not drive a motion simulation or represent a kinematically-accurate
-        rolling mesh.
+        rolling mesh.  Because the pitch apexes fix the relative cone
+        geometry, mating bevel pairs with non-zero profile shift should use
+        balanced opposite shifts (``x₁ + x₂ ≈ 0``); a ``UserWarning`` is
+        emitted when ``|x₁ + x₂| > 1e-6``.
         """
+        if (
+            isinstance(other, BevelGear)
+            and abs(self.profile_shift + other.profile_shift) > 1e-6
+        ):
+            warnings.warn(
+                f"BevelGear.mesh_with: unbalanced profile shifts "
+                f"({self.profile_shift:+.3f} + {other.profile_shift:+.3f} = "
+                f"{self.profile_shift + other.profile_shift:+.3f} != 0) can "
+                "cause tooth interference at the fixed pitch-apex pose; use "
+                "balanced opposite shifts (x1 + x2 == 0) for apex-coincident "
+                "bevel pairs.",
+                UserWarning,
+                stacklevel=2,
+            )
+
         self_solid = self.solid
 
         # Determine the other gear's apex Z (it may differ from self's).
