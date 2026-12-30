@@ -52,6 +52,8 @@ _SINGLE_FILES: tuple[str, ...] = (
     "vibe_cading/mechanical/gears/base.py",
     "vibe_cading/mechanical/belts/__init__.py",
     "vibe_cading/mechanical/belts/spec.py",
+    "vibe_cading/mechanical/threads/__init__.py",
+    "vibe_cading/mechanical/threads/spec.py",
     "vibe_cading/lego/belts/__init__.py",
     "vibe_cading/mechanical/enclosures/__init__.py",
     "vibe_cading/mechanical/mounts/__init__.py",
@@ -75,6 +77,7 @@ _STRICT_ZERO_OCP_FILES: tuple[str, ...] = (
     "vibe_cading/lego/constants.py",
     "vibe_cading/mechanical/screws/constants.py",
     "vibe_cading/mechanical/belts/spec.py",
+    "vibe_cading/mechanical/threads/spec.py",
 )
 
 _STRICT_ZERO_OCP_DIRS: tuple[str, ...] = (
@@ -160,6 +163,9 @@ LAYER_B_MODULES: tuple[str, ...] = (
     "vibe_cading.mechanical.belts.pulley",
     "vibe_cading.mechanical.belts.belt",
     "vibe_cading.mechanical.belts.drive",
+    "vibe_cading.mechanical.threads",
+    "vibe_cading.mechanical.threads.spec",
+    "vibe_cading.mechanical.threads.thread",
     "vibe_cading.lego",
     "vibe_cading.lego.belts",
     "vibe_cading.lego.belts.pulley",

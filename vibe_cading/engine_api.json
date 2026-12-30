@@ -8021,7 +8021,9 @@
       ],
       "design": null,
       "assembly_members": [],
-      "related_classes": [],
+      "related_classes": [
+        "vibe_cading.mechanical.threads.thread.ScrewThread"
+      ],
       "mating_plane": null
     },
     {
@@ -8802,7 +8804,9 @@
       ],
       "design": null,
       "assembly_members": [],
-      "related_classes": [],
+      "related_classes": [
+        "vibe_cading.mechanical.threads.thread.ScrewThread"
+      ],
       "mating_plane": null
     },
     {
@@ -9273,6 +9277,313 @@
       "assembly_members": [],
       "related_classes": [],
       "mating_plane": null
+    },
+    {
+      "module": "vibe_cading.mechanical.threads.spec",
+      "name": "ThreadSpec",
+      "fqn": "vibe_cading.mechanical.threads.spec.ThreadSpec",
+      "doc": "Pure-data geometric specification of a helical screw thread profile.\n\nAll linear dimensions are in millimetres and flank angles are in degrees\nmeasured from the **horizontal radial line** perpendicular to the thread\naxis:\n\n* ``lower_flank_deg = 30.0`` and ``upper_flank_deg = 30.0`` give a\n  standard 60\u00b0 ISO included angle (downward-facing overhang from vertical\n  is ``90\u00b0 - lower_flank_deg = 60\u00b0``).\n* ``lower_flank_deg = 47.5`` gives a ``42.5\u00b0`` overhang from vertical \u2014\n  safely inside the 45\u00b0 support-free FDM limit even after helical lead tilt\n  and tessellation.\n\nParameters\n----------\nmajor_diameter:\n    Nominal outer crest diameter (mm).\npitch:\n    Axial distance between adjacent thread ridges (mm).\nlower_flank_deg:\n    Lower (downward-facing in +Z) flank half-angle measured from the\n    horizontal radial plane (deg, strictly in ``(0, 89)``). Default 30.0.\nupper_flank_deg:\n    Upper (upward-facing in +Z) flank half-angle measured from the\n    horizontal radial plane (deg, strictly in ``(0, 89)``). Default 30.0.\ncrest_flat_ratio:\n    Crest flat axial width as a fraction of ``pitch`` (ISO 68-1 ``1/8 = 0.125``).\nroot_flat_ratio:\n    Inter-ridge root gap axial width as a fraction of ``pitch``\n    (ISO 68-1 ``1/4 = 0.25``).\nstarts:\n    Number of helical starts (``>= 1``). ``lead = pitch * starts``.\nlefthand:\n    When ``True``, generate a left-hand helix instead of standard right-hand.",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "major_diameter",
+              "type": "float",
+              "required": true,
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "pitch",
+              "type": "float",
+              "required": true,
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "lower_flank_deg",
+              "type": "float",
+              "required": false,
+              "default": "30.0",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "upper_flank_deg",
+              "type": "float",
+              "required": false,
+              "default": "30.0",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "crest_flat_ratio",
+              "type": "float",
+              "required": false,
+              "default": "0.125",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "root_flat_ratio",
+              "type": "float",
+              "required": false,
+              "default": "0.25",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "starts",
+              "type": "int",
+              "required": false,
+              "default": "1",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "lefthand",
+              "type": "bool",
+              "required": false,
+              "default": "False",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        },
+        {
+          "kind": "classmethod",
+          "name": "iso_metric",
+          "doc": "Create an ISO 68-1 60\u00b0 metric thread spec from a designation string.\n\nAccepts coarse designations such as ``\"M10\"`` (looked up in\n:data:`ISO_METRIC_THREADS`), fine/custom inline pitches such as\n``\"M10x1.25\"`` / ``\"M10\u00d71.5\"`` (case-insensitive), or an explicit\n``pitch=`` override.",
+          "params": [
+            {
+              "name": "size",
+              "type": "str",
+              "required": true,
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        },
+        {
+          "kind": "classmethod",
+          "name": "uts",
+          "doc": "Create a 60\u00b0 Unified National Coarse (UNC) thread spec from :data:`UTS_THREADS`.\n\nAccepts designations such as ``\"3/8-16\"``, ``'3/8\"-16'``, ``\"1/4-20\"``,\n``\"#4-40\"``, or ``\"4-40\"``.",
+          "params": [
+            {
+              "name": "size",
+              "type": "str",
+              "required": true,
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        },
+        {
+          "kind": "classmethod",
+          "name": "fdm",
+          "doc": "Create a support-free FDM-optimized symmetric thread spec.\n\nDefault ``flank_angle_deg=95.0`` sets both flanks to ``47.5\u00b0`` from\nhorizontal (``42.5\u00b0`` overhang from vertical), keeping downward-facing\nhelical flanks safely within the 45\u00b0 support-free FDM overhang limit.",
+          "params": [
+            {
+              "name": "major_diameter",
+              "type": "float",
+              "required": true,
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "pitch",
+              "type": "float",
+              "required": false,
+              "default": "3.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        },
+        {
+          "kind": "classmethod",
+          "name": "trapezoidal",
+          "doc": "Create an ISO 2904 (30\u00b0) or ASME B1.5 Acme (29\u00b0) trapezoidal thread spec.\n\nSets symmetric crest and root flat ratios to\n``0.5 * (1 - tan(flank_angle_deg / 2))`` so the basic thread depth is\nidentically ``0.5 * pitch`` (for 30\u00b0 ISO 2904: ``flat_ratio \u2248 0.3660``;\nfor 29\u00b0 Acme: ``flat_ratio \u2248 0.3707``).",
+          "params": [
+            {
+              "name": "major_diameter",
+              "type": "float",
+              "required": true,
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "pitch",
+              "type": "float",
+              "required": true,
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        },
+        {
+          "kind": "classmethod",
+          "name": "buttress",
+          "doc": "Create an asymmetric buttress thread spec.\n\nDefaults combine an FDM-safe ``47.5\u00b0`` lower flank (``42.5\u00b0`` overhang\nfrom vertical) with a steep ``7.0\u00b0`` high-axial-load upper flank.",
+          "params": [
+            {
+              "name": "major_diameter",
+              "type": "float",
+              "required": true,
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "pitch",
+              "type": "float",
+              "required": true,
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": null,
+      "capabilities": [],
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.mechanical.threads.thread.ScrewThread"
+      ],
+      "mating_plane": null
+    },
+    {
+      "module": "vibe_cading.mechanical.threads.thread",
+      "name": "ScrewThread",
+      "fqn": "vibe_cading.mechanical.threads.thread.ScrewThread",
+      "doc": "Parametric 3D helical screw thread and phase-registered bore cutter.\n\nConforms to :class:`~vibe_cading.protocols.PartProtocol` (``.solid``),\n:class:`~vibe_cading.protocols.CutterProtocol` (``.to_cutter()``), and\n:class:`~vibe_cading.protocols.JointProtocol` (``.male()`` + ``.to_cutter()``).\nGeometry builds lazily so instantiation imports zero CAD kernels.\n\nParameters\n----------\nspec:\n    Pure-math :class:`ThreadSpec` defining diameters, pitch, flank angles,\n    starts, and handedness.\nlength:\n    Axial threaded length in mm (``> 0``). Spans ``Z \u2208 [0, length]``.\nprofile:\n    Optional default manufacturing :class:`ToleranceProfile` (or profile\n    name string) used by :meth:`to_cutter` when no call-time override is\n    passed. Defaults to ``None`` (resolved via :func:`resolve_profile`).\nfit:\n    Default internal thread fit grade: ``\"free\"`` (running clearance,\n    default) or ``\"slip\"`` (snug low-backlash).\nchamfer_ends:\n    Apply 45\u00b0 lead-in / lead-out chamfers at ``Z = 0`` and ``Z = length``.\n    Pass a ``bool`` for both ends or a ``(bottom, top)`` tuple.\nflat_sides:\n    Optional fraction in ``[0.0, 0.35]`` clipped symmetrically off ``\u00b1Y``\n    of the crest radius (``|y| <= r_crest * (1 - flat_sides)``) to create\n    bed-flat faces for strong horizontal-axis FDM bolt printing.\nexternal_clearance:\n    Optional radial shrink applied to the external thread (mm, ``>= 0``).\n    Default ``0.0`` (nominal external thread; internal clearance is carried\n    by :meth:`to_cutter` via the active :class:`ToleranceProfile`).",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "spec",
+              "type": "ThreadSpec",
+              "required": true,
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "length",
+              "type": "float",
+              "required": true,
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        },
+        {
+          "kind": "classmethod",
+          "name": "from_iso",
+          "doc": "Create a :class:`ScrewThread` from an ISO 68-1 metric designation (e.g. ``\"M10\"``).",
+          "params": [
+            {
+              "name": "size",
+              "type": "str",
+              "required": true,
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "length",
+              "type": "float",
+              "required": true,
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        },
+        {
+          "kind": "classmethod",
+          "name": "from_uts",
+          "doc": "Create a :class:`ScrewThread` from a UNC designation (e.g. ``\"3/8-16\"``).",
+          "params": [
+            {
+              "name": "size",
+              "type": "str",
+              "required": true,
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "length",
+              "type": "float",
+              "required": true,
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        },
+        {
+          "kind": "classmethod",
+          "name": "from_fdm",
+          "doc": "Create a support-free FDM 95\u00b0 coarse :class:`ScrewThread`.",
+          "params": [
+            {
+              "name": "major_diameter",
+              "type": "float",
+              "required": true,
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "length",
+              "type": "float",
+              "required": true,
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid",
+        "cutter",
+        "male"
+      ],
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.mechanical.nuts.metric.MetricHexNut",
+        "vibe_cading.mechanical.screws.metric.MetricMachineScrew",
+        "vibe_cading.mechanical.threads.spec.ThreadSpec"
+      ],
+      "mating_plane": "Z=0 thread start (datum face for .male() host union and blind .to_cutter(through=False) entry); thread spans Z in [0, length]"
     },
     {
       "module": "vibe_cading.print_settings",
