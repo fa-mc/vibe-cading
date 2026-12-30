@@ -223,7 +223,22 @@ def test_two_piece_geometry_corners_dovetails_detent_and_screw():
         assert p_base.contains((sx * 11.4, 5.8, 5.9))
         assert not p_base.contains((sx * 11.4, 5.8, 7.0))
 
-    # 2. Horizontal 45 deg Y-dovetail slot in Base (blind stop at Y=1.3, full-length outer wall to Y=6.4).
+    # 2b. Hollow rear gearbox relief corridor (X in [-4.2, +4.2], Y in [-5.6, +5.2], Z in [4.5, 8.7]):
+    # Wide open well beyond legacy SG90 Ø 5.4 mm secondary boss pocket, while keeping the
+    # 1.2 mm solid rear wall (Y in [5.2, 6.4]), ceiling (Z >= 8.7), and 7.8 mm side pin sleeves intact.
+    for sx in (-1.0, 1.0):
+        assert not p_base.contains((sx * 3.8, 4.5, 6.5))
+        assert not p_base.contains((sx * 3.8, 0.5, 8.3))
+        # Exact X-boundary inside the relief Z-band (Z = 6.5): air to |X|=4.2, solid sleeve past 4.2.
+        iv_x = p_base.ray_intervals((0.0, 4.5, 6.5), (sx, 0.0, 0.0), 0.0, 12.5)
+        assert len(iv_x) == 1 and iv_x[0][0] == pytest.approx(4.2, abs=0.05), iv_x
+        assert iv_x[0][1] >= 11.0, iv_x
+    assert not p_base.contains((0.0, 4.8, 8.3))
+    iv_y = p_base.ray_intervals((0.0, 0.0, 6.5), (0.0, 1.0, 0.0), 0.0, 8.0)
+    assert len(iv_y) == 1 and iv_y[0] == pytest.approx((5.2, 6.4), abs=0.05), iv_y
+    assert p_base.contains((0.0, 3.0, 9.2))                 # solid ceiling above Z = 8.70 mm
+
+    # 3. Horizontal 45 deg Y-dovetail slot in Base (blind stop at Y=1.3, full-length outer wall to Y=6.4).
     for sx in (-1.0, 1.0):
         # Solid ahead of blind stop Y=1.3:
         assert p_base.contains((sx * 9.0, 1.0, 2.5))
