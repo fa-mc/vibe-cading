@@ -229,7 +229,6 @@ LAYER_B_MODULES: tuple[str, ...] = (
     "vibe_cading.lego_adapters.servos.cam_utils",
     "vibe_cading.lego_adapters.servos.sg90.servo_mount",
     "vibe_cading.lego_adapters.servos.sg90.servo_mount_half",
-    "vibe_cading.lego_adapters.servos.shaft",
     "vibe_cading.lego_adapters.servos.shaft_body",
     "vibe_cading.lego_adapters.servos.shaft_crown",
     "vibe_cading.lego_adapters.servos.shaft_with_saver",
