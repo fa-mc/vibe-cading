@@ -270,15 +270,17 @@ def test_rotating_shaft_and_inner_race_clear_retention_lip(
     assert housing.intersect(outer_race_pushed).volume > 1e-2
 
 
+@pytest.mark.parametrize("bearing_code", ["608", "625", "MR85", "6000"])
 @pytest.mark.parametrize("mount_style", ["pillow", "flange"])
 @pytest.mark.parametrize("bolt_size", ["M3", "M4", "M5"])
 def test_socket_head_bolts_seat_without_housing_clash(
+    bearing_code: str,
     mount_style: str,
     bolt_size: str,
 ) -> None:
-    """ISO socket-head bolts seated on the mounting deck clear the boss/web cleanly."""
+    """ISO socket-head bolts seated on the mounting deck clear the boss/web across all 4x2x3 variants."""
     m = PillowBlockMount(
-        bearing_code="608",
+        bearing_code=bearing_code,  # type: ignore[arg-type]
         mount_style=mount_style,  # type: ignore[arg-type]
         bolt_size=bolt_size,  # type: ignore[arg-type]
         profile="fdm_standard",
@@ -294,20 +296,27 @@ def test_socket_head_bolts_seat_without_housing_clash(
             posed = screw.translate((sign * m.bolt_x + dx, 0.0, m.base_thickness))
             iv = m.housing_solid.intersect(posed).volume
             assert iv < 1e-4, (
-                f"Bolt clash on ({mount_style}, {bolt_size}) at x={sign * m.bolt_x + dx:.2f}: "
-                f"{iv:.4f} mm^3"
+                f"Bolt clash on ({bearing_code}, {mount_style}, {bolt_size}) at "
+                f"x={sign * m.bolt_x + dx:.2f}: {iv:.4f} mm^3"
             )
 
 
 def test_shaft_height_variants_and_cli_numeric_bearing_code() -> None:
-    """Low/tall shaft heights work on pillow; positive shaft_height ignored on flange; CLI int code works."""
-    low = PillowBlockMount(bearing_code="608", shaft_height=14.5, profile="fdm_standard")
+    """Low/tall shaft heights work without deck nick; flange ignores height; CLI int code works."""
+    low = PillowBlockMount(bearing_code="608", shaft_height=14.6, bolt_size="M5", profile="fdm_standard")
     high = PillowBlockMount(bearing_code="608", shaft_height=36.0, profile="fdm_standard")
     assert low.housing_solid.solid_count == 1
     assert high.housing_solid.solid_count == 1
     assert low.housing_solid.intersect(low.bearing_solid).volume < 1e-4
     assert high.housing_solid.intersect(high.bearing_solid).volume < 1e-4
     assert high.housing_solid.bounding_box().zmax > low.housing_solid.bounding_box().zmax + 20.0
+
+    # At low shaft_height with a wider M5 base foot, the entry chamfer must not nick the front deck.
+    low_probe = SolidProbe(low.housing_solid)
+    y_deck_front = low.boss_depth / 2.0 + 0.5
+    deck_ivs = low_probe.ray_intervals((0.0, y_deck_front, -1.0), (0.0, 0.0, 1.0), 0.0, low.base_thickness + 2.0)
+    assert len(deck_ivs) == 1
+    assert (deck_ivs[0][1] - deck_ivs[0][0]) == pytest.approx(low.base_thickness, abs=1e-3)
 
     # Flange ignores shaft_height geometrically while accepting valid positive floats.
     f1 = PillowBlockMount(mount_style="flange", shaft_height=10.0, profile="fdm_standard")
@@ -333,8 +342,8 @@ def test_profile_sensitivity_and_zero_interference(profile_name: str) -> None:
     # Drop-in mounting pitch stays identical across CNC and FDM profiles (default & low shaft_height).
     assert m_cnc.bolt_pitch == pytest.approx(m_fdm.bolt_pitch, abs=1e-9)
     assert m_cnc.bolt_pitch == pytest.approx(m_petg.bolt_pitch, abs=1e-9)
-    low_cnc = PillowBlockMount(bearing_code="MR85", shaft_height=7.1, profile="cnc")
-    low_petg = PillowBlockMount(bearing_code="MR85", shaft_height=7.1, profile="petg")
+    low_cnc = PillowBlockMount(bearing_code="MR85", shaft_height=7.5, profile="cnc")
+    low_petg = PillowBlockMount(bearing_code="MR85", shaft_height=7.5, profile="petg")
     assert low_cnc.bolt_pitch == pytest.approx(low_petg.bolt_pitch, abs=1e-9)
 
 

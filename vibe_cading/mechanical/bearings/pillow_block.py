@@ -148,8 +148,9 @@ class PillowBlockMount:
     shaft_height:
         Shaft centerline height above the ``Z = 0`` mounting base in mm for
         ``mount_style="pillow"`` (must be finite ``> 0`` for both styles, and
-        ``>= bearing_od / 2 + max(0, press.radial) + 3.0`` for ``"pillow"``).
-        Ignored for geometry when ``mount_style="flange"``. Default ``20.0``.
+        ``>= bearing_od / 2 + max(0, press.radial) + entry_chamfer + 3.0`` for
+        ``"pillow"``). Ignored for geometry when ``mount_style="flange"``.
+        Default ``20.0``.
     mount_style:
         Housing style: ``"pillow"`` (horizontal-axis UCP pillow block with
         shaft along ``Y``) or ``"flange"`` (vertical-axis UCFL 2-bolt oval
@@ -205,13 +206,16 @@ class PillowBlockMount:
                 f"(r_pocket={r_pocket:.3f}, pocket_depth={pocket_depth:.3f})"
             )
 
-        min_shaft_height = r_od + max(0.0, prof.press.radial) + _MIN_RING_WALL
+        entry_chamfer = min(0.4, 0.14 * bearing_w)
+        min_shaft_height = (
+            r_od + max(0.0, prof.press.radial) + entry_chamfer + _MIN_RING_WALL
+        )
         if mount_style == "pillow" and shaft_height_f < min_shaft_height - 1e-9:
             raise ValueError(
                 f"shaft_height={shaft_height_f:.2f} mm is too low for "
                 f"{bearing_code} bearing (OD {bearing.outer_diameter:.1f} mm); "
                 f"need >= {min_shaft_height:.2f} mm to preserve >= "
-                f"{_MIN_RING_WALL:.1f} mm wall below pocket"
+                f"{_MIN_RING_WALL:.1f} mm wall below chamfered pocket mouth"
             )
 
         # Bearing housing outer boss & outer-race-only retention shoulder.
@@ -235,7 +239,6 @@ class PillowBlockMount:
         lip_bore_radius = r_od - lip_shelf
 
         boss_depth = lip_thickness + pocket_depth
-        entry_chamfer = min(0.4, 0.14 * bearing_w)
 
         # Fastener layout derived strictly from nominal METRIC_SIZES with a
         # fixed FDM-safe margin allowance so external dimensions and bolt_pitch
@@ -252,9 +255,12 @@ class PillowBlockMount:
         if mount_style == "pillow":
             target_base_h = _snap_layer(max(4.6, min(6.4, 0.35 * r_boss)))
             # Use fixed _NOMINAL_PRESS_RADIAL_PAD (clamped only if a custom
-            # profile exceeds it) so base_thickness and bolt_pitch stay
-            # strictly invariant across all shipped profiles even at low height.
-            pocket_r_budget = max(r_od + _NOMINAL_PRESS_RADIAL_PAD, r_pocket)
+            # profile exceeds it) plus entry_chamfer so base_thickness and
+            # bolt_pitch stay strictly invariant across all shipped profiles
+            # AND the entry-chamfer overcut never nicks a wider base deck.
+            pocket_r_budget = (
+                max(r_od + _NOMINAL_PRESS_RADIAL_PAD, r_pocket) + entry_chamfer
+            )
             max_clear_base_h = max(_MIN_RING_WALL, shaft_height_f - pocket_r_budget)
             base_thickness = min(target_base_h, max_clear_base_h)
             dz = shaft_height_f - base_thickness

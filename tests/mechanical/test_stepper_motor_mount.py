@@ -271,6 +271,62 @@ def test_l_bracket_gussets_present_and_zero_bolt_head_collision(motor_size: str)
     assert fp_t.solid.volume == pytest.approx(fp_f.solid.volume, rel=1e-6)
 
 
+@pytest.mark.parametrize("motor_size", ["NEMA14", "NEMA17", "NEMA23"])
+@pytest.mark.parametrize("thickness", [2.0, 3.0, 5.0])
+@pytest.mark.parametrize("gussets", [True, False])
+def test_l_bracket_motor_and_base_screws_never_collide(
+    motor_size: str,
+    thickness: float,
+    gussets: bool,
+) -> None:
+    """Seated motor socket heads and base socket heads have zero screw-to-screw interference."""
+    m = StepperMotorMount(
+        motor_size=motor_size,  # type: ignore[arg-type]
+        mount_style="l_bracket",
+        thickness=thickness,
+        slotted_mount=False,
+        gussets=gussets,
+        profile="fdm_standard",
+    )
+    m_screw = MetricMachineScrew.from_size(
+        m.motor_bolt_size, length=12.0, head_type="socket"
+    ).solid.rotate("Y", 90.0)
+    b_screw = MetricMachineScrew.from_size(
+        m.base_bolt_size, length=12.0, head_type="socket"
+    ).solid
+    half_bs = m.bolt_spacing / 2.0
+
+    # Pose all 4 motor screws and all 4 base screws and verify zero pairwise head overlap.
+    motor_posed = [
+        m_screw.translate((m.thickness, sy * half_bs, m.motor_center_z + sz * half_bs))
+        for sy in (-1.0, 1.0)
+        for sz in (-1.0, 1.0)
+    ]
+    base_posed = [
+        b_screw.translate((bx, sy * m.base_hole_y, m.thickness))
+        for bx in m.base_hole_xs
+        for sy in (-1.0, 1.0)
+    ]
+    for ms in motor_posed:
+        assert m.solid.intersect(ms).volume < 1e-4
+    for bs in base_posed:
+        assert m.solid.intersect(bs).volume < 1e-4
+    for ms in motor_posed:
+        for bs in base_posed:
+            iv = ms.intersect(bs).volume
+            assert iv < 1e-4, (
+                f"Motor-vs-base screw head clash on ({motor_size}, t={thickness}, gus={gussets}): "
+                f"{iv:.4f} mm^3"
+            )
+
+    # Positive control: placing a base screw inside the lower motor head zone DOES collide.
+    lower_motor = m_screw.translate((m.thickness, half_bs, m.motor_center_z - half_bs))
+    shifted_base = b_screw.translate(
+        (m.thickness + 1.0, half_bs, m.motor_center_z - half_bs - 2.0)
+    )
+    assert lower_motor.intersect(shifted_base).volume > 1e-1
+
+
 def test_thickness_and_profile_sensitivity() -> None:
     """Thicker plates increase volume; CNC and FDM share nominal hole centers while FDM cuts wider bores."""
     v_thin = StepperMotorMount(thickness=3.0, profile="fdm_standard").solid.volume

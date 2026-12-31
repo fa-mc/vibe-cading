@@ -207,6 +207,7 @@ class StepperMotorMount:
         base_spec = METRIC_SIZES[base_bolt_size]
         motor_clr = float(motor_spec["clearance"])
         motor_head = float(motor_spec["socket_head_dia"])
+        motor_head_h = float(motor_spec["socket_head_h"])
         base_clr = float(base_spec["clearance"])
         base_head = float(base_spec["socket_head_dia"])
 
@@ -264,8 +265,14 @@ class StepperMotorMount:
                 )
 
             # Base deck length along +X accommodates 2 long adjustment slots
-            # (or 4 holes on the exact same end centers).
-            x_rear = thickness_f + inner_fillet_r + 1.5 + r_base_head
+            # (or 4 holes on the exact same end centers). Keep rear base bolt
+            # heads strictly clear of both the inner bend fillet AND the axial
+            # protrusion (+motor_head_h along +X) of the lower motor socket
+            # heads across all valid plate thicknesses (>= 2.0 mm).
+            x_rear = max(
+                thickness_f + inner_fillet_r + 1.5 + r_base_head,
+                thickness_f + motor_head_h + 1.5 + r_base_head,
+            )
             base_slot_travel = max(12.0, round(0.32 * faceplate))
             x_front = x_rear + base_slot_travel
             front_margin = max(3.0, 1.05 * d_base_bore, (r_base_head - r_base_bore) + 1.5)
