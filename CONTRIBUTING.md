@@ -86,15 +86,15 @@ We hold the codebase to a high standard of structural quality and mathematical r
 We separate **end-user part design** from **repository development**:
 
 - **Designing a 3D part for a user ([`vibe/workflows/design-part.md`](vibe/workflows/design-part.md))** — ambiguity-gated plain-language intent alignment (jump straight to 3D when tightly specified; confirm a quick annotated 2D SVG layout before 3D modeling when open-ended or non-obvious), followed by autonomous design and build using the domain skills under [`vibe/skills/`](vibe/skills/), delivering under the active tolerance profile with a brief assumptions summary.
-- **Developing `vibe-cading` ([`vibe/INSTRUCTIONS.md`](vibe/INSTRUCTIONS.md))** — the Main Agent handles design, code, and validation directly in an isolated `.worktrees/<slug>` worktree without mandatory design briefs or persona walls.
-- **Pre-PR Independent Reviewer ([`vibe/agents/reviewer.md`](vibe/agents/reviewer.md))** — the sole shipped subagent persona (`strong` tier). Run in a fresh context against local `git diff main` *before* opening a PR on non-trivial code, shared API/contract changes, complex CAD mechanisms, or instruction-graph edits (skipped on trivial fixes; no separate post-PR review pass).
-- **Ad-Hoc Scouts & Workers (`cheap` / `mid` / `strong`)** — optional helpers for noisy scans, STEP digests, or parallel mechanical edits.
+- **Developing `vibe-cading` ([`vibe/INSTRUCTIONS.md`](vibe/INSTRUCTIONS.md))** — the main session handles design, code, and validation directly in an isolated `.worktrees/<slug>` worktree without mandatory design briefs or persona/role walls.
+- **Pre-PR Fresh-Context Lens Review ([`vibe/lenses/`](vibe/lenses/))** — composable verification lenses (`correctness`, `contracts-and-architecture`, `cad-and-mechanisms`, `instruction-graph`; `strong` tier) run in a fresh context against local `git diff main` *before* opening a PR on non-trivial code, shared API/contract changes, complex CAD mechanisms, or instruction-graph edits (1 composed pass by default, optional per-lens fan-out on high-risk PRs; skipped on trivial fixes; no separate post-PR review pass).
+- **Ad-Hoc Delegation (`cheap` / `mid` / `strong`)** — optional helpers for noisy scans, STEP digests, or parallel mechanical edits.
 
 Human sign-off is reserved for project policy, licensing, releases, public `build.toml` preset registrations, and destructive git actions; routine PRs merge autonomously once CI is green ([vibe/references/git-and-pr-policy.md](vibe/references/git-and-pr-policy.md)).
 
 Every AI host enters through the universal [`AGENTS.md`](AGENTS.md) at the repo root — no host-specific wrappers or runtime scaffolders are required. See [docs/agentic-workflow.md](docs/agentic-workflow.md) for the workflow overview.
 
-*Canonical workflow, reviewer, reference, command, and skill sources are tracked under [`vibe/workflows/`](vibe/workflows/), [`vibe/agents/`](vibe/agents/), [`vibe/references/`](vibe/references/), [`vibe/commands/`](vibe/commands/), and [`vibe/skills/`](vibe/skills/).*
+*Canonical workflow, review-lens, reference, command, and skill sources are tracked under [`vibe/workflows/`](vibe/workflows/), [`vibe/lenses/`](vibe/lenses/), [`vibe/references/`](vibe/references/), [`vibe/commands/`](vibe/commands/), and [`vibe/skills/`](vibe/skills/).*
 
 ---
 

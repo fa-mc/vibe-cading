@@ -20,7 +20,7 @@ in this repository. Whatever harness you run, start here.
 | [`vibe/workflows/design-part.md`](vibe/workflows/design-part.md) | Standalone end-user part-design workflow (ambiguity check + 2D SVG confirmation when open-ended → autonomous build). |
 | [`vibe/skills/`](vibe/skills/) | Modeling-tool-agnostic design skills (`dfam-fdm`, `structural-integrity`, `material-selection`, `parametric-design-ux`, `mesh-remix`) with optional stack adapters under `references/stacks/`. |
 | [`vibe/references/`](vibe/references/) | On-demand detailed references (CAD pitfalls, STEP/drawing analysis, on-demand previews/demos, git/PR policy). |
-| [`vibe/agents/reviewer.md`](vibe/agents/reviewer.md) | Sole shipped subagent persona (`strong` tier) — fresh-context pre-PR verifier for non-trivial diffs and instruction-graph edits. |
+| [`vibe/lenses/`](vibe/lenses/) | Composable fresh-context review lenses (`strong` tier) — shared protocol plus focused lenses for pre-PR verification of non-trivial diffs and instruction-graph edits. |
 | [`vibe/commands/`](vibe/commands/) | Reusable command recipes (`export`, `preview`, `view-3d`, `section`, `step-analyze`, `diff`, `init-workspace`). |
 | [`docs/agentic-workflow.md`](docs/agentic-workflow.md) | Concise overview of the end-user and repo workflows. |
 
@@ -30,8 +30,8 @@ This repo uses three abstract capability tiers (`strong`, `mid`, `cheap`) per
 [`vibe/INSTRUCTIONS.md`](vibe/INSTRUCTIONS.md) §4. Map them to your host's
 concrete models:
 
-| Tier | Typical seat |
+| Tier | Typical work |
 |---|---|
-| `strong` | Main session (design, architecture, implementation), [`reviewer`](vibe/agents/reviewer.md) (pre-PR fresh-context review), integrity-critical work |
-| `mid` | Ad-hoc worker seats: STEP/reference digests, mechanical multi-file edits, parallel implementation slices |
-| `cheap` | Ad-hoc scout seats: read-only codebase search, log/artifact scans |
+| `strong` | Main session (design, architecture, implementation), pre-PR fresh-context lens review ([`vibe/lenses/`](vibe/lenses/)), integrity-critical work |
+| `mid` | Ad-hoc delegation: STEP/reference digests, mechanical multi-file edits, parallel implementation slices |
+| `cheap` | Ad-hoc scans: read-only codebase search, log/artifact scans |

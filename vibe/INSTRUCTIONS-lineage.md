@@ -495,3 +495,33 @@ newly shipped single-underscore material-class starting-point keys in
 `<machine>__<material>[__<brand>]` profiles belong in user/community overrides
 (`local/print_profiles_user.json`) rather than fabricated engine defaults, and
 bulk ABS/ASA large-span shrinkage belongs in slicer XY scaling.
+
+## Lens-Based Pre-PR Verification (Retiring `vibe/agents/reviewer.md` Persona & Seat Framing)
+
+*Changed 2026-12-31 (maintainer direction; human sign-off before merge).* Retired
+the sole remaining shipped persona (`vibe/agents/reviewer.md` and `vibe/agents/`)
+and residual "seat" / persona terminology across [`AGENTS.md`](../AGENTS.md),
+[`vibe/INSTRUCTIONS.md`](INSTRUCTIONS.md),
+[`docs/agentic-workflow.md`](../docs/agentic-workflow.md),
+[`CONTRIBUTING.md`](../CONTRIBUTING.md),
+[`vibe/references/git-and-pr-policy.md`](references/git-and-pr-policy.md), and
+[`docs/releasing.md`](../docs/releasing.md), replacing them with a modular
+[`vibe/lenses/`](lenses/) directory: a shared fresh-context review protocol
+([`vibe/lenses/README.md`](lenses/README.md)) plus four composable verification
+lenses ([`correctness.md`](lenses/correctness.md),
+[`contracts-and-architecture.md`](lenses/contracts-and-architecture.md),
+[`cad-and-mechanisms.md`](lenses/cad-and-mechanisms.md), and
+[`instruction-graph.md`](lenses/instruction-graph.md)).
+
+*Why lenses instead of a reviewer persona:* After retiring the 4-role split on
+2026-12-15, `vibe/agents/reviewer.md` was already organized internally around
+four triggerable verification lenses — keeping the `# Agent: Independent Reviewer`
+persona wrapper and "seat" phrasing added role-play framing without adding
+rigor. Splitting the shared fresh-context protocol from modular lens files lets
+a review load only the exact verification criteria triggered by the diff (still
+defaulting to 1 fresh-context pass composing applicable lenses, with optional
+parallel per-lens fan-out on high-risk or cross-cutting PRs), while preserving
+every invariant: `strong`-tier routing, primary-sources-only isolation, read-only
+empirical verification, fresh-on-retry after `BLOCK`, and unchanged
+[`vibe/workflows/design-part.md`](workflows/design-part.md) and
+[`vibe/skills/`](skills/).
