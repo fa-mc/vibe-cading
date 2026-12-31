@@ -136,13 +136,35 @@
               "units": null,
               "allowed_values": null,
               "value_doc": null
+            },
+            {
+              "name": "printer_mode",
+              "type": "str",
+              "required": false,
+              "default": "'single_head'",
+              "units": null,
+              "allowed_values": [
+                "single_head",
+                "multi_head"
+              ],
+              "value_doc": null
+            },
+            {
+              "name": "equator_pins",
+              "type": "bool",
+              "required": false,
+              "default": "True",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
             }
           ]
         }
       ],
       "result_accessor": ".solid",
       "capabilities": [
-        "solid"
+        "solid",
+        "assembly"
       ],
       "design": {
         "meta": {
@@ -215,6 +237,44 @@
             "group": "Print Layout",
             "advanced": false,
             "description": "Export a single 16-face half-net (print 2x for exact mass balance) or both identical halves side-by-side."
+          },
+          {
+            "name": "printer_mode",
+            "type": "enum",
+            "default": "single_head",
+            "label": "Printer Mode",
+            "unit": null,
+            "min": null,
+            "max": null,
+            "step": null,
+            "choices": [
+              "single_head",
+              "multi_head"
+            ],
+            "choice_labels": {
+              "single_head": "Single-head (monolithic solid per half)",
+              "multi_head": "Multi-head / AMS (3 zero-overlap bodies + dovetail hinges)"
+            },
+            "max_length": null,
+            "group": "Print Layout",
+            "advanced": false,
+            "description": "Single-head exports one fused solid per half; multi-head splits Pentagons, Hexagons, and dovetail-anchored Living Hinges into separate zero-overlap bodies for multi-color or rigid+TPU printing."
+          },
+          {
+            "name": "equator_pins",
+            "type": "bool",
+            "default": true,
+            "label": "Equator Alignment Pins",
+            "unit": null,
+            "min": null,
+            "max": null,
+            "step": null,
+            "choices": null,
+            "choice_labels": null,
+            "max_length": null,
+            "group": "Hinges & Seams",
+            "advanced": false,
+            "description": "Add 5 bed-anchored alignment lugs and 5 self-supporting sockets per half (10 interlocking points when the two halves meet)."
           },
           {
             "name": "hinge_thickness",

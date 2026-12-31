@@ -66,6 +66,7 @@ def test_all_six_assemblies_detected_with_solid_accessor(artifact):
         "HingedStorageBox",
         "ElectronicsEnclosure",
         "PlanetaryGearbox",
+        "FoldableFoosball",
     }
     actual_assemblies = {
         rec["name"]
