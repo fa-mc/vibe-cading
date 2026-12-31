@@ -501,6 +501,35 @@ def test_desk_clamp_hook_custom_desk_thickness_and_width() -> None:
         ) == pytest.approx(dc.desk_thickness_mm, abs=1e-4)
 
 
+@pytest.mark.parametrize(
+    ("desk_t", "width", "depth"),
+    [
+        (5.0, 18.0, 18.0),
+        (5.0, 28.0, 60.0),
+        (18.0, 28.0, 95.0),
+        (28.0, 28.0, 120.0),
+    ],
+)
+def test_desk_clamp_j_hook_extreme_thin_desk_and_deep_hook_regression(
+    desk_t: float,
+    width: float,
+    depth: float,
+) -> None:
+    """Regression: thin desks with deep J-hooks cap bowl radius safely instead of self-intersecting."""
+    dc = DeskClampHook(
+        desk_thickness_mm=desk_t,
+        clamp_width=width,
+        hook_depth=depth,
+        hook_style="hook",
+        profile="fdm_standard",
+    )
+    clamp = dc.clamp_solid
+    assert clamp.solid_count == 1 and is_valid_solid(clamp)
+    bb = clamp.bounding_box()
+    assert bb.zmin == pytest.approx(0.0, abs=1e-3)
+    assert bb.xmax == pytest.approx(dc.spine_thickness + depth, abs=0.1)
+
+
 def test_desk_clamp_hook_style_geometry_probes() -> None:
     """B-Rep probes confirm cable comb retaining bays, headphone lip, and hook cavity."""
     # Cable comb has >= 4 open vertical slots at default hook_depth=45 mm.

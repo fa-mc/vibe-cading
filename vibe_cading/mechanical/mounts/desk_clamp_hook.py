@@ -449,25 +449,31 @@ class DeskClampHook:
 
         arm_t = max(7.5, min(10.0, 0.28 * self.clamp_width))
         r_tip = 0.5 * arm_t
-        # Inner U-bowl opening radius sized to hold thick bag straps cleanly.
-        r_inner = max(5.0, min(0.5 * (hd - arm_t), 0.38 * hd))
+        # Cap bowl radius so the vertical straight tip wall stays >= 2.0 mm
+        # below clamp_top_z - 4.0 even on thin desks paired with very deep hooks
+        # (the horizontal bottom reach absorbs any extra hook_depth cleanly).
+        max_r_inner_h = self.clamp_top_z - 4.0 - arm_t - r_tip - 2.0
+        r_inner = max(5.0, min(0.5 * (hd - arm_t), 0.38 * hd, max_r_inner_h))
         r_outer = r_inner + arm_t
         x_bowl_c = x_tip - r_outer
         z_bowl_c = r_outer  # Keeps hook bottom flush at Z = 0!
         z_tip_top = min(self.clamp_top_z - 4.0, z_bowl_c + max(10.0, 0.35 * hd))
-        z_root_top = min(self.clamp_top_z - 2.0, z_bowl_c + max(12.0, 0.45 * hd))
+        z_root_top = min(
+            self.clamp_top_z - 2.0,
+            max(arm_t + 6.0, z_bowl_c + max(12.0, 0.45 * hd)),
+        )
 
-        # Horizontal straight bridge from spine into the J-hook bowl if hd is deep.
-        x_in_start = max(st, x_bowl_c - r_inner)
-        x_out_start = max(st, x_bowl_c)
+        # Horizontal straight reach from spine into the concentric quarter-circle J-bowl.
+        x_bowl_start = max(st, x_bowl_c)
+        s45 = math.sqrt(0.5)
 
         with bd.BuildSketch(bd.Plane.XZ) as sk:
             with bd.BuildLine():
-                # Spine anchor bottom -> flat bottom reach -> outer J-bowl arc
-                bd.Line((x_embed, 0.0), (x_out_start, 0.0))
+                # Spine anchor bottom -> flat bottom reach -> concentric outer J-bowl arc
+                bd.Line((x_embed, 0.0), (x_bowl_start, 0.0))
                 bd.ThreePointArc(
-                    (x_out_start, 0.0),
-                    (x_bowl_c + r_outer * math.sqrt(0.5), z_bowl_c - r_outer * math.sqrt(0.5)),
+                    (x_bowl_start, 0.0),
+                    (x_bowl_c + r_outer * s45, z_bowl_c - r_outer * s45),
                     (x_tip, z_bowl_c),
                 )
                 # Outer vertical tip wall -> full-round anti-snag semicircular bulb tip
@@ -477,16 +483,16 @@ class DeskClampHook:
                     (x_tip - r_tip, z_tip_top),
                     (x_tip - arm_t, z_tip_top - r_tip),
                 )
-                # Inner vertical tip wall -> inner J-bowl semicircular valley
+                # Inner vertical tip wall -> concentric inner quarter-circle J-bowl
                 bd.Line((x_tip - arm_t, z_tip_top - r_tip), (x_bowl_c + r_inner, z_bowl_c))
                 bd.ThreePointArc(
                     (x_bowl_c + r_inner, z_bowl_c),
-                    (x_bowl_c, arm_t),
-                    (x_in_start, arm_t),
+                    (x_bowl_c + r_inner * s45, z_bowl_c - r_inner * s45),
+                    (x_bowl_start, arm_t),
                 )
-                # Inner floor back to spine + blended upper gusset
-                if x_in_start > st + 1e-4:
-                    bd.Line((x_in_start, arm_t), (st, arm_t))
+                # Inner horizontal floor back to spine + blended upper gusset
+                if x_bowl_start > st + 1e-4:
+                    bd.Line((x_bowl_start, arm_t), (st, arm_t))
                 bd.Line((st, arm_t), (st, z_root_top))
                 bd.Line((st, z_root_top), (x_embed, z_root_top))
                 bd.Line((x_embed, z_root_top), (x_embed, 0.0))
@@ -497,7 +503,7 @@ class DeskClampHook:
                 if abs(v.X - st) < 1e-4 and abs(v.Y - arm_t) < 1e-4
             ]
             if root_v:
-                r_fil = min(5.0, 0.45 * (z_root_top - arm_t), max(0.0, x_in_start - st))
+                r_fil = min(5.0, 0.45 * (z_root_top - arm_t), 0.85 * max(0.0, x_bowl_start - st))
                 if r_fil >= 0.8:
                     bd.fillet(root_v, radius=r_fil)
 
@@ -521,9 +527,9 @@ class DeskClampHook:
         # Compute cable bay Y depth first so the underside stiffening gusset
         # sits strictly under the solid -Y backing bar (never sliced by slots!).
         n_slots = self.comb_slot_count
-        bay_r = 0.5 * self._comb_bay_w            # 3.1 mm (Ø6.2 mm bay for 4-6 mm cables)
+        bay_r = 0.5 * self._comb_bay_w            # 3.0 mm (Ø6.0 mm bay for 4-6 mm cables)
         throat_h = 0.5 * self._comb_throat_w      # 2.0 mm (4.0 mm retaining throat)
-        flare_h = 0.5 * (self._comb_bay_w + 0.8)  # 3.5 mm entry lead-in V-funnel
+        flare_h = 0.5 * (self._comb_bay_w + 0.8)  # 3.4 mm entry lead-in V-funnel
         tan_a = math.tan(math.radians(FDM_TRAPEZOIDAL_FLANK_DEG))
 
         half_w = 0.5 * self.clamp_width

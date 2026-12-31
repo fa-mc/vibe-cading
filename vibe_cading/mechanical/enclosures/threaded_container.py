@@ -18,10 +18,10 @@ Coordinate system
   ``outer_diameter``.
 * ``Z = height``: flat exterior top cap face of ``"Screw Lid"``.
 * ``"Jar Body"`` prints upright on ``Z = 0`` and ``"Screw Lid"`` prints
-  inverted on its flat top cap (:meth:`lid_print_solid`), both 100%
-  support-free thanks to symmetric 45-degree FDM trapezoidal threads
-  (``42.5°`` overhang from vertical) and an internal ``42.5°`` conical neck
-  transition inside the jar cavity.
+  inverted on its flat top cap (:meth:`lid_print_solid`), printing support-free
+  at standard container proportions thanks to symmetric 45-degree FDM
+  trapezoidal threads (``42.0°`` overhang from vertical) and an internal
+  ``42.0°`` conical neck transition inside the jar cavity.
 """
 
 from __future__ import annotations
@@ -92,10 +92,13 @@ class ThreadedContainer:
         Nominal shell wall thickness in mm (``>= 1.2``; default ``2.4``).
     thread_pitch:
         Coarse FDM-friendly 45-degree trapezoidal thread pitch in mm
-        (``>= 1.5``; default ``3.0``).
+        (default ``3.0``). Minimum valid pitch depends on *profile* (typically
+        ``>= 2.0 mm`` on FDM profiles such as ``"fdm_standard"`` / ``"petg"``
+        so clearance stays below 70% of thread depth, down to ``> 1.25 mm``
+        geometrically on tight ``"resin_precise"`` / ``"cnc"`` profiles).
     knurled_lid:
-        When ``True`` (default), adds printable wavy vertical grip ribs with
-        45-degree end bevels around the screw lid exterior.
+        When ``True`` (default), adds crisp vertical straight-knurl grip flutes
+        with 42-degree end bevels around the screw lid exterior.
     profile:
         Tolerance profile (``ToleranceProfile | str | None``). ``None``
         resolves via :func:`~vibe_cading.print_settings.resolve_profile`.
@@ -249,7 +252,7 @@ class ThreadedContainer:
         r_root = 0.5 * self.thread_minor_diameter
         tan_a = math.tan(math.radians(FDM_TRAPEZOIDAL_FLANK_DEG))
 
-        # B1 bottom elephant's-foot chamfer (42.5 deg overhang from vertical)
+        # B1 bottom elephant's-foot chamfer (42.0 deg overhang from vertical)
         # and subtle top shoulder edge break.
         c_bot_r = min(0.45, 0.25 * self.wall_thickness)
         c_bot_z = c_bot_r * tan_a
@@ -290,7 +293,7 @@ class ThreadedContainer:
 
         jar_solid_blank = body_blank.union(neck_thread)
 
-        # Cut smooth revolved interior cavity with a 42.5-deg conical shoulder
+        # Cut smooth revolved interior cavity with a 42.0-deg conical shoulder
         # transition from body_inner_radius to neck_inner_radius (0 overhang).
         z_floor = self.floor_thickness
         z_top_cut = self.thread_z_max + 2.0

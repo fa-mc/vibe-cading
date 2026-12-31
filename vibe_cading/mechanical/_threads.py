@@ -11,10 +11,10 @@ geometry builders via :func:`~vibe_cading._b123d_utils.require_build123d`).
 
 Geometry & DfAM invariants
 --------------------------
-* **Support-free symmetric flanks:** default flank half-angle is ``47.5°`` from
-  horizontal (``42.5°`` overhang from vertical — strictly ``<= 45°`` even after
+* **Support-free symmetric flanks:** default flank half-angle is ``48.0°`` from
+  horizontal (``42.0°`` overhang from vertical — strictly ``<= 45°`` even after
   helical lead tilt and B-Rep tessellation), so both upright external threads
-  and upright/inverted internal threaded bores print 100% support-free on FDM.
+  and upright/inverted internal threaded bores print support-free on FDM.
 * **Blunt crest & root flats:** minimum crest and root flat axial width is
   ``>= 0.45 mm`` (never knife-edge slivers).
 * **Profile-driven clearances:** derives radial shift ``delta_r`` from
@@ -114,8 +114,9 @@ def compute_trapezoidal_thread(
     flank_z_sum = p - 2.0 * flat_w
     if flank_z_sum <= 0.35:
         raise ValueError(
-            f"pitch={p:.3f} mm is too fine for a blunt >= {MIN_TRAPEZOIDAL_CREST_WIDTH:.2f} mm "
-            f"crest/root FDM trapezoidal thread (need pitch >= 1.5 mm)"
+            f"pitch={p:.3f} mm is too fine for blunt >= {MIN_TRAPEZOIDAL_CREST_WIDTH:.2f} mm "
+            f"crest/root flats (need pitch > {2.0 * MIN_TRAPEZOIDAL_CREST_WIDTH + 0.35:.2f} mm; "
+            "coarser pitches >= 2.0 mm are required for standard FDM clearances)"
         )
 
     tan_a = math.tan(math.radians(ang))
@@ -330,7 +331,7 @@ def build_external_thread(
         and/or ``Z ∈ [length, length + top_stub]`` for non-coplanar boolean
         union onto a host body.
     flank_deg:
-        Symmetric flank angle from horizontal (default ``47.5°`` -> ``42.5°``
+        Symmetric flank angle from horizontal (default ``48.0°`` -> ``42.0°``
         overhang from vertical, strictly ``<= 45°``).
     embed_depth:
         Nominal helical ridge root embed into the core cylinder (mm; default ``0.20``).

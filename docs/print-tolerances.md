@@ -78,6 +78,8 @@ Each `FitGrade` carries three orthogonal numeric fields (see [`FitGrade`](../vib
 | `BearingHexHousing` (shaft-side bearing pocket, calls `Bearing.outer_pocket(fit=self.bearing_fit)`, default `"press"`) | `press`*| [`bearing_hex_housing.py`](../vibe_cading/rc/hex_hub_bearing/bearing_hex_housing.py)              |
 | `PillowBlockMount` (bearing pocket via `Bearing.outer_pocket(fit="press")`, mounting slots/holes via `SlottedHole`/`ClearanceHole`) | `press` / `free` | [`pillow_block.py`](../vibe_cading/mechanical/bearings/pillow_block.py) |
 | `StepperMotorMount` (NEMA pilot, motor holes/slots, and base/frame holes via `ClearanceHole`/`SlottedHole`) | `free` | [`stepper_motor_mount.py`](../vibe_cading/mechanical/mounts/stepper_motor_mount.py) |
+| `ThreadedContainer` (45° FDM trapezoidal internal lid thread radial shift via `_threads.py`) | `free` | [`threaded_container.py`](../vibe_cading/mechanical/enclosures/threaded_container.py) |
+| `DeskClampHook` (45° FDM trapezoidal lower-jaw threaded bore radial shift via `_threads.py`) | `free` | [`desk_clamp_hook.py`](../vibe_cading/mechanical/mounts/desk_clamp_hook.py) |
 
 \* `TechnicAxleHole` and `TechnicPinHole` both default to `slip` but accept `fit="free"` / `fit="press"`; the grade selection happens at construction. `Bearing.outer_pocket` similarly defaults to `press` and accepts `fit="free"` / `fit="slip"`, and `HexHubNut` / `BearingHexHousing` / `HexHubWithBearing` default to `bearing_fit="press"` while accepting `"free"` or `"slip"`.
 
@@ -106,6 +108,8 @@ Each `FitGrade` carries three orthogonal numeric fields (see [`FitGrade`](../vib
 | `HexHubNut` (bearing pocket axial — `grade.axial + proud_margin` via `Bearing.blind_pocket_dims`; chooses grade by `bearing_fit=` kwarg, default `"press"`) | `press`*| [`hex_hub_nut.py`](../vibe_cading/rc/hex_hub_bearing/hex_hub_nut.py)                             |
 | `BearingHexHousing` (depth clearance, calls `Bearing.outer_pocket(fit=self.bearing_fit)`, default `"press"`) | `press`*| [`bearing_hex_housing.py`](../vibe_cading/rc/hex_hub_bearing/bearing_hex_housing.py)              |
 | `PillowBlockMount` (bearing pocket depth via `Bearing.outer_pocket(fit="press")`)              | `press` | [`pillow_block.py`](../vibe_cading/mechanical/bearings/pillow_block.py)                          |
+| `ThreadedContainer` (jar/lid shoulder & cap axial gap and trapezoidal thread axial play via `_threads.py`) | `free` | [`threaded_container.py`](../vibe_cading/mechanical/enclosures/threaded_container.py) |
+| `DeskClampHook` (lower-jaw trapezoidal thread axial play via `_threads.py`)                    | `free` | [`desk_clamp_hook.py`](../vibe_cading/mechanical/mounts/desk_clamp_hook.py) |
 
 Most through-hole consumers (`ClearanceHole`, `TeardropHole`, `CableClip.to_cutter`, etc.) do *not* read `axial` — they bake a fixed 100 mm overcut on both ends instead (see [`holes.py:29`](../vibe_cading/mechanical/holes.py#L29)).
 
