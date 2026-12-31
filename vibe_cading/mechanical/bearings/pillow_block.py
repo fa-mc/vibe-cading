@@ -13,16 +13,22 @@ Coordinate system
 * **Flat mounting bottom** lies on ``Z = 0``, centered in XY around ``(0, 0)``.
 * ``mount_style="pillow"`` (UCP-style horizontal-axis pillow block):
   * Shaft axis runs parallel to ``Y`` through ``(0, 0, shaft_height)``.
-  * Rear retention shoulder sits on the ``-Y`` face; the press-fit bearing
-    pocket opens toward ``+Y`` so the bearing presses in cleanly to a positive
-    axial stop.
+  * Rear outer-race retention shoulder sits on the ``-Y`` face (clearing both
+    the rotating shaft and inner race/shield); the press-fit bearing pocket
+    opens toward ``+Y`` so the bearing presses in cleanly to a positive axial
+    stop.
   * Two aligned mounting feet on ``±X`` carry oblong
     :class:`~vibe_cading.mechanical.holes.SlottedHole` slots elongated along
     ``X`` for shaft-alignment adjustment.
+  * Prints upright on ``Z = 0`` with zero planar ceilings (horizontal bearing
+    and shaft bores carry standard circular-bore ``OH3`` crowns; use light
+    tree support inside large ``6000`` pockets if needed).
 * ``mount_style="flange"`` (UCFL-style 2-bolt oval flange bearing housing):
   * Shaft axis runs along ``+Z`` through ``(0, 0)``.
-  * Retention shoulder sits at the bottom ``Z = 0`` face; the press-fit
-    bearing pocket opens upward toward ``+Z`` for support-free printing.
+  * Outer-race retention shoulder sits at the bottom ``Z = 0`` face (clearing
+    both the rotating shaft and inner race/shield); the press-fit bearing
+    pocket opens upward toward ``+Z`` for support-free printing (zero
+    overhangs).
   * Two symmetric rounded bolt ears on ``±X`` carry round
     :class:`~vibe_cading.mechanical.holes.ClearanceHole` mounting bores.
 """
@@ -47,11 +53,10 @@ _VALID_BOLT_SIZES: tuple[str, ...] = ("M3", "M4", "M5")
 
 # Minimum solid wall between bearing pocket bottom and Z=0 mounting face (mm).
 _MIN_RING_WALL: float = 3.0
-# Minimum radial bearing section (R_od - R_id) required to add a stepped
-# inner-race relief recess without creating a thin dust-shield ring (mm).
-_MIN_RELIEF_SECTION: float = 3.5
-# Axial depth of the stepped inner-race clearance recess (3 x 0.2 mm layers).
-_INNER_RACE_RELIEF_DEPTH: float = 0.6
+# Fixed nominal pocket radial budget used for base_thickness / bolt_pitch layout
+# so mounting hole pitch remains strictly profile-invariant across shipped
+# profiles even at minimum shaft_height (mm).
+_NOMINAL_PRESS_RADIAL_PAD: float = 0.10
 # Collar step around the raised UCFL flange boss so the root fillet sits on a
 # clean, isolated circle rather than collapsing at flush tangent points (mm).
 _FLANGE_BASE_COLLAR: float = 1.2
@@ -128,8 +133,9 @@ class PillowBlockMount:
     """Parametric pillow-block or 2-bolt oval flange bearing housing assembly.
 
     Composes :class:`~vibe_cading.mechanical.bearings.bearing.Bearing`
-    (``outer_pocket(fit="press")`` and ``shaft_cutter()``) with
-    :class:`~vibe_cading.mechanical.holes.SlottedHole` /
+    (``outer_pocket(fit="press")``) with a coaxial outer-race retention
+    shoulder (whose through-bore clears both the rotating shaft and inner
+    race/shield) and :class:`~vibe_cading.mechanical.holes.SlottedHole` /
     :class:`~vibe_cading.mechanical.holes.ClearanceHole` mounting fasteners
     sized from :data:`~vibe_cading.mechanical.screws.constants.METRIC_SIZES`.
 
@@ -208,22 +214,25 @@ class PillowBlockMount:
                 f"{_MIN_RING_WALL:.1f} mm wall below pocket"
             )
 
-        # Bearing housing outer boss & axial retention lip sizing.
+        # Bearing housing outer boss & outer-race-only retention shoulder.
         # Keep external boss radius and mounting bolt pitch strictly nominal
         # (profile-independent) so CNC and FDM prints share identical drop-in
         # mounting hole patterns, while pocket/bore cutters apply profile fit.
+        # The rear/bottom lip through-bore opens cleanly inside the stationary
+        # outer race (leaving an outer-race seat of <= 0.65 mm on miniature
+        # MR85 and <= 2.0 mm / 30% of radial section on larger presets), so
+        # neither the rotating shaft nor the rotating inner race/shield ever
+        # rubs against the stationary housing.
         ring_wall = max(3.6, 0.22 * bearing.outer_diameter)
         r_boss = max(r_od + ring_wall, r_pocket + _MIN_RING_WALL)
-        has_inner_relief = (r_od - r_id) >= _MIN_RELIEF_SECTION
-        if has_inner_relief:
-            lip_thickness = _snap_layer(max(2.0, 0.28 * bearing_w))
-            relief_depth = _INNER_RACE_RELIEF_DEPTH
-            lip_shelf = min(2.0, 0.30 * (r_od - r_id))
-            relief_radius = r_od - lip_shelf
-        else:
+        radial_section = r_od - r_id
+        if radial_section < 3.5:
             lip_thickness = _snap_layer(max(1.6, 0.55 * bearing_w))
-            relief_depth = 0.0
-            relief_radius = 0.0
+            lip_shelf = min(0.65, 0.43 * radial_section)
+        else:
+            lip_thickness = _snap_layer(max(2.0, 0.28 * bearing_w))
+            lip_shelf = min(2.0, 0.30 * radial_section)
+        lip_bore_radius = r_od - lip_shelf
 
         boss_depth = lip_thickness + pocket_depth
         entry_chamfer = min(0.4, 0.14 * bearing_w)
@@ -242,7 +251,11 @@ class PillowBlockMount:
         # Style-specific derived geometry.
         if mount_style == "pillow":
             target_base_h = _snap_layer(max(4.6, min(6.4, 0.35 * r_boss)))
-            max_clear_base_h = max(_MIN_RING_WALL, shaft_height_f - max(r_od, r_pocket))
+            # Use fixed _NOMINAL_PRESS_RADIAL_PAD (clamped only if a custom
+            # profile exceeds it) so base_thickness and bolt_pitch stay
+            # strictly invariant across all shipped profiles even at low height.
+            pocket_r_budget = max(r_od + _NOMINAL_PRESS_RADIAL_PAD, r_pocket)
+            max_clear_base_h = max(_MIN_RING_WALL, shaft_height_f - pocket_r_budget)
             base_thickness = min(target_base_h, max_clear_base_h)
             dz = shaft_height_f - base_thickness
 
@@ -256,7 +269,10 @@ class PillowBlockMount:
             foot_fillet_r = min(2.4, 0.45 * base_thickness, 0.35 * flank_len)
 
             slot_travel = max(2.0, 0.5 * bolt_clr)
-            slot_length = bolt_clr + slot_travel
+            # SlottedHole keeps overall tip-to-tip length fixed while widening
+            # radius by free.radial; add 2*free.radial so center-to-center
+            # travel preserves the full nominal slot_travel with radial clearance.
+            slot_length = bolt_clr + slot_travel + 2.0 * max(0.0, prof.free.radial)
             half_travel = slot_travel / 2.0
             bolt_x = x_web_base + foot_fillet_r + 1.2 + r_head_nom + half_travel
             end_margin = max(2.5, 1.05 * d_bore_nom, (r_head_nom - r_bore_nom) + 1.5)
@@ -278,6 +294,7 @@ class PillowBlockMount:
             foot_depth = 2.0 * max(r_boss + _FLANGE_BASE_COLLAR, ear_radius)
             x_web_base = 0.0
             foot_fillet_r = 0.0
+            slot_travel = 0.0
             slot_length = 0.0
             housing_height = boss_depth
 
@@ -294,8 +311,7 @@ class PillowBlockMount:
         self.boss_radius: float = r_boss
         self.boss_depth: float = boss_depth
         self.lip_thickness: float = lip_thickness
-        self.relief_depth: float = relief_depth
-        self.relief_radius: float = relief_radius
+        self.lip_bore_radius: float = lip_bore_radius
         self.entry_chamfer: float = entry_chamfer
         self.bolt_clearance_diameter: float = bolt_clr
         self.bolt_head_diameter: float = bolt_head
@@ -305,6 +321,7 @@ class PillowBlockMount:
         self.base_depth: float = foot_depth
         self.base_thickness: float = base_thickness
         self.housing_height: float = housing_height
+        self.slot_travel: float = slot_travel
         self.slot_length: float = slot_length
         self._x_web_base: float = x_web_base
         self._foot_fillet_r: float = foot_fillet_r
@@ -358,17 +375,21 @@ class PillowBlockMount:
                 bd.Cylinder(radius=r_p + c, height=1.0, align=align)
         return Solid.from_native(bp)
 
-    def _make_inner_relief_local(self) -> Solid | None:
-        """Stepped inner-race clearance recess behind ``Z = 0`` pocket floor."""
-        if self.relief_depth <= 0.0 or self.relief_radius <= 0.0:
-            return None
+    def _make_lip_bore_cutter_local(self) -> Solid:
+        """Through-bore through the rear/bottom retention lip clearing shaft & inner race.
+
+        Extends past both sides of ``Z ∈ [-lip_thickness, 0]`` into open air
+        (rear/bottom exit) and into the bearing pocket void, leaving only the
+        stationary outer-race seating shoulder in contact with the bearing.
+        """
         bd = require_build123d("PillowBlockMount")
         from vibe_cading.geometry import Solid
 
+        overcut = max(2.0, self.lip_thickness)
         align = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
-        cyl = bd.Pos(0.0, 0.0, -self.relief_depth) * bd.Cylinder(
-            radius=self.relief_radius,
-            height=self.relief_depth + 1.0,
+        cyl = bd.Pos(0.0, 0.0, -(self.lip_thickness + overcut)) * bd.Cylinder(
+            radius=self.lip_bore_radius,
+            height=self.lip_thickness + 2.0 * overcut,
             align=align,
         )
         return Solid.from_native(cyl)
@@ -434,7 +455,6 @@ class PillowBlockMount:
         # Orient axial bearing features from +Z to +Y (rotate -90 deg about X).
         y_back = -self.boss_depth / 2.0
         y_stop = y_back + self.lip_thickness
-        w_brg = self._bearing.thickness
 
         pocket_cut = (
             self._make_pocket_cutter_local()
@@ -450,20 +470,14 @@ class PillowBlockMount:
         )
         housing = housing.cut(chamfer_cut)
 
-        relief_local = self._make_inner_relief_local()
-        if relief_local is not None:
-            housing = housing.cut(
-                relief_local.rotate("X", -90.0).translate((0.0, y_stop, z_c))
-            )
-
-        # Center shaft_cutter (local Z in [-0.5*W, +1.5*W]) across the rear wall.
-        y_shaft_origin = y_back + self.lip_thickness / 2.0 - 0.5 * w_brg
-        shaft_cut = (
-            self._bearing.shaft_cutter(profile=prof)
+        # Open rear retention lip inside the stationary outer race so rotating
+        # shaft and inner race/shield spin completely free of housing contact.
+        lip_bore_cut = (
+            self._make_lip_bore_cutter_local()
             .rotate("X", -90.0)
-            .translate((0.0, y_shaft_origin, z_c))
+            .translate((0.0, y_stop, z_c))
         )
-        housing = housing.cut(shaft_cut)
+        housing = housing.cut(lip_bore_cut)
 
         # Oblong alignment mounting slots on ±X base feet.
         slot_cutter = SlottedHole(
@@ -547,7 +561,6 @@ class PillowBlockMount:
 
         # Bearing pocket opening upward from positive axial stop Z = lip_thickness.
         z_stop = self.lip_thickness
-        w_brg = self._bearing.thickness
 
         housing = housing.cut(
             self._make_pocket_cutter_local().translate((0.0, 0.0, z_stop))
@@ -556,14 +569,10 @@ class PillowBlockMount:
             self._make_entry_chamfer_local().translate((0.0, 0.0, z_stop))
         )
 
-        relief_local = self._make_inner_relief_local()
-        if relief_local is not None:
-            housing = housing.cut(relief_local.translate((0.0, 0.0, z_stop)))
-
-        # Center shaft_cutter across the bottom retention lip [0, lip_thickness].
-        z_shaft_origin = self.lip_thickness / 2.0 - 0.5 * w_brg
+        # Open bottom retention lip inside the stationary outer race so rotating
+        # shaft and inner race/shield spin completely free of housing contact.
         housing = housing.cut(
-            self._bearing.shaft_cutter(profile=prof).translate((0.0, 0.0, z_shaft_origin))
+            self._make_lip_bore_cutter_local().translate((0.0, 0.0, z_stop))
         )
 
         # Symmetric round clearance bores in ±X flange ears.

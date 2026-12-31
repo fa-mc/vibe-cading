@@ -190,14 +190,16 @@ def test_faceplate_holes_slots_and_motor_slide_kinematics(
                 t + 4.0,
             ) == []
 
-    # 3. Slotted faceplate: coherent slide travel along X for BOTH pilot boss and all 4 motor screws.
+    # 3. Slotted faceplate: coherent slide travel along X for BOTH pilot boss and all 4 motor screws,
+    #    retaining radial profile clearance all the way to both ends of faceplate_slot_travel.
     if slotted_mount:
         import build123d as bd
 
-        half_travel = 0.5 * (m.motor_slot_length - m.motor_clearance_diameter)
+        half_travel = 0.5 * m.faceplate_slot_travel
+        clr_probe = 0.5 * m.tolerance.free.radial
         pilot_cyl = Solid.from_native(
             bd.Cylinder(
-                radius=m.pilot_diameter / 2.0,
+                radius=m.pilot_diameter / 2.0 + clr_probe,
                 height=t + 2.0,
                 align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.CENTER),
             )

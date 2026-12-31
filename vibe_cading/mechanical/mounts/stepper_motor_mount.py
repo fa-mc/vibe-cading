@@ -19,8 +19,13 @@ Coordinate system
     mounts flush against the unobstructed outer vertical face ``X = 0`` with
     fasteners entering from ``+X``; twin outer side gusset ribs (when
     ``gussets=True``) sit strictly outside the motor bolt heads and base slots.
+  * Prints upright on ``Z = 0`` with zero planar ceilings (horizontal NEMA
+    pilot and bolt bores follow standard circular-bore ``OH3`` geometry;
+    ``gussets=False`` may also be printed on its ``±Y`` side for continuous-
+    perimeter L-bend strength).
 * ``mount_style="faceplate"`` (flat rectangular adapter plate on ``Z = 0``):
-  * Centered in XY around ``(0, 0)``, spanning ``Z ∈ [0, thickness]``.
+  * Centered in XY around ``(0, 0)``, spanning ``Z ∈ [0, thickness]``; prints
+    flat on ``Z = 0`` with zero overhangs.
   * Central NEMA pilot boss cutout + 4 NEMA motor mounting holes (both slotted
     coherently along ``X`` when ``slotted_mount=True`` for belt tensioning) +
     4 outer corner frame-mounting clearance holes positioned clear of the
@@ -268,7 +273,12 @@ class StepperMotorMount:
                 x_front + r_base_bore + front_margin,
                 x_front + r_base_head + 1.5,
             )
-            base_slot_length = base_clr + base_slot_travel
+            # SlottedHole keeps overall tip-to-tip length fixed while widening
+            # radius by free.radial; add 2*free.radial so center-to-center
+            # travel preserves the full base_slot_travel with radial clearance.
+            base_slot_length = (
+                base_clr + base_slot_travel + 2.0 * max(0.0, prof.free.radial)
+            )
             base_hole_xs = (x_rear, x_front)
 
             gusset_reach_x = (
@@ -299,8 +309,17 @@ class StepperMotorMount:
             height = thickness_f
 
             half_travel = faceplate_slot_travel / 2.0 if slotted_mount else 0.0
-            motor_slot_length = motor_clr + faceplate_slot_travel if slotted_mount else 0.0
-            pilot_slot_length = pilot_dia + faceplate_slot_travel if slotted_mount else 0.0
+            slot_clr_pad = 2.0 * max(0.0, prof.free.radial)
+            motor_slot_length = (
+                motor_clr + faceplate_slot_travel + slot_clr_pad
+                if slotted_mount
+                else 0.0
+            )
+            pilot_slot_length = (
+                pilot_dia + faceplate_slot_travel + slot_clr_pad
+                if slotted_mount
+                else 0.0
+            )
 
             plate_width = max(
                 faceplate + 5.0,
@@ -356,6 +375,9 @@ class StepperMotorMount:
         self.frame_hole_y: float = frame_hole_y
         self.motor_slot_length: float = motor_slot_length
         self.pilot_slot_length: float = pilot_slot_length
+        self.faceplate_slot_travel: float = (
+            faceplate_slot_travel if (mount_style == "faceplate" and slotted_mount) else 0.0
+        )
 
         self._solid: Solid | None = None
 

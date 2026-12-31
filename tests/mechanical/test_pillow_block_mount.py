@@ -142,36 +142,28 @@ def test_all_variants_zero_interference_with_positive_controls(
 
 @pytest.mark.parametrize("bearing_code", ["608", "625", "MR85", "6000"])
 def test_pillow_shaft_bore_stop_lip_and_mounting_slots(bearing_code: str) -> None:
-    """B-Rep ray probes verify shaft bore, retention shoulder, and mounting slots on pillow style."""
+    """B-Rep ray probes verify outer-race shoulder, inner-race clearance, and mounting slots on pillow."""
     m = PillowBlockMount(bearing_code=bearing_code, mount_style="pillow", profile="fdm_standard")
     probe = SolidProbe(m.housing_solid)
     z_c = m.shaft_height
     y_span = m.base_depth + 4.0
+    r_id = m.bearing.inner_diameter / 2.0
+    r_od = m.bearing.outer_diameter / 2.0
 
-    # 1. Shaft centerline along Y is completely open through the rear wall.
+    # 1. Shaft centerline AND inner-race radius are completely open through the rear lip.
     assert probe.ray_intervals((0.0, -y_span, z_c), (0.0, 1.0, 0.0), 0.0, 2.0 * y_span) == []
+    r_inner_race = r_id + 0.35 * (r_od - r_id)
+    assert probe.ray_intervals((r_inner_race, -y_span, z_c), (0.0, 1.0, 0.0), 0.0, 2.0 * y_span) == []
 
     # 2. Retention shoulder at outer-race radius blocks axial pass-through (positive control).
-    r_outer_race = m.bearing.outer_diameter / 2.0 - 0.5
+    r_outer_race = r_od - 0.3
     shoulder_ivs = probe.ray_intervals(
         (r_outer_race, -y_span, z_c), (0.0, 1.0, 0.0), 0.0, 2.0 * y_span
     )
     assert len(shoulder_ivs) == 1
     assert (shoulder_ivs[0][1] - shoulder_ivs[0][0]) == pytest.approx(m.lip_thickness, abs=0.05)
 
-    # 3. Stepped inner-race relief clears the inner race on 608/625/6000.
-    if m.relief_depth > 0.0:
-        r_inner_clear = m.bearing.inner_diameter / 2.0 + 1.0
-        shield_ivs = probe.ray_intervals(
-            (r_inner_clear, -y_span, z_c), (0.0, 1.0, 0.0), 0.0, 2.0 * y_span
-        )
-        assert len(shield_ivs) == 1
-        expected_back_wall = m.lip_thickness - m.relief_depth
-        assert (shield_ivs[0][1] - shield_ivs[0][0]) == pytest.approx(
-            expected_back_wall, abs=0.05
-        )
-
-    # 4. Mounting slots on ±X pierce completely through the base foot (and solid positive control).
+    # 3. Mounting slots on ±X pierce completely through the base foot (and solid positive control).
     for sign in (-1.0, 1.0):
         bx = sign * m.bolt_x
         assert probe.ray_intervals((bx, 0.0, -1.0), (0.0, 0.0, 1.0), 0.0, m.base_thickness + 2.0) == []
@@ -186,16 +178,20 @@ def test_pillow_shaft_bore_stop_lip_and_mounting_slots(bearing_code: str) -> Non
 
 @pytest.mark.parametrize("bearing_code", ["608", "625", "MR85", "6000"])
 def test_flange_shaft_bore_stop_lip_and_bolt_holes(bearing_code: str) -> None:
-    """B-Rep ray probes verify vertical shaft bore, retention shoulder, and ear holes on flange style."""
+    """B-Rep ray probes verify outer-race shoulder, inner-race clearance, and ear holes on flange."""
     m = PillowBlockMount(bearing_code=bearing_code, mount_style="flange", profile="fdm_standard")
     probe = SolidProbe(m.housing_solid)
     z_top = m.housing_height + 4.0
+    r_id = m.bearing.inner_diameter / 2.0
+    r_od = m.bearing.outer_diameter / 2.0
 
-    # 1. Shaft axis along Z is completely clear through bottom lip.
+    # 1. Shaft axis AND inner-race radius are completely clear through bottom lip.
     assert probe.ray_intervals((0.0, 0.0, -2.0), (0.0, 0.0, 1.0), 0.0, z_top) == []
+    r_inner_race = r_id + 0.35 * (r_od - r_id)
+    assert probe.ray_intervals((r_inner_race, 0.0, -2.0), (0.0, 0.0, 1.0), 0.0, z_top) == []
 
     # 2. Retention shoulder at outer-race radius blocks Z pass-through cleanly.
-    r_outer_race = m.bearing.outer_diameter / 2.0 - 0.5
+    r_outer_race = r_od - 0.3
     shoulder_ivs = probe.ray_intervals((r_outer_race, 0.0, -2.0), (0.0, 0.0, 1.0), 0.0, z_top)
     assert len(shoulder_ivs) == 1
     assert (shoulder_ivs[0][1] - shoulder_ivs[0][0]) == pytest.approx(m.lip_thickness, abs=0.05)
@@ -208,6 +204,70 @@ def test_flange_shaft_bore_stop_lip_and_bolt_holes(bearing_code: str) -> None:
         ) == []
         # Positive control: solid ear outboard of the hole.
         assert probe.contains((sign * (m.base_length / 2.0 - 1.5), 0.0, m.base_thickness / 2.0))
+
+
+@pytest.mark.parametrize("bearing_code", ["608", "625", "MR85", "6000"])
+@pytest.mark.parametrize("mount_style", ["pillow", "flange"])
+@pytest.mark.parametrize("profile_name", ["cnc", "fdm_standard", "petg"])
+def test_rotating_shaft_and_inner_race_clear_retention_lip(
+    bearing_code: str,
+    mount_style: str,
+    profile_name: str,
+) -> None:
+    """Offset rotating shaft and pushed inner race never touch the retention lip; outer race stops."""
+    import build123d as bd
+
+    m = PillowBlockMount(
+        bearing_code=bearing_code,  # type: ignore[arg-type]
+        mount_style=mount_style,  # type: ignore[arg-type]
+        profile=profile_name,
+    )
+    housing = m.housing_solid
+    r_id = m.bearing.inner_diameter / 2.0
+    r_od = m.bearing.outer_diameter / 2.0
+    w_brg = m.bearing.thickness
+
+    def _pose(local_solid: Solid) -> Solid:
+        if mount_style == "pillow":
+            y_stop = -m.boss_depth / 2.0 + m.lip_thickness
+            return local_solid.rotate("X", -90.0).translate((0.0, y_stop, m.shaft_height))
+        return local_solid.translate((0.0, 0.0, m.lip_thickness))
+
+    # 1. Rotating shaft offset 0.50 mm radially clears the housing completely across all profiles.
+    shaft_len = m.boss_depth + 10.0
+    shaft_local = Solid.from_native(
+        bd.Pos(0.0, 0.0, -m.lip_thickness - 5.0)
+        * bd.Cylinder(
+            radius=r_id,
+            height=shaft_len,
+            align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN),
+        )
+    )
+    assert housing.intersect(_pose(shaft_local).translate((0.50, 0.0, 0.0))).volume < 1e-4
+
+    # Positive control: offsetting the shaft past the lip bore wall causes real interference.
+    far_offset = (m.lip_bore_radius - r_id) + 0.50
+    assert housing.intersect(_pose(shaft_local).translate((far_offset, 0.0, 0.0))).volume > 1e-2
+
+    # 2. Inner-race ring (inner 35% of radial section) pushed 0.10 mm into stop has 0 contact.
+    r_inner_band = r_id + 0.35 * (r_od - r_id)
+    with bd.BuildPart() as bp_ir:
+        with bd.BuildSketch(bd.Plane.XY):
+            bd.Circle(r_inner_band)
+            bd.Circle(r_id, mode=bd.Mode.SUBTRACT)
+        bd.extrude(amount=w_brg)
+    inner_race_pushed = _pose(Solid.from_native(bp_ir).translate((0.0, 0.0, -0.10)))
+    assert housing.intersect(inner_race_pushed).volume < 1e-4
+
+    # Positive control: outer-race ring pushed 0.10 mm into stop hits the outer-race shoulder.
+    r_outer_band = r_od - 0.35
+    with bd.BuildPart() as bp_or:
+        with bd.BuildSketch(bd.Plane.XY):
+            bd.Circle(r_od)
+            bd.Circle(r_outer_band, mode=bd.Mode.SUBTRACT)
+        bd.extrude(amount=w_brg)
+    outer_race_pushed = _pose(Solid.from_native(bp_or).translate((0.0, 0.0, -0.10)))
+    assert housing.intersect(outer_race_pushed).volume > 1e-2
 
 
 @pytest.mark.parametrize("mount_style", ["pillow", "flange"])
@@ -225,7 +285,7 @@ def test_socket_head_bolts_seat_without_housing_clash(
     )
     screw = MetricMachineScrew.from_size(bolt_size, length=12.0, head_type="socket").solid
     offsets = (
-        (-0.5 * (m.slot_length - m.bolt_clearance_diameter), 0.0, 0.5 * (m.slot_length - m.bolt_clearance_diameter))
+        (-0.5 * m.slot_travel, 0.0, 0.5 * m.slot_travel)
         if mount_style == "pillow"
         else (0.0,)
     )
@@ -270,9 +330,12 @@ def test_profile_sensitivity_and_zero_interference(profile_name: str) -> None:
     m_fdm = PillowBlockMount(bearing_code="608", profile="fdm_standard")
     m_petg = PillowBlockMount(bearing_code="608", profile="petg")
     assert m_petg.pocket_radius > m_fdm.pocket_radius > m_cnc.pocket_radius
-    # Drop-in mounting pitch stays identical across CNC and FDM profiles.
-    assert m_cnc.bolt_pitch == pytest.approx(m_fdm.bolt_pitch)
-    assert m_cnc.bolt_pitch == pytest.approx(m_petg.bolt_pitch)
+    # Drop-in mounting pitch stays identical across CNC and FDM profiles (default & low shaft_height).
+    assert m_cnc.bolt_pitch == pytest.approx(m_fdm.bolt_pitch, abs=1e-9)
+    assert m_cnc.bolt_pitch == pytest.approx(m_petg.bolt_pitch, abs=1e-9)
+    low_cnc = PillowBlockMount(bearing_code="MR85", shaft_height=7.1, profile="cnc")
+    low_petg = PillowBlockMount(bearing_code="MR85", shaft_height=7.1, profile="petg")
+    assert low_cnc.bolt_pitch == pytest.approx(low_petg.bolt_pitch, abs=1e-9)
 
 
 def test_dfam_printability_pillow_and_flange() -> None:
