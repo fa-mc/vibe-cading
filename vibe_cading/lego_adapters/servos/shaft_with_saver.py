@@ -54,6 +54,12 @@ __all__ = ["ShaftCrown", "ShaftBody", "SpringSeatWasher", "assemble"]
 # = (23.7 + 4.2) - (17.0 + 2.4) = 8.50 mm.
 SERVO_COLLAR_TOP_Z: float = 8.5
 
+# World Z of the ShaftCrown base inside Injs2065ServoMountBase:
+# clears both INJS2065 7 kg (6.30 mm) & PRO (6.35 mm) upper cases and the
+# 6.60 mm cavity roof -> cam troughs sit at 6.70 + 5.60 = 12.30 mm (+2.00 mm
+# above SG90's 10.30 mm, keeping the exact 5.80 mm rest spring gap to Z=22.20).
+INJS2065_CROWN_BASE_Z: float = 6.7
+
 
 def assemble(
     servo_profile: str = "SG90",
@@ -66,35 +72,54 @@ def assemble(
     """Assemble the 3-piece servo saver in world coordinates (optionally inside mount + servo).
 
     At ``deflection_deg == 0.0``, the saver sits in its centered rest position:
-    ``ShaftCrown`` at ``Z = 0.0`` (or ``8.50 mm`` when *include_mount* / *include_servo*
-    is True), ``ShaftBody`` seated on ``ShaftCrown``'s troughs at ``+1.80 mm``,
-    and ``SpringSeatWasher`` seated on ``ShaftBody``'s 44 deg flare (spring seat
-    at ``+5.90 mm`` above crown base, i.e. world ``14.40 mm`` inside mount).
-    When ``deflection_deg != 0.0``, ``ShaftBody`` rotates by *deflection_deg*
-    and both ``ShaftBody`` and ``SpringSeatWasher`` lift axially by
-    :func:`cam_v_lift_for_angle`.
+    ``ShaftCrown`` at ``Z = 0.0`` (or ``8.50 mm`` for SG90/SPMSA370, ``6.70 mm``
+    for ``INJS2065`` when *include_mount* / *include_servo* is True),
+    ``ShaftBody`` seated on ``ShaftCrown``'s troughs at ``+crown.disc_height``,
+    and ``SpringSeatWasher`` seated on ``ShaftBody``'s 44 deg flare (``+2.70 mm``
+    above ``ShaftBody``'s cam tips -> flat spring seat at world ``14.40 mm``
+    inside :class:`ServoMountBase` or ``16.40 mm`` inside
+    :class:`Injs2065ServoMountBase`, preserving the exact ``5.80 mm`` rest
+    spring gap).  When ``deflection_deg != 0.0``, ``ShaftBody`` rotates by
+    *deflection_deg* and both ``ShaftBody`` and ``SpringSeatWasher`` lift
+    axially by :func:`cam_v_lift_for_angle`.
 
-    Pass ``include_mount=True`` to include the 2-piece support-free, glue-free
-    :class:`ServoMountBase` housing.
+    Pass ``include_mount=True`` to include the matched 2-piece support-free,
+    glue-free mount (:class:`ServoMountBase` for SG90/SPMSA370 or
+    :class:`Injs2065ServoMountBase` for ``INJS2065``).
     """
     crown = ShaftCrown(servo_profile=servo_profile, profile=profile)
     body = ShaftBody(profile=profile)
     washer = SpringSeatWasher(profile=profile)
 
     lift_z = cam_v_lift_for_angle(deflection_deg, cam_lift=crown.cam_lift, lobes=crown.cam_lobes)
+    is_injs2065 = servo_profile == "INJS2065"
 
     if include_mount or include_servo:
-        from vibe_cading.lego_adapters.servos.sg90.servo_mount import ServoMountBase
-        from vibe_cading.rc.servo.sg90 import Sg90Servo
+        if is_injs2065:
+            from vibe_cading.lego_adapters.servos.injs2065.servo_mount import (
+                Injs2065ServoMountBase,
+            )
+            from vibe_cading.rc.servo.injs2065 import Injs2065Servo
 
-        cy = ServoMountBase.SERVO_CENTER_Y
-        z_base = SERVO_COLLAR_TOP_Z
+            cy = Injs2065ServoMountBase.SERVO_CENTER_Y
+            z_base = INJS2065_CROWN_BASE_Z
+        else:
+            from vibe_cading.lego_adapters.servos.sg90.servo_mount import ServoMountBase
+            from vibe_cading.rc.servo.sg90 import Sg90Servo
+
+            cy = ServoMountBase.SERVO_CENTER_Y
+            z_base = SERVO_COLLAR_TOP_Z
     else:
         cy = 0.0
         z_base = 0.0
 
     z_body = z_base + crown.disc_height + lift_z
-    z_washer_bot = z_base + (SpringSeatWasher.SEATED_Z_BOTTOM - SERVO_COLLAR_TOP_Z) + lift_z
+    # Washer bottom rim always sits +2.70 mm above ShaftBody cam tips
+    # (13.00 - (8.50 + 1.80) = 2.70 mm on SG90 -> 15.00 mm world on INJS2065).
+    washer_above_body = SpringSeatWasher.SEATED_Z_BOTTOM - (
+        SERVO_COLLAR_TOP_Z + ShaftCrown.DISC_HEIGHT
+    )
+    z_washer_bot = z_body + washer_above_body
 
     pieces: list[AssemblyPiece] = [
         (crown.assembled_solid().translate((0.0, cy, z_base)), "ShaftCrown", "gold"),
@@ -111,11 +136,20 @@ def assemble(
     ]
 
     if include_mount:
-        mount = ServoMountBase(profile=profile)
-        pieces.append((mount.solid, "ServoMountBase", "steelblue"))
+        if is_injs2065:
+            mount = Injs2065ServoMountBase(profile=profile)
+            pieces.append((mount.solid, "Injs2065ServoMountBase", "steelblue"))
+        else:
+            mount = ServoMountBase(profile=profile)
+            pieces.append((mount.solid, "ServoMountBase", "steelblue"))
     if include_servo:
-        servo_ref = Sg90Servo()
-        z_shift = -(servo_ref.tab_z_bottom + servo_ref.tab_thickness)
-        pieces.append((servo_ref.solid.translate((0.0, cy, z_shift)), "Sg90Servo", "dimgray"))
+        if is_injs2065:
+            servo_ref = Injs2065Servo()
+            z_shift = -servo_ref.tab_top_z
+            pieces.append((servo_ref.solid.translate((0.0, cy, z_shift)), "Injs2065Servo", "dimgray"))
+        else:
+            servo_ref = Sg90Servo()
+            z_shift = -(servo_ref.tab_z_bottom + servo_ref.tab_thickness)
+            pieces.append((servo_ref.solid.translate((0.0, cy, z_shift)), "Sg90Servo", "dimgray"))
 
     return pieces

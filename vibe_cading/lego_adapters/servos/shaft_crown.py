@@ -2,9 +2,10 @@
 
 """ShaftCrown — Part 1 of the FDM-optimized 3-lobe servo-saver assembly.
 
-Press-fits onto a 9g micro-servo spline (Spektrum A370 ``SPMSA370`` or generic
-``SG90``) and drives a symmetric 3-lobe (120 deg) rounded-apex V-cam with
-``alpha ~ 36 deg`` ramp angle at mean radius ``r_m = 4.225 mm``.
+Press-fits onto a micro-servo spline (Spektrum A370 ``SPMSA370``, generic
+``SG90``, or INJORA ``INJS2065`` / PRO 25T) and drives a symmetric 3-lobe
+(120 deg) rounded-apex V-cam with ``alpha ~ 36 deg`` ramp angle at mean radius
+``r_m = 4.225 mm``.
 
 Print orientation: spline-socket face (``Z = 0``) flat on the print bed,
 3-lobe cam facing UP (``+Z``). 100% support-free, zero OH5 horizontal
@@ -46,10 +47,14 @@ _API_RELATIONS = {
             "SpringSeatWasher",
             "ServoMountBase",
             "Sg90Servo",
+            "Injs2065ServoMountBase",
+            "Injs2065Servo",
         ],
         "mating_plane": (
-            "Z=0 spline-socket base (print bed; world Z=8.50 on servo collar top), "
-            "Z=1.80 3-lobe cam troughs (ShaftBody seat), Z=3.80 centering pilot top"
+            "Z=0 spline-socket base (print bed; world Z=8.50 on SG90 collar top "
+            "or world Z=6.70 on INJS2065), cam troughs at Z=disc_height "
+            "(1.80 SG90 -> world Z=10.30; 5.60 INJS2065 -> world Z=12.30), "
+            "centering pilot top at Z=inner_disk_height"
         ),
     },
 }
@@ -84,20 +89,28 @@ class ShaftCrown:
     Parameters
     ----------
     servo_profile
-        Named servo spline bore preset (``"SG90"`` -> R = 2.30 mm,
-        ``"SPMSA370"`` -> R = 2.25 mm). Ignored if *spline_bore_r* is explicit.
+        Named servo spline bore & stack preset (``"SG90"`` -> R = 2.30 mm,
+        ``"SPMSA370"`` -> R = 2.25 mm, ``"INJS2065"`` -> R = 2.85 mm 25T
+        self-tapping bore with taller 5.60 mm base, 7.60 mm pilot, 3.80 mm
+        socket depth, and R = 1.20 mm M2 through-bore for
+        :class:`Injs2065ServoMountBase`). Individual explicit geometry
+        arguments override the preset values.
     spline_bore_r
         Explicit press-fit spline bore radius (mm). Overrides *servo_profile*.
     disc_r
         Outer radius of the crown base and cam (mm). Default 4.95.
     inner_disk_height
-        Top Z of the full-diameter cylindrical centering pilot (mm). Default 3.80.
+        Top Z of the full-diameter cylindrical centering pilot (mm). Defaults
+        to the *servo_profile* preset (3.80 for SG90/SPMSA370; 7.60 for INJS2065).
     disc_height
-        Z of the cam trough = top of solid base (mm). Default 1.80.
+        Z of the cam trough = top of solid base (mm). Defaults to the
+        *servo_profile* preset (1.80 for SG90/SPMSA370; 5.60 for INJS2065).
     spline_socket_depth
-        Depth of the cylindrical spline socket from Z = 0 (mm). Default 2.60.
+        Depth of the cylindrical spline socket from Z = 0 (mm). Defaults to the
+        *servo_profile* preset (2.60 for SG90/SPMSA370; 3.80 for INJS2065).
     shaft_bore_r
-        Central screw clearance through-bore radius (mm). Default 1.50.
+        Central screw clearance through-bore radius (mm). Defaults to the
+        *servo_profile* preset (1.50 for SG90/SPMSA370; 1.20 for INJS2065).
     cam_lift
         Peak-to-trough cam lift height (mm). Default 1.40 (7 x 0.2 mm layers).
     cam_r_inner
@@ -141,32 +154,53 @@ class ShaftCrown:
     SERVO_PROFILES = {
         "SG90": 2.3,       # Generic 9g micro servo (21T, ~4.8 mm OD) -> Ø 4.6 mm self-tapping bore
         "SPMSA370": 2.25,  # Spektrum A370 (9g metal-gear digital) calibrated to Ø 4.5 mm bore
+        "INJS2065": 2.85,  # INJORA INJS2065 / PRO (25T, Ø 5.9 mm SS) -> Ø 5.7 mm self-tapping bore
+    }
+
+    # Per-servo axial stack defaults (disc_height, inner_disk_height, spline_socket_depth, shaft_bore_r)
+    _SERVO_PROFILE_STACKS: dict[str, dict[str, float]] = {
+        "INJS2065": {
+            "disc_height": 5.6,          # world Z = 6.70 + 5.60 = 12.30 mm (+2.00 mm over SG90)
+            "inner_disk_height": 7.6,    # +2.00 mm above trough -> +0.40 nose = 8.00 mm
+            "spline_socket_depth": 3.8,  # world Z = 6.70 -> 10.50 mm (clears 7 kg & PRO splines)
+            "shaft_bore_r": 1.2,         # Ø 2.40 mm M2 clearance; 45 deg cone finishes at Z = 5.60
+        },
     }
 
     def __init__(
         self,
-        servo_profile: str | None  = "SG90",
-        spline_bore_r: float | None = None,
-        disc_r: float              = DISC_R,
-        inner_disk_height: float   = INNER_DISK_HEIGHT,
-        disc_height: float         = DISC_HEIGHT,
-        spline_socket_depth: float = SPLINE_SOCKET_DEPTH,
-        shaft_bore_r: float        = SHAFT_BORE_R,
-        cam_lift: float            = CAM_LIFT,
-        cam_r_inner: float         = CAM_R_INNER,
-        cam_r_outer: float         = CAM_R_OUTER,
-        cam_steps: int             = CAM_STEPS,
-        pilot_r: float             = PILOT_R,
-        pilot_nose_chamfer: float  = PILOT_NOSE_CHAMFER,
-        bed_chamfer: float         = BED_CHAMFER,
-        cam_lobes: int             = CAM_LOBES,
-        profile: ProfileSpec       = None,
+        servo_profile: str | None         = "SG90",
+        spline_bore_r: float | None       = None,
+        disc_r: float                     = DISC_R,
+        inner_disk_height: float | None   = None,
+        disc_height: float | None         = None,
+        spline_socket_depth: float | None = None,
+        shaft_bore_r: float | None        = None,
+        cam_lift: float                   = CAM_LIFT,
+        cam_r_inner: float                = CAM_R_INNER,
+        cam_r_outer: float                = CAM_R_OUTER,
+        cam_steps: int                    = CAM_STEPS,
+        pilot_r: float                    = PILOT_R,
+        pilot_nose_chamfer: float         = PILOT_NOSE_CHAMFER,
+        bed_chamfer: float                = BED_CHAMFER,
+        cam_lobes: int                    = CAM_LOBES,
+        profile: ProfileSpec              = None,
     ) -> None:
         self.profile: ToleranceProfile = resolve_profile(profile)
+        stack = self._SERVO_PROFILE_STACKS.get(servo_profile or "", {})
         self.disc_r              = disc_r
-        self.inner_disk_height   = inner_disk_height
-        self.disc_height         = disc_height
-        self.spline_socket_depth = spline_socket_depth
+        self.inner_disk_height   = (
+            self.INNER_DISK_HEIGHT if inner_disk_height is None and "inner_disk_height" not in stack
+            else (stack["inner_disk_height"] if inner_disk_height is None else inner_disk_height)
+        )
+        self.disc_height         = (
+            self.DISC_HEIGHT if disc_height is None and "disc_height" not in stack
+            else (stack["disc_height"] if disc_height is None else disc_height)
+        )
+        self.spline_socket_depth = (
+            self.SPLINE_SOCKET_DEPTH if spline_socket_depth is None and "spline_socket_depth" not in stack
+            else (stack["spline_socket_depth"] if spline_socket_depth is None else spline_socket_depth)
+        )
 
         if spline_bore_r is not None:
             self.spline_bore_r = spline_bore_r
@@ -175,7 +209,10 @@ class ShaftCrown:
         else:
             self.spline_bore_r = self.DEFAULT_SPLINE_BORE_R
 
-        self.shaft_bore_r       = shaft_bore_r
+        self.shaft_bore_r       = (
+            self.SHAFT_BORE_R if shaft_bore_r is None and "shaft_bore_r" not in stack
+            else (stack["shaft_bore_r"] if shaft_bore_r is None else shaft_bore_r)
+        )
         self.pilot_r            = pilot_r
         if pilot_nose_chamfer < 0.0:
             raise ValueError(f"pilot_nose_chamfer must be >= 0, got {pilot_nose_chamfer}")

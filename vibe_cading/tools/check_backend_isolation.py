@@ -60,6 +60,7 @@ _SINGLE_FILES: tuple[str, ...] = (
     "vibe_cading/rc/wheels/__init__.py",
     "vibe_cading/rc/wheels/faces/__init__.py",
     "vibe_cading/rc/wheels/faces/protocol.py",
+    "vibe_cading/lego_adapters/servos/injs2065/__init__.py",
 )
 
 _SCAN_DIRS: tuple[str, ...] = (
@@ -198,6 +199,7 @@ LAYER_B_MODULES: tuple[str, ...] = (
     "vibe_cading.rc.hex_hub_bearing.hex_hub_nut",
     "vibe_cading.rc.hex_hub_bearing.hex_hub_with_bearing",
     "vibe_cading.rc.servo",
+    "vibe_cading.rc.servo.injs2065",
     "vibe_cading.rc.servo.sg90",
     "vibe_cading.rc.wheels",
     "vibe_cading.rc.wheels._barrel_shell",
@@ -227,6 +229,8 @@ LAYER_B_MODULES: tuple[str, ...] = (
     "vibe_cading.lego_adapters.poweredup_hub.housing",
     "vibe_cading.lego_adapters.poweredup_hub.latch_geometry",
     "vibe_cading.lego_adapters.servos.cam_utils",
+    "vibe_cading.lego_adapters.servos.injs2065",
+    "vibe_cading.lego_adapters.servos.injs2065.servo_mount",
     "vibe_cading.lego_adapters.servos.sg90.servo_mount",
     "vibe_cading.lego_adapters.servos.shaft_body",
     "vibe_cading.lego_adapters.servos.shaft_crown",

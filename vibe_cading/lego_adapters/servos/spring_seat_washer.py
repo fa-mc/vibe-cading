@@ -44,11 +44,12 @@ _API_RELATIONS = {
             "ShaftCrown",
             "ShaftBody",
             "ServoMountBase",
+            "Injs2065ServoMountBase",
         ],
         "mating_plane": (
             "Print .solid: flat spring-seat face on Z_print=0, 44-deg inner cone up; "
-            ".assembled_solid(): seats on ShaftBody flare at world Z=13.00 "
-            "(flat spring seat at Z=14.40)"
+            ".assembled_solid(): seats on ShaftBody flare at world Z=13.00 (SG90, "
+            "flat spring seat Z=14.40) or world Z=15.00 (INJS2065, flat spring seat Z=16.40)"
         ),
     },
 }
