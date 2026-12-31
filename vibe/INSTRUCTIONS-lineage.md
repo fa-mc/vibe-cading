@@ -483,7 +483,7 @@ bloating the always-loaded cold-start instructions.
 
 ## Material-Class Starting-Point Profiles in `material-selection` (`MAT7` / `MC4`)
 
-*Changed 2026-12-30 (Issue #57, `0.24.4`, non-policy domain skill update).*
+*Changed 2026-12-30 (Issue #57, `0.24.5`, non-policy domain skill update).*
 Updated [`vibe/skills/material-selection/SKILL.md`](skills/material-selection/SKILL.md),
 [`references/materials.md`](skills/material-selection/references/materials.md) (`MAT7`),
 and [`references/verification.md`](skills/material-selection/references/verification.md)
