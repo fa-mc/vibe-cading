@@ -12,7 +12,9 @@ authoring rule is *Instruction-Graph Changes* in `vibe/INSTRUCTIONS.md` §5.
 
 ## Functional 2-Seat + Ad-Hoc Workers Workflow (Retiring `admin` / `designer` / `tl` / `developer`)
 
-*Added 2026-12-15.* Replaced the original four shipped role personas
+*Added 2026-12-15; reviewer persona & seat framing superseded 2026-12-31 — see
+[Lens-Based Pre-PR Verification](#lens-based-pre-pr-verification-retiring-vibeagentsreviewermd-persona--seat-framing)
+below.* Replaced the original four shipped role personas
 (`vibe/agents/{admin,designer,tl,developer}.md`, plus the retired `core-agents`
 "Golden Set" upstream baseline sync) with a functional 2-seat + ad-hoc workers
 architecture: the **Main Agent** (`strong`, operating across phase gates without

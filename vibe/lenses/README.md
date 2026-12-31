@@ -4,7 +4,7 @@ Composable, provider-neutral verification lenses for pre-PR review ([docs/agenti
 
 ## When to Run
 
-- **Skip** on trivial, self-contained fixes where CI + self-check suffice (typos, link fixes, minor formatting).
+- **Skip** on trivial, self-contained fixes where CI + self-check suffice (typos, link fixes, minor formatting, small self-contained bug fixes).
 - **Default — 1 fresh-context pass composing applicable lenses:** on non-trivial code, public API/contract changes, complex CAD mechanisms, or instruction-graph edits, load this protocol plus every triggered lens below against local `git diff main` *before* opening the PR (no separate post-PR review pass).
 - **High-risk / cross-cutting PRs — optional per-lens fan-out:** when a diff spans multiple high-risk domains (e.g., new shared contracts *and* complex CAD mechanisms *and* instruction changes), you may run each triggered lens in its own parallel fresh-context pass. Every pass issues its own verdict; any single `BLOCK` blocks the PR.
 
@@ -21,7 +21,7 @@ Composable, provider-neutral verification lenses for pre-PR review ([docs/agenti
 
 Apply every loaded lens with skeptical, empirical rigor. Verify material claims directly against live files, `git status`, `git diff main`, and any new untracked files. Do not rubber-stamp, and do not repeat mechanical checks CI already enforces (`python3 -m flake8`, SPDX headers, `__main__`, `ocp_vscode`, backend isolation, doc-link syntax).
 
-- **Primary sources only:** Load only this file, the triggered lens file(s), and the local diff / file paths under review. Never feed author hypotheses, prior conversation history, or earlier review findings into the review context.
+- **Primary sources only:** Start the review with only this file, the triggered lens file(s), and the local diff / file paths under review — never feed author hypotheses, prior conversation history, or earlier review findings into the review context. Inspect any live repo files, call sites, skills, and references directly as needed to verify claims.
 - **Strictly read-only:** Never edit tracked files or rewrite the branch. Clean up any `tmp/` probe you run.
 - **Fresh on retry:** If a pass returns `BLOCK`, the author fixes locally and launches a *new* fresh-context pass (never resume the blocked review context). Under per-lens fan-out, re-run every blocking lens plus any lens affected by the fix.
 
