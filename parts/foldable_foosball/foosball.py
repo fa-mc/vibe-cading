@@ -38,7 +38,10 @@ from typing import Literal
 
 from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.design.intent import (
+    BBoxSelector,
     DesignAssumptions,
+    FeatureConstraint,
+    FeatureIntent,
     FitGradeSpec,
     GeometryRef,
     LayerHeightRange,
@@ -774,6 +777,28 @@ class FoldableFoosball:
                 f"{self.hinge_thickness:g} mm hinge thickness"
             )
         )
+        hinge_layer_constraint = (
+            FeatureConstraint(
+                rule="fine_layers",
+                strength="forbid",
+                reason=(
+                    f"Keep base {lh:.2f} mm layer height through Z={hinge_lo:g}-{self.wall_thickness:g} mm "
+                    f"so the {self.hinge_thickness:g} mm living hinge prints as exact {hinge_layers} integer "
+                    f"layers without rounding thicker."
+                ),
+            )
+            if on_grid
+            else FeatureConstraint(
+                rule="fine_layers",
+                value=0.10,
+                strength="prefer",
+                reason=(
+                    f"wall_thickness={self.wall_thickness:g} mm is off the {lh:.2f} mm grid; "
+                    f"use 0.10 mm layers across Z={hinge_lo:.2f}-{self.wall_thickness:.2f} mm "
+                    f"for exact {self.hinge_thickness:g} mm hinge thickness."
+                ),
+            )
+        )
         return ManufacturingIntent(
             part=PartIdentity(
                 name=f"foldable_foosball_{self.ball_diameter:g}mm",
@@ -886,7 +911,7 @@ class FoldableFoosball:
             structural=StructuralIntent(
                 safety_factor=3.0,
                 min_wall_thickness_mm=1.8,
-                min_wall_loops=4,
+                min_wall_loops=6,
                 min_top_bottom_thickness_mm=1.2,
                 min_infill_pct=100.0,
                 preferred_infill_patterns=("concentric", "rectilinear"),
@@ -901,10 +926,51 @@ class FoldableFoosball:
                     ),
                 ),
             ),
+            features=(
+                FeatureIntent(
+                    id="living_hinge_zone",
+                    label="Top living-hinge bridges",
+                    kind="living_hinge",
+                    selector=BBoxSelector(
+                        min_mm=(bb.xmin, bb.ymin, hinge_lo),
+                        max_mm=(bb.xmax, bb.ymax, self.wall_thickness),
+                    ),
+                    constraints=(
+                        FeatureConstraint(
+                            rule="no_supports",
+                            strength="must",
+                            reason="Self-bridging <=1.4 mm living-hinge spans must stay support-free.",
+                        ),
+                        hinge_layer_constraint,
+                    ),
+                ),
+                FeatureIntent(
+                    id="spherical_domes",
+                    label="Curved +Z spherical outer domes",
+                    kind="cosmetic_surface",
+                    selector=BBoxSelector(
+                        min_mm=(bb.xmin, bb.ymin, self.wall_thickness),
+                        max_mm=(bb.xmax, bb.ymax, bb.zmax),
+                    ),
+                    constraints=(
+                        FeatureConstraint(
+                            rule="fine_layers",
+                            value=0.10,
+                            strength="prefer",
+                            reason=(
+                                f"Apply a 0.08-0.10 mm height-range layer-height modifier "
+                                f"strictly above Z={self.wall_thickness:g} mm (Z={self.wall_thickness:g}-"
+                                f"{bb.zmax:.2f} mm) to smooth the curved spherical caps without "
+                                f"altering hinge layer count."
+                            ),
+                        ),
+                    ),
+                ),
+            ),
             slicing_hints=SlicingHints(
                 max_nozzle_mm=0.40,
                 layer_height_mm=LayerHeightRange(
-                    min_mm=0.12, target_mm=lh, max_mm=lh
+                    min_mm=0.08, target_mm=lh, max_mm=lh
                 ),
                 supports=SupportHint(
                     policy="none",
@@ -917,9 +983,10 @@ class FoldableFoosball:
                 wall_generator="arachne",
                 wall_order="inner_outer",
                 cooling_note=(
-                    f"{layer_note}, a 3 mm outer brim, and ~0.15-0.20 mm elephant-foot "
-                    f"compensation (B1); optional 0.12 mm adaptive layers above "
-                    f"Z={self.wall_thickness:g} mm smooth the spherical domes."
+                    f"{layer_note}, a 3-5 mm outer brim, and ~0.15-0.20 mm elephant-foot "
+                    f"compensation (B1); use a 0.08-0.10 mm height-range modifier strictly "
+                    f"above Z={self.wall_thickness:g} mm (Z={self.wall_thickness:g}-{bb.zmax:.2f} mm) "
+                    f"for smooth spherical domes."
                 ),
             ),
             post_processing=(
