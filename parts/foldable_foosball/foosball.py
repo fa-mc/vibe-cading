@@ -937,7 +937,6 @@ class FoldableFoosball:
                     name="Foosball Half",
                     color=_COLOR_SINGLE_HEAD,
                     material_role="structural",
-                    material_hint="PETG",
                 )
             else:
                 shift = self._pair_shift()
@@ -946,14 +945,12 @@ class FoldableFoosball:
                     name="Foosball Half 1",
                     color=_COLOR_SINGLE_HEAD,
                     material_role="structural",
-                    material_hint="PETG",
                 )
                 asm.add(
                     self._half_solid.translate((shift, 0.0, 0.0)),
                     name="Foosball Half 2",
                     color=_COLOR_SINGLE_HEAD,
                     material_role="structural",
-                    material_hint="PETG",
                 )
             return asm
 
@@ -1342,7 +1339,12 @@ class FoldableFoosball:
                     policy="none",
                     type="auto",
                     interface_material=None,
-                    reason="Max overhang is 20.9 deg bevel flare; top hinges bridge <=1.4 mm.",
+                    reason=(
+                        "Max overhang is 40.0 deg on self-supporting equator socket "
+                        "roofs (20.9 deg on tile bevels); top hinges bridge <=1.4 mm."
+                        if self.equator_pins
+                        else "Max overhang is 20.9 deg bevel flare; top hinges bridge <=1.4 mm."
+                    ),
                 ),
                 seam_policy="avoid_mating_surfaces",
                 scarf_seam="forbid",

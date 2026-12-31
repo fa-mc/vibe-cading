@@ -501,9 +501,16 @@ def test_multi_head_and_single_head_assembly_protocol(tmp_path) -> None:
         multi.solid.volume, abs=1e-2
     )
 
-    # Positive control: pulling Living Hinges +0.35 mm in X engages dovetail shoulders
-    pulled = hinge_g.translate((0.35, 0.0, 0.0))
-    assert (pent_g.intersect(pulled).volume + hex_g.intersect(pulled).volume) > 1.0
+    # Positive control: pull a single P0-attached hinge straight OUT of P0 along its own
+    # outward normal (+0.35 mm). Straight hinges slide out freely (0.0 mm^3), whereas the
+    # bowtie dovetail tail engages P0's undercut shoulders (> 0.04 mm^3) while seated == 0.
+    p0_cut = pent_g.solids()[0]
+    hinge0 = hinge_g.solids()[0]
+    _, hinges_spec = multi._tile_placements_2d()
+    h0_ang = math.radians(hinges_spec[0][2])
+    pull_vec = (0.35 * math.cos(h0_ang), 0.35 * math.sin(h0_ang), 0.0)
+    assert p0_cut.intersect(hinge0).volume == pytest.approx(0.0, abs=1e-4)
+    assert p0_cut.intersect(hinge0.translate(pull_vec)).volume > 0.04
 
     # Smallest legal multi-head corner (26 mm ball, 1.4 mm seam): all 15 bowtie anchors
     # must stay strictly disjoint with >= 0.85 mm solid pentagon web between neighbors.
@@ -528,7 +535,7 @@ def test_multi_head_and_single_head_assembly_protocol(tmp_path) -> None:
         for i in range(len(hinge_solids))
         for j in range(i + 1, len(hinge_solids))
     )
-    assert min_hinge_web >= 0.85
+    assert min_hinge_web >= 0.90 - 1e-3
 
     # Pair layout keeps 3 extruder groups (12 pentagons, 20 hexagons, 30 hinges)
     multi_pair = FoldableFoosball(
