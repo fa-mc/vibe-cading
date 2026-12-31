@@ -20,6 +20,7 @@ Preview via::
 from __future__ import annotations
 
 import math
+import warnings
 
 from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Solid
@@ -76,8 +77,21 @@ class ShaftCrown:
     2.60 -> 3.40 0.80 mm   45 deg internal cone to R = 1.50 mm screw through-bore
     ===========  ========  ====================================================
 
-    Assembled world datum inside :class:`ServoMountBase`: ``Z = 0`` rests on the
-    servo collar top at world ``Z = 8.50 mm`` (cam troughs at world ``Z = 10.30 mm``).
+    Assembled world datums:
+
+    * Inside :class:`ServoMountBase` (``SG90`` / ``SPMSA370``): ``Z = 0`` rests
+      on the servo collar top at world ``Z = 8.50 mm`` (cam troughs at world
+      ``Z = 10.30 mm``).
+    * Inside :class:`Injs2065ServoMountBase` (``INJS2065``): ``Z = 0`` sits
+      nominally at world ``Z = 6.70 mm`` (``disc_height = 5.60``,
+      ``inner_disk_height = 7.60``, ``pilot_top_z = 8.00``,
+      ``spline_socket_depth = 3.80``, ``spline_bore_r = 2.85``,
+      ``shaft_bore_r = 1.20`` -> cam troughs at nominal world ``Z = 12.30 mm``).
+      Because no physical shoulder stops the press-fit crown at ``6.70 mm``
+      above the ``6.30–6.35 mm`` INJS2065 upper case, pressing it flush onto
+      the case seats the crown up to ~``0.35–0.40 mm`` lower (slightly
+      increasing the nominal ``5.80 mm`` rest spring gap while preserving
+      ``>= 4.40 mm`` compressed clearance).
 
     Retaining-screw note: above the ``Z = 4.20 mm`` pilot nose top there is
     ``0.80 mm`` of axial clearance before ``ShaftBody``'s cross-axle ribs begin.
@@ -187,6 +201,13 @@ class ShaftCrown:
         profile: ProfileSpec              = None,
     ) -> None:
         self.profile: ToleranceProfile = resolve_profile(profile)
+        if servo_profile is not None and servo_profile not in self.SERVO_PROFILES:
+            warnings.warn(
+                f"Unknown servo_profile {servo_profile!r}; falling back to SG90 defaults. "
+                f"Known profiles: {sorted(self.SERVO_PROFILES)}",
+                UserWarning,
+                stacklevel=2,
+            )
         stack = self._SERVO_PROFILE_STACKS.get(servo_profile or "", {})
         self.disc_r              = disc_r
         self.inner_disk_height   = (

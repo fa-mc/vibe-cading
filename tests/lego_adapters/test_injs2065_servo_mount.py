@@ -233,12 +233,27 @@ def test_injs2065_mount_volume_ordering_custom_cavity_and_guards():
     v_clamp_resin = Injs2065ServoMountClamp(profile="resin_precise").solid.volume
     assert v_clamp_petg < v_clamp_fdm < v_clamp_resin
 
-    # Custom cavity depth & custom rear_corner_r variants build cleanly.
+    # Custom cavity depth, non-default outer_size / servo_center_y & rear_corner_r build cleanly.
     b_custom = Injs2065ServoMountBase(cavity_depth=6.8, profile="fdm_standard")
     assert b_custom.solid.solid_count == 1 and is_valid_solid(b_custom.solid)
     for r in (0.0, 4.0, 9.5):
         c = Injs2065ServoMountClamp(rear_corner_r=r, profile="fdm_standard")
         assert c.solid.solid_count == 1 and is_valid_solid(c.solid)
+
+    # Non-default outer_size and servo_center_y stay aligned between Base, cavity_front_y, and Clamp.
+    for kw in ({"outer_size": 26.0}, {"servo_center_y": -5.0}, {"servo_center_y": -6.0}):
+        pieces = Injs2065ServoMountBase.demo(profile="fdm_standard", **kw)
+        assert pieces[0][0].intersect(pieces[1][0]).volume == pytest.approx(0.0, abs=1e-4)
+    b_shift = Injs2065ServoMountBase(servo_center_y=-6.0, profile="fdm_standard")
+    assert b_shift.cavity_front_y == pytest.approx(-12.05, abs=1e-4)
+    p_shift = SolidProbe(b_shift.solid)
+    y_f_ivs = p_shift.ray_intervals((0.0, -6.0, 3.0), (0.0, -1.0, 0.0), 0.0, 12.0)
+    assert (-6.0 - y_f_ivs[0][0]) == pytest.approx(b_shift.cavity_front_y, abs=1e-3)
+
+    # Unrecognized servo_profile warns clearly instead of silently mis-sizing the crown.
+    with pytest.warns(UserWarning, match="Unknown servo_profile"):
+        fallback_crown = ShaftCrown(servo_profile="injs2065", profile="fdm_standard")
+    assert fallback_crown.disc_height == pytest.approx(ShaftCrown.DISC_HEIGHT)
 
     with pytest.raises(ValueError, match="outer_size"):
         Injs2065ServoMountBase(outer_size=0.0, profile="fdm_standard")
@@ -263,6 +278,10 @@ def test_injs2065_mount_volume_ordering_custom_cavity_and_guards():
         Injs2065ServoMountClamp(outer_x=10.8, profile="fdm_standard")
     with pytest.raises(ValueError, match="rear_corner_r"):
         Injs2065ServoMountClamp(rear_corner_r=-1.0, profile="fdm_standard")
+    with pytest.raises(ValueError, match="base_rear_y"):
+        Injs2065ServoMountClamp(base_rear_y=3.0, profile="fdm_standard")
+    with pytest.raises(ValueError, match="base_rear_y"):
+        Injs2065ServoMountClamp(base_rear_y=11.5, profile="fdm_standard")
     with pytest.raises(ValueError, match="gap"):
         Injs2065ServoMountAssembly(profile="fdm_standard").print_plate(gap=0.0)
 

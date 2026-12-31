@@ -17,9 +17,11 @@ metric compression springs (music wire / 65Mn, closed & ground ends,
 - **Drop-in alternative:** `0.9 × 10 × 10 mm` (`OD = 10.0 mm`, `ID = 8.2 mm`,
   free height `10.0 mm`, preload `4.20 mm` at rest)
 
-Both springs work in the `5.80 mm` assembled rest gap (`Z_seat = 14.40 mm` to
+Both springs work in the `5.80 mm` nominal assembled rest gap (`Z_seat = 14.40 mm` to
 mount ceiling `Z_ceil = 20.20 mm` on SG90; `Z_seat = 16.40 mm` to
-`Z_ceil = 22.20 mm` on INJS2065) with `4.40 mm` min compressed height at full
+`Z_ceil = 22.20 mm` on INJS2065 when the press-fit crown is seated at nominal
+`Z = 6.70 mm`, or up to `~0.35–0.40 mm` wider gap if pressed flush onto the
+`6.30–6.35 mm` INJS2065 case top) with `4.40 mm` min compressed height at full
 `1.40 mm` cam lift (`+0.35 to +0.90 mm` anti-bind margin above `Ls`).
 
 | Module / Class | Role & Print Orientation |

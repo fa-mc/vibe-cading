@@ -41,7 +41,7 @@ import math
 
 from vibe_cading._b123d_utils import require_build123d, rounded_box_b123d
 from vibe_cading.geometry import Assembly, Solid
-from vibe_cading.lego.constants import PIN_HOLE_DIAMETER, STUD_PITCH
+from vibe_cading.lego.constants import STUD_PITCH
 from vibe_cading.lego.cutters.technic_axle_hole import TechnicAxleHole
 from vibe_cading.lego.cutters.technic_pin_hole import (
     TECHNIC_PIN_CB_DIAMETER,
@@ -189,10 +189,14 @@ class Injs2065ServoMountBase:
     * **Horizontal 4 side-wall pin holes (accepted OH3 circular bores):** plain
       round :class:`TechnicPinHole` (``counterbore_ends="entry"``) for authentic
       LEGO Technic engagement.
-    * **C3 (side-pin counterbore grazing):** standard LEGO side-wall ``Ø 6.2 mm``
+    * **C3 (accepted LEGO-grid deviations):** (1) the side-wall ``Ø 6.2 mm``
       pin counterbores at ``Y = -13.6 / +2.4`` graze the ``R = 4.0 mm`` outer
-      corner fillets (zero C3 violations in the dovetail slot or front M2 screw
-      regions).
+      corner fillets, and (2) inside the top LEGO plate (``Z = 15.2..22.2``),
+      the ``R = 5.15 mm`` spring pocket leaves a thin ``0.40 mm`` (``fdm_standard``)
+      / ``0.30 mm`` (``petg``) tangential web to the tips of the 4 surrounding
+      top LEGO cross-axle holes (inherited from the 24 mm 3×3-stud LEGO grid,
+      identical to :class:`~vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountBase`).
+      Zero C3 violations exist in the dovetail slot or front M2 screw regions.
 
     Parameters
     ----------
@@ -207,12 +211,11 @@ class Injs2065ServoMountBase:
         Nominal open-bottom servo cavity height above Z = 0 (mm). Default 6.6.
     cavity_half_x : float
         Half-width of the servo cavity in X (mm). Default 6.85 (13.70 mm width).
-    cavity_front_y : float
-        Inner front (-Y) wall of the cavity in world Y (mm). Default -11.65.
+    cavity_front_y : float | None
+        Inner front (-Y) wall of the cavity in world Y (mm). Defaults to
+        ``servo_center_y - 6.05`` (``-11.65 mm`` at default ``servo_center_y``).
     servo_center_y : float
         Y position of the servo shaft axis (mm). Default -5.6.
-    pin_hole_r : float
-        Nominal radius of side-wall LEGO pin bores (mm). Default ``PIN_HOLE_DIAMETER / 2``.
     pin_hole_ys : tuple[float, ...]
         Y centres of the side-wall LEGO pin holes (mm). Default ``(2.4, -13.6)``.
     pin_hole_z : float
@@ -241,7 +244,6 @@ class Injs2065ServoMountBase:
 
     SERVO_CENTER_Y: float = -5.6
 
-    PIN_HOLE_R: float = PIN_HOLE_DIAMETER / 2.0   # 2.4 mm
     PIN_HOLE_YS: tuple = (2.4, -13.6)             # 8 mm stud pitch
     PIN_HOLE_Z: float = 11.2                      # 23.2 - 11.2 = 12.0 mm (1.5-stud grid)
 
@@ -297,9 +299,8 @@ class Injs2065ServoMountBase:
         corner_r: float = CORNER_R,
         cavity_depth: float = CAVITY_DEPTH,
         cavity_half_x: float = CAVITY_HALF_X,
-        cavity_front_y: float = CAVITY_FRONT_Y,
+        cavity_front_y: float | None = None,
         servo_center_y: float = SERVO_CENTER_Y,
-        pin_hole_r: float = PIN_HOLE_R,
         pin_hole_ys: tuple = PIN_HOLE_YS,
         pin_hole_z: float = PIN_HOLE_Z,
         top_plate_z: float = TOP_PLATE_Z,
@@ -313,9 +314,12 @@ class Injs2065ServoMountBase:
         self.corner_r = corner_r
         self.cavity_depth = cavity_depth
         self.cavity_half_x = cavity_half_x
-        self.cavity_front_y = cavity_front_y
         self.servo_center_y = servo_center_y
-        self.pin_hole_r = pin_hole_r
+        self.cavity_front_y = (
+            self.servo_center_y + (self.CAVITY_FRONT_Y - self.SERVO_CENTER_Y)
+            if cavity_front_y is None
+            else cavity_front_y
+        )
         self.pin_hole_ys = pin_hole_ys
         self.pin_hole_z = pin_hole_z
         self.top_plate_z = top_plate_z
@@ -458,12 +462,15 @@ class Injs2065ServoMountBase:
         servo_ref = Injs2065Servo()
         z_shift = -servo_ref.tab_top_z  # -19.50 mm: tab top rests flush at Z = 0.0
         # Default constructor dimensions align directly with Injs2065Servo.to_cutter();
-        # if caller customized cavity_depth / cavity_half_x / cavity_front_y, honor
-        # those exact bounds via a matching open-bottom rectangular pocket.
+        # if caller customized cavity_depth / cavity_half_x / cavity_front_y relative
+        # to servo_center_y, honor those exact bounds via a matching open-bottom pocket.
+        expected_front_y = self.servo_center_y + (
+            self.CAVITY_FRONT_Y - self.SERVO_CENTER_Y
+        )
         default_matches = (
             abs(self.cavity_depth - self.CAVITY_DEPTH) < 1e-9
             and abs(self.cavity_half_x - self.CAVITY_HALF_X) < 1e-9
-            and abs(self.cavity_front_y - self.CAVITY_FRONT_Y) < 1e-9
+            and abs(self.cavity_front_y - expected_front_y) < 1e-9
         )
         if default_matches:
             servo_cutter = servo_ref.to_cutter().translate(
@@ -658,6 +665,7 @@ class Injs2065ServoMountBase:
             outer_x=base.outer_size / 2.0,
             arm_inner_x=base.arm_inner_x,
             profile=base.profile,
+            base_rear_y=base.servo_center_y + base.outer_size / 2.0,
         )
         return [
             (base.solid, "Injs2065ServoMountBase", "royalblue"),
@@ -699,6 +707,9 @@ class Injs2065ServoMountClamp:
         ``Y = BASE_REAR_Y + gap``.
     rear_corner_r : float
         Curved rear tail corner radius at ``Y = +17.4 mm`` (mm). Default 9.5.
+    base_rear_y : float
+        Rear (+Y) skirt face of the mating :class:`Injs2065ServoMountBase`
+        (mm). Default ``BASE_REAR_Y`` (6.4).
     """
 
     REAR_CORNER_R: float = 9.5
@@ -732,11 +743,13 @@ class Injs2065ServoMountClamp:
         arm_inner_x: float = Injs2065ServoMountBase.ARM_INNER_X,
         profile: ProfileSpec = None,
         rear_corner_r: float = REAR_CORNER_R,
+        base_rear_y: float = BASE_REAR_Y,
     ) -> None:
         self.profile: ToleranceProfile = resolve_profile(profile)
         self.outer_x = outer_x
         self.arm_inner_x = arm_inner_x
         self.rear_corner_r = rear_corner_r
+        self.base_rear_y = base_rear_y
 
         if self.outer_x <= self.arm_inner_x:
             raise ValueError(
@@ -756,15 +769,25 @@ class Injs2065ServoMountClamp:
             raise ValueError(
                 f"rear_corner_r ({self.rear_corner_r}) must lie in [0, outer_x={self.outer_x})"
             )
+        min_rear_y = Injs2065ServoMountBase.DETENT_RECESS_Y_MAX + 0.5
+        if self.base_rear_y <= min_rear_y:
+            raise ValueError(
+                f"base_rear_y ({self.base_rear_y:.2f}) must exceed {min_rear_y:.2f}"
+            )
+        if self.base_rear_y + self.profile.slip.radial >= self.INNER_CUTOUT_Y - 0.5:
+            raise ValueError(
+                f"base_rear_y ({self.base_rear_y:.2f}) leaves insufficient side-arm "
+                f"length before INNER_CUTOUT_Y ({self.INNER_CUTOUT_Y:.2f})"
+            )
 
         self._solid: Solid = self._build()
 
     def _build_u_body(self, bd) -> Solid:
-        """Build the 6.6 mm tall U-body with a flat front mating face at ``BASE_REAR_Y + gap``."""
+        """Build the 6.6 mm tall U-body with a flat front mating face at ``base_rear_y + gap``."""
         gap = self.profile.slip.radial
         w_out = self.outer_x
         w_in = self.arm_inner_x
-        y_base = self.BASE_REAR_Y + gap
+        y_base = self.base_rear_y + gap
         y_max = self.REAR_Y_MAX
         y_inner = self.INNER_CUTOUT_Y
         rear_r = self.rear_corner_r
@@ -838,7 +861,11 @@ class Injs2065ServoMountClamp:
         c = self.DOVETAIL_TIP_CHAMFER
         b1 = self.DOVETAIL_B1_CHAMFER
         y_ch = y_tip + c
-        y_anchor = 8.0
+        # Anchor well inside the solid U-body side arm regardless of base_rear_y.
+        y_anchor = min(
+            self.INNER_CUTOUT_Y,
+            max(y_ch + 1.0, self.base_rear_y + self.profile.slip.radial + 1.5),
+        )
 
         tip_pts = [
             (x_in + c + b1, y_tip, 0.0),
@@ -943,6 +970,7 @@ class Injs2065ServoMountAssembly:
             outer_x=self.base.outer_size / 2.0,
             arm_inner_x=self.base.arm_inner_x,
             profile=self.profile,
+            base_rear_y=self.base.servo_center_y + self.base.outer_size / 2.0,
         )
         self._solid: Solid = self.to_assembly().solid
 

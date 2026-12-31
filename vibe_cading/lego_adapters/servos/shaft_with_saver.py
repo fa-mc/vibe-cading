@@ -54,10 +54,12 @@ __all__ = ["ShaftCrown", "ShaftBody", "SpringSeatWasher", "assemble"]
 # = (23.7 + 4.2) - (17.0 + 2.4) = 8.50 mm.
 SERVO_COLLAR_TOP_Z: float = 8.5
 
-# World Z of the ShaftCrown base inside Injs2065ServoMountBase:
+# Nominal world Z of the ShaftCrown base inside Injs2065ServoMountBase:
 # clears both INJS2065 7 kg (6.30 mm) & PRO (6.35 mm) upper cases and the
-# 6.60 mm cavity roof -> cam troughs sit at 6.70 + 5.60 = 12.30 mm (+2.00 mm
-# above SG90's 10.30 mm, keeping the exact 5.80 mm rest spring gap to Z=22.20).
+# 6.60 mm cavity roof -> cam troughs sit at nominal 6.70 + 5.60 = 12.30 mm
+# (+2.00 mm above SG90's 10.30 mm, giving a nominal 5.80 mm rest spring gap
+# to Z=22.20; pressing the crown flush onto the 6.30-6.35 mm case increases
+# the rest gap by ~0.35-0.40 mm while keeping full spline engagement).
 INJS2065_CROWN_BASE_Z: float = 6.7
 
 
