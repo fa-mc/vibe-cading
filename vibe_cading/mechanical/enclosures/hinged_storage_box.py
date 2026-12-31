@@ -16,15 +16,16 @@ Coordinate system
   side)** is at ``Y = +width / 2``.
 * **Hinge pivot axis** runs parallel to ``X`` through
   ``(0, y_pivot, z_pivot)`` where ``z_pivot = (base_height + lid_height) / 2``.
-  Alternating per-knuckle bed-contacting pedestals support every knuckle down
-  to ``Z = 0`` in the print-flat state (``open_angle = 180.0``) without
-  floating cantilevers and fold cleanly into the rear envelope when closed.
+  Alternating per-knuckle tangent ``<= 45°`` corbel brackets blend smoothly off
+  the cylindrical hinge barrel into each half's rear wall strictly within its
+  own knuckle X-band so every knuckle prints support-free at
+  ``open_angle = 180.0`` while keeping the closed outer barrel sleek and round.
   * At ``open_angle = 0.0`` (closed clamshell), the Lid sits directly above the
     Base with ``Z ∈ [base_height, base_height + lid_height]`` and zero
     Base/Lid intersection.
   * At ``open_angle = 180.0`` (print-flat), the Lid rotates ``180°`` around the
-    hinge axis so its outer top face and odd hinge pedestals land exactly on
-    ``Z = 0`` (coplanar with the Base bottom and even hinge pedestals).
+    hinge axis so its outer top face lands exactly on ``Z = 0`` (coplanar with
+    the Base bottom).
 """
 
 from __future__ import annotations
@@ -52,23 +53,41 @@ _MIN_COMPARTMENT_SPAN: float = 4.0
 _KNUCKLE_DIA: float = 8.0
 _HINGE_LEAF_THICKNESS: float = 3.0
 _MIN_HINGE_WIDTH: float = 20.0
-# Pedestal reaches 0.72 * R_k past pivot (> sin(45 deg) = 0.7071) so 100% of
-# each knuckle's > 45 deg lower cylindrical overhang is supported down to Z=0.
-_PEDESTAL_PAST_PIVOT_RATIO: float = 0.72
+# Tangent corbel minimum dz/du slope (1.02 -> 44.4° from vertical, strictly
+# < 45° C1 overhang limit) and structural neck/wall-attachment floors.
+_CORBEL_MIN_SLOPE: float = 1.02
+_CORBEL_MIN_ARM_THICKNESS: float = 3.0
+_CORBEL_MIN_WALL_ATTACH: float = 3.0
 
-# XY-plane leaf-spring snap latch defaults (hook barb via CantileverSnapFit).
-_SNAP_SPRING_THICKNESS: float = 1.35  # 3e continuous XY perimeters
+# Symmetric dual-arm XY-plane snap latch defaults (centered barb via CantileverSnapFit).
+# 1.10 mm root -> 0.95 mm tip (> 2e = 0.90 mm) keeps cyclic PLA strain < 0.75%
+# (SF >= 2.0) and light one-thumb opening force (~13 N) on default boxes.
+_SNAP_SPRING_ROOT_THICKNESS: float = 1.10
+_SNAP_SPRING_TIP_THICKNESS: float = 0.95  # > 2e (= 0.90 mm) tapered tip for low strain
 _SNAP_HOOK_DEPTH: float = 0.90
 _SNAP_INSERTION_ANGLE: float = 35.0
 _SNAP_RETENTION_ANGLE: float = 45.0
-_SNAP_ANCHOR_WIDTH: float = 4.0
-_SNAP_TONGUE_WIDTH: float = 6.0
+_SNAP_ANCHOR_WIDTH: float = 2.0
+_SNAP_TONGUE_WIDTH: float = 5.4
+_SNAP_THUMB_TAB_WIDTH: float = 12.0
+_SNAP_THUMB_TAB_LAND_HEIGHT: float = 1.5
+_SNAP_THUMB_TAB_LIP_OVERHANG: float = 1.6  # proud of clasp bar for positive thumb lift
 _SNAP_TONGUE_THICKNESS: float = 2.4
-_SNAP_TIP_END_MARGIN: float = 0.5
 _SNAP_CATCH_LIP_HEIGHT: float = 2.0
-_SNAP_SPRING_TIP_HEIGHT: float = 10.0  # caps spring beam height near free tip
-_SNAP_MIN_SPRING_LENGTH: float = 20.0  # L_eff >= 16.5 mm -> eps <= 0.67% (SF >= 2.2 PLA)
-_SNAP_MAX_SPRING_LENGTH: float = 26.0
+_SNAP_SPRING_TIP_HEIGHT: float = 5.0
+_SNAP_MIN_ARM_LENGTH: float = 11.5
+_SNAP_TARGET_CLASP_WIDTH: float = 35.2  # balanced proportion with SF >= 2.0 PLA strain
+_SNAP_MAX_CLASP_WIDTH: float = 44.0  # widens adaptively only for high-deflection tall-lid arcs
+_SNAP_TARGET_INBOARD_STRAIN: float = 0.0110
+_SNAP_TARGET_LEFF_STRAIN: float = 0.0072
+# Compact single-arm fallback constants (preserves full main-branch miniature size range).
+_SNAP_SINGLE_SPRING_THICKNESS: float = 1.35  # 3e continuous XY perimeters
+_SNAP_SINGLE_ANCHOR_WIDTH: float = 4.0
+_SNAP_SINGLE_TONGUE_WIDTH: float = 6.0
+_SNAP_SINGLE_TIP_END_MARGIN: float = 0.5
+_SNAP_SINGLE_MIN_SPRING_LENGTH: float = 20.0
+_SNAP_SINGLE_MAX_SPRING_LENGTH: float = 26.0
+_SNAP_SINGLE_TIP_HEIGHT: float = 10.0
 # Maximum opening-arc tangent tilt from vertical so the 45° snap barb retains
 # cleanly without slipping out (base >> lid) or over-deflecting (lid >> base).
 _SNAP_MAX_ARC_TILT_DEG: float = 16.0
@@ -85,8 +104,8 @@ _MAGNET_BOSS_FLOOR: float = 2.0
 _VALUE_DOC = {
     "HingedStorageBox.latch_type": {
         "snap": (
-            "XY-plane bed-supported leaf-spring clasp on Base engaging a "
-            "CantileverSnapFit barb on Lid (default)"
+            "Centered symmetric dual-arm XY-plane compliant clasp on Base engaging a "
+            "centered CantileverSnapFit barb & thumb tab on Lid (default)"
         ),
         "magnet": (
             "Matching front rim bosses with DiscMagnet.d6x2() pockets "
@@ -127,15 +146,32 @@ def _require_nonneg_int(name: str, value: object) -> int:
     return value
 
 
+def _tapered_cantilever_strain_coeff(t_tip: float, t_root: float) -> float:
+    """Exact Euler-Bernoulli peak-strain coefficient ``C`` in
+    ``eps_max = C * t_root * y / L^2`` for a cantilever with linear thickness
+    taper ``t(u) = t_tip + (t_root - t_tip) * (u / L)``.
+    """
+    r = t_tip / t_root
+    if abs(r - 1.0) < 1e-6:
+        return 1.5
+    a = 1.0 - r
+    val_1 = 2.0 * r - 0.5 * r * r
+    val_r = math.log(r) + 1.5
+    integral = (val_1 - val_r) / (a ** 3)
+    xi_peak = min(1.0, r / a) if a > 0.0 else 1.0
+    peak_factor = xi_peak / ((r + a * xi_peak) ** 2)
+    return peak_factor / (2.0 * integral)
+
+
 class HingedStorageBox:
     """Parametric print-in-place hinged storage box with dividers and latch.
 
     Composes :class:`~vibe_cading.mechanical.hinge.PrintInPlaceHinge` on the
     rear wall (fusing Leaf A seamlessly into ``Base`` and Leaf B seamlessly into
-    ``Lid`` via alternating per-knuckle bed-contacting pedestals) and either an
-    XY-plane compliant leaf-spring clasp engaging
-    :class:`~vibe_cading.mechanical.joints.snap_fit.CantileverSnapFit`
-    (``latch_type="snap"``) or matching
+    ``Lid`` via sleek alternating per-knuckle tangent ``<= 45°`` corbels) and
+    either a centered, symmetric dual-arm XY-plane compliant clasp engaging a
+    centered :class:`~vibe_cading.mechanical.joints.snap_fit.CantileverSnapFit`
+    barb & thumb tab (``latch_type="snap"``) or matching
     :class:`~vibe_cading.mechanical.magnets.DiscMagnet` pockets
     (``latch_type="magnet"``) on the front wall.
 
@@ -161,9 +197,9 @@ class HingedStorageBox:
         ``"magnet"`` (matching 6×2 mm disc magnet pockets). Default ``"snap"``.
     open_angle:
         Lid opening angle in degrees within ``[0.0, 180.0]``: ``0.0`` is the
-        closed clamshell; ``180.0`` lays the Lid flat with its outer face and
-        hinge pedestals coplanar with the Base bottom at ``Z = 0`` for
-        support-free print-in-place printing. Default ``0.0``.
+        closed clamshell; ``180.0`` lays the Lid flat with its outer face
+        coplanar with the Base bottom at ``Z = 0`` for support-free
+        print-in-place printing. Default ``0.0``.
     profile:
         Tolerance profile (``ToleranceProfile | str | None``). ``None`` resolves
         via :func:`~vibe_cading.print_settings.resolve_profile`.
@@ -268,7 +304,7 @@ class HingedStorageBox:
         r_slot = knuckle_dia / 2.0 + 2.0 * face_gap
         # Exact r_slot leaf length lets PrintInPlaceHinge's clearance cutouts
         # remove all opposite-band plate strips while keeping each knuckle's own
-        # band flush with its bed-contacting pedestal.
+        # band flush with its tangent corbel bracket.
         hinge_leaf_len = r_slot
         hinge_wall_gap = max(0.6, 3.0 * face_gap)
         y_rear = -width_f / 2.0
@@ -281,11 +317,18 @@ class HingedStorageBox:
         divider_top_z = max(floor_t + 1.0, base_rim_z - _DIVIDER_RIM_SETBACK)
 
         # Snap-latch vs magnet-latch derived parameters (only read prof.slip when magnet).
+        snap_clasp_mode: Literal["symmetric", "single", "none"] = "none"
         snap_clearance = 0.0
+        snap_clasp_width = 0.0
+        snap_split_gap = 0.0
+        snap_spring_root_t = _SNAP_SPRING_ROOT_THICKNESS
         snap_spring_len = 0.0
         snap_effective_arm = 0.0
+        snap_inboard_arm = 0.0
         snap_peak_deflection = 0.0
         snap_strain = 0.0
+        snap_inboard_strain = 0.0
+        snap_tongue_w = _SNAP_TONGUE_WIDTH
         snap_tongue_len = 0.0
         snap_h_ins = 0.0
         snap_back_gap = 0.0
@@ -296,16 +339,6 @@ class HingedStorageBox:
 
         if latch_type == "snap":
             snap_clearance = max(0.05, prof.free.radial)
-            snap_spring_len = min(
-                _SNAP_MAX_SPRING_LENGTH,
-                max(_SNAP_MIN_SPRING_LENGTH, flat_x_span * 0.40),
-            )
-            snap_total_x = _SNAP_ANCHOR_WIDTH + snap_spring_len
-            if snap_total_x + 2.0 > flat_x_span:
-                raise ValueError(
-                    f"length={length_f:.2f} mm leaves flat front span {flat_x_span:.2f} mm "
-                    f"(need >= {snap_total_x + 2.0:.2f} mm for low-strain XY snap clasp)"
-                )
             snap_h_ins = _SNAP_HOOK_DEPTH / math.tan(math.radians(_SNAP_INSERTION_ANGLE))
             snap_tongue_len = _SNAP_CATCH_LIP_HEIGHT + _SNAP_HOOK_DEPTH + 2.0 * snap_clearance
             min_snap_rim = snap_tongue_len + snap_h_ins + 1.2
@@ -363,35 +396,7 @@ class HingedStorageBox:
                 y_max_arc = y_barb_rel
             snap_peak_deflection = _SNAP_HOOK_DEPTH + max(0.0, y_max_arc - y_barb_rel)
 
-            # True cantilever load-application arm from anchor end to tongue center.
-            tip_offset = 0.5 * _SNAP_TONGUE_WIDTH + _SNAP_TIP_END_MARGIN
-            snap_effective_arm = snap_spring_len - tip_offset
-            snap_inboard_arm = snap_effective_arm - 0.5 * _SNAP_TONGUE_WIDTH
-            snap_strain = (
-                1.5
-                * _SNAP_SPRING_THICKNESS
-                * snap_peak_deflection
-                / (snap_effective_arm * snap_effective_arm)
-            )
-            snap_inboard_strain = (
-                1.5
-                * _SNAP_SPRING_THICKNESS
-                * snap_peak_deflection
-                / (snap_inboard_arm * snap_inboard_arm)
-            )
-            if (
-                snap_strain > _SNAP_MAX_LEFF_STRAIN
-                or snap_inboard_strain > _SNAP_MAX_INBOARD_STRAIN
-            ):
-                raise ValueError(
-                    f"latch_type='snap' circular-arc deflection "
-                    f"({snap_peak_deflection:.2f} mm) exceeds safe PLA strain "
-                    f"(L_eff strain={snap_strain * 100:.2f}%, inboard="
-                    f"{snap_inboard_strain * 100:.2f}%); use latch_type='magnet', "
-                    "increase length, or reduce lid_height - base_height"
-                )
-
-            # Ensure positive radial barb engagement remains >= 0.5 * hook_depth
+            # Ensure positive radial barb engagement remains >= 0.50 * hook_depth
             # when the barb tip reaches Base's catch lip shelf (base_height >> lid_height).
             z_shelf_rel = (base_rim_z - _SNAP_CATCH_LIP_HEIGHT) - z_pivot
             y_at_shelf = math.sqrt(max(0.0, r_barb * r_barb - z_shelf_rel * z_shelf_rel))
@@ -402,6 +407,109 @@ class HingedStorageBox:
                     f"engagement to {eff_engagement:.2f} mm (< {0.50 * _SNAP_HOOK_DEPTH:.2f} mm); "
                     "use latch_type='magnet' or reduce base_height - lid_height"
                 )
+
+            # Prefer the centered X=0 symmetric dual-arm tapered clasp whenever
+            # flat_x_span allows safe PLA strain (<= 1.0% L_eff, <= 1.45% inboard);
+            # fall back to the compact single-arm XY leaf spring on miniature boxes
+            # so every box accepted previously continues to build cleanly.
+            cand_split_gap = max(0.8, 3.2 * snap_clearance)
+            x_split = 0.5 * cand_split_gap
+            x_lip_outer = 0.5 * _SNAP_TONGUE_WIDTH
+            x_load = 0.5 * (x_split + x_lip_outer)
+            cand_root_t = _SNAP_SPRING_ROOT_THICKNESS
+            coeff = _tapered_cantilever_strain_coeff(
+                _SNAP_SPRING_TIP_THICKNESS, cand_root_t
+            )
+            req_in = math.sqrt(
+                coeff
+                * cand_root_t
+                * snap_peak_deflection
+                / _SNAP_TARGET_INBOARD_STRAIN
+            )
+            req_eff = math.sqrt(
+                coeff
+                * cand_root_t
+                * snap_peak_deflection
+                / _SNAP_TARGET_LEFF_STRAIN
+            )
+            req_x_root = max(x_lip_outer + req_in, x_load + req_eff)
+            req_total_x = 2.0 * (_SNAP_ANCHOR_WIDTH + req_x_root)
+            target_total_x = max(_SNAP_TARGET_CLASP_WIDTH, req_total_x)
+            cand_w = min(_SNAP_MAX_CLASP_WIDTH, flat_x_span - 1.2, target_total_x)
+            x_root = 0.5 * cand_w - _SNAP_ANCHOR_WIDTH
+            arm_len = x_root - x_split
+            eff_arm = x_root - x_load
+            in_arm = x_root - x_lip_outer
+            if arm_len >= _SNAP_MIN_ARM_LENGTH and in_arm > 0.0:
+                cand_eff_strain = (
+                    coeff * cand_root_t * snap_peak_deflection / (eff_arm * eff_arm)
+                )
+                cand_in_strain = (
+                    coeff * cand_root_t * snap_peak_deflection / (in_arm * in_arm)
+                )
+                if (
+                    cand_eff_strain <= _SNAP_MAX_LEFF_STRAIN
+                    and cand_in_strain <= _SNAP_MAX_INBOARD_STRAIN
+                ):
+                    snap_clasp_mode = "symmetric"
+                    snap_clasp_width = cand_w
+                    snap_split_gap = cand_split_gap
+                    snap_spring_root_t = cand_root_t
+                    snap_spring_len = arm_len
+                    snap_effective_arm = eff_arm
+                    snap_inboard_arm = in_arm
+                    snap_strain = cand_eff_strain
+                    snap_inboard_strain = cand_in_strain
+                    snap_tongue_w = _SNAP_TONGUE_WIDTH
+
+            if snap_clasp_mode == "none":
+                single_len = min(
+                    _SNAP_SINGLE_MAX_SPRING_LENGTH,
+                    max(_SNAP_SINGLE_MIN_SPRING_LENGTH, flat_x_span * 0.40),
+                )
+                single_total_x = _SNAP_SINGLE_ANCHOR_WIDTH + single_len
+                if single_total_x + 2.0 > flat_x_span:
+                    raise ValueError(
+                        f"length={length_f:.2f} mm leaves flat front span "
+                        f"{flat_x_span:.2f} mm (need >= {single_total_x + 2.0:.2f} mm "
+                        "for low-strain XY snap clasp)"
+                    )
+                tip_offset = 0.5 * _SNAP_SINGLE_TONGUE_WIDTH + _SNAP_SINGLE_TIP_END_MARGIN
+                eff_arm = single_len - tip_offset
+                in_arm = eff_arm - 0.5 * _SNAP_SINGLE_TONGUE_WIDTH
+                eff_strain = (
+                    1.5
+                    * _SNAP_SINGLE_SPRING_THICKNESS
+                    * snap_peak_deflection
+                    / (eff_arm * eff_arm)
+                )
+                in_strain = (
+                    1.5
+                    * _SNAP_SINGLE_SPRING_THICKNESS
+                    * snap_peak_deflection
+                    / (in_arm * in_arm)
+                )
+                if (
+                    eff_strain > _SNAP_MAX_LEFF_STRAIN
+                    or in_strain > _SNAP_MAX_INBOARD_STRAIN
+                ):
+                    raise ValueError(
+                        f"latch_type='snap' circular-arc deflection "
+                        f"({snap_peak_deflection:.2f} mm) exceeds safe PLA strain "
+                        f"(L_eff strain={eff_strain * 100:.2f}%, inboard="
+                        f"{in_strain * 100:.2f}%); use latch_type='magnet', "
+                        "increase length, or reduce lid_height - base_height"
+                    )
+                snap_clasp_mode = "single"
+                snap_clasp_width = single_total_x
+                snap_split_gap = 0.0
+                snap_spring_root_t = _SNAP_SINGLE_SPRING_THICKNESS
+                snap_spring_len = single_len
+                snap_effective_arm = eff_arm
+                snap_inboard_arm = in_arm
+                snap_strain = eff_strain
+                snap_inboard_strain = in_strain
+                snap_tongue_w = _SNAP_SINGLE_TONGUE_WIDTH
         else:
             mag_depth = _MAGNET_THICKNESS + prof.slip.axial
             mag_pocket_r = _MAGNET_DIAMETER / 2.0 + prof.slip.radial
@@ -462,11 +570,17 @@ class HingedStorageBox:
         self.y_pivot: float = y_pivot
         self.z_pivot: float = z_pivot
 
+        self.snap_clasp_mode: Literal["symmetric", "single", "none"] = snap_clasp_mode
+        self.snap_clasp_width: float = snap_clasp_width
+        self.snap_split_gap: float = snap_split_gap
+        self.snap_spring_root_thickness: float = snap_spring_root_t
         self.snap_spring_length: float = snap_spring_len
         self.snap_effective_arm: float = snap_effective_arm
+        self.snap_inboard_arm: float = snap_inboard_arm
         self.snap_peak_deflection: float = snap_peak_deflection
         self.snap_spring_strain: float = snap_strain
-        self.snap_tongue_width: float = _SNAP_TONGUE_WIDTH
+        self.snap_inboard_strain: float = snap_inboard_strain
+        self.snap_tongue_width: float = snap_tongue_w
         self.snap_tongue_length: float = snap_tongue_len
         self.snap_back_gap: float = snap_back_gap
         self.snap_clearance: float = snap_clearance
@@ -484,63 +598,103 @@ class HingedStorageBox:
         """Resolved :class:`ToleranceProfile` snapshot for this box instance."""
         return self._profile
 
-    def _build_knuckle_pedestals(
+    def _build_knuckle_corbels(
         self,
         knuckle_ranges: list[tuple[float, float, int]],
         *,
         is_base: bool,
     ) -> Solid:
-        """Build alternating per-knuckle bed-contacting pedestals in closed frame.
+        """Build sleek tangent ``<= 45°`` per-knuckle corbel brackets in closed frame.
 
-        Each pedestal stays strictly inside its own knuckle's X-band (preserving
-        full ``face_gap`` separation from opposite knuckles) and extends continuously
-        to the print bed (``Z = 0`` for Base; ``Z = total_closed_height`` in closed
-        frame for Lid, which rotates onto ``Z = 0`` at ``open_angle = 180.0``).
+        Each corbel stays strictly inside its own knuckle's X-band (preserving
+        full ``face_gap`` separation from opposite knuckles) and meets the lower
+        rear arc of the cylindrical knuckle tangentially (strictly inside the
+        outer barrel radius ``R_k``, never projecting flat ears behind the hinge
+        or above the Lid top face).
+
+        Geometry is solved in the unified print-flat ``(u, z_p)`` frame where
+        ``u = y - y_pivot`` increases toward the host rear wall (``u = d``) and
+        ``z_p = 0`` is the print bed at ``open_angle = 180.0``.  The tangent
+        slope ``s = |dz_p / du| >= 1.02`` (``<= 44.4°`` overhang) guarantees:
+          1. 100% support-free printing of the knuckle barrel and hinge leaf stub
+             at ``open_angle = 180.0`` (zero ``> 45°`` overhangs).
+          2. Solid wall attachment ``>= 3.0 mm`` (or clean bed contact tucked
+             strictly inside ``u > 0`` on very short/asymmetric shells).
+          3. Zero collision with the opposite half across ``0°..180°`` rotation.
         """
         bd = require_build123d("HingedStorageBox")
         from vibe_cading.geometry import Solid
 
         r_k = self.knuckle_diameter / 2.0
-        y_ped_outer = self.y_pivot - r_k * _PEDESTAL_PAST_PIVOT_RATIO
-        y_wall_clear = self.y_rear - self.hinge_wall_gap
-        y_wall_embed = self.y_rear + self.wall_thickness * 0.55
+        d = self.y_rear - self.y_pivot
+        d_clear = d - self.hinge_wall_gap
+        d_embed = d + self.wall_thickness * 0.55
+        z_p_axis = self.z_pivot
+        h_wall = self.base_rim_z if is_base else self.lid_height
+        z_wall_top = (
+            z_p_axis
+            if h_wall >= z_p_axis + 0.4
+            else max(1.0, h_wall - 0.4)
+        )
+        max_wall_bot = max(0.0, z_wall_top - _CORBEL_MIN_WALL_ATTACH)
+        max_u_at_top = d_clear - _CORBEL_MIN_ARM_THICKNESS
+
+        def _slope_ok(s: float) -> bool:
+            hyp = math.hypot(1.0, s)
+            z_d = z_p_axis - r_k * hyp - s * d
+            if z_d > max_wall_bot + 1e-9:
+                return False
+            if z_wall_top < z_p_axis - 1e-6:
+                u_at_top = (z_p_axis - r_k * hyp - z_wall_top) / s
+                if u_at_top > max_u_at_top + 1e-9:
+                    return False
+            return True
+
+        slope = _CORBEL_MIN_SLOPE
+        if not _slope_ok(slope):
+            lo, hi = _CORBEL_MIN_SLOPE, 25.0
+            while not _slope_ok(hi):
+                hi *= 2.0
+            for _ in range(52):
+                mid = 0.5 * (lo + hi)
+                if _slope_ok(mid):
+                    hi = mid
+                else:
+                    lo = mid
+            slope = hi
+
+        hyp = math.hypot(1.0, slope)
+        u_tan = -r_k * slope / hyp
+        z_tan = z_p_axis - r_k / hyp
+        z_at_wall = z_p_axis - r_k * hyp - slope * d
+
+        # Build CCW polygon in print-flat (u, z_p) coordinates.
+        uz_pts: list[tuple[float, float]] = [(u_tan, z_tan)]
+        if z_at_wall >= 0.0:
+            uz_pts.append((d, z_at_wall))
+            uz_pts.append((d_embed, z_at_wall))
+        else:
+            u_bed = (z_p_axis - r_k * hyp) / slope
+            uz_pts.append((u_bed, 0.0))
+            uz_pts.append((d_embed, 0.0))
+
+        if z_wall_top >= z_p_axis - 1e-6:
+            uz_pts.append((d_embed, z_p_axis))
+            uz_pts.append((u_tan, z_p_axis))
+        else:
+            uz_pts.append((d_embed, z_wall_top))
+            uz_pts.append((d_clear, z_wall_top))
+            uz_pts.append((d_clear, z_p_axis))
+            uz_pts.append((u_tan, z_p_axis))
 
         if is_base:
-            z_step = min(self.z_pivot, self.base_rim_z - 0.4)
-            if z_step >= self.z_pivot - 1e-6:
-                yz_pts = [
-                    (y_ped_outer, 0.0),
-                    (y_wall_embed, 0.0),
-                    (y_wall_embed, self.z_pivot),
-                    (y_ped_outer, self.z_pivot),
-                ]
-            else:
-                yz_pts = [
-                    (y_ped_outer, 0.0),
-                    (y_wall_embed, 0.0),
-                    (y_wall_embed, z_step),
-                    (y_wall_clear, z_step),
-                    (y_wall_clear, self.z_pivot),
-                    (y_ped_outer, self.z_pivot),
-                ]
+            yz_pts = [(self.y_pivot + u, z_p) for u, z_p in uz_pts]
         else:
-            z_step = max(self.z_pivot, self.lid_rim_z + 0.4)
-            if z_step <= self.z_pivot + 1e-6:
-                yz_pts = [
-                    (y_ped_outer, self.z_pivot),
-                    (y_wall_embed, self.z_pivot),
-                    (y_wall_embed, self.total_closed_height),
-                    (y_ped_outer, self.total_closed_height),
-                ]
-            else:
-                yz_pts = [
-                    (y_ped_outer, self.z_pivot),
-                    (y_wall_clear, self.z_pivot),
-                    (y_wall_clear, z_step),
-                    (y_wall_embed, z_step),
-                    (y_wall_embed, self.total_closed_height),
-                    (y_ped_outer, self.total_closed_height),
-                ]
+            # Map print-flat (u, z_p) to closed Lid frame (reversing order for CCW).
+            yz_pts = [
+                (self.y_pivot + u, self.total_closed_height - z_p)
+                for u, z_p in reversed(uz_pts)
+            ]
 
         combined: Solid | None = None
         for y_min, y_max, _idx in knuckle_ranges:
@@ -552,8 +706,8 @@ class HingedStorageBox:
                 with bd.BuildSketch(bd.Plane.YZ.offset(x_lo)):
                     bd.Polygon(*yz_pts, align=None)
                 bd.extrude(amount=kw)
-            ped = Solid.from_native(bp)
-            combined = ped if combined is None else combined.union(ped)
+            corbel = Solid.from_native(bp)
+            combined = corbel if combined is None else combined.union(corbel)
 
         assert combined is not None
         return combined
@@ -561,112 +715,253 @@ class HingedStorageBox:
     def _build_snap_features(self) -> tuple[Solid, Solid]:
         """Return ``(base_clasp_add, lid_hook_add)`` in closed frame.
 
-        Base carries a bed-contacting anchor pillar and an XY-plane compliant
-        leaf spring (45°-beveled underside bounding tip beam height so actuation
-        force stays light and independent of tall ``base_height``, XY root
-        fillet, and 45°-beveled top catch lip).  Lid carries a downward-pointing
-        latch tongue composed from :class:`CantileverSnapFit` with root stress
-        relief and outward ``+Y`` barb engaging Base's catch lip cleanly.
+        When ``self.snap_clasp_mode == "symmetric"`` (all standard & compact
+        boxes ``length >= ~40 mm``), builds a strictly ``X = 0`` symmetric
+        dual-arm XY-plane tapered cantilever clasp engaging a centered
+        :class:`CantileverSnapFit` barb and projecting rounded thumb-lift tab
+        on Lid (``+1.6 mm`` proud of the clasp bar for positive thumb catch,
+        printing upward-facing at ``open_angle = 180.0`` with zero overhang).
+        On miniature boxes where opposing cantilevers cannot meet the strict
+        PLA strain ceiling, falls back to a compact single-arm XY leaf spring
+        with the same projecting Lid thumb-lift tab.
         """
         bd = require_build123d("HingedStorageBox")
         from vibe_cading.geometry import Solid
         from vibe_cading.mechanical.joints.snap_fit import CantileverSnapFit
 
         c = self.snap_clearance
-        spring_len = self.snap_spring_length
-        anchor_w = _SNAP_ANCHOR_WIDTH
-        total_x = anchor_w + spring_len
-        x_left = -0.5 * total_x
-        x_anchor_end = x_left + anchor_w
-        x_right = 0.5 * total_x
-
+        slope_45 = _CORBEL_MIN_SLOPE
         y_wall_embed = self.y_front - self.wall_thickness * 0.55
         y_tongue_in = self.y_front + self.snap_back_gap
         y_tongue_out = y_tongue_in + _SNAP_TONGUE_THICKNESS
         y_barb_tip = y_tongue_out + _SNAP_HOOK_DEPTH
-        y_bar_inner = y_barb_tip + c
-        y_bar_outer = y_bar_inner + _SNAP_SPRING_THICKNESS
         y_lip_in = y_tongue_out + c
 
-        # 1. Base XY-plane anchor + flexing beam (full Z), then trim the beam's
-        #    underside along an exact 45° line from the free tip to cap beam
-        #    height (keeping actuation force bounded and zero >45° overhang).
-        slot_y = y_bar_inner - self.y_front
-        r_root = min(1.4, 0.45 * slot_y)
-        with bd.BuildSketch(bd.Plane.XY) as sk_spring:
-            bd.Polygon(
-                (x_left, y_wall_embed),
-                (x_anchor_end, y_wall_embed),
-                (x_anchor_end, y_bar_inner),
-                (x_right, y_bar_inner),
-                (x_right, y_bar_outer),
-                (x_left, y_bar_outer),
-                align=None,
-            )
-            root_verts = [
-                v
-                for v in sk_spring.vertices()
-                if abs(v.X - x_anchor_end) < 1e-4 and abs(v.Y - y_bar_inner) < 1e-4
+        if self.snap_clasp_mode == "symmetric":
+            x_outer = 0.5 * self.snap_clasp_width
+            x_root = x_outer - _SNAP_ANCHOR_WIDTH
+            x_split = 0.5 * self.snap_split_gap
+            x_lip_outer = 0.5 * self.snap_tongue_width
+            root_t = self.snap_spring_root_thickness
+
+            y_bar_inner_tip = y_barb_tip + c
+            y_bar_outer = y_bar_inner_tip + _SNAP_SPRING_TIP_THICKNESS
+            y_bar_inner_root = y_bar_outer - root_t
+
+            # 1. Base symmetric dual-arm XY-plane spring frame (exact X mirror).
+            slot_y = y_bar_inner_root - self.y_front
+            r_root = min(1.4, 0.40 * slot_y)
+            r_outer = min(1.2, 0.45 * _SNAP_ANCHOR_WIDTH)
+
+            def _make_half_arm(sign: float) -> Solid:
+                pts_xy = [
+                    (sign * x_root, y_wall_embed),
+                    (sign * x_outer, y_wall_embed),
+                    (sign * x_outer, y_bar_outer),
+                    (sign * x_split, y_bar_outer),
+                    (sign * x_split, y_bar_inner_tip),
+                    (sign * x_lip_outer, y_bar_inner_tip),
+                    (sign * x_root, y_bar_inner_root),
+                ]
+                if sign < 0.0:
+                    pts_xy = list(reversed(pts_xy))
+                with bd.BuildSketch(bd.Plane.XY) as sk:
+                    bd.Polygon(*pts_xy, align=None)
+                    root_v = [
+                        v
+                        for v in sk.vertices()
+                        if abs(v.X - sign * x_root) < 1e-4
+                        and abs(v.Y - y_bar_inner_root) < 1e-4
+                    ]
+                    if root_v and r_root >= 0.4:
+                        bd.fillet(root_v, radius=r_root)
+                    outer_v = [
+                        v
+                        for v in sk.vertices()
+                        if abs(v.X - sign * x_outer) < 1e-4
+                        and abs(v.Y - y_bar_outer) < 1e-4
+                    ]
+                    if outer_v and r_outer >= 0.4:
+                        bd.fillet(outer_v, radius=r_outer)
+                with bd.BuildPart() as bp:
+                    bd.extrude(sk.sketch, amount=self.base_rim_z)
+                return Solid.from_native(bp)
+
+            base_spring = _make_half_arm(1.0).union(_make_half_arm(-1.0))
+
+            # Trim flexing arm undersides into a symmetric 44.4° arch centered
+            # at X=0, and chamfer tall anchor pillars back into the front wall.
+            z_tip_bot = self.base_rim_z - _SNAP_SPRING_TIP_HEIGHT
+            z_at_root = z_tip_bot - slope_45 * (x_root - x_split)
+            if z_tip_bot > 0.4:
+                if z_at_root >= 0.0:
+                    arch_pts = [
+                        (-x_root, -1.0),
+                        (x_root, -1.0),
+                        (x_root, z_at_root),
+                        (x_split, z_tip_bot),
+                        (-x_split, z_tip_bot),
+                        (-x_root, z_at_root),
+                    ]
+                else:
+                    x_bed = x_split + z_tip_bot / slope_45
+                    arch_pts = [
+                        (-x_bed, -1.0),
+                        (x_bed, -1.0),
+                        (x_bed, 0.0),
+                        (x_split, z_tip_bot),
+                        (-x_split, z_tip_bot),
+                        (-x_bed, 0.0),
+                    ]
+                y_trim_in = max(self.y_front + 0.1, y_bar_inner_root - r_root - 0.5)
+                with bd.BuildPart() as bp_arch:
+                    with bd.BuildSketch(bd.Plane.XZ.offset(-y_trim_in)):
+                        bd.Polygon(*arch_pts, align=None)
+                    bd.extrude(amount=-(y_bar_outer + 1.0 - y_trim_in))
+                base_spring = base_spring.cut(Solid.from_native(bp_arch))
+
+            if z_at_root > 0.4:
+                protrusion = y_bar_outer - self.y_front
+                z_pillar_wall = z_at_root - slope_45 * protrusion
+                if z_pillar_wall >= 0.0:
+                    pillar_cut_yz = [
+                        (self.y_front, -1.0),
+                        (y_bar_outer + 1.0, -1.0),
+                        (y_bar_outer + 1.0, z_at_root),
+                        (y_bar_outer, z_at_root),
+                        (self.y_front, z_pillar_wall),
+                    ]
+                else:
+                    y_pillar_bed = y_bar_outer - z_at_root / slope_45
+                    pillar_cut_yz = [
+                        (y_pillar_bed, -1.0),
+                        (y_bar_outer + 1.0, -1.0),
+                        (y_bar_outer + 1.0, z_at_root),
+                        (y_bar_outer, z_at_root),
+                        (y_pillar_bed, 0.0),
+                    ]
+                for x_lo_cut, cut_w in (
+                    (x_root, _SNAP_ANCHOR_WIDTH + 1.0),
+                    (-x_outer - 1.0, _SNAP_ANCHOR_WIDTH + 1.0),
+                ):
+                    with bd.BuildPart() as bp_pcut:
+                        with bd.BuildSketch(bd.Plane.YZ.offset(x_lo_cut)):
+                            bd.Polygon(*pillar_cut_yz, align=None)
+                        bd.extrude(amount=cut_w)
+                    base_spring = base_spring.cut(Solid.from_native(bp_pcut))
+
+            # 2. Symmetric pair of 44.4°-beveled top catch lips flanking the center split.
+            z_lip_shelf = self.base_rim_z - _SNAP_CATCH_LIP_HEIGHT
+            z_lip_ramp_bot = z_lip_shelf - slope_45 * (y_bar_inner_tip - y_lip_in)
+            lip_yz = [
+                (y_bar_inner_tip, z_lip_ramp_bot),
+                (y_bar_outer, z_lip_ramp_bot),
+                (y_bar_outer, self.base_rim_z),
+                (y_lip_in, self.base_rim_z),
+                (y_lip_in, z_lip_shelf),
             ]
-            if root_verts and r_root >= 0.4:
-                bd.fillet(root_verts, radius=r_root)
-        with bd.BuildPart() as bp_spring:
-            bd.extrude(sk_spring.sketch, amount=self.base_rim_z)
-        base_spring = Solid.from_native(bp_spring)
+            lip_w = x_lip_outer - x_split
+            base_clasp_add = base_spring
+            for x_lip_lo in (-x_lip_outer, x_split):
+                with bd.BuildPart() as bp_lip:
+                    with bd.BuildSketch(bd.Plane.YZ.offset(x_lip_lo)):
+                        bd.Polygon(*lip_yz, align=None)
+                    bd.extrude(amount=lip_w)
+                base_clasp_add = base_clasp_add.union(Solid.from_native(bp_lip))
 
-        z_tip_bot = self.base_rim_z - _SNAP_SPRING_TIP_HEIGHT
-        if z_tip_bot > 0.4:
-            # Plane.XZ has local X = +X, local Y = +Z, normal = -Y.
-            # Cut below the 45° slope rising from anchor/bed up to (x_right, z_tip_bot).
-            z_at_anchor = z_tip_bot - spring_len
-            if z_at_anchor >= 0.0:
-                trim_pts = [
-                    (x_anchor_end, -1.0),
-                    (x_right + 1.0, -1.0),
-                    (x_right + 1.0, z_tip_bot),
-                    (x_right, z_tip_bot),
-                    (x_anchor_end, z_at_anchor),
+            x_catch_center = 0.0
+            tab_half_w = 0.5 * min(_SNAP_THUMB_TAB_WIDTH, self.snap_clasp_width - 4.0)
+        else:
+            # Compact single-arm XY leaf spring fallback for miniature boxes.
+            spring_len = self.snap_spring_length
+            anchor_w = _SNAP_SINGLE_ANCHOR_WIDTH
+            total_x = anchor_w + spring_len
+            x_left = -0.5 * total_x
+            x_anchor_end = x_left + anchor_w
+            x_right = 0.5 * total_x
+            y_bar_inner = y_barb_tip + c
+            y_bar_outer = y_bar_inner + _SNAP_SINGLE_SPRING_THICKNESS
+
+            slot_y = y_bar_inner - self.y_front
+            r_root = min(1.4, 0.45 * slot_y)
+            with bd.BuildSketch(bd.Plane.XY) as sk_spring:
+                bd.Polygon(
+                    (x_left, y_wall_embed),
+                    (x_anchor_end, y_wall_embed),
+                    (x_anchor_end, y_bar_inner),
+                    (x_right, y_bar_inner),
+                    (x_right, y_bar_outer),
+                    (x_left, y_bar_outer),
+                    align=None,
+                )
+                root_verts = [
+                    v
+                    for v in sk_spring.vertices()
+                    if abs(v.X - x_anchor_end) < 1e-4
+                    and abs(v.Y - y_bar_inner) < 1e-4
                 ]
-            else:
-                x_bed_start = x_right - z_tip_bot
-                trim_pts = [
-                    (x_bed_start, -1.0),
-                    (x_right + 1.0, -1.0),
-                    (x_right + 1.0, z_tip_bot),
-                    (x_right, z_tip_bot),
-                    (x_bed_start, 0.0),
-                ]
-            # Start cleanly past the full XY root fillet (y_bar_inner - r_root)
-            # while staying strictly outboard of Base's front wall so no thin
-            # vertical fillet fin remains on tall bases.
-            y_trim_in = max(self.y_front + 0.1, y_bar_inner - r_root - 0.5)
-            with bd.BuildPart() as bp_trim:
-                with bd.BuildSketch(bd.Plane.XZ.offset(-y_trim_in)):
-                    bd.Polygon(*trim_pts, align=None)
-                bd.extrude(amount=-(y_bar_outer + 1.0 - y_trim_in))
-            base_spring = base_spring.cut(Solid.from_native(bp_trim))
+                if root_verts and r_root >= 0.4:
+                    bd.fillet(root_verts, radius=r_root)
+            with bd.BuildPart() as bp_spring:
+                bd.extrude(sk_spring.sketch, amount=self.base_rim_z)
+            base_spring = Solid.from_native(bp_spring)
 
-        # 2. Base 45°-beveled top catch lip at the free tip of the leaf spring.
-        x_catch_center = x_right - 0.5 * self.snap_tongue_width - _SNAP_TIP_END_MARGIN
-        x_lip_lo = x_catch_center - 0.5 * self.snap_tongue_width - 0.5
-        x_lip_hi = x_right
-        z_lip_shelf = self.base_rim_z - _SNAP_CATCH_LIP_HEIGHT
-        z_lip_ramp_bot = z_lip_shelf - (y_bar_inner - y_lip_in)
+            z_tip_bot = self.base_rim_z - _SNAP_SINGLE_TIP_HEIGHT
+            if z_tip_bot > 0.4:
+                z_at_anchor = z_tip_bot - slope_45 * spring_len
+                if z_at_anchor >= 0.0:
+                    trim_pts = [
+                        (x_anchor_end, -1.0),
+                        (x_right + 1.0, -1.0),
+                        (x_right + 1.0, z_tip_bot),
+                        (x_right, z_tip_bot),
+                        (x_anchor_end, z_at_anchor),
+                    ]
+                else:
+                    x_bed_start = x_right - z_tip_bot / slope_45
+                    trim_pts = [
+                        (x_bed_start, -1.0),
+                        (x_right + 1.0, -1.0),
+                        (x_right + 1.0, z_tip_bot),
+                        (x_right, z_tip_bot),
+                        (x_bed_start, 0.0),
+                    ]
+                y_trim_in = max(self.y_front + 0.1, y_bar_inner - r_root - 0.5)
+                with bd.BuildPart() as bp_trim:
+                    with bd.BuildSketch(bd.Plane.XZ.offset(-y_trim_in)):
+                        bd.Polygon(*trim_pts, align=None)
+                    bd.extrude(amount=-(y_bar_outer + 1.0 - y_trim_in))
+                base_spring = base_spring.cut(Solid.from_native(bp_trim))
 
-        lip_yz = [
-            (y_bar_inner, z_lip_ramp_bot),
-            (y_bar_outer, z_lip_ramp_bot),
-            (y_bar_outer, self.base_rim_z),
-            (y_lip_in, self.base_rim_z),
-            (y_lip_in, z_lip_shelf),
-        ]
-        with bd.BuildPart() as bp_lip:
-            with bd.BuildSketch(bd.Plane.YZ.offset(x_lip_lo)):
-                bd.Polygon(*lip_yz, align=None)
-            bd.extrude(amount=x_lip_hi - x_lip_lo)
-        base_clasp_add = base_spring.union(Solid.from_native(bp_lip))
+            x_catch_center = (
+                x_right - 0.5 * self.snap_tongue_width - _SNAP_SINGLE_TIP_END_MARGIN
+            )
+            x_lip_lo = x_catch_center - 0.5 * self.snap_tongue_width - 0.5
+            x_lip_hi = x_right
+            z_lip_shelf = self.base_rim_z - _SNAP_CATCH_LIP_HEIGHT
+            z_lip_ramp_bot = z_lip_shelf - slope_45 * (y_bar_inner - y_lip_in)
+            lip_yz = [
+                (y_bar_inner, z_lip_ramp_bot),
+                (y_bar_outer, z_lip_ramp_bot),
+                (y_bar_outer, self.base_rim_z),
+                (y_lip_in, self.base_rim_z),
+                (y_lip_in, z_lip_shelf),
+            ]
+            with bd.BuildPart() as bp_lip:
+                with bd.BuildSketch(bd.Plane.YZ.offset(x_lip_lo)):
+                    bd.Polygon(*lip_yz, align=None)
+                bd.extrude(amount=x_lip_hi - x_lip_lo)
+            base_clasp_add = base_spring.union(Solid.from_native(bp_lip))
 
-        # 3. Lid latch tongue composed from CantileverSnapFit (barb facing +Y).
+            flat_half = 0.5 * (self.length - 2.0 * self.corner_radius)
+            max_tab_half = max(
+                0.5 * self.snap_tongue_width,
+                min(flat_half - 0.5 - abs(x_catch_center), 4.5),
+            )
+            tab_half_w = max_tab_half
+
+        # 3. Lid latch tongue composed from CantileverSnapFit (barb facing +Y)
+        #    and capped by a projecting, rounded ergonomic thumb-lift tab.
         snap = CantileverSnapFit(
             length=self.snap_tongue_length,
             width=self.snap_tongue_width,
@@ -676,33 +971,76 @@ class HingedStorageBox:
             retention_angle=_SNAP_RETENTION_ANGLE,
             clearance=c,
         )
-        # Rotate CantileverSnapFit so +Z_snap -> -Z_box (down from Lid),
-        # +X_snap -> +Y_box (barb outward into Base's spring recess), +Y_snap -> +X_box.
-        lid_root_lo = self.lid_rim_z + 0.2
-        male_overlap = (self.total_closed_height - self.base_rim_z) - 0.5
+        # Embed strictly inside the thumb tab's vertical land above lid_rim_z.
+        male_overlap = min(
+            _SNAP_THUMB_TAB_LAND_HEIGHT + self.parting_gap - 0.25,
+            self.lid_height - 0.5,
+        )
         male_barb = (
-            snap.male(overlap=max(1.5, male_overlap))
+            snap.male(overlap=max(1.2, male_overlap))
             .rotate("X", 180.0)
             .rotate("Z", 90.0)
             .translate((x_catch_center, y_tongue_in, self.base_rim_z))
         )
 
-        # Bed-contacting Lid front mounting rib with a 45° root transition flare
-        # into the tongue above lid_rim_z (self-supporting at open_angle=180°).
-        chamf = min(1.0, 0.5 * self.snap_back_gap)
-        rib_yz = [
-            (y_wall_embed, lid_root_lo + chamf),
-            (self.y_front, lid_root_lo + chamf),
-            (y_tongue_in, lid_root_lo),
-            (y_tongue_out, lid_root_lo),
-            (y_tongue_out, self.total_closed_height),
-            (y_wall_embed, self.total_closed_height),
-        ]
-        with bd.BuildPart() as bp_lid_rib:
-            with bd.BuildSketch(bd.Plane.YZ.offset(x_catch_center - 0.5 * self.snap_tongue_width)):
-                bd.Polygon(*rib_yz, align=None)
-            bd.extrude(amount=self.snap_tongue_width)
-        lid_hook_add = Solid.from_native(bp_lid_rib).union(male_barb)
+        # Lid thumb-lift tab projects +1.6 mm past Base's outer clasp bar
+        # (y_bar_outer) so a thumb catches positively under its horizontal
+        # underside at z=lid_rim_z (which faces straight UP at open_angle=180°,
+        # zero overhang), and blends at 44.4° into Lid's front wall below top.
+        y_tab_outer = y_bar_outer + _SNAP_THUMB_TAB_LIP_OVERHANG
+        tab_prot = y_tab_outer - self.y_front
+        z_land_top = min(
+            self.total_closed_height,
+            self.lid_rim_z + _SNAP_THUMB_TAB_LAND_HEIGHT,
+        )
+        z_bevel_top = z_land_top + slope_45 * tab_prot
+        if z_bevel_top <= self.total_closed_height:
+            tab_yz = [
+                (y_wall_embed, self.lid_rim_z),
+                (y_tab_outer, self.lid_rim_z),
+                (y_tab_outer, z_land_top),
+                (self.y_front, z_bevel_top),
+                (y_wall_embed, z_bevel_top),
+            ]
+            tab_z_hi = z_bevel_top
+        else:
+            y_bed_top = y_tab_outer - (self.total_closed_height - z_land_top) / slope_45
+            tab_yz = [
+                (y_wall_embed, self.lid_rim_z),
+                (y_tab_outer, self.lid_rim_z),
+                (y_tab_outer, z_land_top),
+                (y_bed_top, self.total_closed_height),
+                (y_wall_embed, self.total_closed_height),
+            ]
+            tab_z_hi = self.total_closed_height
+
+        with bd.BuildPart() as bp_tab_profile:
+            with bd.BuildSketch(bd.Plane.YZ.offset(x_catch_center - tab_half_w)):
+                bd.Polygon(*tab_yz, align=None)
+            bd.extrude(amount=2.0 * tab_half_w)
+
+        # Intersect with a vertical XY rounded-corner prism so the outer vertical
+        # edges of the thumb tab are smoothly rounded while keeping the 44.4°
+        # upper slope normal unchanged everywhere (zero overhangs).
+        r_tab_outer = min(1.2, 0.40 * tab_prot, 0.25 * tab_half_w)
+        with bd.BuildSketch(bd.Plane.XY.offset(self.lid_rim_z - 0.5)) as sk_tab_xy:
+            bd.Polygon(
+                (x_catch_center - tab_half_w, y_wall_embed - 0.5),
+                (x_catch_center + tab_half_w, y_wall_embed - 0.5),
+                (x_catch_center + tab_half_w, y_tab_outer),
+                (x_catch_center - tab_half_w, y_tab_outer),
+                align=None,
+            )
+            tab_outer_vs = [
+                v for v in sk_tab_xy.vertices() if abs(v.Y - y_tab_outer) < 1e-4
+            ]
+            if tab_outer_vs and r_tab_outer >= 0.4:
+                bd.fillet(tab_outer_vs, radius=r_tab_outer)
+        with bd.BuildPart() as bp_tab_xy:
+            bd.extrude(sk_tab_xy.sketch, amount=(tab_z_hi - self.lid_rim_z) + 1.0)
+
+        lid_tab = Solid.from_native(bp_tab_profile).intersect(Solid.from_native(bp_tab_xy))
+        lid_hook_add = lid_tab.union(male_barb)
 
         return base_clasp_add, lid_hook_add
 
@@ -906,17 +1244,17 @@ class HingedStorageBox:
         leaf_a = hinge.leaf_a.rotate("Z", 90.0).translate(pivot_pos)
         leaf_b_closed = hinge.leaf_b.rotate("Z", 90.0).translate(pivot_pos)
 
-        base_pedestals = self._build_knuckle_pedestals(
+        base_corbels = self._build_knuckle_corbels(
             hinge._get_knuckle_ranges(0), is_base=True
         )
-        lid_pedestals = self._build_knuckle_pedestals(
+        lid_corbels = self._build_knuckle_corbels(
             hinge._get_knuckle_ranges(1), is_base=False
         )
-        base = base.union(base_pedestals).union(leaf_a)
-        lid_closed = lid_closed.union(lid_pedestals).union(leaf_b_closed)
+        base = base.union(base_corbels).union(leaf_a)
+        lid_closed = lid_closed.union(lid_corbels).union(leaf_b_closed)
 
         # Re-cut PrintInPlaceHinge female conical sockets after unioning Lid's
-        # odd pedestals so the pedestals never refill the upper socket cavities.
+        # odd corbels so the corbels never refill the upper socket cavities.
         for left_idx, right_idx, y_gap in hinge._gaps_list:
             if left_idx % 2 == 0:
                 soc = (
