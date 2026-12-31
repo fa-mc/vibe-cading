@@ -5638,7 +5638,9 @@
       ],
       "design": null,
       "assembly_members": [],
-      "related_classes": [],
+      "related_classes": [
+        "vibe_cading.mechanical.mounts.desk_clamp_hook.DeskClampHook"
+      ],
       "mating_plane": null
     },
     {
@@ -6083,7 +6085,10 @@
       ],
       "design": null,
       "assembly_members": [],
-      "related_classes": [],
+      "related_classes": [
+        "vibe_cading.mechanical.enclosures.threaded_container.ThreadedContainer",
+        "vibe_cading.mechanical.mounts.desk_clamp_hook.DeskClampHook"
+      ],
       "mating_plane": null
     },
     {
@@ -6163,6 +6168,87 @@
         "vibe_cading.mechanical.enclosures.electronics_enclosure.ElectronicsEnclosure"
       ],
       "mating_plane": null
+    },
+    {
+      "module": "vibe_cading.mechanical.enclosures.threaded_container",
+      "name": "ThreadedContainer",
+      "fqn": "vibe_cading.mechanical.enclosures.threaded_container.ThreadedContainer",
+      "doc": "Parametric two-piece screw-top cylindrical jar with 45-degree FDM threads.\n\nGenerates a flush-silhouette ``\"Jar Body\"`` (stepped externally threaded\nneck, smooth interior cavity with support-free conical shoulder transition,\nand B1 bottom chamfer) mated to a ``\"Screw Lid\"`` (matching internal\ntrapezoidal thread, solid top cap, and optional printable vertical grip\nribs inspired by :class:`~vibe_cading.mechanical.enclosures.knob.RibbedKnob`).\n\nParameters\n----------\nouter_diameter:\n    Nominal outer diameter of both the jar body and flush screw lid in mm\n    (default ``55.0``).\nheight:\n    Overall assembled height from jar base (``Z = 0``) to lid top face\n    (``Z = height``) in mm (default ``65.0``).\nwall_thickness:\n    Nominal shell wall thickness in mm (``>= 1.2``; default ``2.4``).\nthread_pitch:\n    Coarse FDM-friendly 45-degree trapezoidal thread pitch in mm\n    (``>= 1.5``; default ``3.0``).\nknurled_lid:\n    When ``True`` (default), adds printable wavy vertical grip ribs with\n    45-degree end bevels around the screw lid exterior.\nprofile:\n    Tolerance profile (``ToleranceProfile | str | None``). ``None``\n    resolves via :func:`~vibe_cading.print_settings.resolve_profile`.",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "outer_diameter",
+              "type": "float",
+              "required": false,
+              "default": "55.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "height",
+              "type": "float",
+              "required": false,
+              "default": "65.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "wall_thickness",
+              "type": "float",
+              "required": false,
+              "default": "2.4",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "thread_pitch",
+              "type": "float",
+              "required": false,
+              "default": "3.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "knurled_lid",
+              "type": "bool",
+              "required": false,
+              "default": "True",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid",
+        "assembly"
+      ],
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.mechanical.enclosures.knob.RibbedKnob",
+        "vibe_cading.mechanical.threads.thread.ScrewThread"
+      ],
+      "mating_plane": "Centered in XY around +Z thread axis; Jar Body print-bed base on Z=0; Screw Lid sits flush with outer_diameter above stepped jar shoulder with assembled top face at Z=height"
     },
     {
       "module": "vibe_cading.mechanical.enclosures.ventilation",
@@ -8051,6 +8137,88 @@
       "mating_plane": null
     },
     {
+      "module": "vibe_cading.mechanical.mounts.desk_clamp_hook",
+      "name": "DeskClampHook",
+      "fqn": "vibe_cading.mechanical.mounts.desk_clamp_hook.DeskClampHook",
+      "doc": "Parametric desk-edge C-clamp hanger assembly with printed thumb screw.\n\nComposes a heavy-duty C-clamp body (continuous XY perimeter framing when\nprinted on its side) with a 45-degree FDM trapezoidal vertical threaded\nbore in the lower jaw, a matching ribbed thumb screw with flat top clamping\npad, and three selectable desk-edge hanger attachments (``\"headphone\"``,\n``\"hook\"``, or ``\"cable_comb\"``).\n\nParameters\n----------\ndesk_thickness_mm:\n    Nominal desk thickness in mm (``5.0 <= desk_thickness_mm <= 150.0``;\n    default ``28.0``). The C-clamp jaw opening automatically adds clamping\n    pad height plus screw-travel margin so the clamp fits smoothly over\n    the desk edge and tightens firmly.\nclamp_width:\n    C-clamp extrusion width along the desk edge (``Y``) in mm\n    (``>= 18.0``; default ``28.0``).\nhook_depth:\n    Outward horizontal projection of the headphone cradle, J-hook, or\n    cable comb beyond the clamp spine (``+X``) in mm (``>= 18.0``;\n    default ``45.0``).\nhook_style:\n    Desk-edge hanger attachment style: ``\"headphone\"`` (default),\n    ``\"hook\"``, or ``\"cable_comb\"``.\nprofile:\n    Tolerance profile (``ToleranceProfile | str | None``). ``None``\n    resolves via :func:`~vibe_cading.print_settings.resolve_profile`.",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "desk_thickness_mm",
+              "type": "float",
+              "required": false,
+              "default": "28.0",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "clamp_width",
+              "type": "float",
+              "required": false,
+              "default": "28.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "hook_depth",
+              "type": "float",
+              "required": false,
+              "default": "45.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "hook_style",
+              "type": "str",
+              "required": false,
+              "default": "'headphone'",
+              "units": null,
+              "allowed_values": [
+                "headphone",
+                "hook",
+                "cable_comb"
+              ],
+              "value_doc": {
+                "headphone": "Wide curved saddle cradle with gentle radius and raised front retaining lip for headphone headbands (default)",
+                "hook": "Sturdy rounded J-hook with anti-snag rounded tip for bags, cables, or accessories",
+                "cable_comb": "Horizontal multi-slot cable organizer comb projecting from the desk edge with retaining throats for 4-6 mm USB/power cables"
+              }
+            },
+            {
+              "name": "profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid",
+        "assembly"
+      ],
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.mechanical.enclosures.cable_clip.CableClip",
+        "vibe_cading.mechanical.enclosures.knob.RibbedKnob",
+        "vibe_cading.mechanical.mounts.mounting_bracket.MountingBracket",
+        "vibe_cading.mechanical.threads.thread.ScrewThread"
+      ],
+      "mating_plane": "Symmetric about Y=0; Clamp Body lower jaw bottom on Z=0 and inner desk-edge spine on X=0 (jaws in -X, hook in +X); Thumb Screw threads vertically along +Z through the lower jaw bore"
+    },
+    {
       "module": "vibe_cading.mechanical.mounts.mounting_bracket",
       "name": "MountingBracket",
       "fqn": "vibe_cading.mechanical.mounts.mounting_bracket.MountingBracket",
@@ -8177,6 +8345,7 @@
       "design": null,
       "assembly_members": [],
       "related_classes": [
+        "vibe_cading.mechanical.mounts.desk_clamp_hook.DeskClampHook",
         "vibe_cading.mechanical.mounts.stepper_motor_mount.StepperMotorMount"
       ],
       "mating_plane": "Outer L-corner at (0, 0, 0), symmetric in Y; Leg A outer face at Z=0 (+X), Leg B outer face at X=0 (+Z)"
@@ -10372,6 +10541,8 @@
       "design": null,
       "assembly_members": [],
       "related_classes": [
+        "vibe_cading.mechanical.enclosures.threaded_container.ThreadedContainer",
+        "vibe_cading.mechanical.mounts.desk_clamp_hook.DeskClampHook",
         "vibe_cading.mechanical.nuts.metric.MetricHexNut",
         "vibe_cading.mechanical.screws.metric.MetricMachineScrew",
         "vibe_cading.mechanical.threads.spec.ThreadSpec"

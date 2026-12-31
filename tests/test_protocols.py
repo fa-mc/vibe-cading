@@ -494,8 +494,10 @@ def test_all_six_composites_and_assembly_satisfy_assembly_protocol():
     from vibe_cading.mechanical.bearings.pillow_block import PillowBlockMount
     from vibe_cading.mechanical.belts.drive import TimingBeltDrive
     from vibe_cading.mechanical.enclosures.hinged_storage_box import HingedStorageBox
+    from vibe_cading.mechanical.enclosures.threaded_container import ThreadedContainer
     from vibe_cading.mechanical.gears.planetary import PlanetaryGearbox
     from vibe_cading.mechanical.hinge import PrintInPlaceHinge
+    from vibe_cading.mechanical.mounts.desk_clamp_hook import DeskClampHook
     from vibe_cading.rc.wheels.assembly import RcWheel
     from vibe_cading.rc.wheels.modular_assembly import ModularRcWheel
 
@@ -513,6 +515,8 @@ def test_all_six_composites_and_assembly_satisfy_assembly_protocol():
     storage_box = HingedStorageBox(profile="fdm_standard")
     gearbox = PlanetaryGearbox(profile="fdm_standard")
     pillow_block = PillowBlockMount(profile="fdm_standard")
+    threaded_container = ThreadedContainer(profile="fdm_standard")
+    desk_clamp = DeskClampHook(profile="fdm_standard")
     manual_asm = Assembly("Manual").add(hinge.leaf_a, name="A").add(hinge.leaf_b, name="B")
 
     composites = [
@@ -528,6 +532,8 @@ def test_all_six_composites_and_assembly_satisfy_assembly_protocol():
         ("HingedStorageBox", storage_box, 2),
         ("PlanetaryGearbox", gearbox, 6),
         ("PillowBlockMount", pillow_block, 2),
+        ("ThreadedContainer", threaded_container, 2),
+        ("DeskClampHook", desk_clamp, 2),
         ("Assembly", manual_asm, 2),
     ]
     for label, inst, expected_count in composites:

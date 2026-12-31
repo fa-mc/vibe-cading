@@ -68,6 +68,8 @@ def test_all_six_assemblies_detected_with_solid_accessor(artifact):
         "PlanetaryGearbox",
         "FoldableFoosball",
         "PillowBlockMount",
+        "ThreadedContainer",
+        "DeskClampHook",
     }
     actual_assemblies = {
         rec["name"]
@@ -265,6 +267,18 @@ def test_seeded_kits_relations_and_mating_planes(by_name):
     assert "Z=0" in by_name["StepperMotorMount"]["mating_plane"]
     assert "vibe_cading.mechanical.mounts.mounting_bracket.MountingBracket" in (
         by_name["StepperMotorMount"]["related_classes"]
+    )
+
+    # ThreadedContainer & DeskClampHook
+    assert by_name["ThreadedContainer"]["mating_plane"] is not None
+    assert "Z=0" in by_name["ThreadedContainer"]["mating_plane"]
+    assert "vibe_cading.mechanical.threads.thread.ScrewThread" in (
+        by_name["ThreadedContainer"]["related_classes"]
+    )
+    assert by_name["DeskClampHook"]["mating_plane"] is not None
+    assert "Z=0" in by_name["DeskClampHook"]["mating_plane"]
+    assert "vibe_cading.mechanical.enclosures.cable_clip.CableClip" in (
+        by_name["DeskClampHook"]["related_classes"]
     )
 
     # PlanetaryGearbox & InternalRingGear
