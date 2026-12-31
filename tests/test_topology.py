@@ -3,7 +3,7 @@
 """Multi-backend topology regression suite (migrated from ``build.py --check-topology``).
 
 Covers:
-1. All 14 unique classes / 18 parameterizations from the core library target
+1. All 13 unique classes / 17 parameterizations from the core library target
    manifest (legacy ``build.toml`` classes, with the 3 documented multi-body
    allowlist overrides: ``ServoMountAssembly=1``, ``SlipperGearSteep=5``,
    ``PrintInPlaceHinge=1``).
@@ -35,7 +35,7 @@ _IGNORE_OVERRIDES: dict[str, int] = {
     "vibe_cading.mechanical.hinge.PrintInPlaceHinge": 1,
 }
 
-# All 18 core library parameterizations (14 unique classes), backend-tagged.
+# All 17 core library parameterizations (13 unique classes), backend-tagged.
 _LEGACY_TARGETS: tuple[tuple[str, dict[str, Any], str], ...] = (
     (
         "vibe_cading.lego_adapters.technic_axle_to_bearing_sleeve.TechnicAxleToBearingSleeve",
@@ -85,11 +85,6 @@ _LEGACY_TARGETS: tuple[tuple[str, dict[str, Any], str], ...] = (
     ),
     (
         "vibe_cading.lego_adapters.servos.shaft_body.ShaftBody",
-        {},
-        "build123d",
-    ),
-    (
-        "vibe_cading.lego_adapters.servos.sg90.servo_mount_half.ServoCase",
         {},
         "build123d",
     ),

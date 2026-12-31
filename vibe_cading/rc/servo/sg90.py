@@ -101,8 +101,10 @@ class Sg90Servo:
     """Reference solid for the SG90 micro-servo body.
 
     Intended for assembly visualisation and clearance checking — not for
-    printing.  The coordinate system matches the :class:`ServoCase` housing:
-    shaft axis at (X=0, Y=0), Z=0 at the bottom of the servo.
+    printing.  Shaft axis sits at (X=0, Y=0) with Z=0 at the bottom of the
+    servo; to seat it in :class:`ServoMountBase`, translate by
+    ``(0, servo_center_y, -(tab_z_bottom + tab_thickness))`` (default
+    ``(0, -5.6, -19.4)``).
 
     Parameters
     ----------

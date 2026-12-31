@@ -30,7 +30,6 @@ _WAVE5_MODULES: tuple[str, ...] = (
     "vibe_cading.lego_adapters.poweredup_hub.latch_geometry",
     "vibe_cading.lego_adapters.servos.cam_utils",
     "vibe_cading.lego_adapters.servos.sg90.servo_mount",
-    "vibe_cading.lego_adapters.servos.sg90.servo_mount_half",
     "vibe_cading.lego_adapters.servos.shaft_body",
     "vibe_cading.lego_adapters.servos.shaft_crown",
     "vibe_cading.lego_adapters.servos.shaft_with_saver",
@@ -50,7 +49,7 @@ def _subprocess_env() -> dict[str, str]:
 
 
 def test_wave5_module_imports_load_zero_cad_kernels():
-    """Importing all 23 Wave 5 modules leaves cadquery, build123d, and OCP unloaded."""
+    """Importing all 22 Wave 5 modules leaves cadquery, build123d, and OCP unloaded."""
     imports = "; ".join(f"__import__({m!r})" for m in _WAVE5_MODULES)
     probe = (
         f"import sys; {imports}; "
@@ -105,7 +104,6 @@ from vibe_cading.lego_adapters.servos.sg90.servo_mount import (
     ServoMountBase,
     ServoMountClamp,
 )
-from vibe_cading.lego_adapters.servos.sg90.servo_mount_half import ServoCase
 from vibe_cading.lego_adapters.servos.shaft_body import ShaftBody
 from vibe_cading.lego_adapters.servos.shaft_crown import ShaftCrown
 from vibe_cading.lego_adapters.servos.shaft_with_saver import assemble as assemble_saver
@@ -136,7 +134,6 @@ single_solids = [
     ShaftCrown(servo_profile="SPMSA370").solid,
     ShaftBody().solid,
     SpringSeatWasher().solid,
-    ServoCase().solid,
     ServoMountBase().solid,
     ServoMountClamp().solid,
     PoweredUpHubBatteryTrayCap(profile="fdm_standard").solid,
@@ -195,7 +192,6 @@ def test_design_build_infers_build123d_for_all_wave5_classes():
         ServoMountBase,
         ServoMountClamp,
     )
-    from vibe_cading.lego_adapters.servos.sg90.servo_mount_half import ServoCase
     from vibe_cading.lego_adapters.servos.shaft_body import ShaftBody
     from vibe_cading.lego_adapters.servos.shaft_crown import ShaftCrown
     from vibe_cading.lego_adapters.servos.spring_seat_washer import SpringSeatWasher
@@ -215,7 +211,6 @@ def test_design_build_infers_build123d_for_all_wave5_classes():
         ShaftCrown,
         ShaftBody,
         SpringSeatWasher,
-        ServoCase,
         ServoMountBase,
         ServoMountClamp,
         ServoMountAssembly,
