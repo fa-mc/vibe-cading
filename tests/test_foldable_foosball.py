@@ -13,9 +13,11 @@ from parts.foldable_foosball import FoldableFoosball
 from parts.foldable_foosball.foosball import _TAN_ALPHA_5, _TAN_ALPHA_6
 from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.design import (
+    BBoxSelector,
     DesignProtocol,
     ManufacturingIntentProtocol,
     ParamValidationError,
+    extract_intent_from_3mf,
     get_design_spec,
     get_manufacturing_intent,
 )
@@ -136,7 +138,7 @@ def test_32mm_small_table_and_pair_layout() -> None:
     assert pbb.xmin == pytest.approx(-pbb.xmax, abs=1e-4)
 
 
-def test_design_presets_masses_and_manufacturing_intent_protocols() -> None:
+def test_design_presets_masses_and_manufacturing_intent_protocols(tmp_path) -> None:
     model = FoldableFoosball(ball_diameter=32.0, wall_thickness=4.8, profile="petg")
     assert isinstance(model, DesignProtocol)
     assert isinstance(model, ManufacturingIntentProtocol)
@@ -148,8 +150,42 @@ def test_design_presets_masses_and_manufacturing_intent_protocols() -> None:
     intent = get_manufacturing_intent(model)
     assert intent is not None
     assert intent.slicing_hints.supports.policy == "none"
+    assert intent.slicing_hints.layer_height_mm.min_mm == pytest.approx(0.08)
+    assert intent.slicing_hints.layer_height_mm.target_mm == pytest.approx(0.20)
     assert intent.orientation.adhesion_hint == "brim_outer"
     assert intent.structural.min_infill_pct == 100.0
+    assert intent.structural.min_wall_loops == 6
+
+    # Regional feature metadata: keep 0.20 mm across living hinges, use 0.10 mm fine
+    # layers strictly above Z=wall_thickness on the spherical domes.
+    by_id = {f.id: f for f in intent.features}
+    assert {"living_hinge_zone", "spherical_domes"} <= set(by_id)
+
+    hinge_feat = by_id["living_hinge_zone"]
+    assert isinstance(hinge_feat.selector, BBoxSelector)
+    assert hinge_feat.selector.min_mm[2] == pytest.approx(4.4, abs=1e-4)
+    assert hinge_feat.selector.max_mm[2] == pytest.approx(4.8, abs=1e-4)
+    hinge_rules = {c.rule: c for c in hinge_feat.constraints}
+    assert hinge_rules["fine_layers"].strength == "forbid"
+
+    dome_feat = by_id["spherical_domes"]
+    assert isinstance(dome_feat.selector, BBoxSelector)
+    assert dome_feat.selector.min_mm[2] == pytest.approx(4.8, abs=1e-4)
+    assert dome_feat.selector.max_mm[2] == pytest.approx(
+        model.solid.bounding_box().zmax, abs=1e-4
+    )
+    dome_rules = {c.rule: c for c in dome_feat.constraints}
+    assert dome_rules["fine_layers"].strength == "prefer"
+    assert dome_rules["fine_layers"].value == pytest.approx(0.10)
+
+    # Round-trip embedded 3MF metadata to confirm slicer-facing payload carries fine_layers
+    out_3mf = tmp_path / "foosball_32mm.3mf"
+    model.solid.export_3mf(out_3mf, intent=intent)
+    extracted = extract_intent_from_3mf(out_3mf)
+    assert extracted is not None
+    ext_by_id = {f.id: f for f in extracted.features}
+    assert ext_by_id["spherical_domes"].constraints[0].rule == "fine_layers"
+    assert ext_by_id["spherical_domes"].constraints[0].value == pytest.approx(0.10)
 
     # Every declared preset must build cleanly, land both hinge Z faces on the
     # 0.20 mm layer grid, and match its published PETG mass within 2%.
@@ -185,6 +221,10 @@ def test_design_presets_masses_and_manufacturing_intent_protocols() -> None:
     ).manufacturing_intent()
     assert "0.6 mm / 1.2 mm" in custom_intent.material.recommended[0].reason
     assert "off the 0.20 mm layer grid" in custom_intent.slicing_hints.cooling_note
+    custom_hinge = {f.id: f for f in custom_intent.features}["living_hinge_zone"]
+    custom_hinge_rules = {c.rule: c for c in custom_hinge.constraints}
+    assert custom_hinge_rules["fine_layers"].strength == "prefer"
+    assert custom_hinge_rules["fine_layers"].value == pytest.approx(0.10)
 
 
 def test_flat_net_tile_separation_prevents_fusion_or_overlap() -> None:
