@@ -480,3 +480,18 @@ elephant-foot relief, and baked-in PETG clearances) only in chat prose until the
 user asked whether they had been added to metadata. Providing a concise runnable
 Python pattern in `vibe/commands/export.md` closes the friction gap without
 bloating the always-loaded cold-start instructions.
+
+## Material-Class Starting-Point Profiles in `material-selection` (`MAT7` / `MC4`)
+
+*Changed 2026-12-30 (Issue #57, `0.24.4`, non-policy domain skill update).*
+Updated [`vibe/skills/material-selection/SKILL.md`](skills/material-selection/SKILL.md),
+[`references/materials.md`](skills/material-selection/references/materials.md) (`MAT7`),
+and [`references/verification.md`](skills/material-selection/references/verification.md)
+(`MC4`) to map PLA (`pla` / `fdm_standard`), PETG (`petg`), ABS/ASA (`abs_asa`),
+flexible TPU 85A–95A (`tpu_95a`), and semi-rigid TPU ~72D (`tpu_72d`) to the
+newly shipped single-underscore material-class starting-point keys in
+`vibe_cading/print_profiles.json` while keeping PA / PA-GF as user-calibrated
+(no shipped key). Preserved the calibration caveat — per-machine
+`<machine>__<material>[__<brand>]` profiles belong in user/community overrides
+(`local/print_profiles_user.json`) rather than fabricated engine defaults, and
+bulk ABS/ASA large-span shrinkage belongs in slicer XY scaling.

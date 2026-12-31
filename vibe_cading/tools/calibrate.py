@@ -45,6 +45,7 @@ from vibe_cading._user_config import resolve_user_config_dir  # noqa: E402
 from vibe_cading.mechanical.screws.constants import METRIC_SIZES  # noqa: E402
 from vibe_cading.print_settings import (  # noqa: E402
     PROCESS_TYPES,
+    _FALLBACK_PROFILES,
     _resolve_user_file,
     get_default_profile_name,
 )
@@ -110,12 +111,7 @@ def _load_shipped_profiles() -> dict[str, dict[str, Any]]:
             return {k: v for k, v in data.items() if isinstance(v, dict)}
     except (OSError, json.JSONDecodeError):
         pass
-    return {
-        "fdm_standard": {"process": "fdm", "slip": {"radial": 0.05, "axial": 0.20, "slot": 0.10}},
-        "resin_precise": {"process": "sla", "slip": {"radial": 0.03, "axial": 0.05}},
-        "cnc": {"process": "cnc", "slip": {"radial": 0.01, "axial": 0.00}},
-        "petg": {"process": "fdm", "slip": {"radial": 0.15, "axial": 0.25, "slot": 0.15}},
-    }
+    return copy.deepcopy(_FALLBACK_PROFILES)
 
 
 def _read_user_profiles_raw(path: Path) -> dict[str, Any]:

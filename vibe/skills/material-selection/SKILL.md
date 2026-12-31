@@ -41,7 +41,7 @@ an unstated input.
 | `flex_required` | Elastic compliance or shock/gasket function needed (optionally note target Shore hardness or deflection) | `false` (`true` / `false`) |
 | `nozzle_hardness` | Installed extruder nozzle material | `brass` (`brass` / `hardened` — e.g. hardened steel, carbide, ruby/diamond-tipped) |
 | `enclosure_available` | Enclosed print chamber (passive or actively heated), plus fume ventilation/filtration note | `false` (`true` / `false`) |
-| `profile` / filament | Active `ToleranceProfile` key or requested filament name | Default to active profile (`PRINT_PROFILE` → `.env` → `fdm_standard`) and state it in the summary; ask only if an explicit filament has no matching key. Shipped keys in [`vibe_cading/print_profiles.json`](../../../vibe_cading/print_profiles.json): `fdm_standard`, `petg`, `resin_precise`, `cnc` |
+| `profile` / filament | Active `ToleranceProfile` key or requested filament name | Default to active profile (`PRINT_PROFILE` → `.env` → `fdm_standard`) and state it in the summary; ask only if an explicit filament has no matching key. Shipped keys in [`vibe_cading/print_profiles.json`](../../../vibe_cading/print_profiles.json): `fdm_standard`, `pla`, `petg`, `tpu_95a`, `tpu_72d`, `abs_asa` (material-class starting points — calibrate per machine in `local/print_profiles_user.json`), `resin_precise`, `cnc` |
 
 Fit clearances do **not** come from material property tables — they come from
 the project's tolerance model ([`docs/print-tolerances.md`](../../../docs/print-tolerances.md),
@@ -75,12 +75,14 @@ next. Rule IDs refer to [`references/materials.md`](references/materials.md).
    the material-specific DfAM deltas (`θ_max`, `L_bridge`, minimum wall,
    retraction, support difficulty, chamfers) and apply them inside
    [`dfam-fdm`](../dfam-fdm/SKILL.md).
-5. **ToleranceProfile mapping (`MAT7`).** Map the selected filament to an active
-   `ToleranceProfile` key from [`vibe_cading/print_profiles.json`](../../../vibe_cading/print_profiles.json)
-   or a calibrated user key (`<machine>__<material>[__<brand>]` in
-   `local/print_profiles_user.json`). If no matching key exists, do **not** let an
-   unknown name fall back to `fdm_standard` with a warning — confirm with the
-   user whether to pick an existing profile or calibrate one with
+5. **ToleranceProfile mapping (`MAT7`).** Map the selected filament to a
+   calibrated user key (`<machine>__<material>[__<brand>]` in
+   `local/print_profiles_user.json`) or a matching shipped material-class
+   starting point in [`vibe_cading/print_profiles.json`](../../../vibe_cading/print_profiles.json)
+   (noting the calibration caveat — shipped profiles are starting points, not
+   per-machine truth). If no matching key exists (e.g. PA / PA-GF), do **not**
+   let an unknown name fall back to `fdm_standard` with a warning — confirm
+   with the user whether to pick an existing profile or calibrate one with
    [`vibe_cading/tools/calibrate.py`](../../../vibe_cading/tools/calibrate.py).
 6. **Verify (before locking material or exporting).** Run checks `MC1`–`MC4` in
    [`references/verification.md`](references/verification.md). Each check states

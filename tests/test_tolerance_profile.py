@@ -229,6 +229,8 @@ def test_get_profile_unknown_falls_back_to_hardcoded(capsys):
     captured = capsys.readouterr()
     assert "some_unknown_profile_name_xyz" in captured.err
     assert "fdm_standard" in captured.err
+    for shipped_name in print_settings_module._FALLBACK_PROFILES:
+        assert shipped_name in captured.err
 
 
 def test_get_profile_unknown_warning_emitted_once_per_process(capsys):
@@ -546,21 +548,28 @@ def test_shipped_profiles_pinned_tuples(tmp_path, monkeypatch):
 
     Snapshot the new loader's resolution of each shipped profile name in
     ``_FALLBACK_PROFILES``.  The pinned tuples below include each profile's
-    required ``process`` plus all 9 leaf-float grades (36 floats total).
-    A regression (e.g. accidentally zeroing ``fdm_standard.slip.slot``,
-    changing a ``process``, dropping a profile, or mis-routing deep-merge)
-    will fail loudly.
+    required ``process`` plus all 9 leaf-float grades (72 floats total across
+    8 shipped profiles).  A regression (e.g. accidentally zeroing
+    ``fdm_standard.slip.slot``, changing a ``process``, dropping a profile,
+    or mis-routing deep-merge) will fail loudly.
     """
     # Exercise the loader against an empty repo root so no JSON files exist
     # — get_profile() must then hit the hardcoded _FALLBACK_PROFILES path
     # via _fallback_profile().  This is the disaster-recovery floor.
     mod = _import_print_settings_against(tmp_path, monkeypatch)
     expected = {
-        "fdm_standard":  ("fdm_standard",  "fdm", 0.15, 0.20, 0.0,  0.05, 0.20, 0.10, 0.04, 0.20, 0.0),
-        "resin_precise": ("resin_precise", "sla", 0.05, 0.05, 0.0,  0.03, 0.05, 0.0,  0.02, 0.05, 0.0),
-        "cnc":           ("cnc",           "cnc", 0.02, 0.0,  0.0,  0.01, 0.0,  0.0,  0.0,  0.0,  0.0),
-        "petg":          ("petg",          "fdm", 0.20, 0.25, 0.0,  0.15, 0.25, 0.15, 0.06, 0.25, 0.0),
+        "fdm_standard":  ("fdm_standard",  "fdm", 0.15, 0.20, 0.0,  0.05,  0.20, 0.10,  0.04, 0.20, 0.0),
+        "resin_precise": ("resin_precise", "sla", 0.05, 0.05, 0.0,  0.03,  0.05, 0.0,   0.02, 0.05, 0.0),
+        "cnc":           ("cnc",           "cnc", 0.02, 0.0,  0.0,  0.01,  0.0,  0.0,   0.0,  0.0,  0.0),
+        "petg":          ("petg",          "fdm", 0.20, 0.25, 0.0,  0.15,  0.25, 0.15,  0.06, 0.25, 0.0),
+        "pla":           ("pla",           "fdm", 0.15, 0.20, 0.0,  0.05,  0.20, 0.10,  0.04, 0.20, 0.0),
+        "tpu_95a":       ("tpu_95a",       "fdm", 0.25, 0.30, 0.0,  0.18,  0.30, 0.15,  0.00, 0.30, 0.0),
+        "tpu_72d":       ("tpu_72d",       "fdm", 0.18, 0.20, 0.0,  0.125, 0.20, 0.075, 0.04, 0.20, 0.0),
+        "abs_asa":       ("abs_asa",       "fdm", 0.20, 0.25, 0.0,  0.10,  0.25, 0.12,  0.05, 0.25, 0.0),
     }
+    assert set(expected.keys()) == set(mod._FALLBACK_PROFILES.keys()), (
+        "T9b pinned map must cover every key in _FALLBACK_PROFILES"
+    )
     for name, expected_tuple in expected.items():
         prof = mod.get_profile(name)
         resolved = (
@@ -573,6 +582,59 @@ def test_shipped_profiles_pinned_tuples(tmp_path, monkeypatch):
         assert resolved == expected_tuple, (
             f"shipped profile {name!r} resolved to {resolved}, "
             f"expected {expected_tuple}"
+        )
+
+
+def test_shipped_json_and_fallback_parity_and_invariants():
+    """Shipped print_profiles.json and _FALLBACK_PROFILES stay in exact 1:1 parity.
+
+    Also enforces two structural invariants on every shipped profile:
+    - radial grade monotonicity: ``free.radial >= slip.radial >= press.radial``
+      (required by same-nominal consumers such as TechnicPinHole, Bearing,
+      and PrintInPlaceHinge);
+    - key disjointness: no shipped key contains ``__`` (reserved for user
+      ``<machine>__<material>[__<brand>]`` calibration keys).
+    """
+    from pathlib import Path
+
+    repo_root = Path(__file__).resolve().parents[1]
+    shipped = json.loads(
+        (repo_root / "vibe_cading" / "print_profiles.json").read_text(encoding="utf-8")
+    )
+    fallback = print_settings_module._FALLBACK_PROFILES
+
+    assert list(shipped.keys()) == list(fallback.keys()), (
+        f"Shipped JSON keys {list(shipped.keys())} drifted from "
+        f"_FALLBACK_PROFILES keys {list(fallback.keys())}"
+    )
+
+    for name in shipped:
+        assert "__" not in name, (
+            f"Shipped key {name!r} must not contain '__' "
+            f"(reserved for user <machine>__<material> keys)"
+        )
+        prof_json = _profile_from_nested(name, shipped[name])
+        prof_fb = _profile_from_nested(name, fallback[name])
+        tuple_json = (
+            prof_json.process,
+            prof_json.free.radial, prof_json.free.axial, prof_json.free.slot,
+            prof_json.slip.radial, prof_json.slip.axial, prof_json.slip.slot,
+            prof_json.press.radial, prof_json.press.axial, prof_json.press.slot,
+        )
+        tuple_fb = (
+            prof_fb.process,
+            prof_fb.free.radial, prof_fb.free.axial, prof_fb.free.slot,
+            prof_fb.slip.radial, prof_fb.slip.axial, prof_fb.slip.slot,
+            prof_fb.press.radial, prof_fb.press.axial, prof_fb.press.slot,
+        )
+        assert tuple_json == tuple_fb, (
+            f"Parity mismatch for {name!r}: print_profiles.json={tuple_json} "
+            f"vs _FALLBACK_PROFILES={tuple_fb}"
+        )
+        assert prof_json.free.radial >= prof_json.slip.radial >= prof_json.press.radial, (
+            f"Shipped profile {name!r} violates radial monotonicity: "
+            f"free={prof_json.free.radial}, slip={prof_json.slip.radial}, "
+            f"press={prof_json.press.radial}"
         )
 
 
@@ -1459,6 +1521,10 @@ def test_shipped_print_profiles_json_and_example_load_cleanly():
     assert shipped["resin_precise"]["process"] == "sla"
     assert shipped["cnc"]["process"] == "cnc"
     assert shipped["petg"]["process"] == "fdm"
+    assert shipped["pla"]["process"] == "fdm"
+    assert shipped["tpu_95a"]["process"] == "fdm"
+    assert shipped["tpu_72d"]["process"] == "fdm"
+    assert shipped["abs_asa"]["process"] == "fdm"
     for name, data in shipped.items():
         prof = _profile_from_nested(name, data)
         assert prof.process == data["process"]

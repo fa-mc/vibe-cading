@@ -71,8 +71,9 @@ collision-free against hyphenated machine names.  Examples::
 The convention is purely documentary — the loader treats every
 top-level key as an opaque profile name and does not decompose it.
 The shipped fallback keys (``fdm_standard``, ``resin_precise``,
-``cnc``, ``petg``) remain the coarse-default categories and are exempt
-from the convention.
+``cnc``, ``petg``, ``pla``, ``tpu_95a``, ``tpu_72d``, ``abs_asa``)
+remain the process and material-class starting-point categories (never
+using ``__``) and are exempt from the per-machine user convention.
 
 Field-level deep-merge
 ----------------------
@@ -169,8 +170,8 @@ def get_default_profile_name() -> str:
     Resolution chain (first match wins):
 
     1. ``PRINT_PROFILE`` — canonical env var.
-    2. ``"fdm_standard"`` — hardcoded coarse default (loosest /
-       safest profile).
+    2. ``"fdm_standard"`` — hardcoded generic FDM baseline
+       (PLA-grade default).
     """
     name = (os.getenv("PRINT_PROFILE") or "").strip()
     if name:
@@ -568,6 +569,45 @@ _FALLBACK_PROFILES: dict[str, dict] = {
         "slip":  {"radial": 0.15, "axial": 0.25, "slot": 0.15},
         "press": {"radial": 0.06, "axial": 0.25},
     },
+    "pla": {
+        # Explicit PLA material-class starting point matching fdm_standard
+        # (rigid, low-ooze baseline; calibrate per machine in
+        # local/print_profiles_user.json).
+        "process": "fdm",
+        "free":  {"radial": 0.15, "axial": 0.20},
+        "slip":  {"radial": 0.05, "axial": 0.20, "slot": 0.10},
+        "press": {"radial": 0.04, "axial": 0.20},
+    },
+    "tpu_95a": {
+        # Elastomeric flexible TPU (85A–95A, MAT5): ooze and elastic drag
+        # close small bores and pockets, requiring generous free/slip and
+        # axial margins, while press.radial=0.00 relies on elastomer
+        # compliance rather than rigid hole widening.
+        "process": "fdm",
+        "free":  {"radial": 0.25, "axial": 0.30},
+        "slip":  {"radial": 0.18, "axial": 0.30, "slot": 0.15},
+        "press": {"radial": 0.00, "axial": 0.30},
+    },
+    "tpu_72d": {
+        # Semi-rigid TPU (~72D, MAT5): seeded from a single-machine 72D
+        # calibration on slip/press/axial, with free.radial=0.18 preserving
+        # strict free >= slip >= press monotonicity across same-nominal
+        # library consumers (TechnicPinHole, Bearing, PrintInPlaceHinge).
+        "process": "fdm",
+        "free":  {"radial": 0.18, "axial": 0.20},
+        "slip":  {"radial": 0.125, "axial": 0.20, "slot": 0.075},
+        "press": {"radial": 0.04, "axial": 0.20},
+    },
+    "abs_asa": {
+        # Enclosed ABS / ASA starting point for small-to-medium bores:
+        # slightly looser than PLA for reduced chamber cooling and local
+        # bore shrink; bulk large-span shrinkage belongs in slicer XY
+        # scaling rather than profile radial inflation.
+        "process": "fdm",
+        "free":  {"radial": 0.20, "axial": 0.25},
+        "slip":  {"radial": 0.10, "axial": 0.25, "slot": 0.12},
+        "press": {"radial": 0.05, "axial": 0.25},
+    },
 }
 
 
@@ -575,7 +615,7 @@ def _fallback_profile(name: str) -> ToleranceProfile:
     """Resolve a coarse-default fallback ``ToleranceProfile`` by name.
 
     Looks up ``name`` in :data:`_FALLBACK_PROFILES`; if unknown, returns
-    the ``fdm_standard`` defaults (loosest / safest).  Substring-based
+    the ``fdm_standard`` defaults (generic FDM baseline).  Substring-based
     heuristic classification (e.g. "anything containing 'resin' resolves
     to resin_precise") was dropped per Q2 — the new ``<machine>__<material>``
     user-key convention makes substring matching accidental.  Callers
@@ -799,11 +839,12 @@ def get_profile(
     # ``_emit_once`` so a build loop that repeatedly resolves the same
     # unknown name (e.g. once per model class) does not spam stderr —
     # one warning per (process, unknown-name) is sufficient signal.
+    shipped_names = ", ".join(_FALLBACK_PROFILES.keys())
     _emit_once(
         f"unknown_profile_{name}",
         f"unknown print profile '{name}'; falling back to 'fdm_standard'. "
         f"Add a '{name}' entry to local/print_profiles_user.json or pick a shipped "
-        f"profile name (fdm_standard, resin_precise, cnc, petg).",
+        f"profile name ({shipped_names}).",
         category=UserWarning,
         prefix="WARNING",
         stacklevel=2,  # attribute to ``get_profile`` — the public surface

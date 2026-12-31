@@ -144,7 +144,7 @@ python3 vibe_cading/tools/render_3d.py vibe_cading.mechanical.gears.spur.SpurGea
 
 ## Tolerances & calibration
 
-Printed fits depend on your printer and filament. `vibe-cading` keeps nominal geometry fixed and stores clearances in a **tolerance profile** — `fdm_standard`, `resin_precise`, `cnc`, and `petg` ship in-repo, overridable per printer/filament in gitignored `local/print_profiles_user.json` and selectable via `PRINT_PROFILE` (`.env`) or per preset (`profile = "..."` in `local/presets.toml`).
+Printed fits depend on your printer and filament. `vibe-cading` keeps nominal geometry fixed and stores clearances in a **tolerance profile** — process baselines (`fdm_standard`, `resin_precise`, `cnc`) and FDM material-class starting points (`pla`, `petg`, `tpu_95a`, `tpu_72d`, `abs_asa`) ship in-repo, overridable per printer/filament in gitignored `local/print_profiles_user.json` and selectable via `PRINT_PROFILE` (`.env`) or per preset (`profile = "..."` in `local/presets.toml`).
 
 Before your first precision print, print [`ProfileCalibrationGauge`](vibe_cading/mechanical/calibration/profile_calibration_gauge.py) (`gauges=("m3", "lego_axle")`) and run `python3 vibe_cading/tools/calibrate.py` to write your calibrated profile.
 

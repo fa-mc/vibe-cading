@@ -23,12 +23,12 @@ numbers. Moisture conditioning lowers effective `T_g` and HDT in PA/PA-GF.
 
 | Material | `T_g` (typ., °C) | HDT 0.45 / 1.8 MPa (typ., °C) | Creep / sustained load | Z/XY adhesion (typ. tensile ratio) | Impact vs. stiffness | UV / outdoor | Chemical notes (typ.) | Hygroscopic / drying (typ.) | Shrinkage / enclosure | Default `ToleranceProfile` mapping |
 |---|---|---|---|---|---|---|---|---|---|---|
-| **PLA** (unannealed) | 55–65 | 50–60 / 48–55 | **High** (cold-flows even at room temp; relaxes clamps) | 0.30–0.60 (brittle break) | High stiffness, low impact (brittle) | Poor–fair (yellows, embrittles; softens in sun) | Fair: brief alcohols/dilute acids/oils. Poor: acetone, esters, strong bases, warm water/steam | Low–mod. (45–50 °C, 4–6 h if stale) | ~0.2–0.5%, open frame OK | `fdm_standard` (shipped baseline) |
-| **PETG** | 75–85 | 68–75 / 60–68 | Moderate (better than PLA; relaxes at warm preload) | 0.50–0.75 (high when fan is restrained) | Moderate stiffness, good toughness (ductile) | Fair–good (moisture stable; UV degrades slowly) | Good: water, alcohols, dilute acids/bases, most oils. Poor: acetone/ketones, chlorinated solvents, hot caustics | Moderate (60–65 °C, 4–6 h; strings wet) | ~0.3–0.6%, open frame OK | `petg` (shipped default) |
-| **ABS** | 100–110 | 90–100 / 80–90 | Low–moderate at ambient | 0.40–0.70 (chamber-temp critical) | Moderate stiffness, high impact (tough) | **Poor** (chalks & embrittles in UV) | Good: water, dilute acids/bases, alcohols. Poor: **acetone**, ketones, esters, aromatics, some fuels/cleaners | Low–mod. (65–75 °C, 4–6 h) | ~0.6–1.2%, **enclosure required** (+ fume venting) | No shipped key — calibrate user key (`<machine>__abs`) |
-| **ASA** | 95–105 | 90–100 / 80–90 | Low–moderate at ambient | 0.40–0.70 (chamber-temp critical) | Moderate stiffness, high impact (tough) | **Excellent** (UV-stabilized rubber phase) | Good: water, salts, dilute acids/bases, aliphatic oils. Poor: **acetone**, ketones, esters, aromatics | Low–mod. (65–75 °C, 4–6 h) | ~0.5–1.0%, **enclosure required** (+ fume venting) | No shipped key — calibrate user key (`<machine>__asa`) |
-| **TPU (flexible, 85A–95A)** | −40 to −15 *(elastomer — not upper limit)* | N/A *(elastomer; typ. service limit ~60–80 °C, check TDS)* | Mod.–high compression set (not for rigid bolt preload) | 0.70–0.95 (very strong if dry) | Very low stiffness (elastomeric), extreme impact/tear resistance | Fair–good (aliphatic best; aromatic yellows) | Very good: oils, greases, aliphatic fuels, ozone. Ester grades hydrolyze in hot water; ether resists hydrolysis. Poor: polar solvents, strong acids/bases | High (50–60 °C, 4–8 h; dry-box feed) | ~0.5–1.0%, open frame OK (direct-drive preferred) | No shipped key — calibrate user key (`<machine>__tpu95a`) |
-| **TPU (rigid, ~72D)** | Formulation-dependent *(two-phase — check TDS)* | ~55–85 / grade-dependent *(check TDS)* | Moderate (better than 85A–95A; still creeps vs. ABS/PA-GF) | 0.70–0.90 (very strong if dry) | Low–mod. stiffness (semi-rigid), very high impact resistance | Fair–good (grade-dependent) | Same family as 85A–95A (oils/greases/fuels good; check ester vs. ether hydrolysis and strong solvents) | High (55–65 °C, 4–8 h; dry-box feed) | ~0.5–1.0%, open frame OK | No shipped key — calibrate user key via `ProfileCalibrationGauge` (`<machine>__tpu72d`) |
+| **PLA** (unannealed) | 55–65 | 50–60 / 48–55 | **High** (cold-flows even at room temp; relaxes clamps) | 0.30–0.60 (brittle break) | High stiffness, low impact (brittle) | Poor–fair (yellows, embrittles; softens in sun) | Fair: brief alcohols/dilute acids/oils. Poor: acetone, esters, strong bases, warm water/steam | Low–mod. (45–50 °C, 4–6 h if stale) | ~0.2–0.5%, open frame OK | `pla` / `fdm_standard` (shipped starting point; calibrate `<machine>__pla`) |
+| **PETG** | 75–85 | 68–75 / 60–68 | Moderate (better than PLA; relaxes at warm preload) | 0.50–0.75 (high when fan is restrained) | Moderate stiffness, good toughness (ductile) | Fair–good (moisture stable; UV degrades slowly) | Good: water, alcohols, dilute acids/bases, most oils. Poor: acetone/ketones, chlorinated solvents, hot caustics | Moderate (60–65 °C, 4–6 h; strings wet) | ~0.3–0.6%, open frame OK | `petg` (shipped starting point; calibrate `<machine>__petg`) |
+| **ABS** | 100–110 | 90–100 / 80–90 | Low–moderate at ambient | 0.40–0.70 (chamber-temp critical) | Moderate stiffness, high impact (tough) | **Poor** (chalks & embrittles in UV) | Good: water, dilute acids/bases, alcohols. Poor: **acetone**, ketones, esters, aromatics, some fuels/cleaners | Low–mod. (65–75 °C, 4–6 h) | ~0.6–1.2%, **enclosure required** (+ fume venting) | `abs_asa` (shipped small/medium-bore starting point; large-span shrink in slicer XY scaling; calibrate `<machine>__abs`) |
+| **ASA** | 95–105 | 90–100 / 80–90 | Low–moderate at ambient | 0.40–0.70 (chamber-temp critical) | Moderate stiffness, high impact (tough) | **Excellent** (UV-stabilized rubber phase) | Good: water, salts, dilute acids/bases, aliphatic oils. Poor: **acetone**, ketones, esters, aromatics | Low–mod. (65–75 °C, 4–6 h) | ~0.5–1.0%, **enclosure required** (+ fume venting) | `abs_asa` (shipped small/medium-bore starting point; large-span shrink in slicer XY scaling; calibrate `<machine>__asa`) |
+| **TPU (flexible, 85A–95A)** | −40 to −15 *(elastomer — not upper limit)* | N/A *(elastomer; typ. service limit ~60–80 °C, check TDS)* | Mod.–high compression set (not for rigid bolt preload) | 0.70–0.95 (very strong if dry) | Very low stiffness (elastomeric), extreme impact/tear resistance | Fair–good (aliphatic best; aromatic yellows) | Very good: oils, greases, aliphatic fuels, ozone. Ester grades hydrolyze in hot water; ether resists hydrolysis. Poor: polar solvents, strong acids/bases | High (50–60 °C, 4–8 h; dry-box feed) | ~0.5–1.0%, open frame OK (direct-drive preferred) | `tpu_95a` (shipped starting point; calibrate `<machine>__tpu95a`) |
+| **TPU (rigid, ~72D)** | Formulation-dependent *(two-phase — check TDS)* | ~55–85 / grade-dependent *(check TDS)* | Moderate (better than 85A–95A; still creeps vs. ABS/PA-GF) | 0.70–0.90 (very strong if dry) | Low–mod. stiffness (semi-rigid), very high impact resistance | Fair–good (grade-dependent) | Same family as 85A–95A (oils/greases/fuels good; check ester vs. ether hydrolysis and strong solvents) | High (55–65 °C, 4–8 h; dry-box feed) | ~0.5–1.0%, open frame OK | `tpu_72d` (shipped starting point; calibrate `<machine>__tpu72d` via `ProfileCalibrationGauge`) |
 | **PA (Nylon, unfilled)** | 45–60 dry *(lower when wet)* | PA12: 100–130 / 50–60; PA6: 150–180 / 60–80 *(dry molded typ.; lower printed/wet)* | Low–mod. dry; **increases when moisture-conditioned** (PA6 > PA12) | 0.50–0.80 (collapses if wet or drafted) | Dry: mod. stiff, notch-sensitive. Wet: lower stiffness, **high impact** | Poor–fair unstabilized (black/UV grades better) | Very good: oils, greases, fuels, hydrocarbons, alkalis. Poor: strong acids, phenols, oxidizers. Absorbs water (swells) | **Very high** (75–85 °C, 6–12 h; print from dry box) | ~1.0–2.5%, **enclosure required** (+ PA bed adhesive) | No shipped key — calibrate user key (`<machine>__pa12` / `__pa6`) |
 | **PA-GF (15–30% GF)** | 50–65 dry *(PA matrix; lower wet)* | ~140–200 / ~100–170 *(dry, matrix/GF% dependent; check TDS)* | **Very low** (best structural retention; watch wet matrix) | **0.30–0.55** (fibers stay in XY; higher anisotropy) | **High stiffness** (XY), mod. impact (less ductile than wet PA) | Poor–fair unstabilized (fibers may bloom on weathering) | Same PA matrix: strong vs. oils/fuels/alkalis; weak vs. strong acids/phenols; swells less than unfilled PA6 | **Very high** (75–85 °C, 6–12 h; print from dry box) | ~0.2–0.6% XY, **enclosure strongly rec.**, **hardened nozzle req.** | No shipped key — calibrate user key (`<machine>__pa_gf`) |
 
@@ -153,28 +153,41 @@ Every fit clearance (`free`, `slip`, `press` across `radial`, `axial`, `slot`)
 comes from [`ToleranceProfile`](../../../../docs/print-tolerances.md), loaded via
 [`vibe_cading/print_settings.py`](../../../../vibe_cading/print_settings.py).
 - **Shipped keys in [`vibe_cading/print_profiles.json`](../../../../vibe_cading/print_profiles.json):**
-  `fdm_standard` (generic FDM / PLA baseline), `petg` (looser PETG default for
-  stringing/ooze), `resin_precise` (SLA/MSLA resin — **not** for FDM), and `cnc`
-  (machined — **not** for FDM).
-- **No shipped key for ABS, ASA, TPU 85A–95A, TPU ~72D, PA, or PA-GF.** Create
-  and calibrate a user key following the `<machine>__<material>[__<brand>]`
-  convention in `local/print_profiles_user.json` using
-  [`vibe_cading/tools/calibrate.py`](../../../../vibe_cading/tools/calibrate.py):
-  - Compliant filaments such as **TPU 72D** benefit from calibrating all three
-    radial grades (`press`, `slip`, `free`) via `calibrate.py` and
-    `ProfileCalibrationGauge` (see
-    [`docs/print-tolerances.md`](../../../../docs/print-tolerances.md) §4).
-  - For **ABS/ASA/PA** on large mating spans, calibrate after checking
-    dimensional shrinkage; for **PA/PA-GF**, verify precision fits *after*
-    moisture equilibration if parts operate in humid or wet conditions.
-  - **Surface-not-seed reminder:** A fresh user key in `local/print_profiles_user.json`
-    does **not** inherit siblings (such as `slip.slot` or `axial`) from
-    `fdm_standard` or `petg` — restate any needed floor explicitly (see
-    [`docs/print-tolerances.md`](../../../../docs/print-tolerances.md) §5).
+  - *Process baselines:* `fdm_standard` (generic FDM / PLA baseline),
+    `resin_precise` (SLA/MSLA resin — **not** for FDM), and `cnc`
+    (machined — **not** for FDM).
+  - *FDM material-class starting points (calibration caveat applies):*
+    `pla` (explicit PLA preset matching `fdm_standard`), `petg` (looser PETG
+    starting point for stringing/ooze), `abs_asa` (enclosed ABS/ASA starting
+    point for small-to-medium bores), `tpu_95a` (elastomeric flexible TPU
+    85A–95A), and `tpu_72d` (semi-rigid TPU ~72D).
+- **Calibration caveat (all shipped FDM material profiles):** Shipped material
+  keys are **material-class starting points**, not per-machine calibrated truth.
+  For precision fits or production prints, print `ProfileCalibrationGauge` and
+  calibrate a machine-specific `<machine>__<material>[__<brand>]` key in
+  `local/print_profiles_user.json` using
+  [`vibe_cading/tools/calibrate.py`](../../../../vibe_cading/tools/calibrate.py)
+  (see [`docs/print-tolerances.md`](../../../../docs/print-tolerances.md) §3–§4):
+  - For **ABS / ASA**, `abs_asa` covers small-to-medium local bore shrinkage;
+    bulk large-span thermal shrinkage belongs in slicer XY scaling compensation
+    rather than `ToleranceProfile` radial inflation.
+  - Compliant filaments such as **TPU 85A–95A** and **TPU ~72D** benefit from
+    calibrating all three radial grades (`press`, `slip`, `free`) on the target
+    extruder/spool.
+- **No shipped key for PA or PA-GF.** Create and calibrate a user key following
+  the `<machine>__<material>[__<brand>]` convention in
+  `local/print_profiles_user.json` (e.g. `<machine>__pa12`, `<machine>__pa6`,
+  `<machine>__pa_gf`), checking dimensional shrinkage on large mating spans and
+  verifying precision fits *after* moisture equilibration if parts operate in
+  humid or wet conditions.
+- **Surface-not-seed reminder:** A fresh user key in `local/print_profiles_user.json`
+  does **not** inherit siblings (such as `slip.slot` or `axial`) from shipped
+  profiles — restate any needed floor explicitly (see
+  [`docs/print-tolerances.md`](../../../../docs/print-tolerances.md) §5).
 - **Never rely on fallback:** If the requested filament has no matching
-  profile key, stop and ask whether to select a listed profile or calibrate one
-  rather than letting an unknown name fall back to `fdm_standard` with a
-  warning.
+  profile key (e.g. PA / PA-GF without a user entry, or a typo'd name), stop
+  and ask whether to select a listed profile or calibrate one rather than
+  letting an unknown name fall back to `fdm_standard` with a warning.
 
 **MAT8 — Pass material-specific DfAM deltas to `dfam-fdm`.**
 The defaults in [`dfam-fdm`](../../dfam-fdm/SKILL.md) (`θ_max` = 45°,

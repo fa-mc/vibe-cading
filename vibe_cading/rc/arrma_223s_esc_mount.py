@@ -306,7 +306,8 @@ class Arrma223sEscMount:
     material : ProfileSpec
         Tolerance profile or profile name resolved via
         :func:`vibe_cading.print_settings.resolve_profile` (shipped keys:
-        ``fdm_standard`` / ``resin_precise`` / ``cnc`` / ``petg``, plus
+        ``fdm_standard`` / ``resin_precise`` / ``cnc`` / ``petg`` / ``pla`` /
+        ``tpu_95a`` / ``tpu_72d`` / ``abs_asa``, plus
         any user-defined ``print_profiles_user.json`` entry). Defaults to
         ``"petg"`` — this mount sits next to a motor/ESC, and PETG's heat
         resistance matters more here than for a generic part; pass an
