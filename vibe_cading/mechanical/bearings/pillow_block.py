@@ -20,9 +20,10 @@ Coordinate system
   * Two aligned mounting feet on ``±X`` carry oblong
     :class:`~vibe_cading.mechanical.holes.SlottedHole` slots elongated along
     ``X`` for shaft-alignment adjustment.
-  * Prints upright on ``Z = 0`` with zero planar ceilings (horizontal bearing
-    and shaft bores carry standard circular-bore ``OH3`` crowns; use light
-    tree support inside large ``6000`` pockets if needed).
+  * Prints upright on ``Z = 0`` with zero planar ceilings; horizontal bearing
+    and shaft bores are an accepted ``OH3`` deviation (circular crowns may sag
+    slightly — use light tree support inside larger pockets or lightly ream
+    after printing for an exact press fit).
 * ``mount_style="flange"`` (UCFL-style 2-bolt oval flange bearing housing):
   * Shaft axis runs along ``+Z`` through ``(0, 0)``.
   * Outer-race retention shoulder sits at the bottom ``Z = 0`` face (clearing

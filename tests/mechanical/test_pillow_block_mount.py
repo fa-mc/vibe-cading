@@ -360,6 +360,9 @@ def test_dfam_printability_pillow_and_flange() -> None:
         for key in ("topology", "c2", "c3", "c3b", "c4", "c5"):
             assert rep_p["checks"][key]["ok"], f"pillow {code} failed DFAM {key}: {rep_p['checks'][key]}"
         assert rep_p["checks"]["c1"]["horizontal_ceiling_area_mm2"] == 0.0
+        # Every C1 overhang region must be strictly the accepted OH3 horizontal bore / chamfer.
+        c1_types = {r["type"] for r in rep_p["checks"]["c1"]["regions"]}
+        assert c1_types <= {"CYLINDER", "CONE"}, f"unexpected C1 overhang types: {c1_types}"
 
 
 def test_demo_returns_two_valid_pieces() -> None:

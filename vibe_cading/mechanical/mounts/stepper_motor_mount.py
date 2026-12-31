@@ -19,10 +19,10 @@ Coordinate system
     mounts flush against the unobstructed outer vertical face ``X = 0`` with
     fasteners entering from ``+X``; twin outer side gusset ribs (when
     ``gussets=True``) sit strictly outside the motor bolt heads and base slots.
-  * Prints upright on ``Z = 0`` with zero planar ceilings (horizontal NEMA
-    pilot and bolt bores follow standard circular-bore ``OH3`` geometry;
-    ``gussets=False`` may also be printed on its ``±Y`` side for continuous-
-    perimeter L-bend strength).
+  * Prints upright on ``Z = 0`` with zero planar ceilings; horizontal NEMA
+    pilot and motor bolt bores are an accepted ``OH3`` deviation (circular
+    crowns may sag slightly on large pilots; ``gussets=False`` may also be
+    printed on its ``±Y`` side for continuous-perimeter L-bend strength).
 * ``mount_style="faceplate"`` (flat rectangular adapter plate on ``Z = 0``):
   * Centered in XY around ``(0, 0)``, spanning ``Z ∈ [0, thickness]``; prints
     flat on ``Z = 0`` with zero overhangs.

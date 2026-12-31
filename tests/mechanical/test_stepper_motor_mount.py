@@ -363,6 +363,9 @@ def test_dfam_printability_faceplate_and_l_bracket(motor_size: str) -> None:
             f"l_bracket {motor_size} failed DFAM {key}: {rep_lb['checks'][key]}"
         )
     assert rep_lb["checks"]["c1"]["horizontal_ceiling_area_mm2"] == 0.0
+    # Every C1 overhang region must be strictly the accepted OH3 horizontal NEMA bore cylinders.
+    c1_types = {r["type"] for r in rep_lb["checks"]["c1"]["regions"]}
+    assert c1_types <= {"CYLINDER"}, f"unexpected C1 overhang types: {c1_types}"
 
 
 def test_demo_returns_valid_assembly_piece() -> None:
