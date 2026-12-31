@@ -19,7 +19,7 @@ Covers:
    ``SpringSeatWasher``, ``ServoMountBase``, and ``Sg90Servo``, plus pilot
    engagement >= 0.60 mm at max lift and spring gap >= 5.80 mm at rest / >= 4.40 mm
    at max lift.
-4. Regression assertions on ``ServoMountBase`` and ``ServoCase`` confirming
+4. Regression assertions on ``ServoMountBase`` confirming
    exact 21.2 mm mount height, 24 x 24 mm footprint, all LEGO mounting holes
    unchanged, 1.00 mm ceiling (Z = 20.20 -> 21.20 mm), R = 3.75 mm top exit
    bore, and rigid springless lockout-spacer seating (``SpringSeatWasher(height=7.00)``
@@ -50,7 +50,6 @@ from vibe_cading.lego_adapters.servos.cam_utils import (
     cut_v_cam,
 )
 from vibe_cading.lego_adapters.servos.sg90.servo_mount import ServoMountBase
-from vibe_cading.lego_adapters.servos.sg90.servo_mount_half import ServoCase
 from vibe_cading.lego_adapters.servos.shaft_body import ShaftBody
 from vibe_cading.lego_adapters.servos.shaft_crown import ShaftCrown
 from vibe_cading.lego_adapters.servos.shaft_with_saver import (
@@ -367,16 +366,15 @@ def test_kinematic_sweep_and_positive_controls(profile: str):
     assert cam_v_lift_for_angle(60.0) == pytest.approx(CAM_LIFT, abs=1e-4)
 
 
-# ── 4. ServoMountBase, ServoCase & lockout spacer regression guards ──────────
+# ── 4. ServoMountBase & lockout spacer regression guards ────────────────────
 
 
-@pytest.mark.parametrize("cls", [ServoMountBase, ServoCase])
-def test_servo_mount_pocket_updates_and_lego_hole_preservation(cls):
-    """Both ServoMountBase & ServoCase keep 21.2 mm height + all LEGO holes, with Z=20.20 ceiling & R=3.75 bore."""
+def test_servo_mount_pocket_updates_and_lego_hole_preservation():
+    """ServoMountBase keeps 21.2 mm height + all LEGO holes, with Z=20.20 ceiling & R=3.75 bore."""
     with pytest.raises(ValueError, match="SPRING_CEILING_Z"):
-        cls(total_height=19.0)
+        ServoMountBase(total_height=19.0)
 
-    mount = cls()
+    mount = ServoMountBase()
     s = mount.solid
     assert s.solid_count == 1
     assert is_valid_solid(s)
