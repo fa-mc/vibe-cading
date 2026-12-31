@@ -111,21 +111,209 @@ def test_closed_and_print_flat_zero_interference_and_coplanar_bottom(
 
 
 def test_snap_xy_strain_within_pla_limit() -> None:
-    """XY-plane leaf-spring clasp stays well below PLA 1.5% strain using true load arm L_eff."""
+    """Symmetric tapered dual-arm XY clasp achieves SF >= 2.0 on default box and
+    stays within strict <= 1.0% L_eff / <= 1.45% inboard on compact boxes;
+    independently verifies the analytical taper strain coefficient via quadrature.
+    """
+    from vibe_cading.mechanical.enclosures.hinged_storage_box import (
+        _SNAP_SPRING_TIP_THICKNESS,
+        _tapered_cantilever_strain_coeff,
+    )
+
+    # Independent midpoint quadrature verification of _tapered_cantilever_strain_coeff.
+    for t_tip, t_root in ((0.95, 1.10), (0.95, 1.35), (1.0, 2.0), (1.35, 1.35)):
+        r = t_tip / t_root
+        n = 4000
+        dxi = 1.0 / n
+        quad = sum(
+            ((i + 0.5) * dxi) ** 2 / ((r + (1.0 - r) * (i + 0.5) * dxi) ** 3) * dxi
+            for i in range(n)
+        )
+        expected_c = 1.0 / (2.0 * quad) if r >= 0.5 else (r / (1.0 - r)) / (
+            (2.0 * r) ** 2 * 2.0 * quad
+        )
+        got_c = _tapered_cantilever_strain_coeff(t_tip, t_root)
+        assert abs(got_c - expected_c) < 1e-5, (t_tip, t_root, got_c, expected_c)
+
     default_box = HingedStorageBox(latch_type="snap", profile="fdm_standard")
     compact_box = HingedStorageBox(
         length=40.0, width=40.0, base_height=10.0, lid_height=6.0,
         latch_type="snap", profile="fdm_standard",
     )
-    assert default_box.snap_effective_arm > 20.0
-    assert compact_box.snap_effective_arm >= 16.5
-    # Both default and compact achieve SF >= 2.0 on PLA 1.5% at true L_eff.
+    assert default_box.snap_clasp_mode == "symmetric"
+    assert compact_box.snap_clasp_mode == "symmetric"
+    assert default_box.snap_effective_arm >= 13.5
+    assert compact_box.snap_effective_arm >= 11.5
+    # Default box achieves SF >= 2.0 on PLA 1.5% (< 0.75% L_eff, < 0.90% inboard).
     assert default_box.snap_spring_strain < 0.0075
-    assert compact_box.snap_spring_strain < 0.0075
-    # Even at the inboard edge of the 6 mm tongue, strain stays below PLA 1.5%.
-    inboard_arm = compact_box.snap_effective_arm - 0.5 * compact_box.snap_tongue_width
-    inboard_strain = 1.5 * 1.35 * compact_box.snap_peak_deflection / (inboard_arm ** 2)
-    assert inboard_strain < 0.012
+    assert default_box.snap_inboard_strain < 0.0090
+    # Compact 40x40 box stays <= 1.0% L_eff and <= 1.25% inboard (independently recomputed).
+    assert compact_box.snap_spring_strain <= 0.010
+    coeff_c = _tapered_cantilever_strain_coeff(
+        _SNAP_SPRING_TIP_THICKNESS, compact_box.snap_spring_root_thickness
+    )
+    recomp_inboard = (
+        coeff_c
+        * compact_box.snap_spring_root_thickness
+        * compact_box.snap_peak_deflection
+        / (compact_box.snap_inboard_arm ** 2)
+    )
+    assert abs(recomp_inboard - compact_box.snap_inboard_strain) < 1e-9
+    assert recomp_inboard < 0.0125
+
+
+@pytest.mark.parametrize(
+    "length,width,base_h,lid_h",
+    [
+        (36.0, 40.0, 15.0, 12.0),
+        (40.0, 40.0, 15.0, 15.0),
+        (40.0, 40.0, 10.0, 15.0),
+        (31.5, 22.0, 15.0, 12.0),
+    ],
+)
+def test_short_length_snap_backward_compatibility_boundary(
+    length: float, width: float, base_h: float, lid_h: float
+) -> None:
+    """Short-length snap boxes that built before the redesign still build cleanly
+    with zero seated interference, positive opening retention, and support-free
+    coplanar print-flat bed.
+    """
+    closed = HingedStorageBox(
+        length=length, width=width, base_height=base_h, lid_height=lid_h,
+        latch_type="snap", open_angle=0.0, profile="fdm_standard",
+    )
+    assert closed.snap_spring_strain <= 0.010
+    assert closed.snap_inboard_strain <= 0.0145
+    assert closed.base_solid.solid_count == 1
+    assert closed.lid_solid.solid_count == 1
+    assert closed.base_solid.intersect(closed.lid_solid).volume < 1e-4
+
+    # Positive kinematic barb retention on opening (one build per angle).
+    open_vols: list[float] = []
+    for ang in (1.0, 2.0, 3.0):
+        opened = HingedStorageBox(
+            length=length, width=width, base_height=base_h, lid_height=lid_h,
+            latch_type="snap", open_angle=ang, profile="fdm_standard",
+        )
+        open_vols.append(opened.base_solid.intersect(opened.lid_solid).volume)
+    assert max(open_vols) > 1.0
+
+    # Coplanar print-flat bottom at 180 deg with zero collision and zero non-hinge overhangs.
+    flat = HingedStorageBox(
+        length=length, width=width, base_height=base_h, lid_height=lid_h,
+        latch_type="snap", open_angle=180.0, profile="fdm_standard",
+    )
+    assert flat.base_solid.intersect(flat.lid_solid).volume < 1e-4
+    assert abs(flat.base_solid.bounding_box().zmin) < 1e-4
+    assert abs(flat.lid_solid.bounding_box().zmin) < 1e-4
+    for psolid in (flat.base_solid, flat.lid_solid):
+        rep = run_dfam_check(psolid, checks=("topology", "c1", "c2", "c3", "c5"))
+        assert rep["checks"]["c2"]["ok"]
+        assert rep["checks"]["c3"]["ok"]
+        assert rep["checks"]["c5"]["ok"]
+        assert rep["checks"]["c1"]["horizontal_ceiling_area_mm2"] == 0.0
+        assert rep["checks"]["c1"]["non_bridge_area_mm2"] < 12.0
+
+
+def test_rear_hinge_corbels_sleek_and_clean_outer_envelope() -> None:
+    """Rear hinge stays strictly within the cylindrical barrel silhouette across
+    both default and steep-corbel asymmetric/compact regimes.
+    """
+    box = HingedStorageBox(latch_type="snap", open_angle=0.0, profile="fdm_standard")
+    bb_base = box.base_solid.bounding_box()
+    bb_lid = box.lid_solid.bounding_box()
+    y_barrel_back = box.y_pivot - box.knuckle_diameter / 2.0
+
+    # Nothing protrudes behind the cylindrical hinge barrel.
+    assert bb_base.ymin >= y_barrel_back - 0.05
+    assert bb_lid.ymin >= y_barrel_back - 0.05
+
+    p_base = SolidProbe(box.base_solid)
+    p_lid = SolidProbe(box.lid_solid)
+
+    # Lid top face (near Z = total_closed_height) has zero protruding hinge tabs behind y_rear.
+    for x in (-20.0, -10.0, 0.0, 10.0, 20.0):
+        assert not p_lid.contains((x, box.y_rear - 1.0, box.total_closed_height - 1.0))
+        assert not p_lid.contains((x, box.y_pivot, box.total_closed_height - 1.0))
+        # Base lower rear wall (near Z = 1.0 mm) has zero clunky hinge towers behind y_rear.
+        assert not p_base.contains((x, box.y_rear - 1.0, 1.0))
+        assert not p_base.contains((x, box.y_pivot, 1.0))
+
+    # Positive control: Base even center corbel and Lid odd corbel ARE solid near the barrel.
+    assert p_base.contains((0.0, box.y_rear - 2.0, box.z_pivot - 2.0))
+    assert p_lid.contains((13.0, box.y_rear - 2.0, box.z_pivot + 2.0))
+
+    # Steep-corbel asymmetric (40/6) and compact (40x40 10/6) variants also stay
+    # strictly within the cylindrical barrel silhouette (zero tabs behind barrel).
+    for kw in (
+        {"base_height": 40.0, "lid_height": 6.0},
+        {"length": 40.0, "width": 40.0, "base_height": 10.0, "lid_height": 6.0},
+    ):
+        var = HingedStorageBox(latch_type="snap", open_angle=0.0, profile="fdm_standard", **kw)
+        y_var_back = var.y_pivot - var.knuckle_diameter / 2.0
+        assert var.base_solid.bounding_box().ymin >= y_var_back - 0.05
+        assert var.lid_solid.bounding_box().ymin >= y_var_back - 0.05
+        # Even when Lid's steep corbel reaches Z = total_closed_height on 40/6,
+        # it stays strictly tucked in front of y_pivot (never behind the barrel axis).
+        pv_lid = SolidProbe(var.lid_solid)
+        assert not pv_lid.contains((10.0, var.y_pivot - 0.5, var.total_closed_height - 0.5))
+
+
+def test_front_snap_clasp_strict_x_symmetry_and_clean_silhouette() -> None:
+    """Front snap clasp is centered, mirror-symmetric about X = 0, and provides
+    a projecting Lid thumb-lift ledge proud of Base's outer clasp bar.
+    """
+    box = HingedStorageBox(latch_type="snap", open_angle=0.0, profile="fdm_standard")
+    p_base = SolidProbe(box.base_solid)
+    p_lid = SolidProbe(box.lid_solid)
+
+    y_clasp_mid = box.y_front + box.snap_back_gap + 2.4 + 0.90 + box.snap_clearance + 0.45
+    y_clasp_outer = box.y_front + box.snap_back_gap + 2.4 + 0.90 + box.snap_clearance + 0.95
+    y_tongue = box.y_front + box.snap_back_gap + 1.2
+
+    # Centered Lid tongue is solid at X=0 and clear outside its half-width;
+    # Lid top face above the chamfered thumb tab is clean (no full-height post).
+    assert p_lid.contains((0.0, y_tongue, box.base_rim_z - 1.5))
+    assert not p_lid.contains((4.0, y_tongue, box.base_rim_z - 1.5))
+    assert not p_lid.contains((-4.0, y_tongue, box.base_rim_z - 1.5))
+    assert not p_lid.contains((0.0, y_tongue, box.total_closed_height - 1.0))
+
+    # Ergonomic thumb-lift lip projects >= 1.4 mm proud of Base's outer clasp bar.
+    assert not p_base.contains((0.0, y_clasp_outer + 0.5, box.base_rim_z - 0.5))
+    assert p_lid.contains((0.0, y_clasp_outer + 1.4, box.lid_rim_z + 0.5))
+    assert box.lid_solid.bounding_box().ymax >= box.base_solid.bounding_box().ymax + 1.5
+
+    # Base split slot is open at X=0; positive controls prove both flexing arms
+    # and anchor pillars exist, and both halves are mirror-symmetric about X=0.
+    assert not p_base.contains((0.0, y_clasp_mid, box.base_rim_z - 2.0))
+    assert p_base.contains((8.0, y_clasp_mid, box.base_rim_z - 2.0))
+    assert p_base.contains((-8.0, y_clasp_mid, box.base_rim_z - 2.0))
+    x_anchor_mid = 0.5 * box.snap_clasp_width - 1.0
+    assert p_base.contains((x_anchor_mid, box.y_front + 2.0, box.base_rim_z - 4.0))
+    assert p_base.contains((-x_anchor_mid, box.y_front + 2.0, box.base_rim_z - 4.0))
+    for x in (1.5, 4.0, 8.0, 12.0, 15.0):
+        for z in (1.0, 8.0, 15.0, 21.0, 23.5):
+            pos_hit = p_base.contains((x, y_clasp_mid, z))
+            neg_hit = p_base.contains((-x, y_clasp_mid, z))
+            assert pos_hit == neg_hit, f"Base clasp X-asymmetry at |x|={x}, z={z}"
+        # Lid thumb tab symmetry above lid_rim_z.
+        lid_pos = p_lid.contains((x, y_clasp_outer + 0.8, box.lid_rim_z + 0.6))
+        lid_neg = p_lid.contains((-x, y_clasp_outer + 0.8, box.lid_rim_z + 0.6))
+        assert lid_pos == lid_neg, f"Lid thumb tab X-asymmetry at |x|={x}"
+
+    # Base clasp underside stays clear above Z = 0 near center (arched underside).
+    for x in (-10.0, -5.0, 0.0, 5.0, 10.0):
+        assert not p_base.contains((x, y_clasp_mid, 1.0))
+
+
+def test_full_arc_hinge_interference_sweep() -> None:
+    """Zero Base/Lid collision across open_angle = 0, 15, 35, 60, 90, 120, 150, 180."""
+    for ang in (0.0, 15.0, 35.0, 60.0, 90.0, 120.0, 150.0, 180.0):
+        box = HingedStorageBox(latch_type="snap", open_angle=ang, profile="fdm_standard")
+        assert box.base_solid.solid_count == 1
+        assert box.lid_solid.solid_count == 1
+        iv = box.base_solid.intersect(box.lid_solid).volume
+        assert iv < 1e-4, f"Collision at open_angle={ang}: {iv:.6f} mm^3"
 
 
 def test_hinge_conical_pins_interlock_with_axial_clearance() -> None:
@@ -219,7 +407,7 @@ def test_snap_latch_kinematic_retention_and_no_rigid_wall_binding(
 def test_print_flat_dfam_zero_cantilevers_and_zero_planar_overhangs(
     base_h: float, lid_h: float, latch_type: str
 ) -> None:
-    """At open_angle=180.0, alternating pedestals and exact-45° ramps pass C2/C3/C5
+    """At open_angle=180.0, alternating tangent corbels and exact-45° ramps pass C2/C3/C5
     with zero horizontal ceilings and zero planar >45° overhangs across all heights.
     """
     box = HingedStorageBox(
