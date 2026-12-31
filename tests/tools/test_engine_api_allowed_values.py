@@ -243,9 +243,10 @@ _GROUP_L: dict[tuple[str, str, str], list[str]] = {
     ("MetricSquareNut", "from_size", "thread_fit"): _NUT_THREAD_FITS,
 }
 
-# Group M — FoldableFoosball print layout enum option (closed Literal set)
+# Group M — FoldableFoosball print layout & printer_mode enum options (closed Literal sets)
 _GROUP_M: dict[tuple[str, str, str], list[str]] = {
     ("FoldableFoosball", "__init__", "layout"): ["single_half", "pair"],
+    ("FoldableFoosball", "__init__", "printer_mode"): ["single_head", "multi_head"],
 }
 
 # Group N — PillowBlockMount & StepperMotorMount enum options (closed Literal sets)
@@ -726,7 +727,7 @@ def test_artifact_matches_source_literal(site, artifact):
 def test_emitted_site_count(artifact):
     """The artifact emits exactly the Coverage-list emitted-site set.
 
-    73 emitted sites = Coverage Groups A(15)+B(7)+C(9)+D(2)+E(9)+F(8)+G(1)+H(2)+I(3)+J(2)+K(3)+L(6)+M(1)+N(5);
+    74 emitted sites = Coverage Groups A(15)+B(7)+C(9)+D(2)+E(9)+F(8)+G(1)+H(2)+I(3)+J(2)+K(3)+L(6)+M(2)+N(5);
     the keyword-only TechnicPinHole.standard.fit is NOT emitted.
     """
     emitted = {
@@ -738,7 +739,7 @@ def test_emitted_site_count(artifact):
         f"missing: {set(_ALL_EMITTED) - emitted}; "
         f"extra: {emitted - set(_ALL_EMITTED)}"
     )
-    assert len(emitted) == 73
+    assert len(emitted) == 74
 
 
 def test_standard_fit_kwonly_not_emitted(artifact):

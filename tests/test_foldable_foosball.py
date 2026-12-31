@@ -22,19 +22,25 @@ from vibe_cading.design import (
     get_manufacturing_intent,
 )
 from vibe_cading.geometry import Solid
+from vibe_cading.protocols import AssemblyProtocol
 
 
 def _place_unfused_flat_tiles(model: FoldableFoosball) -> list[Solid]:
     """Place the 16 individual tiles using the generator's exact 2D net coordinates."""
     pent_master = model._build_master_tile(5)
     hex_master = model._build_master_tile(6)
+    p2_tile = model._p2_tile if model._p2_tile is not None else pent_master
+    h2_tile = model._h2_tile if model._h2_tile is not None else hex_master
     tiles_spec, _ = model._tile_placements_2d()
-    return [
-        (pent_master if sides == 5 else hex_master)
-        .rotate("Z", rot_deg)
-        .translate((cx, cy, 0.0))
-        for sides, cx, cy, rot_deg in tiles_spec
-    ]
+    placed: list[Solid] = []
+    for idx, (_, cx, cy, rot_deg) in enumerate(tiles_spec):
+        if idx == 0:
+            master = pent_master
+        else:
+            sub = (idx - 1) % 3
+            master = hex_master if sub == 0 else (p2_tile if sub == 1 else h2_tile)
+        placed.append(master.rotate("Z", rot_deg).translate((cx, cy, 0.0)))
+    return placed
 
 
 def _fold_flat_net_via_hinges(model: FoldableFoosball, fraction: float) -> list[Solid]:
@@ -343,6 +349,219 @@ def test_folded_32_tile_full_ball_balance_and_equator_clearance() -> None:
             misaligned_overlap += nt.intersect(st).volume
     assert misaligned_overlap > 100.0
 
+    # Equator alignment pin engagement controls:
+    # 1. Removing sockets from South causes North H2 lugs to penetrate South P2 (> 1.0 mm^3).
+    plain_model = FoldableFoosball(
+        ball_diameter=32.0,
+        wall_thickness=4.8,
+        equator_pins=False,
+        profile="petg",
+    )
+    plain_north = plain_model.folded_solids()[:16]
+    plain_south = plain_model.folded_solids()[16:]
+    no_socket_overlap = sum(
+        north[3 + 3 * k].intersect(st).volume for k in range(5) for st in plain_south
+    )
+    assert no_socket_overlap > 2.0
+
+    # 2. Isolated lug-only engagement control: extract ONLY the protruding H2 lugs
+    #    (excluding the H2 tile body) so the test proves the lugs themselves engage the
+    #    socket sidewalls on a 4 deg twist while remaining strictly clear when seated.
+    north_lugs = [north[3 + 3 * k].cut(plain_north[3 + 3 * k]) for k in range(5)]
+    south_p2s = [south[2 + 3 * k] for k in range(5)]
+    seated_lug_overlap = sum(
+        lug.intersect(sp).volume for lug in north_lugs for sp in south_p2s
+    )
+    assert seated_lug_overlap == pytest.approx(0.0, abs=1e-4)
+
+    twisted_south_p2s = [sp.rotate("Z", 4.0) for sp in south_p2s]
+    lug_twist_overlap = sum(
+        lug.intersect(sp).volume for lug in north_lugs for sp in twisted_south_p2s
+    )
+    assert lug_twist_overlap > 0.5
+
+    # 3. Axial closing path sweep: closing the two halves along the polar Z axis from
+    #    2.0 mm separation down to 0.0 mm seated must remain interference-free.
+    for z_sep in (2.0, 1.0, 0.5, 0.2):
+        lifted_north = [nt.translate((0.0, 0.0, z_sep)) for nt in north]
+        path_overlap = sum(
+            nt.intersect(st).volume
+            for nt in lifted_north
+            for st in south
+            if not (
+                nt.bounding_box().xmax < st.bounding_box().xmin - 0.05
+                or st.bounding_box().xmax < nt.bounding_box().xmin - 0.05
+                or nt.bounding_box().ymax < st.bounding_box().ymin - 0.05
+                or st.bounding_box().ymax < nt.bounding_box().ymin - 0.05
+                or nt.bounding_box().zmax < st.bounding_box().zmin - 0.05
+                or st.bounding_box().zmax < nt.bounding_box().zmin - 0.05
+            )
+        )
+        assert path_overlap == pytest.approx(0.0, abs=1e-4), (
+            f"Interference {path_overlap:.4f} mm^3 at axial separation {z_sep} mm"
+        )
+
+
+@pytest.mark.parametrize(
+    "profile_name,ball_d,wall_t",
+    [
+        ("fdm_standard", 35.0, 5.0),
+        ("fdm_standard", 35.0, 3.0),
+        ("resin_precise", 35.0, 3.0),
+        ("cnc", 35.0, 5.0),
+        ("cnc", 35.0, 3.0),
+        ("petg", 35.0, 3.0),
+        ("tpu_95a", 35.0, 3.0),
+    ],
+)
+def test_equator_pins_honor_profile_slip_clearance_across_profiles(
+    profile_name: str, ball_d: float, wall_t: float
+) -> None:
+    """Seated H2 lugs must clear P2 sockets by >= profile.slip.radial across tight profiles."""
+    pinned = FoldableFoosball(
+        ball_diameter=ball_d,
+        wall_thickness=wall_t,
+        profile=profile_name,
+        equator_pins=True,
+    )
+    plain = FoldableFoosball(
+        ball_diameter=ball_d,
+        wall_thickness=wall_t,
+        profile=profile_name,
+        equator_pins=False,
+    )
+    folded_pin = pinned.folded_solids()
+    north_h2 = folded_pin[3]
+    south = folded_pin[16:]
+    assert sum(north_h2.intersect(s).volume for s in south) == pytest.approx(0.0, abs=1e-4)
+
+    lug_only = north_h2.cut(plain.folded_solids()[3])
+    south_p2s = [south[2 + 3 * k] for k in range(5)]
+    min_gap = min(
+        lug_only.to_build123d().distance_to(sp.to_build123d()) for sp in south_p2s
+    )
+    assert min_gap >= pinned.profile.slip.radial - 1e-4
+
+
+def test_positional_constructor_backward_compatibility() -> None:
+    """Legacy 6-arg positional signature from 0.24.x stays backward-compatible."""
+    model = FoldableFoosball(35.0, 5.0, "single_half", 0.4, 0.8, "petg")
+    assert model.ball_diameter == 35.0
+    assert model.hinge_thickness == 0.4
+    assert model.seam_gap == 0.8
+    assert model.profile.name == "petg"
+    assert model.printer_mode == "single_head"
+    assert model.equator_pins is True
+    assert model.solid.solid_count == 1
+
+
+def test_multi_head_and_single_head_assembly_protocol(tmp_path) -> None:
+    """Multi-head mode splits 3 zero-overlap dovetail bodies; single-head stays monolithic."""
+    single = FoldableFoosball(
+        ball_diameter=32.0,
+        wall_thickness=4.8,
+        printer_mode="single_head",
+        profile="petg",
+    )
+    assert isinstance(single, AssemblyProtocol)
+    assert [p[1] for p in single.assembly_pieces()] == ["Foosball Half"]
+
+    single_pair = FoldableFoosball(
+        ball_diameter=32.0,
+        wall_thickness=4.8,
+        layout="pair",
+        printer_mode="single_head",
+        profile="petg",
+    )
+    assert [p[1] for p in single_pair.assembly_pieces()] == [
+        "Foosball Half 1",
+        "Foosball Half 2",
+    ]
+
+    multi = FoldableFoosball(
+        ball_diameter=32.0,
+        wall_thickness=4.8,
+        printer_mode="multi_head",
+        profile="petg",
+    )
+    assert isinstance(multi, AssemblyProtocol)
+    pieces = multi.assembly_pieces()
+    assert [p[1] for p in pieces] == ["Pentagons", "Hexagons", "Living Hinges"]
+
+    pent_g, hex_g, hinge_g = [p[0] for p in pieces]
+    assert pent_g.solid_count == 6
+    assert hex_g.solid_count == 10
+    assert hinge_g.solid_count == 15
+
+    # Strictly zero overlap among all 3 bodies + exact volume conservation with fused solid
+    assert pent_g.intersect(hex_g).volume == pytest.approx(0.0, abs=1e-4)
+    assert pent_g.intersect(hinge_g).volume == pytest.approx(0.0, abs=1e-4)
+    assert hex_g.intersect(hinge_g).volume == pytest.approx(0.0, abs=1e-4)
+    assert (pent_g.volume + hex_g.volume + hinge_g.volume) == pytest.approx(
+        multi.solid.volume, abs=1e-2
+    )
+
+    # Positive control: pull a single P0-attached hinge straight OUT of P0 along its own
+    # outward normal (+0.35 mm). Straight hinges slide out freely (0.0 mm^3), whereas the
+    # bowtie dovetail tail engages P0's undercut shoulders (> 0.04 mm^3) while seated == 0.
+    p0_cut = pent_g.solids()[0]
+    hinge0 = hinge_g.solids()[0]
+    _, hinges_spec = multi._tile_placements_2d()
+    h0_ang = math.radians(hinges_spec[0][2])
+    pull_vec = (0.35 * math.cos(h0_ang), 0.35 * math.sin(h0_ang), 0.0)
+    assert p0_cut.intersect(hinge0).volume == pytest.approx(0.0, abs=1e-4)
+    assert p0_cut.intersect(hinge0.translate(pull_vec)).volume > 0.04
+
+    # Smallest legal multi-head corner (26 mm ball, 1.4 mm seam): all 15 bowtie anchors
+    # must stay strictly disjoint with >= 0.85 mm solid pentagon web between neighbors.
+    tight_multi = FoldableFoosball(
+        ball_diameter=26.0,
+        wall_thickness=4.4,
+        seam_gap=1.4,
+        hinge_thickness=0.4,
+        printer_mode="multi_head",
+        profile="petg",
+    )
+    t_pent, t_hex, t_hinge = [p[0] for p in tight_multi.assembly_pieces()]
+    assert t_hinge.solid_count == 15
+    assert t_pent.intersect(t_hinge).volume == pytest.approx(0.0, abs=1e-4)
+    assert t_hex.intersect(t_hinge).volume == pytest.approx(0.0, abs=1e-4)
+    assert (t_pent.volume + t_hex.volume + t_hinge.volume) == pytest.approx(
+        tight_multi.solid.volume, abs=1e-2
+    )
+    hinge_solids = [s.to_build123d() for s in t_hinge.solids()]
+    min_hinge_web = min(
+        hinge_solids[i].distance_to(hinge_solids[j])
+        for i in range(len(hinge_solids))
+        for j in range(i + 1, len(hinge_solids))
+    )
+    assert min_hinge_web >= 0.90 - 1e-3
+
+    # Pair layout keeps 3 extruder groups (12 pentagons, 20 hexagons, 30 hinges)
+    multi_pair = FoldableFoosball(
+        ball_diameter=32.0,
+        wall_thickness=4.8,
+        layout="pair",
+        printer_mode="multi_head",
+        profile="petg",
+    )
+    pair_pieces = multi_pair.assembly_pieces()
+    assert [p[1] for p in pair_pieces] == ["Pentagons", "Hexagons", "Living Hinges"]
+    assert [p[0].solid_count for p in pair_pieces] == [12, 20, 30]
+
+    # Multi-head 3MF export round-trips per-body intent (including TPU hinge override)
+    out_3mf = tmp_path / "foosball_32mm_multi.3mf"
+    multi.to_assembly().export_3mf(out_3mf, intent=multi.manufacturing_intent())
+    extracted = extract_intent_from_3mf(out_3mf)
+    assert extracted is not None
+    assert [b.id for b in extracted.part.bodies] == [
+        "pentagons",
+        "hexagons",
+        "living_hinges",
+    ]
+    assert extracted.part.bodies[2].material_override is not None
+    assert extracted.part.bodies[2].material_override.recommended[0].family == "TPU"
+
 
 @pytest.mark.parametrize(
     "kwargs",
@@ -356,9 +575,16 @@ def test_legal_parameter_corners_build_monolithic(kwargs: dict) -> None:
     model = FoldableFoosball(**kwargs, profile="petg")
     assert model.solid.solid_count == 1
     assert model.solid.bounding_box().zmin == pytest.approx(0.0, abs=1e-4)
-    # Exact analytical volume conservation: 16 disjoint tiles + 15 free-span hinge bridges.
-    # Any tile-to-tile overlap (even smaller than the hinge volume) drops volume below this sum.
-    tile_sum = 6.0 * model._build_master_tile(5).volume + 10.0 * model._build_master_tile(6).volume
+    # Exact analytical volume conservation: 16 disjoint tiles (P0 + 5*H1 + 5*P2 + 5*H2)
+    # plus 15 free-span hinge bridges. Any tile overlap drops volume below this sum.
+    assert model._pent_tile is not None and model._hex_tile is not None
+    assert model._p2_tile is not None and model._h2_tile is not None
+    tile_sum = (
+        model._pent_tile.volume
+        + 5.0 * model._p2_tile.volume
+        + 5.0 * model._hex_tile.volume
+        + 5.0 * model._h2_tile.volume
+    )
     hinge_bridge_vol = 15.0 * model.seam_gap * model.hinge_thickness * (0.65 * model.edge_length)
     assert model.solid.volume == pytest.approx(tile_sum + hinge_bridge_vol, abs=1e-2)
 
@@ -370,6 +596,8 @@ def test_invalid_inputs_and_coupled_invariants_raise() -> None:
         FoldableFoosball(ball_diameter=float("nan"))
     with pytest.raises(ParamValidationError):
         FoldableFoosball(layout="invalid")  # type: ignore[arg-type]
+    with pytest.raises(ParamValidationError):
+        FoldableFoosball(printer_mode="invalid")  # type: ignore[arg-type]
 
     # Coupled invariant: wall too thick for small 26 mm ball (collapses pentagon bed pad)
     with pytest.raises(ParamValidationError, match="bed apothem"):
