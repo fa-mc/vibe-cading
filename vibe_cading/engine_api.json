@@ -111,27 +111,6 @@
               "value_doc": null
             },
             {
-              "name": "printer_mode",
-              "type": "str",
-              "required": false,
-              "default": "'single_head'",
-              "units": null,
-              "allowed_values": [
-                "single_head",
-                "multi_head"
-              ],
-              "value_doc": null
-            },
-            {
-              "name": "equator_pins",
-              "type": "bool",
-              "required": false,
-              "default": "True",
-              "units": null,
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
               "name": "hinge_thickness",
               "type": "float",
               "required": false,
@@ -154,6 +133,27 @@
               "type": "ProfileSpec",
               "required": false,
               "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "printer_mode",
+              "type": "str",
+              "required": false,
+              "default": "'single_head'",
+              "units": null,
+              "allowed_values": [
+                "single_head",
+                "multi_head"
+              ],
+              "value_doc": null
+            },
+            {
+              "name": "equator_pins",
+              "type": "bool",
+              "required": false,
+              "default": "True",
               "units": null,
               "allowed_values": null,
               "value_doc": null

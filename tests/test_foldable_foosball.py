@@ -357,18 +357,101 @@ def test_folded_32_tile_full_ball_balance_and_equator_clearance() -> None:
         equator_pins=False,
         profile="petg",
     )
+    plain_north = plain_model.folded_solids()[:16]
     plain_south = plain_model.folded_solids()[16:]
     no_socket_overlap = sum(
         north[3 + 3 * k].intersect(st).volume for k in range(5) for st in plain_south
     )
     assert no_socket_overlap > 2.0
 
-    # 2. A small 4 deg equator twist drives lugs into socket sidewalls (> 1.0 mm^3 total).
-    twisted_south = [st.rotate("Z", 4.0) for st in south]
-    twist_overlap = sum(
-        north[3 + 3 * k].intersect(st).volume for k in range(5) for st in twisted_south
+    # 2. Isolated lug-only engagement control: extract ONLY the protruding H2 lugs
+    #    (excluding the H2 tile body) so the test proves the lugs themselves engage the
+    #    socket sidewalls on a 4 deg twist while remaining strictly clear when seated.
+    north_lugs = [north[3 + 3 * k].cut(plain_north[3 + 3 * k]) for k in range(5)]
+    south_p2s = [south[2 + 3 * k] for k in range(5)]
+    seated_lug_overlap = sum(
+        lug.intersect(sp).volume for lug in north_lugs for sp in south_p2s
     )
-    assert twist_overlap > 1.0
+    assert seated_lug_overlap == pytest.approx(0.0, abs=1e-4)
+
+    twisted_south_p2s = [sp.rotate("Z", 4.0) for sp in south_p2s]
+    lug_twist_overlap = sum(
+        lug.intersect(sp).volume for lug in north_lugs for sp in twisted_south_p2s
+    )
+    assert lug_twist_overlap > 0.5
+
+    # 3. Axial closing path sweep: closing the two halves along the polar Z axis from
+    #    2.0 mm separation down to 0.0 mm seated must remain interference-free.
+    for z_sep in (2.0, 1.0, 0.5, 0.2):
+        lifted_north = [nt.translate((0.0, 0.0, z_sep)) for nt in north]
+        path_overlap = sum(
+            nt.intersect(st).volume
+            for nt in lifted_north
+            for st in south
+            if not (
+                nt.bounding_box().xmax < st.bounding_box().xmin - 0.05
+                or st.bounding_box().xmax < nt.bounding_box().xmin - 0.05
+                or nt.bounding_box().ymax < st.bounding_box().ymin - 0.05
+                or st.bounding_box().ymax < nt.bounding_box().ymin - 0.05
+                or nt.bounding_box().zmax < st.bounding_box().zmin - 0.05
+                or st.bounding_box().zmax < nt.bounding_box().zmin - 0.05
+            )
+        )
+        assert path_overlap == pytest.approx(0.0, abs=1e-4), (
+            f"Interference {path_overlap:.4f} mm^3 at axial separation {z_sep} mm"
+        )
+
+
+@pytest.mark.parametrize(
+    "profile_name,ball_d,wall_t",
+    [
+        ("fdm_standard", 35.0, 5.0),
+        ("fdm_standard", 35.0, 3.0),
+        ("resin_precise", 35.0, 3.0),
+        ("cnc", 35.0, 5.0),
+        ("cnc", 35.0, 3.0),
+        ("petg", 35.0, 3.0),
+    ],
+)
+def test_equator_pins_honor_profile_slip_clearance_across_profiles(
+    profile_name: str, ball_d: float, wall_t: float
+) -> None:
+    """Seated H2 lugs must clear P2 sockets by >= profile.slip.radial across tight profiles."""
+    pinned = FoldableFoosball(
+        ball_diameter=ball_d,
+        wall_thickness=wall_t,
+        profile=profile_name,
+        equator_pins=True,
+    )
+    plain = FoldableFoosball(
+        ball_diameter=ball_d,
+        wall_thickness=wall_t,
+        profile=profile_name,
+        equator_pins=False,
+    )
+    folded_pin = pinned.folded_solids()
+    north_h2 = folded_pin[3]
+    south = folded_pin[16:]
+    assert sum(north_h2.intersect(s).volume for s in south) == pytest.approx(0.0, abs=1e-4)
+
+    lug_only = north_h2.cut(plain.folded_solids()[3])
+    south_p2s = [south[2 + 3 * k] for k in range(5)]
+    min_gap = min(
+        lug_only.to_build123d().distance_to(sp.to_build123d()) for sp in south_p2s
+    )
+    assert min_gap >= pinned.profile.slip.radial - 1e-4
+
+
+def test_positional_constructor_backward_compatibility() -> None:
+    """Legacy 6-arg positional signature from 0.24.x stays backward-compatible."""
+    model = FoldableFoosball(35.0, 5.0, "single_half", 0.4, 0.8, "petg")
+    assert model.ball_diameter == 35.0
+    assert model.hinge_thickness == 0.4
+    assert model.seam_gap == 0.8
+    assert model.profile.name == "petg"
+    assert model.printer_mode == "single_head"
+    assert model.equator_pins is True
+    assert model.solid.solid_count == 1
 
 
 def test_multi_head_and_single_head_assembly_protocol(tmp_path) -> None:
