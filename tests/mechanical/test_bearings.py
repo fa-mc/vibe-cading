@@ -23,6 +23,30 @@ def test_mr85_preset_matches_shared_constants() -> None:
     assert brg.thickness == pytest.approx(MR85_W)
 
 
+def test_b625_and_b6000_presets_dimensions_and_solids() -> None:
+    """Verify newly added 625-2RS (5x16x5) and 6000-2RS (10x26x8) standard presets."""
+    b625 = Bearing.b625()
+    assert (b625.inner_diameter, b625.outer_diameter, b625.thickness) == (5.0, 16.0, 5.0)
+    assert b625.solid.solid_count == 1
+
+    b6000 = Bearing.b6000()
+    assert (b6000.inner_diameter, b6000.outer_diameter, b6000.thickness) == (10.0, 26.0, 8.0)
+    assert b6000.solid.solid_count == 1
+
+
+def test_bearings_subpackage_lazy_exports_and_dir() -> None:
+    """bearings lazy subpackage preserves MR85 constants, Bearing, and exports PillowBlockMount."""
+    import vibe_cading.mechanical.bearings as bearings_pkg
+
+    for name in ("MR85_ID", "MR85_OD", "MR85_W", "Bearing", "PillowBlockMount"):
+        assert name in bearings_pkg.__all__
+        assert name in dir(bearings_pkg)
+        assert hasattr(bearings_pkg, name)
+
+    with pytest.raises(AttributeError):
+        _ = bearings_pkg.NonExistentBearingSymbol  # type: ignore[attr-defined]
+
+
 def test_blind_pocket_dims_formula() -> None:
     prof = ToleranceProfile(
         name="test",

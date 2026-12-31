@@ -3911,9 +3911,9 @@
       "mating_plane": null
     },
     {
-      "module": "vibe_cading.mechanical.bearings",
+      "module": "vibe_cading.mechanical.bearings.bearing",
       "name": "Bearing",
-      "fqn": "vibe_cading.mechanical.bearings.Bearing",
+      "fqn": "vibe_cading.mechanical.bearings.bearing.Bearing",
       "doc": "Parametric radial ball bearing.\n\nGenerates representations of standard bearings and provides\nsubtractive cutter tools to create housing pockets with\nappropriate clearances for 3D printed press-fits.\n\nImplements :class:`~vibe_cading.protocols.PartProtocol` (``.solid -> Solid``)\nand deliberately exposes a **multi-cutter API** (:meth:`outer_pocket`,\n:meth:`shaft_cutter`) outside single-cutter\n:class:`~vibe_cading.protocols.CutterProtocol` because a bearing has two\ndistinct mating interfaces (outer housing bore and inner shaft pass-through).\n\nParameters\n----------\ninner_diameter : float\n    Inside diameter (shaft hole size).\nouter_diameter : float\n    Outside diameter.\nthickness : float\n    Axial width of the bearing.\nflange_diameter : float | None\n    Outside diameter of the flange (if it is a flanged bearing).\nflange_thickness : float | None\n    Thickness of the flange.",
       "constructors": [
         {
@@ -3991,6 +3991,18 @@
         },
         {
           "kind": "classmethod",
+          "name": "b625",
+          "doc": "625-2RS bearing: 5x16x5mm",
+          "params": []
+        },
+        {
+          "kind": "classmethod",
+          "name": "b6000",
+          "doc": "6000-2RS bearing: 10x26x8mm",
+          "params": []
+        },
+        {
+          "kind": "classmethod",
           "name": "b6702",
           "doc": "Thin-section 15x21x4mm",
           "params": []
@@ -4008,8 +4020,108 @@
       ],
       "design": null,
       "assembly_members": [],
-      "related_classes": [],
+      "related_classes": [
+        "vibe_cading.mechanical.bearings.pillow_block.PillowBlockMount"
+      ],
       "mating_plane": null
+    },
+    {
+      "module": "vibe_cading.mechanical.bearings.pillow_block",
+      "name": "PillowBlockMount",
+      "fqn": "vibe_cading.mechanical.bearings.pillow_block.PillowBlockMount",
+      "doc": "Parametric pillow-block or 2-bolt oval flange bearing housing assembly.\n\nComposes :class:`~vibe_cading.mechanical.bearings.bearing.Bearing`\n(``outer_pocket(fit=\"press\")`` and ``shaft_cutter()``) with\n:class:`~vibe_cading.mechanical.holes.SlottedHole` /\n:class:`~vibe_cading.mechanical.holes.ClearanceHole` mounting fasteners\nsized from :data:`~vibe_cading.mechanical.screws.constants.METRIC_SIZES`.\n\nParameters\n----------\nbearing_code:\n    Standard radial bearing preset: ``\"608\"`` (8\u00d722\u00d77 mm), ``\"625\"``\n    (5\u00d716\u00d75 mm), ``\"MR85\"`` (5\u00d78\u00d72.5 mm), or ``\"6000\"`` (10\u00d726\u00d78 mm).\n    Default ``\"608\"``.\nshaft_height:\n    Shaft centerline height above the ``Z = 0`` mounting base in mm for\n    ``mount_style=\"pillow\"`` (must be finite ``> 0`` for both styles, and\n    ``>= bearing_od / 2 + max(0, press.radial) + 3.0`` for ``\"pillow\"``).\n    Ignored for geometry when ``mount_style=\"flange\"``. Default ``20.0``.\nmount_style:\n    Housing style: ``\"pillow\"`` (horizontal-axis UCP pillow block with\n    shaft along ``Y``) or ``\"flange\"`` (vertical-axis UCFL 2-bolt oval\n    flange housing with shaft along ``Z``). Default ``\"pillow\"``.\nbolt_size:\n    ISO metric mounting fastener size: ``\"M3\"``, ``\"M4\"``, or ``\"M5\"``.\n    Default ``\"M4\"``.\nprofile:\n    Tolerance profile (``ToleranceProfile | str | None``). ``None``\n    resolves via :func:`~vibe_cading.print_settings.resolve_profile`.",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "bearing_code",
+              "type": "str",
+              "required": false,
+              "default": "'608'",
+              "units": null,
+              "allowed_values": [
+                "608",
+                "625",
+                "MR85",
+                "6000"
+              ],
+              "value_doc": {
+                "608": "608-2RS skate bearing (8 x 22 x 7 mm, default)",
+                "625": "625-2RS metric bearing (5 x 16 x 5 mm)",
+                "MR85": "MR85-2RS miniature bearing (5 x 8 x 2.5 mm)",
+                "6000": "6000-2RS deep-groove bearing (10 x 26 x 8 mm)"
+              }
+            },
+            {
+              "name": "shaft_height",
+              "type": "float",
+              "required": false,
+              "default": "20.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "mount_style",
+              "type": "str",
+              "required": false,
+              "default": "'pillow'",
+              "units": null,
+              "allowed_values": [
+                "pillow",
+                "flange"
+              ],
+              "value_doc": {
+                "pillow": "Horizontal-axis UCP pillow block with Y shaft axis at shaft_height above Z=0 and slotted \u00b1X mounting feet (default)",
+                "flange": "Vertical-axis UCFL 2-bolt oval flange housing on Z=0 with upward bearing pocket and \u00b1X bolt ears"
+              }
+            },
+            {
+              "name": "bolt_size",
+              "type": "str",
+              "required": false,
+              "default": "'M4'",
+              "units": null,
+              "allowed_values": [
+                "M3",
+                "M4",
+                "M5"
+              ],
+              "value_doc": {
+                "M3": "ISO M3 mounting fastener dimensions from METRIC_SIZES",
+                "M4": "ISO M4 mounting fastener dimensions from METRIC_SIZES (default)",
+                "M5": "ISO M5 mounting fastener dimensions from METRIC_SIZES"
+              }
+            },
+            {
+              "name": "profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid",
+        "assembly"
+      ],
+      "design": null,
+      "assembly_members": [
+        "vibe_cading.mechanical.bearings.bearing.Bearing"
+      ],
+      "related_classes": [
+        "vibe_cading.mechanical.holes.ClearanceHole",
+        "vibe_cading.mechanical.holes.SlottedHole"
+      ],
+      "mating_plane": "Flat mounting base on Z=0 centered in XY; pillow style places horizontal Y-axis bearing centerline at (0, 0, shaft_height) with +Y pocket entry; flange style places vertical +Z bearing axis at (0, 0) with upward +Z pocket entry"
     },
     {
       "module": "vibe_cading.mechanical.belts.belt",
@@ -7128,7 +7240,10 @@
       ],
       "design": null,
       "assembly_members": [],
-      "related_classes": [],
+      "related_classes": [
+        "vibe_cading.mechanical.bearings.pillow_block.PillowBlockMount",
+        "vibe_cading.mechanical.mounts.stepper_motor_mount.StepperMotorMount"
+      ],
       "mating_plane": null
     },
     {
@@ -7337,7 +7452,10 @@
       ],
       "design": null,
       "assembly_members": [],
-      "related_classes": [],
+      "related_classes": [
+        "vibe_cading.mechanical.bearings.pillow_block.PillowBlockMount",
+        "vibe_cading.mechanical.mounts.stepper_motor_mount.StepperMotorMount"
+      ],
       "mating_plane": null
     },
     {
@@ -7998,8 +8116,105 @@
       ],
       "design": null,
       "assembly_members": [],
-      "related_classes": [],
+      "related_classes": [
+        "vibe_cading.mechanical.mounts.stepper_motor_mount.StepperMotorMount"
+      ],
       "mating_plane": "Outer L-corner at (0, 0, 0), symmetric in Y; Leg A outer face at Z=0 (+X), Leg B outer face at X=0 (+Z)"
+    },
+    {
+      "module": "vibe_cading.mechanical.mounts.stepper_motor_mount",
+      "name": "StepperMotorMount",
+      "fqn": "vibe_cading.mechanical.mounts.stepper_motor_mount.StepperMotorMount",
+      "doc": "Parametric NEMA 14 / 17 / 23 stepper motor mount (L-bracket or faceplate).\n\nComposes :class:`~vibe_cading.mechanical.holes.ClearanceHole` and\n:class:`~vibe_cading.mechanical.holes.SlottedHole` with clearances from\n:class:`~vibe_cading.print_settings.ToleranceProfile` and ISO bolt\ndimensions from :data:`~vibe_cading.mechanical.screws.constants.METRIC_SIZES`.\n\nParameters\n----------\nmotor_size:\n    Standard NEMA frame size: ``\"NEMA14\"``, ``\"NEMA17\"`` (default), or\n    ``\"NEMA23\"``.\nmount_style:\n    Bracket form factor: ``\"l_bracket\"`` (vertical motor faceplate +\n    horizontal ``Z = 0`` mounting base with optional gussets; default) or\n    ``\"faceplate\"`` (flat ``Z = 0`` adapter plate with 4 outer corner\n    frame-mounting holes).\nthickness:\n    Plate thickness in mm (``>= 2.0``; default ``5.0``).\nslotted_mount:\n    When ``True`` (default), cuts adjustable\n    :class:`~vibe_cading.mechanical.holes.SlottedHole` mounting slots\n    (two long X-axis base slots on ``\"l_bracket\"``; belt-tensioning\n    slotted motor bolts + coherently slotted pilot cutout on\n    ``\"faceplate\"``). When ``False``, uses round\n    :class:`~vibe_cading.mechanical.holes.ClearanceHole` bores.\ngussets:\n    When ``True`` (default), adds twin outer triangular side stiffening\n    ribs on ``\"l_bracket\"`` clear of all motor bolt heads and base slots.\n    Ignored (no-op) when ``mount_style=\"faceplate\"``.\nprofile:\n    Tolerance profile (``ToleranceProfile | str | None``). ``None``\n    resolves via :func:`~vibe_cading.print_settings.resolve_profile`.",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "motor_size",
+              "type": "str",
+              "required": false,
+              "default": "'NEMA17'",
+              "units": null,
+              "allowed_values": [
+                "NEMA14",
+                "NEMA17",
+                "NEMA23"
+              ],
+              "value_doc": {
+                "NEMA14": "NEMA 14 stepper (35.2 mm faceplate, 26.0 mm M3 bolt square, \u00d822.0 mm pilot)",
+                "NEMA17": "NEMA 17 stepper (42.3 mm faceplate, 31.0 mm M3 bolt square, \u00d822.0 mm pilot, default)",
+                "NEMA23": "NEMA 23 stepper (56.4 mm faceplate, 47.14 mm M5 bolt square, \u00d838.1 mm pilot)"
+              }
+            },
+            {
+              "name": "mount_style",
+              "type": "str",
+              "required": false,
+              "default": "'l_bracket'",
+              "units": null,
+              "allowed_values": [
+                "l_bracket",
+                "faceplate"
+              ],
+              "value_doc": {
+                "l_bracket": "Vertical motor faceplate with horizontal Z=0 base foot and optional outer triangular gusset ribs (default)",
+                "faceplate": "Flat rectangular adapter plate on Z=0 with NEMA pilot/bolt pattern and 4 outer frame-mounting corner holes"
+              }
+            },
+            {
+              "name": "thickness",
+              "type": "float",
+              "required": false,
+              "default": "5.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "slotted_mount",
+              "type": "bool",
+              "required": false,
+              "default": "True",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "gussets",
+              "type": "bool",
+              "required": false,
+              "default": "True",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ],
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.mechanical.holes.ClearanceHole",
+        "vibe_cading.mechanical.holes.SlottedHole",
+        "vibe_cading.mechanical.mounts.mounting_bracket.MountingBracket"
+      ],
+      "mating_plane": "Flat mounting base on Z=0; l_bracket places outer motor faceplate on X=0 centered in Y with base extending in +X; faceplate lies flat on Z=0 centered in XY"
     },
     {
       "module": "vibe_cading.mechanical.nuts.metric",

@@ -491,6 +491,7 @@ def test_all_six_composites_and_assembly_satisfy_assembly_protocol():
         Injs2065ServoMountAssembly,
     )
     from vibe_cading.lego_adapters.servos.sg90.servo_mount import ServoMountAssembly
+    from vibe_cading.mechanical.bearings.pillow_block import PillowBlockMount
     from vibe_cading.mechanical.belts.drive import TimingBeltDrive
     from vibe_cading.mechanical.enclosures.hinged_storage_box import HingedStorageBox
     from vibe_cading.mechanical.gears.planetary import PlanetaryGearbox
@@ -511,6 +512,7 @@ def test_all_six_composites_and_assembly_satisfy_assembly_protocol():
     hinge = PrintInPlaceHinge(profile="fdm_standard")
     storage_box = HingedStorageBox(profile="fdm_standard")
     gearbox = PlanetaryGearbox(profile="fdm_standard")
+    pillow_block = PillowBlockMount(profile="fdm_standard")
     manual_asm = Assembly("Manual").add(hinge.leaf_a, name="A").add(hinge.leaf_b, name="B")
 
     composites = [
@@ -525,6 +527,7 @@ def test_all_six_composites_and_assembly_satisfy_assembly_protocol():
         ("PrintInPlaceHinge", hinge, 2),
         ("HingedStorageBox", storage_box, 2),
         ("PlanetaryGearbox", gearbox, 6),
+        ("PillowBlockMount", pillow_block, 2),
         ("Assembly", manual_asm, 2),
     ]
     for label, inst, expected_count in composites:
@@ -572,6 +575,7 @@ def test_single_parts_and_subassemblies_do_not_satisfy_assembly_protocol():
     from vibe_cading.mechanical.calibration.profile_calibration_gauge import ProfileCalibrationGauge
     from vibe_cading.mechanical.gears.ring import InternalRingGear
     from vibe_cading.mechanical.mounts.mounting_bracket import MountingBracket
+    from vibe_cading.mechanical.mounts.stepper_motor_mount import StepperMotorMount
     from vibe_cading.rc.hex_hub_bearing.hex_hub_with_bearing import HexHubWithBearing
 
     for inst in (
@@ -581,6 +585,7 @@ def test_single_parts_and_subassemblies_do_not_satisfy_assembly_protocol():
         TimingPulley(teeth=16, profile="fdm_standard"),
         TechnicDiffTimingPulley(teeth=24, profile="fdm_standard"),
         MountingBracket(profile="fdm_standard"),
+        StepperMotorMount(profile="fdm_standard"),
         InternalRingGear(profile="fdm_standard"),
     ):
         assert not isinstance(inst, AssemblyProtocol), type(inst).__name__
