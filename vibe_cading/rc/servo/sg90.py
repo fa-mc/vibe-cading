@@ -87,7 +87,7 @@ def _cyl(
 
 _API_RELATIONS = {
     "Sg90Servo": {
-        "related_classes": ["ServoMountAssembly", "ServoMountOnePiece"],
+        "related_classes": ["ServoMountAssembly"],
         "mating_plane": (
             "Shaft axis at (0, 0), Z=0 body bottom, Z=19.4 mounting-tab top face "
             "(tab_z_bottom+tab_thickness; seats against mount Z=0 via "

@@ -70,6 +70,226 @@
       "mating_plane": null
     },
     {
+      "module": "parts.foldable_foosball.foosball",
+      "name": "FoldableFoosball",
+      "fqn": "parts.foldable_foosball.foosball.FoldableFoosball",
+      "doc": "2D-printed curved-face foldable foosball (truncated icosahedron half-net).\n\nPrints completely flat on ``Z = 0`` as a symmetric 16-face half-net\n(6 pentagons + 10 hexagons) with analytical ``+Z`` spherical caps,\nself-supporting radial bevels, and recessed top living-hinge bridges.\nPrint two identical halves (or set ``layout=\"pair\"``) and fold them into a\nbalanced, true-sphere 32-face foosball.\n\nCoordinate frame:\n    ``(0, 0, 0)`` is the center of the central polar pentagon's flat inner\n    base on the print bed (``Z = 0``), with ``+Z`` as the build direction.",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "ball_diameter",
+              "type": "float",
+              "required": false,
+              "default": "35.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "wall_thickness",
+              "type": "float",
+              "required": false,
+              "default": "5.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "layout",
+              "type": "str",
+              "required": false,
+              "default": "'single_half'",
+              "units": null,
+              "allowed_values": [
+                "single_half",
+                "pair"
+              ],
+              "value_doc": null
+            },
+            {
+              "name": "hinge_thickness",
+              "type": "float",
+              "required": false,
+              "default": "0.4",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "seam_gap",
+              "type": "float",
+              "required": false,
+              "default": "0.8",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ],
+      "design": {
+        "meta": {
+          "slug": "foldable-foosball",
+          "name": "2D-Printed Curved-Face Foldable Foosball",
+          "version": "1.0.0",
+          "summary": "Balanced 32-face soccer-ball foosball printed flat in 2D with true spherical caps in +Z and top living hinges that fold into a smooth, weight-balanced ball.",
+          "backend": "build123d",
+          "visibility": "open",
+          "source_license": "Apache-2.0",
+          "instance_license": "CC-BY-4.0",
+          "print_rights": "personal",
+          "uses_profile": true,
+          "coordinate_frame": "cad_z_up_mm",
+          "default_view": "iso_ne",
+          "assets": [],
+          "callout_anchors": []
+        },
+        "params": [
+          {
+            "name": "ball_diameter",
+            "type": "float",
+            "default": 35.0,
+            "label": "Ball Diameter",
+            "unit": "mm",
+            "min": 26.0,
+            "max": 50.0,
+            "step": 0.5,
+            "choices": null,
+            "choice_labels": null,
+            "max_length": null,
+            "group": "Ball Size",
+            "advanced": false,
+            "description": "Outer spherical diameter of the folded foosball (35 mm tournament standard; 32 mm for small home tables)."
+          },
+          {
+            "name": "wall_thickness",
+            "type": "float",
+            "default": 5.0,
+            "label": "Shell Wall Thickness",
+            "unit": "mm",
+            "min": 3.0,
+            "max": 8.0,
+            "step": 0.2,
+            "choices": null,
+            "choice_labels": null,
+            "max_length": null,
+            "group": "Ball Size",
+            "advanced": false,
+            "description": "Radial wall thickness from the flat inner base to the hinge chord plane; thicker walls increase mass and impact stiffness."
+          },
+          {
+            "name": "layout",
+            "type": "enum",
+            "default": "single_half",
+            "label": "Print Bed Layout",
+            "unit": null,
+            "min": null,
+            "max": null,
+            "step": null,
+            "choices": [
+              "single_half",
+              "pair"
+            ],
+            "choice_labels": {
+              "single_half": "One 16-face half-net (print twice)",
+              "pair": "Two identical half-nets side-by-side (complete ball)"
+            },
+            "max_length": null,
+            "group": "Print Layout",
+            "advanced": false,
+            "description": "Export a single 16-face half-net (print 2x for exact mass balance) or both identical halves side-by-side."
+          },
+          {
+            "name": "hinge_thickness",
+            "type": "float",
+            "default": 0.4,
+            "label": "Living Hinge Thickness",
+            "unit": "mm",
+            "min": 0.2,
+            "max": 0.8,
+            "step": 0.2,
+            "choices": null,
+            "choice_labels": null,
+            "max_length": null,
+            "group": "Hinges & Seams",
+            "advanced": true,
+            "description": "Thickness of the top living-hinge bridge (0.4 mm = two 0.2 mm layers, ideal for PETG)."
+          },
+          {
+            "name": "seam_gap",
+            "type": "float",
+            "default": 0.8,
+            "label": "Panel Seam & Hinge Gap",
+            "unit": "mm",
+            "min": 0.5,
+            "max": 1.4,
+            "step": 0.1,
+            "choices": null,
+            "choice_labels": null,
+            "max_length": null,
+            "group": "Hinges & Seams",
+            "advanced": true,
+            "description": "Flat horizontal gap between adjacent upper tile walls (also sets the living-hinge bridge span and folded soccer seam groove width)."
+          }
+        ],
+        "presets": [
+          {
+            "id": "tournament_35mm",
+            "label": "Tournament Standard (35 mm)",
+            "values": {
+              "ball_diameter": 35.0,
+              "wall_thickness": 5.0,
+              "layout": "single_half"
+            },
+            "description": "Standard 35 mm tournament foosball (~19.9 g in PETG).",
+            "recommended_profile": "petg"
+          },
+          {
+            "id": "mini_table_32mm",
+            "label": "Small Table (32 mm)",
+            "values": {
+              "ball_diameter": 32.0,
+              "wall_thickness": 4.8,
+              "layout": "single_half"
+            },
+            "description": "Compact 32 mm foosball for smaller home tables (~15.5 g in PETG).",
+            "recommended_profile": "petg"
+          },
+          {
+            "id": "home_table_36mm",
+            "label": "Large Home Table (36 mm)",
+            "values": {
+              "ball_diameter": 36.0,
+              "wall_thickness": 5.6,
+              "layout": "single_half"
+            },
+            "description": "Heavier 36 mm foosball (~22.7 g in PETG).",
+            "recommended_profile": "petg"
+          }
+        ]
+      },
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
+    },
+    {
       "module": "parts.lego_42124.motor_370_bracket",
       "name": "Motor370Bracket",
       "fqn": "parts.lego_42124.motor_370_bracket.Motor370Bracket",
@@ -690,15 +910,6 @@
               "value_doc": null
             },
             {
-              "name": "mating_pins",
-              "type": "bool",
-              "required": false,
-              "default": "True",
-              "units": null,
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
               "name": "profile",
               "type": "ProfileSpec",
               "required": false,
@@ -788,7 +999,7 @@
       "module": "vibe_cading.lego.belts.pulley",
       "name": "TechnicTimingPulley",
       "fqn": "vibe_cading.lego.belts.pulley.TechnicTimingPulley",
-      "doc": "1-stud Lego Technic timing pulley (2-half robust default, optional 1-piece).\n\nThin wrapper around :class:`~vibe_cading.mechanical.belts.TimingPulley`\nadding profile-driven Lego Technic center bores (``\"axle\"``,\n``\"pin_free\"``, ``\"pin_slip\"``) and optional 8 mm grid pin holes on\nlarger pulleys (auto-enabled when ``root_radius >= 12.0 mm``, e.g. 24T+).\n\nParameters\n----------\nteeth:\n    Number of pulley teeth (at default 4.0 mm pitch with ``one_piece=False``\n    and ``mating_pins=True``: ``>= 12`` on ``fdm_standard`` / ``>= 13`` on\n    ``petg`` for ``bore=\"axle\"``, and ``>= 13`` for ``pin_free``/``pin_slip``;\n    with ``one_piece=True`` or ``mating_pins=False``: ``>= 11`` axle /\n    ``>= 12`` pin). Default 16.\nbore:\n    Center mounting bore: ``\"axle\"`` for a Lego Technic cross-axle,\n    ``\"pin_free\"`` for a free-spinning idler, or ``\"pin_slip\"`` for a\n    snug Technic pin bore.\npitch:\n    Timing belt pitch in mm. Default 4.0 mm (4 exact teeth per stud on\n    1:1 drives).\ntotal_width:\n    Full pulley width in mm. Default 7.60 mm (fits cleanly inside an\n    8.0 mm 1-stud Technic bay; 2 x 3.80 mm when ``one_piece=False``).\nbelt_backing_thickness:\n    Matching belt backing thickness in mm. Default 1.35 mm for TPU 95A.\npin_holes:\n    Whether to add 4 Lego Technic grid pin holes at ``(\u00b18, 0), (0, \u00b18)``.\n    ``None`` (default) auto-enables them when ``root_radius >= 12.0 mm``.\nmating_pins:\n    Whether to add press-fit opposite-diagonal alignment pins and\n    glue-reservoir pockets on the mid-plane seam face when\n    ``one_piece=False`` (automatically disabled when ``one_piece=True``).\n    Default ``True``.\nprofile:\n    Manufacturing tolerance profile. Defaults to active global profile.\nspec:\n    Optional explicit :class:`BeltProfileSpec`.\none_piece:\n    Choose between the robust two-piece split design and single-piece print\n    convenience. When ``False`` (default), builds one printable symmetric\n    half with full-thickness 0.80 mm crisp 90 deg square flanges (print 2x \u2014\n    more robust rims against belt side-loads and RC impacts). When ``True``,\n    builds a single monolithic support-free pulley (``Z in [0, total_width]``)\n    with zero glue, mirror-symmetric ``<= 45 deg`` beveled flanges\n    (``flange_radius`` capped to ``tip_radius + min(flange_radial_overhang,\n    flange_height)``, 0.80 mm at default spec; thinner rim edge), and short\n    upper tooth-valley bridges (~2.7\u20133.0 mm chord at 4.0 mm pitch).",
+      "doc": "1-stud Lego Technic timing pulley (2-half robust default, optional 1-piece).\n\nThin wrapper around :class:`~vibe_cading.mechanical.belts.TimingPulley`\nadding profile-driven Lego Technic center bores (``\"axle\"``,\n``\"pin_free\"``, ``\"pin_slip\"``) and optional 8 mm grid pin holes on\nlarger pulleys (auto-enabled when ``root_radius >= 12.0 mm``, e.g. 24T+).\n\nParameters\n----------\nteeth:\n    Number of pulley teeth (at default 4.0 mm pitch with ``one_piece=False``:\n    ``>= 12`` on ``fdm_standard`` / ``>= 13`` on ``petg`` for ``bore=\"axle\"``,\n    and ``>= 13`` for ``pin_free``/``pin_slip``; with ``one_piece=True``:\n    ``>= 11`` axle / ``>= 12`` pin). Default 16.\nbore:\n    Center mounting bore: ``\"axle\"`` for a Lego Technic cross-axle,\n    ``\"pin_free\"`` for a free-spinning idler, or ``\"pin_slip\"`` for a\n    snug Technic pin bore.\npitch:\n    Timing belt pitch in mm. Default 4.0 mm (4 exact teeth per stud on\n    1:1 drives).\ntotal_width:\n    Full pulley width in mm. Default 7.60 mm (fits cleanly inside an\n    8.0 mm 1-stud Technic bay; 2 x 3.80 mm when ``one_piece=False``).\nbelt_backing_thickness:\n    Matching belt backing thickness in mm. Default 1.35 mm for TPU 95A.\npin_holes:\n    Whether to add 4 Lego Technic grid pin holes at ``(\u00b18, 0), (0, \u00b18)``.\n    ``None`` (default) auto-enables them when ``root_radius >= 12.0 mm``.\nprofile:\n    Manufacturing tolerance profile. Defaults to active global profile.\nspec:\n    Optional explicit :class:`BeltProfileSpec`.\none_piece:\n    Choose between the robust two-piece split design and single-piece print\n    convenience. When ``False`` (default), builds one printable symmetric\n    half with full-thickness 0.80 mm crisp 90 deg square flanges and\n    opposite-diagonal press-fit alignment pins / glue-reservoir pockets\n    (print 2x \u2014 more robust rims against belt side-loads and RC impacts).\n    When ``True``, builds a single monolithic support-free pulley\n    (``Z in [0, total_width]``) with zero glue, no mating pins,\n    mirror-symmetric ``<= 45 deg`` beveled flanges (``flange_radius`` capped\n    to ``tip_radius + min(flange_radial_overhang, flange_height)``, 0.80 mm\n    at default spec; thinner rim edge), and short upper tooth-valley bridges\n    (~2.7\u20133.0 mm chord at 4.0 mm pitch).",
       "constructors": [
         {
           "kind": "init",
@@ -853,15 +1064,6 @@
               "type": "bool | None",
               "required": false,
               "default": "None",
-              "units": null,
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "mating_pins",
-              "type": "bool",
-              "required": false,
-              "default": "True",
               "units": null,
               "allowed_values": null,
               "value_doc": null
@@ -1369,12 +1571,12 @@
       "module": "vibe_cading.lego.cutters.technic_pin_hole",
       "name": "TechnicPinHole",
       "fqn": "vibe_cading.lego.cutters.technic_pin_hole.TechnicPinHole",
-      "doc": "Lego Technic pin hole profile.\n\nBuilds a cylindrical cutter sized to the Technic pin *hole* dimensions,\nwith optional counterbores on both ends (matching the flanged recess on\nthe real part).\n\nUse the :pymeth:`to_cutter` method as a boolean cutter::\n\n    from vibe_cading.lego.cutters.technic_pin_hole import TechnicPinHole\n\n    hole = TechnicPinHole(depth=8.0)\n    part = part.cut(hole.to_cutter())\n\nThe legacy ``.solid`` accessor remains as an alias for backwards\ncompatibility and is read-only.\n\nThrough-vs-blind: this cutter is **blind** by design \u2014 the bore\nterminates exactly at the requested ``depth`` so the upper\ncounterbore forms a defined-floor cavity.  A 0.01 mm entry overcut\nis baked at Z=0 so the cutter clears the host face cleanly.\n\nProfile awareness\n-----------------\n\n``PIN_HOLE_DIAMETER`` (4.8 mm) is the **real-Lego nominal** envelope \u2014\nno printer clearance is baked into the constant.  Printer / material\nclearance is supplied by the active\n:class:`~vibe_cading.print_settings.ToleranceProfile`:\n\n* The **bore** diameter is sized ``PIN_HOLE_DIAMETER + 2 *\n  grade.radial`` (the round envelope), matching ``TechnicAxleHole`` /\n  ``Bearing`` / ``ClearanceHole`` patterns.  ``fit`` selects the\n  :class:`~vibe_cading.print_settings.FitGrade` (\"slip\" / \"free\" /\n  \"press\"); default ``fit=\"slip\"`` per ``docs/print-tolerances.md``\n  \u00a71 (pin-in-printed-socket = slip semantics).\n* The **counterbore** diameter is **NOT** profile-widened.  It is a\n  seating surface for the real LEGO pin's flanged head (Cailliau\n  6.0\u20136.2 mm range) \u2014 a one-time press-down-and-seat interface, not\n  a sliding interface.  The default ``6.2 mm`` is already the\n  loose-FDM edge of the Cailliau range; adding ``2 * slip.radial``\n  on top would exceed the range and risk loss of seat.  The\n  counterbore stays printer-independent at this scale.\n\nTo tune the printed pin fit, calibrate ``slip.radial`` in\n``local/print_profiles_user.json`` via ``python3 vibe_cading/tools/calibrate.py``\n\u2014 not the constants.  See ``docs/print-tolerances.md`` \u00a74.\n\nParameters\n----------\ndepth:\n    Total axial depth of the hole (mm).\ndiameter:\n    Explicit bore-diameter override (mm).  When ``None`` (the\n    default) the bore is computed as ``PIN_HOLE_DIAMETER + 2 *\n    profile.<fit>.radial``.  When non-``None`` the value wins\n    as-is \u2014 **no profile widening is applied on top**, allowing callers\n    such as custom fit gauges to request an exact bore directly.\ncounterbore_depth:\n    Depth of each counterbore end cap (mm). Pass 0 to omit. Default 1.0.\ncounterbore_diameter:\n    Diameter of the counterbore flanges (mm). Default 6.2 mm.\n    Stays at nominal \u2014 see the *Profile awareness* note above.\ncounterbore_ends:\n    Which rims carry a counterbore flange. Keyword-only.\n\n    * ``\"both\"`` (default) \u2014 entry and far rim, the **through-hole**\n      shape. Matches LDraw's ``connhole`` primitive and preserves every\n      pre-existing caller's geometry byte-for-byte.\n    * ``\"entry\"`` \u2014 entry rim only, the **blind-hole** shape. Matches\n      LDraw's ``connhol3``, which real LEGO parts use where a pin hole\n      stops inside the part: there is no far face for a flange to sit\n      on, and cutting one anyway hollows out the material behind the\n      bore floor \u2014 exactly where a blind hole has least to spare.\n    * ``\"none\"`` \u2014 plain bore, no flanges at either end.\n\n    Independent of ``counterbore_depth``: setting that to ``0`` also\n    yields a plain bore, but ``counterbore_ends`` says *where* rather\n    than *how deep*, so the two compose without either being a magic\n    sentinel for the other.\nfit:\n    Tolerance fit grade selector \u2014 ``\"slip\"`` / ``\"free\"`` /\n    ``\"press\"``.  Default ``\"slip\"`` (pin-in-socket semantics).\n    Ignored when ``diameter`` is passed explicitly.\nprofile:\n    Manufacturing tolerance profile.  Accepts a\n    :class:`~vibe_cading.print_settings.ToleranceProfile` instance,\n    a string profile name (resolved via\n    :func:`~vibe_cading.print_settings.get_profile`), or ``None`` to\n    resolve the process-global profile lazily at construction time.\n    Ignored when ``diameter`` is passed explicitly.",
+      "doc": "Lego Technic pin hole profile.\n\nBuilds a cylindrical cutter sized to the Technic pin *hole* dimensions,\nwith optional counterbores on both ends (matching the flanged recess on\nthe real part).\n\nUse the :pymeth:`to_cutter` method as a boolean cutter::\n\n    from vibe_cading.lego.cutters.technic_pin_hole import TechnicPinHole\n\n    hole = TechnicPinHole(depth=8.0)\n    part = part.cut(hole.to_cutter())\n\nThe legacy ``.solid`` accessor remains as an alias for backwards\ncompatibility and is read-only.\n\nThrough-vs-blind: this cutter is **blind** by design \u2014 the bore\nterminates exactly at the requested ``depth`` so the upper\ncounterbore forms a defined-floor cavity.  A 0.01 mm entry overcut\nis baked at Z=0 so the cutter clears the host face cleanly.\n\nProfile awareness\n-----------------\n\n``PIN_HOLE_DIAMETER`` (4.8 mm) is the **real-Lego nominal** envelope \u2014\nno printer clearance is baked into the constant.  Printer / material\nclearance is supplied by the active\n:class:`~vibe_cading.print_settings.ToleranceProfile`:\n\n* The **bore** diameter is sized ``PIN_HOLE_DIAMETER + 2 *\n  grade.radial`` (the round envelope), matching ``TechnicAxleHole`` /\n  ``Bearing`` / ``ClearanceHole`` patterns.  ``fit`` selects the\n  :class:`~vibe_cading.print_settings.FitGrade` (\"slip\" / \"free\" /\n  \"press\"); default ``fit=\"slip\"`` per ``docs/print-tolerances.md``\n  \u00a71 (pin-in-printed-socket = slip semantics).\n* The **counterbore** diameter is **NOT** profile-widened.  It is a\n  seating surface for the real LEGO pin's flanged head (Cailliau\n  6.0\u20136.2 mm range) \u2014 a one-time press-down-and-seat interface, not\n  a sliding interface.  The default ``6.2 mm`` is already the\n  loose-FDM edge of the Cailliau range; adding ``2 * slip.radial``\n  on top would exceed the range and risk loss of seat.  The\n  counterbore stays printer-independent at this scale.\n\nTo tune the printed pin fit, calibrate ``slip.radial`` in\n``local/print_profiles_user.json`` via ``python3 vibe_cading/tools/calibrate.py``\n\u2014 not the constants.  See ``docs/print-tolerances.md`` \u00a74.\n\nParameters\n----------\ndepth:\n    Total axial depth of the hole (mm).\ndiameter:\n    Explicit bore-diameter override (mm).  When ``None`` (the\n    default) the bore is computed as ``PIN_HOLE_DIAMETER + 2 *\n    profile.<fit>.radial``.  When non-``None`` the value wins\n    as-is \u2014 **no profile widening is applied on top**, allowing callers\n    such as custom fit gauges to request an exact bore directly.\ncounterbore_depth:\n    Depth of each counterbore end cap (mm). Pass 0 to omit. Default 1.0.\ncounterbore_diameter:\n    Diameter of the counterbore flanges (mm). Default 6.2 mm.\n    Stays at nominal \u2014 see the *Profile awareness* note above.\ncounterbore_ends:\n    Which rims carry a counterbore flange. Keyword-only.\n\n    * ``\"both\"`` (default) \u2014 entry and far rim, the **through-hole**\n      shape. Matches LDraw's ``connhole`` primitive and preserves every\n      pre-existing caller's geometry byte-for-byte.\n    * ``\"entry\"`` \u2014 entry rim only, the **blind-hole** shape. Matches\n      LDraw's ``connhol3``, which real LEGO parts use where a pin hole\n      stops inside the part: there is no far face for a flange to sit\n      on, and cutting one anyway hollows out the material behind the\n      bore floor \u2014 exactly where a blind hole has least to spare.\n    * ``\"none\"`` \u2014 plain bore, no flanges at either end.\n\n    Independent of ``counterbore_depth``: setting that to ``0`` also\n    yields a plain bore, but ``counterbore_ends`` says *where* rather\n    than *how deep*, so the two compose without either being a magic\n    sentinel for the other.\nfit:\n    Tolerance fit grade selector \u2014 ``\"slip\"`` / ``\"free\"`` /\n    ``\"press\"``.  Default ``\"slip\"`` (pin-in-socket semantics).\n    Ignored when ``diameter`` is passed explicitly.\nprofile:\n    Manufacturing tolerance profile.  Accepts a\n    :class:`~vibe_cading.print_settings.ToleranceProfile` instance,\n    a string profile name (resolved via\n    :func:`~vibe_cading.print_settings.get_profile`), or ``None`` to\n    resolve the process-global profile lazily at construction time.\n    Ignored when ``diameter`` is passed explicitly.\ncounterbore_chamfer:\n    Opt-in 45 deg internal conical transition inboard of the selected\n    cylindrical counterbore(s) to eliminate bed-opening 90 deg annular\n    overhangs (DfAM OH5) while preserving the full ``counterbore_depth``\n    collar seat. Keyword-only, default ``\"none\"`` (standard square step).\n\n    * ``\"none\"`` (default) \u2014 square 90 deg step on both ends.\n    * ``\"entry\"`` \u2014 45 deg cone from ``Z = counterbore_depth`` to\n      ``Z = counterbore_depth + (counterbore_diameter - bore_diameter) / 2``.\n    * ``\"far\"`` \u2014 45 deg cone from ``Z = depth - counterbore_depth`` down to\n      ``Z = depth - counterbore_depth - (counterbore_diameter - bore_diameter) / 2``\n      (requires ``counterbore_ends=\"both\"``).\n    * ``\"both\"`` \u2014 45 deg cones inboard of both counterbores (requires\n      ``counterbore_ends=\"both\"``).",
       "constructors": [
         {
           "kind": "classmethod",
           "name": "standard",
-          "doc": "Factory: standard Technic pin hole with default counterbore spec.\n\nForwards ``fit`` and ``profile`` through to the constructor so\nthe printed bore tracks the active\n:class:`~vibe_cading.print_settings.ToleranceProfile`.  Counterbore\ndefaults remain at the real-liftarm Cailliau spec.\n\n``counterbore_ends`` selects which rims are flanged \u2014 see the\nconstructor.  Default ``\"both\"``, the through-hole shape.",
+          "doc": "Factory: standard Technic pin hole with default counterbore spec.\n\nForwards ``fit``, ``profile``, ``counterbore_ends``, and\n``counterbore_chamfer`` through to the constructor so the printed bore\ntracks the active :class:`~vibe_cading.print_settings.ToleranceProfile`\nand optional FDM printability relief. Counterbore defaults remain at\nthe real-liftarm Cailliau spec.",
           "params": [
             {
               "name": "depth",
@@ -2574,7 +2776,6 @@
         "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountClamp"
       ],
       "related_classes": [
-        "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountOnePiece",
         "vibe_cading.rc.servo.sg90.Sg90Servo"
       ],
       "mating_plane": "Upright frame: Z=0 mount bottom (servo-tab top seat), Z=21.2 top LEGO face, shaft axis at (0, -5.6); Clamp slides -Y along 45-deg horizontal dovetails (Z in [0, 4.6])"
@@ -2583,7 +2784,7 @@
       "module": "vibe_cading.lego_adapters.servos.sg90.servo_mount",
       "name": "ServoMountBase",
       "fqn": "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountBase",
-      "doc": "Parametric support-free, glue-free SG90 / A370 LEGO Technic servo mount base.\n\nDesigned to accept an SG90 / Spektrum A370 micro-servo body and interlock\nmechanically (glue-free) with :class:`ServoMountClamp` via symmetric 45 deg\nhorizontal Y-dovetail slots with tactile snap-detent recesses on both rear\npillars. All four vertical outer corners carry full-height ``R = corner_r``\n(``4.0 mm``) fillets from ``Z = 0`` to ``Z = 21.2 mm``, eliminating the\nlegacy ``Z = 6.0`` cantilevered corner steps when printed upside-down.\n\nOrientation\n-----------\n* ``.solid`` returns the **assembled upright orientation** (``Z = 0`` servo\n  tab underside, ``Z = 21.2`` flat top LEGO Technic face, shaft axis at\n  ``Y = -5.6``) for backward compatibility with\n  :func:`~vibe_cading.lego_adapters.servos.shaft_with_saver.assemble` and\n  :class:`ServoMountAssembly`.\n* :meth:`print_solid` returns the **bed-ready upside-down print orientation**\n  (rotated 180 deg around X and shifted to ``Z_print in [0.0, total_height]``)\n  with the flat top LEGO Technic face resting on ``Z_print = 0.0`` and both\n  45 deg dovetail slots + detent recesses printing 100% support-free with\n  zero C3 wall/pin/floor violations in the slot region.\n\nDocumented accepted DfAM deviations (inherited verbatim from standard LEGO\nTechnic hole geometry so pins seat flush without post-print drilling,\nprintable on FDM without slicer supports):\n\n* **OH5 (bed-opening pin counterbores):** the 4 top corner\n  :class:`TechnicPinHole` counterbores (``\u00d8 6.2 mm``, ``1.0 mm`` deep) open\n  toward the build plate, leaving a ``~0.55-0.65 mm`` annular collar seat at\n  ``Z_print = 1.0 mm`` (4 ``interior_free_edge`` ceilings in C2).\n* **OH3 (horizontal side pin bores):** the 4 side-wall\n  :class:`TechnicPinHole` bores (``Z_asm = 9.2 mm``) stay circular rather\n  than teardrop to preserve standard LEGO pin engagement (curved\n  ``CYLINDER`` tops in C1).\n* **C3 (side-pin counterbore grazing):** the side-wall ``\u00d8 6.2 mm`` pin\n  counterbores at ``Y = -13.6`` and ``Y = +2.4`` graze all four ``R = 4.0 mm``\n  outer vertical corner fillets near ``(\u00b111.0, -16.2 / +5.0)`` (pre-existing\n  LEGO geometry, identical to :class:`ServoMountOnePiece`'s front grazing).\n\nParameters\n----------\nouter_size : float\n    Square outer footprint (mm). Default 24.0.\ntotal_height : float\n    Full height from open bottom to top face (mm). Default 21.2.\ncorner_r : float\n    Full-height outer vertical corner fillet radius on all 4 corners (mm).\n    Default 4.0.\ncavity_depth : float\n    Depth of the open-bottom servo cavity (Z = 0 -> shelf). Default 4.5.\ncavity_half_x : float\n    Half-width of the servo cavity in X (mm). Default 6.5.\ncavity_front_y : float\n    Inner front (-Y) wall of the cavity (mm). Default -11.9.\ncavity_back_y : float\n    Inner back (+Y) wall of the cavity (mm). Default 5.8.\ncavity_corner_r : float\n    Fillet radius on inner cavity vertical corners (mm). Default 0.9.\nservo_center_y : float\n    Y position of the servo shaft axis (mm). Default -5.6.\ncollar_r : float\n    Main collar clearance radius (mm). Default 6.5.\ngear_boss_r : float\n    Secondary gear-boss clearance radius (mm). Default 2.7.\ngear_boss_y_offset : float\n    Secondary gear-boss Y offset from shaft axis (mm). Default 5.7.\npin_hole_r : float\n    Nominal radius of side-wall LEGO pin bores (mm). Default PIN_HOLE_DIAMETER/2.\npin_hole_ys : tuple[float, ...]\n    Y centres of the side-wall LEGO pin holes (mm). Default (2.4, -13.6).\npin_hole_z : float\n    Z height of side-wall LEGO pin hole centres (mm). Default 9.2.\npin_recess_depth : float\n    Depth of the outer counterbore recess (mm). Default 1.0.\nshaft_hole_r : float\n    Nominal shaft opening radius (mm). Default 4.8.\ntop_plate_z : float\n    Z where the 8 mm top LEGO Technic plate begins (mm). Default 13.2.\narm_inner_x : float\n    Inner X boundary of the rear clamp side-arms (mm). Default 6.8.\ntop_pin_positions : tuple[tuple[float, float], ...]\n    (x, y) centres of the four Technic pin holes on the top face.\n    Default ((8.0, 2.4), (-8.0, 2.4), (8.0, -13.6), (-8.0, -13.6)).\nprofile : ProfileSpec\n    Manufacturing tolerance profile resolved via\n    :func:`~vibe_cading.print_settings.resolve_profile` and forwarded to\n    all LEGO Technic pin/axle cutters and horizontal dovetail slot\n    clearances (``slip.radial`` and ``slip.axial``). Defaults to ``None``\n    (active profile).",
+      "doc": "Parametric support-free, glue-free SG90 / A370 LEGO Technic servo mount base.\n\nDesigned to accept an SG90 / Spektrum A370 micro-servo body and interlock\nmechanically (glue-free) with :class:`ServoMountClamp` via symmetric 45 deg\nhorizontal Y-dovetail slots with tactile snap-detent recesses on both rear\npillars. All four upper vertical outer corners carry ``R = corner_r``\n(``4.0 mm``) fillets; below ``Z = 7.20 mm``, the two rear corners transition\nat ``<= 43.5 deg`` into a straight ``5.40 mm`` lower rear skirt\n(``X = \u00b112.0`` continuously to ``Y = +6.40 mm``), eliminating both the\nlegacy ``Z = 6.0`` cantilevered corner steps and any side-wall gap against\n:class:`ServoMountClamp`.\n\nOrientation\n-----------\n* ``.solid`` returns the **assembled upright orientation** (``Z = 0`` servo\n  tab underside, ``Z = 21.2`` flat top LEGO Technic face, shaft axis at\n  ``Y = -5.6``) for backward compatibility with\n  :func:`~vibe_cading.lego_adapters.servos.shaft_with_saver.assemble` and\n  :class:`ServoMountAssembly`.\n* :meth:`print_solid` returns the **bed-ready upside-down print orientation**\n  (rotated 180 deg around X and shifted to ``Z_print in [0.0, total_height]``)\n  with the flat top LEGO Technic face resting on ``Z_print = 0.0`` and both\n  45 deg dovetail slots + detent recesses printing 100% support-free with\n  zero C3 wall/pin/floor violations in the slot region.\n\nFDM printability & documented accepted deviations\n-------------------------------------------------\n* **Top 4 corner pin holes (zero OH5 overhangs):** retain BOTH ``1.0 mm``\n  counterbores (``counterbore_ends=\"both\"``) so a 1-stud LEGO Technic pin's\n  split retention barb clicks into the blind-end counterbore (``Z_asm = 13.2..14.2``,\n  ``Z_print = 7.0..8.0``), while applying ``counterbore_chamfer=\"far\"`` on the\n  bed-opening top face (``Z_print = 1.0..1.65 mm``) to eliminate all 4 OH5\n  annular ceilings (``0`` C2 failures).\n* **Horizontal 4 side-wall pin holes (accepted OH3 circular bores):** cut\n  with standard round :class:`TechnicPinHole` (``counterbore_ends=\"entry\"``)\n  for authentic LEGO Technic appearance and pin engagement (reported as\n  curved ``CYLINDER`` crowns in C1; print cleanly without supports under\n  ``inner_outer`` wall order).\n* **C3 (side-pin counterbore grazing):** the side-wall ``\u00d8 6.2 mm`` pin\n  counterbores at ``Y = -13.6`` and ``Y = +2.4`` graze the ``R = 4.0 mm``\n  outer vertical corner fillets near ``(\u00b111.0, -16.2 / +5.0)`` (pre-existing\n  LEGO corner-arc grazing zone).\n\nParameters\n----------\nouter_size : float\n    Square outer footprint (mm). Default 24.0.\ntotal_height : float\n    Full height from open bottom to top face (mm). Default 21.2.\ncorner_r : float\n    Outer vertical corner fillet radius on the front corners (full height)\n    and upper rear corners (``Z >= 7.20 mm``, transitioning via a\n    ``<= 43.5 deg`` bevel into the straight ``5.4 mm`` lower rear skirt)\n    (mm). Default 4.0.\ncavity_depth : float\n    Depth of the open-bottom servo cavity (Z = 0 -> shelf). Default 4.5.\ncavity_half_x : float\n    Half-width of the servo cavity in X (mm). Default 6.5.\ncavity_front_y : float\n    Inner front (-Y) wall of the cavity (mm). Default -11.9.\ncavity_back_y : float\n    Inner back (+Y) wall of the cavity (mm). Default 5.8.\ncavity_corner_r : float\n    Fillet radius on inner cavity vertical corners (mm). Default 0.9.\nservo_center_y : float\n    Y position of the servo shaft axis (mm). Default -5.6.\ncollar_r : float\n    Main collar clearance radius (mm). Default 6.5.\ngear_boss_r : float\n    Secondary gear-boss clearance radius (mm). Default 2.7.\ngear_boss_y_offset : float\n    Secondary gear-boss Y offset from shaft axis (mm). Default 5.7.\npin_hole_r : float\n    Nominal radius of side-wall LEGO pin bores (mm). Default PIN_HOLE_DIAMETER/2.\npin_hole_ys : tuple[float, ...]\n    Y centres of the side-wall LEGO pin holes (mm). Default (2.4, -13.6).\npin_hole_z : float\n    Z height of side-wall LEGO pin hole centres (mm). Default 9.2.\npin_recess_depth : float\n    Depth of the outer counterbore recess (mm). Default 1.0.\nshaft_hole_r : float\n    Nominal shaft opening radius (mm). Default 4.8.\ntop_plate_z : float\n    Z where the 8 mm top LEGO Technic plate begins (mm). Default 13.2.\narm_inner_x : float\n    Inner X boundary of the rear clamp side-arms (mm). Default 6.8.\ntop_pin_positions : tuple[tuple[float, float], ...]\n    (x, y) centres of the four Technic pin holes on the top face.\n    Default ((8.0, 2.4), (-8.0, 2.4), (8.0, -13.6), (-8.0, -13.6)).\nprofile : ProfileSpec\n    Manufacturing tolerance profile resolved via\n    :func:`~vibe_cading.print_settings.resolve_profile` and forwarded to\n    all LEGO Technic pin/axle cutters and horizontal dovetail slot\n    clearances (``slip.radial`` and ``slip.axial``). Defaults to ``None``\n    (active profile).",
       "constructors": [
         {
           "kind": "init",
@@ -2791,7 +2992,6 @@
       "related_classes": [
         "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountAssembly",
         "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountClamp",
-        "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountOnePiece",
         "vibe_cading.lego_adapters.servos.shaft_body.ShaftBody",
         "vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown",
         "vibe_cading.lego_adapters.servos.spring_seat_washer.SpringSeatWasher",
@@ -2803,7 +3003,7 @@
       "module": "vibe_cading.lego_adapters.servos.sg90.servo_mount",
       "name": "ServoMountClamp",
       "fqn": "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountClamp",
-      "doc": "Support-free, glue-free locking clamp arm for :class:`ServoMountBase`.\n\nThis U-shaped rear clamp slides horizontally along ``-Y`` into\n:class:`ServoMountBase`'s symmetric 45 deg dovetail slots, locks axially\nagainst vertical spring thrust (``\u00b1Z``) without glue, clicks into place via\ndual compliant tactile snap-detent bumps, wraps concentrically around\n:class:`ServoMountBase`'s ``R = 4.0 mm`` rounded rear corners without thin\nfeathered tips, and captures the rear SG90 / A370 servo mounting tab via a\n45 deg countersunk screw bore at ``(0.0, 13.5, 0.0)`` inside a broad\n``R = 9.5 mm`` curved rear tail.\n\nPrint orientation\n-----------------\n``.solid`` sits flat on its bottom face (``Z = 0.0``) ready for support-free\nFDM printing (``0.000 mm^2`` non-bridge overhangs in C1, zero C2 ceilings,\npassing C3 wall thickness, zero C3b small holes, and zero C5 islands).\n\nParameters\n----------\nouter_x : float\n    Outer half-width of the clamp in X (mm). Default 12.0.\narm_inner_x : float\n    Inner half-width clearing the protruding SG90/A370 servo body (mm).\n    Default 6.8.\nprofile : ProfileSpec\n    Manufacturing tolerance profile resolved via\n    :func:`~vibe_cading.print_settings.resolve_profile` for the concentric\n    rear-corner wrap clearance ``gap = profile.slip.radial``. Defaults to\n    ``None`` (active profile).\nrear_corner_r : float\n    Curved rear tail corner radius at ``Y = +16.8 mm`` (mm). Default 9.5\n    (matching :attr:`ServoMountOnePiece.REAR_CORNER_R`).",
+      "doc": "Support-free, glue-free locking clamp arm for :class:`ServoMountBase`.\n\nThis U-shaped rear clamp slides horizontally along ``-Y`` into\n:class:`ServoMountBase`'s symmetric 45 deg dovetail slots, locks axially\nagainst vertical spring thrust (``\u00b1Z``) without glue, clicks into place via\ndual compliant tactile snap-detent bumps, mates flush across a flat front\nface at ``Y = 6.40 + slip.radial`` against :class:`ServoMountBase`'s\nstraight ``5.4 mm`` lower rear skirt, and captures the rear SG90 / A370\nservo mounting tab via a 45 deg countersunk screw bore at\n``(0.0, 13.5, 0.0)`` inside a broad ``R = 9.5 mm`` curved rear tail.\n\nPrint orientation\n-----------------\n``.solid`` sits flat on its bottom face (``Z = 0.0``) ready for support-free\nFDM printing (``0.000 mm^2`` non-bridge overhangs in C1, zero C2 ceilings,\npassing C3 wall thickness, zero C3b small holes, and zero C5 islands).\n\nParameters\n----------\nouter_x : float\n    Outer half-width of the clamp in X (mm). Default 12.0.\narm_inner_x : float\n    Inner half-width clearing the protruding SG90/A370 servo body (mm).\n    Default 6.8.\nprofile : ProfileSpec\n    Manufacturing tolerance profile resolved via\n    :func:`~vibe_cading.print_settings.resolve_profile` for the flat front\n    mating face clearance ``gap = profile.slip.radial`` at\n    ``Y = BASE_REAR_Y + gap``. Defaults to ``None`` (active profile).\nrear_corner_r : float\n    Curved rear tail corner radius at ``Y = +16.8 mm`` (mm). Default 9.5.",
       "constructors": [
         {
           "kind": "init",
@@ -2860,145 +3060,7 @@
         "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountBase",
         "vibe_cading.rc.servo.sg90.Sg90Servo"
       ],
-      "mating_plane": "Z=0 bottom face (print bed & servo-tab top seat), CLAMP_HEIGHT=6.0; 45-deg horizontal dovetail rails slide -Y into ServoMountBase (Y in [1.5, 6.4], Z in [0, 4.6])"
-    },
-    {
-      "module": "vibe_cading.lego_adapters.servos.sg90.servo_mount",
-      "name": "ServoMountOnePiece",
-      "fqn": "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountOnePiece",
-      "doc": "One-piece, glue-free SG90 / Spektrum A370 LEGO Technic servo mount.\n\nCombines :class:`ServoMountBase` and :class:`ServoMountClamp` into a single\nmonolithic ``24.0 x 34.4 x 21.2 mm`` shell whose upper ``24.0 x 24.0 mm``\nLEGO block has all 4 vertical corners rounded (``R = 4.0 mm``, concentric\nwith all 4 top corner Technic pin holes) and transitions via a ruled\n``<= 45 deg`` self-supporting rear buttress from ``(Y = +6.4, Z = 17.4)``\ndown to the curved ``R = 9.5 mm`` rear tab block at ``(Y = +16.8, Z = 6.0)``.\nEliminates dovetail joints, glue, and the cantilevered ``Z = 6.0`` rear\ncorner step of the legacy 2-piece mount.\n\nPrint orientation (``.solid``) & DfAM notes\n-------------------------------------------\nFlipped 180 deg around X and shifted to ``Z_print in [0.0, total_height]``:\nthe flat top LEGO Technic face (``Z_asm = 21.2``) sits on the build plate\n(``Z_print = 0.0``), the open servo cavity and both countersunk tab screw\nholes open UP (``Z_print = 21.2``), and the ruled ``<= 45 deg`` rear\nbuttress rises upward and outward into the curved rear tail with zero\nnon-cylinder C1 overhangs, zero cantilevered C2 ceilings, and zero floating\nislands (C5).\n\nDocumented accepted DfAM deviations (inherited verbatim from standard LEGO\nTechnic hole geometry on :class:`ServoMountBase` so pins seat flush without\npost-print drilling, printable on FDM without slicer supports):\n\n* **OH5 (bed-opening pin counterbores):** the 4 top corner\n  :class:`TechnicPinHole` counterbores (``\u00d8 6.2 mm``, ``1.0 mm`` deep) open\n  toward the build plate, leaving a ``~0.55-0.65 mm`` annular collar seat at\n  ``Z_print = 1.0 mm`` (reported as 4 ``interior_free_edge`` ceilings in C2).\n* **OH3 (horizontal side pin bores):** the 4 side-wall\n  :class:`TechnicPinHole` bores (``Z_asm = 9.2 mm``) stay circular rather\n  than teardrop to preserve standard LEGO pin engagement (reported as curved\n  ``CYLINDER`` tops in C1).\n* **C3 (front-corner counterbore grazing):** the front side pin-hole\n  ``\u00d8 6.2 mm`` counterbore at ``Y = -13.6`` grazes the ``R = 4.0 mm`` outer\n  front corner fillet near ``(\u00b111.0, -16.2)`` (identical to\n  :class:`ServoMountBase`).\n\nAssembled orientation (``.assembled_solid()``)\n----------------------------------------------\nMatches :class:`ServoMountBase` exactly:\n\n* Shaft axis at ``(X = 0.0, Y = -5.6)``\n* ``Z = 0.0`` is the servo mounting-tab underside plane\n* ``Z = 21.2`` is the flat top LEGO Technic face\n* Outer footprint ``X in [-12.0, +12.0]``, ``Y in [-17.6, +16.8]``\n  (``24.0 x 34.4 mm``, ``R = 4.0 mm`` front & upper-rear corners,\n  ``R = 9.5 mm`` curved rear tail on the ``6.0 mm`` tab block)\n\nParameters\n----------\nouter_size : float\n    Outer X width and base square Y span around the shaft (mm). Default 24.0.\nrear_y_max : float\n    Outer rear (+Y) face of the monolithic rear tab block in assembled\n    coordinates (mm). Default 16.8 (total Y length 34.4 mm).\ntotal_height : float\n    Full height from servo tab underside (``Z = 0``) to flat top LEGO face\n    (mm). Default 21.2.\ncorner_r : float\n    Vertical outer corner fillet radius on the front corners and the upper\n    ``24.0 x 24.0 mm`` LEGO block (mm). Default 4.0.\nrear_block_height : float\n    Solid Z thickness of the rear servo-tab mounting block at ``rear_y_max``\n    (mm). Default 6.0.\nservo_center_y : float\n    Y position of the servo shaft axis in assembled coordinates (mm).\n    Default -5.6.\npin_hole_ys : tuple[float, ...]\n    Y centres of the side-wall LEGO Technic pin holes (mm).\n    Default (2.4, -13.6).\npin_hole_z : float\n    Z height of side-wall LEGO Technic pin hole centres in assembled\n    coordinates (mm). Default 9.2.\ntop_plate_z : float\n    Assembled Z where the 8 mm top LEGO Technic plate begins (mm).\n    Default 13.2.\ntop_pin_positions : tuple[tuple[float, float], ...]\n    ``(x, y)`` centres of the four top-face LEGO Technic pin holes (mm).\n    Default ``((8.0, 2.4), (-8.0, 2.4), (8.0, -13.6), (-8.0, -13.6))``.\nprofile : ProfileSpec\n    Manufacturing tolerance profile resolved via\n    :func:`~vibe_cading.print_settings.resolve_profile` and forwarded to\n    all LEGO Technic pin and axle hole cutters. Defaults to ``None``\n    (active profile).\nrear_corner_r : float | None\n    Corner radius on the extended rear tab block at ``rear_y_max`` (mm).\n    Defaults to ``None``, which resolves to\n    ``max(corner_r, min(REAR_CORNER_R, outer_size / 2 - 0.5))`` when\n    ``corner_r > 0`` (``9.5 mm`` at default size) and ``0.0`` when\n    ``corner_r == 0``. Must satisfy ``corner_r <= rear_corner_r < outer_size / 2``.",
-      "constructors": [
-        {
-          "kind": "init",
-          "name": "__init__",
-          "doc": null,
-          "params": [
-            {
-              "name": "outer_size",
-              "type": "float",
-              "required": false,
-              "default": "OUTER_SIZE",
-              "units": null,
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "rear_y_max",
-              "type": "float",
-              "required": false,
-              "default": "REAR_Y_MAX",
-              "units": null,
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "total_height",
-              "type": "float",
-              "required": false,
-              "default": "TOTAL_HEIGHT",
-              "units": "mm",
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "corner_r",
-              "type": "float",
-              "required": false,
-              "default": "CORNER_R",
-              "units": null,
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "rear_block_height",
-              "type": "float",
-              "required": false,
-              "default": "REAR_BLOCK_HEIGHT",
-              "units": "mm",
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "servo_center_y",
-              "type": "float",
-              "required": false,
-              "default": "SERVO_CENTER_Y",
-              "units": null,
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "pin_hole_ys",
-              "type": "tuple[float, ...]",
-              "required": false,
-              "default": "PIN_HOLE_YS",
-              "units": null,
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "pin_hole_z",
-              "type": "float",
-              "required": false,
-              "default": "PIN_HOLE_Z",
-              "units": null,
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "top_plate_z",
-              "type": "float",
-              "required": false,
-              "default": "TOP_PLATE_Z",
-              "units": null,
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "top_pin_positions",
-              "type": "tuple[tuple[float, float], ...]",
-              "required": false,
-              "default": "TOP_PIN_POSITIONS",
-              "units": null,
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "profile",
-              "type": "ProfileSpec",
-              "required": false,
-              "default": "None",
-              "units": null,
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "rear_corner_r",
-              "type": "float | None",
-              "required": false,
-              "default": "None",
-              "units": null,
-              "allowed_values": null,
-              "value_doc": null
-            }
-          ]
-        }
-      ],
-      "result_accessor": ".solid",
-      "capabilities": [
-        "solid"
-      ],
-      "design": null,
-      "assembly_members": [],
-      "related_classes": [
-        "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountAssembly",
-        "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountBase",
-        "vibe_cading.lego_adapters.servos.shaft_body.ShaftBody",
-        "vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown",
-        "vibe_cading.lego_adapters.servos.spring_seat_washer.SpringSeatWasher",
-        "vibe_cading.rc.servo.sg90.Sg90Servo"
-      ],
-      "mating_plane": "Print .solid: top LEGO face on Z_print=0 (height 21.2); .assembled_solid(): Z=0 mount bottom (servo-tab top seat), Z=21.2 top LEGO face, shaft axis at (0, -5.6)"
+      "mating_plane": "Z=0 bottom face (print bed & servo-tab top seat), CLAMP_HEIGHT=5.4; 45-deg horizontal dovetail rails slide -Y into ServoMountBase (Y in [1.5, 6.4], Z in [0, 4.6])"
     },
     {
       "module": "vibe_cading.lego_adapters.servos.sg90.servo_mount_half",
@@ -3195,102 +3257,6 @@
       "mating_plane": null
     },
     {
-      "module": "vibe_cading.lego_adapters.servos.shaft",
-      "name": "Shaft",
-      "fqn": "vibe_cading.lego_adapters.servos.shaft.Shaft",
-      "doc": "Rigid servo-to-Lego axle adapter.",
-      "constructors": [
-        {
-          "kind": "init",
-          "name": "__init__",
-          "doc": null,
-          "params": [
-            {
-              "name": "height",
-              "type": "float",
-              "required": false,
-              "default": "HEIGHT",
-              "units": "mm",
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "outer_r",
-              "type": "float",
-              "required": false,
-              "default": "OUTER_R",
-              "units": null,
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "spline_socket_depth",
-              "type": "float",
-              "required": false,
-              "default": "SPLINE_SOCKET_DEPTH",
-              "units": "mm",
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "spline_bore_r",
-              "type": "float",
-              "required": false,
-              "default": "SPLINE_BORE_R",
-              "units": null,
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "shaft_bore_r",
-              "type": "float",
-              "required": false,
-              "default": "SHAFT_BORE_R",
-              "units": null,
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "axle_hole_depth",
-              "type": "float",
-              "required": false,
-              "default": "AXLE_HOLE_DEPTH",
-              "units": "mm",
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "neck_r",
-              "type": "float",
-              "required": false,
-              "default": "NECK_R",
-              "units": null,
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "neck_height",
-              "type": "float",
-              "required": false,
-              "default": "NECK_HEIGHT",
-              "units": "mm",
-              "allowed_values": null,
-              "value_doc": null
-            }
-          ]
-        }
-      ],
-      "result_accessor": ".solid",
-      "capabilities": [
-        "solid",
-        "cutter"
-      ],
-      "design": null,
-      "assembly_members": [],
-      "related_classes": [],
-      "mating_plane": null
-    },
-    {
       "module": "vibe_cading.lego_adapters.servos.shaft_body",
       "name": "ShaftBody",
       "fqn": "vibe_cading.lego_adapters.servos.shaft_body.ShaftBody",
@@ -3438,7 +3404,6 @@
       "assembly_members": [],
       "related_classes": [
         "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountBase",
-        "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountOnePiece",
         "vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown",
         "vibe_cading.lego_adapters.servos.spring_seat_washer.SpringSeatWasher",
         "vibe_cading.rc.servo.sg90.Sg90Servo"
@@ -3611,7 +3576,6 @@
       "assembly_members": [],
       "related_classes": [
         "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountBase",
-        "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountOnePiece",
         "vibe_cading.lego_adapters.servos.shaft_body.ShaftBody",
         "vibe_cading.lego_adapters.servos.spring_seat_washer.SpringSeatWasher",
         "vibe_cading.rc.servo.sg90.Sg90Servo"
@@ -3703,7 +3667,6 @@
       "assembly_members": [],
       "related_classes": [
         "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountBase",
-        "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountOnePiece",
         "vibe_cading.lego_adapters.servos.shaft_body.ShaftBody",
         "vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown"
       ],
@@ -4345,15 +4308,6 @@
               "value_doc": null
             },
             {
-              "name": "mating_pins",
-              "type": "bool",
-              "required": false,
-              "default": "True",
-              "units": null,
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
               "name": "profile",
               "type": "ProfileSpec",
               "required": false,
@@ -4442,7 +4396,7 @@
       "module": "vibe_cading.mechanical.belts.pulley",
       "name": "TimingPulley",
       "fqn": "vibe_cading.mechanical.belts.pulley.TimingPulley",
-      "doc": "FDM-printable double-flanged timing pulley (2-half robust default, optional 1-piece).\n\nBy default (``one_piece=False``), ``.solid`` is ONE printable symmetric half\n(``Z in [0, half_width]``, flange flat on ``Z = 0``, plus optional 1.20 mm\ntapered alignment pins and recessed glue-reservoir pockets on the mid-plane\nseam face) \u2014 print 2x and flip one half 180 deg for full-thickness 0.80 mm\ncrisp 90 deg square flange rims (noticeably tougher against belt side-loads\nand impacts than beveled rims; recommended for RC / high-torque drives).\n\nWith ``one_piece=True``, ``.solid`` is a single monolithic support-free\npulley (``Z in [0, total_width]``) with zero glue/assembly, mirror-symmetric\n``<= 45 deg`` beveled outer flanges (radial flare capped to\n``min(flange_radial_overhang, flange_height)``, i.e. 0.80 mm at default\nspec), and short upper tooth-valley bridges (~2.7\u20133.0 mm chord at 4.0 mm\npitch) \u2014 faster and more convenient for light-to-moderate loads, at the cost\nof a thinner beveled outer rim edge.\n\nGeometry is built lazily on first access to ``.solid`` so instantiation\nimports zero CAD kernels.\n\nParameters\n----------\nteeth:\n    Number of pulley teeth (``>= 8``). Default 16.\npitch:\n    Timing belt pitch in mm. Default 4.0 mm (FDM HTD-4M).\ntotal_width:\n    Full pulley width in mm. Default 7.60 mm (2 x 3.80 mm when split).\nbore:\n    Central through-bore: a plain diameter ``float`` (equivalent to\n    ``RoundBore(diameter)``), a composable :class:`Bore` instance\n    (``RoundBore``, ``HexBore``, ``DBore``, ``KeyedBore``), or ``None``\n    for a solid hub. ``DBore`` and ``KeyedBore`` are automatically\n    oriented along ``+X`` so identical flipped halves stay aligned when\n    ``one_piece=False``; custom :class:`Bore` subclasses should be\n    symmetric across ``Y = 0`` for two-piece builds.\nbelt_backing_thickness:\n    Matching belt backing thickness in mm (sets pitch-line offset).\n    Default 1.35 mm for TPU 95A.\nmating_pins:\n    Whether to add two opposite-diagonal tapered alignment pins and two\n    deeper glue-reservoir pockets on the mid-plane seam face when\n    ``one_piece=False`` (automatically disabled when ``one_piece=True``).\n    Default ``True``.\nprofile:\n    Manufacturing tolerance profile (used for press-fit mating pin\n    pocket clearance and subclass bore clearances). Defaults to the\n    active global profile.\nspec:\n    Optional explicit :class:`BeltProfileSpec`. When provided, overrides\n    ``pitch``, ``total_width``, and ``belt_backing_thickness``.\none_piece:\n    Choose between the robust two-piece split design and single-piece print\n    convenience. When ``False`` (default), builds one printable symmetric\n    half (``Z in [0, half_width]``) with crisp full-thickness 90 deg square\n    flanges (print 2x \u2014 stronger flange rims for high-torque/RC drives).\n    When ``True``, builds a single monolithic support-free pulley\n    (``Z in [0, total_width]``) with zero glue and mirror-symmetric\n    ``<= 45 deg`` beveled flanges (``flange_radius`` capped to\n    ``tip_radius + min(flange_radial_overhang, flange_height)``, 0.80 mm at\n    default spec; thinner rim edge; short ~2.7\u20133.0 mm upper tooth-valley\n    bridges at 4.0 mm pitch, recommended for compact pitches <= 5 mm on\n    calibrated FDM printers).",
+      "doc": "FDM-printable double-flanged timing pulley (2-half robust default, optional 1-piece).\n\nBy default (``one_piece=False``), ``.solid`` is ONE printable symmetric half\n(``Z in [0, half_width]``, flange flat on ``Z = 0``, plus 1.20 mm\ntapered alignment pins and recessed glue-reservoir pockets on the mid-plane\nseam face) \u2014 print 2x and flip one half 180 deg for full-thickness 0.80 mm\ncrisp 90 deg square flange rims (noticeably tougher against belt side-loads\nand impacts than beveled rims; recommended for RC / high-torque drives).\n\nWith ``one_piece=True``, ``.solid`` is a single monolithic support-free\npulley (``Z in [0, total_width]``) with zero glue/assembly, mirror-symmetric\n``<= 45 deg`` beveled outer flanges (radial flare capped to\n``min(flange_radial_overhang, flange_height)``, i.e. 0.80 mm at default\nspec), and short upper tooth-valley bridges (~2.7\u20133.0 mm chord at 4.0 mm\npitch) \u2014 faster and more convenient for light-to-moderate loads, at the cost\nof a thinner beveled outer rim edge.\n\nGeometry is built lazily on first access to ``.solid`` so instantiation\nimports zero CAD kernels.\n\nParameters\n----------\nteeth:\n    Number of pulley teeth (``>= 8``). Default 16.\npitch:\n    Timing belt pitch in mm. Default 4.0 mm (FDM HTD-4M).\ntotal_width:\n    Full pulley width in mm. Default 7.60 mm (2 x 3.80 mm when split).\nbore:\n    Central through-bore: a plain diameter ``float`` (equivalent to\n    ``RoundBore(diameter)``), a composable :class:`Bore` instance\n    (``RoundBore``, ``HexBore``, ``DBore``, ``KeyedBore``), or ``None``\n    for a solid hub. ``DBore`` and ``KeyedBore`` are automatically\n    oriented along ``+X`` so identical flipped halves stay aligned when\n    ``one_piece=False``; custom :class:`Bore` subclasses should be\n    symmetric across ``Y = 0`` for two-piece builds.\nbelt_backing_thickness:\n    Matching belt backing thickness in mm (sets pitch-line offset).\n    Default 1.35 mm for TPU 95A.\nprofile:\n    Manufacturing tolerance profile (used for press-fit mating pin\n    pocket clearance and subclass bore clearances). Defaults to the\n    active global profile.\nspec:\n    Optional explicit :class:`BeltProfileSpec`. When provided, overrides\n    ``pitch``, ``total_width``, and ``belt_backing_thickness``.\none_piece:\n    Choose between the robust two-piece split design and single-piece print\n    convenience. When ``False`` (default), builds one printable symmetric\n    half (``Z in [0, half_width]``) with crisp full-thickness 90 deg square\n    flanges and opposite-diagonal mating pins / glue-reservoir pockets\n    (print 2x \u2014 stronger flange rims for high-torque/RC drives).\n    When ``True``, builds a single monolithic support-free pulley\n    (``Z in [0, total_width]``) with zero glue, no mating pins, and\n    mirror-symmetric ``<= 45 deg`` beveled flanges (``flange_radius`` capped\n    to ``tip_radius + min(flange_radial_overhang, flange_height)``, 0.80 mm\n    at default spec; thinner rim edge; short ~2.7\u20133.0 mm upper tooth-valley\n    bridges at 4.0 mm pitch, recommended for compact pitches <= 5 mm on\n    calibrated FDM printers).",
       "constructors": [
         {
           "kind": "init",
@@ -4491,15 +4445,6 @@
               "required": false,
               "default": "1.35",
               "units": "mm",
-              "allowed_values": null,
-              "value_doc": null
-            },
-            {
-              "name": "mating_pins",
-              "type": "bool",
-              "required": false,
-              "default": "True",
-              "units": null,
               "allowed_values": null,
               "value_doc": null
             },
@@ -5457,6 +5402,365 @@
       "mating_plane": null
     },
     {
+      "module": "vibe_cading.mechanical.enclosures.electronics_enclosure",
+      "name": "ElectronicsEnclosure",
+      "fqn": "vibe_cading.mechanical.enclosures.electronics_enclosure.ElectronicsEnclosure",
+      "doc": "Parametric two-piece 3D-printable electronics enclosure (base + lid).\n\nComposes existing ``vibe_cading`` hardware primitives \u2014\n:class:`~vibe_cading.mechanical.enclosures.pcb_standoff.PcbStandoffs`,\n:class:`~vibe_cading.mechanical.enclosures.ventilation.HexVentilationGrille`,\n:class:`~vibe_cading.mechanical.enclosures.ventilation.SlottedVentilationGrille`,\n:class:`~vibe_cading.mechanical.joints.snap_fit.CantileverSnapFit`,\n:class:`~vibe_cading.mechanical.inserts.HeatSetInsert`,\n:class:`~vibe_cading.mechanical.holes.CounterboreHole`, and\n:class:`~vibe_cading.mechanical.holes.Keyhole` \u2014 with all clearances driven\nby :class:`~vibe_cading.print_settings.ToleranceProfile`.\n\nParameters\n----------\nlength:\n    Exterior X dimension in mm (default ``90.0``).\nwidth:\n    Exterior Y dimension in mm (default ``60.0``).\nheight:\n    Total assembled exterior Z height in mm (default ``35.0``).\nwall_thickness:\n    Nominal wall and floor thickness in mm (``>= 1.2``; default ``2.4``).\nlid_style:\n    Lid retention mechanism: ``\"snap_fit\"`` (opposing cantilever snap hooks),\n    ``\"screw_m3\"`` (4 corner M3 heat-set inserts + counterbored lid), or\n    ``\"sliding\"`` (45-degree printable tongue-and-groove slide-in lid).\nventilation:\n    Side-wall airflow cutout pattern on ``\u00b1Y`` walls: ``\"none\"``, ``\"hex\"``,\n    or ``\"slots\"`` (default ``\"slots\"``).\npcb_mount:\n    When ``True`` (default), add 4 symmetric internal PCB standoffs on the\n    base floor, positioned clear of walls and corner bosses.\nkeyhole_mounts:\n    When ``True``, cut 2 wall-mounting keyhole slots through the base bottom\n    wall (default ``False``).\nprofile:\n    Tolerance profile (``ToleranceProfile | str | None``). ``None`` resolves\n    via :func:`~vibe_cading.print_settings.resolve_profile`.",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "length",
+              "type": "float",
+              "required": false,
+              "default": "90.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "width",
+              "type": "float",
+              "required": false,
+              "default": "60.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "height",
+              "type": "float",
+              "required": false,
+              "default": "35.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "wall_thickness",
+              "type": "float",
+              "required": false,
+              "default": "2.4",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "lid_style",
+              "type": "str",
+              "required": false,
+              "default": "'snap_fit'",
+              "units": null,
+              "allowed_values": [
+                "snap_fit",
+                "screw_m3",
+                "sliding"
+              ],
+              "value_doc": {
+                "snap_fit": "Tool-free lid retained by opposing CantileverSnapFit hooks on +/-X walls",
+                "screw_m3": "Four corner M3 HeatSetInsert bosses in base with counterbored lid screws",
+                "sliding": "45-degree printable tongue-and-groove slide-in lid opening along +X"
+              }
+            },
+            {
+              "name": "ventilation",
+              "type": "str",
+              "required": false,
+              "default": "'slots'",
+              "units": null,
+              "allowed_values": [
+                "none",
+                "hex",
+                "slots"
+              ],
+              "value_doc": {
+                "none": "Solid enclosure walls with no ventilation cutouts",
+                "hex": "Hexagonal ventilation grilles on both +/-Y long side walls",
+                "slots": "Vertical slotted ventilation grilles on both +/-Y long side walls"
+              }
+            },
+            {
+              "name": "pcb_mount",
+              "type": "bool",
+              "required": false,
+              "default": "True",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "keyhole_mounts",
+              "type": "bool",
+              "required": false,
+              "default": "False",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid",
+        "assembly"
+      ],
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.mechanical.enclosures.pcb_standoff.PcbStandoffs",
+        "vibe_cading.mechanical.enclosures.ventilation.HexVentilationGrille",
+        "vibe_cading.mechanical.enclosures.ventilation.SlottedVentilationGrille",
+        "vibe_cading.mechanical.holes.CounterboreHole",
+        "vibe_cading.mechanical.holes.Keyhole",
+        "vibe_cading.mechanical.inserts.HeatSetInsert",
+        "vibe_cading.mechanical.joints.snap_fit.CantileverSnapFit"
+      ],
+      "mating_plane": "Centered in XY; base bed face at Z=0; seated lid top at Z=height (mating split at Z=height-lid_thickness; sliding lid opens along +X)"
+    },
+    {
+      "module": "vibe_cading.mechanical.enclosures.gridfinity_bin",
+      "name": "GridfinityBin",
+      "fqn": "vibe_cading.mechanical.enclosures.gridfinity_bin.GridfinityBin",
+      "doc": "Parametric monolithic Gridfinity 42 mm modular storage bin.\n\nParameters\n----------\nunits_x:\n    Bin width in 42 mm Gridfinity grid units (``>= 1``; default ``2``).\nunits_y:\n    Bin depth in 42 mm Gridfinity grid units (``>= 1``; default ``1``).\nheight_units:\n    Bin body height in 7 mm Gridfinity height units (``>= 1``; default ``3``).\ndividers_x:\n    Number of internal divider walls splitting the X span into\n    ``dividers_x + 1`` compartments (``>= 0``; default ``0``).\ndividers_y:\n    Number of internal divider walls splitting the Y span into\n    ``dividers_y + 1`` compartments (``>= 0``; default ``0``).\nstacking_lip:\n    When ``True`` (default), add a 45-degree printable Gridfinity stacking\n    lip sized with ``profile.free.radial`` clearance so upper bins nest\n    cleanly with zero overlap.\nmagnet_holes:\n    When ``True`` (default), cut 4 corner 6\u00d72 mm disc magnet pockets per\n    42\u00d742 mm base cell using :meth:`DiscMagnet.d6x2().to_cutter`.\nfinger_scoop:\n    When ``True`` (default), add a curved inner finger scoop along the front\n    (``-Y``) floor edge of each Y compartment for small-part retrieval.\n    Gracefully omitted on shallow ``height_units=1`` bins where cavity\n    height cannot accommodate a functional radius.\nlabel_tab:\n    When ``True`` (default), add a 45-degree printable top angled label\n    shelf along the rear (``+Y``) inner wall facing forward toward the user.\n    Gracefully omitted on shallow ``height_units=1`` bins.\nprofile:\n    Tolerance profile (``ToleranceProfile | str | None``). ``None`` resolves\n    via :func:`~vibe_cading.print_settings.resolve_profile`.\n\nNotes\n-----\nOn multi-cell bins with both ``units_x >= 2`` and ``units_y >= 2``, the\nauthentic 41.5 mm Gridfinity base feet leave a 0.50 mm ``+``-shaped seam at\n``Z = 4.75`` mm touching all four outer walls; conservative single-direction\nbridge checkers (``dfam_check.check_bridges``) may flag this intersecting\nseam as ``free_edge_blocks_strands`` even though every local gap is tiny\nand prints cleanly without supports.",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "units_x",
+              "type": "int",
+              "required": false,
+              "default": "2",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "units_y",
+              "type": "int",
+              "required": false,
+              "default": "1",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "height_units",
+              "type": "int",
+              "required": false,
+              "default": "3",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "dividers_x",
+              "type": "int",
+              "required": false,
+              "default": "0",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "dividers_y",
+              "type": "int",
+              "required": false,
+              "default": "0",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "stacking_lip",
+              "type": "bool",
+              "required": false,
+              "default": "True",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "magnet_holes",
+              "type": "bool",
+              "required": false,
+              "default": "True",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "finger_scoop",
+              "type": "bool",
+              "required": false,
+              "default": "True",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "label_tab",
+              "type": "bool",
+              "required": false,
+              "default": "True",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ],
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.mechanical.magnets.DiscMagnet"
+      ],
+      "mating_plane": "Centered in XY on 42 mm Gridfinity grid; base foot bed plane at Z=0; upper stacking seat plane at Z=7.0*height_units"
+    },
+    {
+      "module": "vibe_cading.mechanical.enclosures.hinged_storage_box",
+      "name": "HingedStorageBox",
+      "fqn": "vibe_cading.mechanical.enclosures.hinged_storage_box.HingedStorageBox",
+      "doc": "Parametric print-in-place hinged storage box with dividers and latch.\n\nComposes :class:`~vibe_cading.mechanical.hinge.PrintInPlaceHinge` on the\nrear wall (fusing Leaf A seamlessly into ``Base`` and Leaf B seamlessly into\n``Lid`` via alternating per-knuckle bed-contacting pedestals) and either an\nXY-plane compliant leaf-spring clasp engaging\n:class:`~vibe_cading.mechanical.joints.snap_fit.CantileverSnapFit`\n(``latch_type=\"snap\"``) or matching\n:class:`~vibe_cading.mechanical.magnets.DiscMagnet` pockets\n(``latch_type=\"magnet\"``) on the front wall.\n\nParameters\n----------\nlength:\n    Outer box length along the hinge axis (``X``) in mm (default ``100.0``).\nwidth:\n    Outer box depth perpendicular to the hinge axis (``Y``) in mm\n    (default ``70.0``).\nbase_height:\n    Height of the lower Base compartment in mm (default ``25.0``).\nlid_height:\n    Height of the upper Lid shell in mm (default ``15.0``).\ndividers_x:\n    Number of internal Base divider walls splitting ``X`` into\n    ``dividers_x + 1`` equal-width compartments (``>= 0``; default ``1``).\ndividers_y:\n    Number of internal Base divider walls splitting ``Y`` into\n    ``dividers_y + 1`` equal-depth compartments (``>= 0``; default ``0``).\nlatch_type:\n    Front closure mechanism: ``\"snap\"`` (XY-plane leaf-spring clasp) or\n    ``\"magnet\"`` (matching 6\u00d72 mm disc magnet pockets). Default ``\"snap\"``.\nopen_angle:\n    Lid opening angle in degrees within ``[0.0, 180.0]``: ``0.0`` is the\n    closed clamshell; ``180.0`` lays the Lid flat with its outer face and\n    hinge pedestals coplanar with the Base bottom at ``Z = 0`` for\n    support-free print-in-place printing. Default ``0.0``.\nprofile:\n    Tolerance profile (``ToleranceProfile | str | None``). ``None`` resolves\n    via :func:`~vibe_cading.print_settings.resolve_profile`.",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "length",
+              "type": "float",
+              "required": false,
+              "default": "100.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "width",
+              "type": "float",
+              "required": false,
+              "default": "70.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "base_height",
+              "type": "float",
+              "required": false,
+              "default": "25.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "lid_height",
+              "type": "float",
+              "required": false,
+              "default": "15.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "dividers_x",
+              "type": "int",
+              "required": false,
+              "default": "1",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "dividers_y",
+              "type": "int",
+              "required": false,
+              "default": "0",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "latch_type",
+              "type": "str",
+              "required": false,
+              "default": "'snap'",
+              "units": null,
+              "allowed_values": [
+                "snap",
+                "magnet"
+              ],
+              "value_doc": {
+                "snap": "XY-plane bed-supported leaf-spring clasp on Base engaging a CantileverSnapFit barb on Lid (default)",
+                "magnet": "Matching front rim bosses with DiscMagnet.d6x2() pockets on Base and Lid"
+              }
+            },
+            {
+              "name": "open_angle",
+              "type": "float",
+              "required": false,
+              "default": "0.0",
+              "units": "deg",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid",
+        "assembly"
+      ],
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.mechanical.hinge.PrintInPlaceHinge",
+        "vibe_cading.mechanical.joints.snap_fit.CantileverSnapFit",
+        "vibe_cading.mechanical.magnets.DiscMagnet"
+      ],
+      "mating_plane": "Base bottom on Z=0 centered in XY; Base/Lid parting plane at Z=base_height; rear hinge axis parallel to X at Z=(base_height+lid_height)/2 (open_angle=180 lays Lid coplanar on Z=0)"
+    },
+    {
       "module": "vibe_cading.mechanical.enclosures.knob",
       "name": "RibbedKnob",
       "fqn": "vibe_cading.mechanical.enclosures.knob.RibbedKnob",
@@ -5615,7 +5919,9 @@
       ],
       "design": null,
       "assembly_members": [],
-      "related_classes": [],
+      "related_classes": [
+        "vibe_cading.mechanical.enclosures.electronics_enclosure.ElectronicsEnclosure"
+      ],
       "mating_plane": null
     },
     {
@@ -5684,7 +5990,9 @@
       ],
       "design": null,
       "assembly_members": [],
-      "related_classes": [],
+      "related_classes": [
+        "vibe_cading.mechanical.enclosures.electronics_enclosure.ElectronicsEnclosure"
+      ],
       "mating_plane": null
     },
     {
@@ -5762,7 +6070,9 @@
       ],
       "design": null,
       "assembly_members": [],
-      "related_classes": [],
+      "related_classes": [
+        "vibe_cading.mechanical.enclosures.electronics_enclosure.ElectronicsEnclosure"
+      ],
       "mating_plane": null
     },
     {
@@ -5846,7 +6156,7 @@
       "module": "vibe_cading.mechanical.gears.bevel",
       "name": "BevelGear",
       "fqn": "vibe_cading.mechanical.gears.bevel.BevelGear",
-      "doc": "Parametric straight-bevel involute gear (Tredgold scaled-section loft).\n\nInherits from :class:`Gear` and reuses its shared involute 2D primitive\n(:meth:`Gear.gear_blank_with_teeth_2d`) and bore-cutter logic.  The only\nbevel-specific construction is the conical loft: a heel toothed section\nat ``Z = 0`` lofted to a uniformly-scaled toe section at ``Z = _axial_height``\nvia :meth:`build123d.Solid.make_loft(..., ruled=True)`.\n\n**Simplification disclosure (T1 / T2 / R4):**\nThe tooth profile is arrayed using the **real tooth count z**, not the\nTredgold virtual back-cone tooth count ``z_v = z / cos \u03b4``.  This is a\n*further simplification* beyond strict back-cone-developed Tredgold, where\nthe planar section would be generated for a virtual gear of z_v teeth.\nThe practical difference at FDM print tolerances is negligible; it is\nexplicitly called out here so contributors are not misled into thinking the\nimplementation is a full Tredgold back-cone derivation.\n\nParameters\n----------\nmodule : float\n    Gear module (pitch diameter \u00f7 teeth).  Standard values: 0.5, 0.8,\n    1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0 mm \u2014 see\n    ``ISO_STANDARD_MODULES`` and :meth:`Gear.from_iso` for the ISO check.\nteeth : int\n    Number of teeth on this gear.  The undercut floor (governed by\n    the real tooth count at the base-class level) is conservative-safe\n    for bevel gears: since ``z_v = teeth / cos \u03b4 \u2265 teeth`` always\n    (``cos \u03b4 \u2208 (0, 1)`` for ``0 < \u03b4 < 90\u00b0``), if the real count clears\n    the undercut floor the virtual count clears it by a wider margin.\n    The :attr:`virtual_teeth` attribute exposes ``z_v`` for reference.\nmate_teeth : int\n    Tooth count of the meshing partner.  Together with ``shaft_angle``,\n    this drives the pitch-cone angle ``\u03b4`` via the formula\n    ``\u03b4 = atan2(sin \u03a3, (mate_teeth/teeth) + cos \u03a3)``.\nface_width : float\n    Cone-distance span (slant measurement, mm) from heel to toe.\n    Must be strictly less than ``outer_cone_distance`` (hard constraint);\n    exceeding ``outer_cone_distance / 3`` triggers a ``UserWarning``\n    (convention, not enforced).\nbore : float | Bore | None\n    Central through-bore.  Pass a plain diameter ``float`` for a round\n    bore, or a composable :class:`Bore` instance.  ``None`` = solid hub.\npressure_angle : float\n    Half-angle between the tooth face and the pitch-circle tangent\n    (degrees).  Default 20\u00b0.\nshaft_angle : float\n    Angle \u03a3 (degrees) between the two shaft axes.  Default 90\u00b0 (the\n    dominant RC/Lego right-angle drive case).  Must satisfy\n    ``0 < \u03a3 < 180``; 0\u00b0 and 180\u00b0 give degenerate parallel/anti-parallel\n    cones.\nn_flank : int\n    Number of sample points on each involute flank.  Default 32.\n\nAttributes\n----------\npitch_angle : float\n    Pitch-cone half-angle \u03b4 in **radians**.\n    ``\u03b4 = atan2(sin \u03a3, (mate_teeth/teeth) + cos \u03a3)``\n    For a 90\u00b0 miter pair (z == mate_teeth) \u03b4 = \u03c0/4 (45\u00b0).\nouter_cone_distance : float\n    Outer (heel) slant height ``A_o = pitch_radius / sin \u03b4`` (mm).\npitch_apex_z : float\n    ``Z``-coordinate of the pitch apex on the gear axis\n    (``A_o \u00b7 cos \u03b4 = pitch_radius / tan \u03b4``).\n    Used by :meth:`mesh_with` to pose the coincident-apex bevel pair.\nvirtual_teeth : float\n    Tredgold virtual (back-cone developed) tooth count\n    ``z_v = teeth / cos \u03b4``.  Exposed for reference; the actual profile\n    is generated for the *real* tooth count (see simplification disclosure\n    above).\n\nNotes\n-----\n**Datum:** The flat heel/mounting face sits at ``Z = 0``.  The conical\nbody tapers into ``+Z`` toward the pitch apex.  The bore axis is ``+Z``.\n\n**Origin:** ``(0, 0, 0)`` is the centre of the heel face (the gear axis\nintersects the heel plane here).",
+      "doc": "Parametric straight-bevel involute gear (Tredgold scaled-section loft).\n\nInherits from :class:`Gear` and reuses its shared involute 2D primitive\n(:meth:`Gear.gear_blank_with_teeth_2d`) and bore-cutter logic.  The only\nbevel-specific construction is the conical loft: a heel toothed section\nat ``Z = 0`` lofted to a uniformly-scaled toe section at ``Z = _axial_height``\nvia :meth:`build123d.Solid.make_loft(..., ruled=True)`.\n\n**Simplification disclosure (T1 / T2 / R4):**\nThe tooth profile is arrayed using the **real tooth count z**, not the\nTredgold virtual back-cone tooth count ``z_v = z / cos \u03b4``.  This is a\n*further simplification* beyond strict back-cone-developed Tredgold, where\nthe planar section would be generated for a virtual gear of z_v teeth.\nThe practical difference at FDM print tolerances is negligible; it is\nexplicitly called out here so contributors are not misled into thinking the\nimplementation is a full Tredgold back-cone derivation.\n\nParameters\n----------\nmodule : float\n    Gear module (pitch diameter \u00f7 teeth).  Standard values: 0.5, 0.8,\n    1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0 mm \u2014 see\n    ``ISO_STANDARD_MODULES`` and :meth:`Gear.from_iso` for the ISO check.\nteeth : int\n    Number of teeth on this gear.  The undercut warning threshold (governed\n    by the real tooth count at the base-class level) is conservative-safe\n    for bevel gears: since ``z_v = teeth / cos \u03b4 \u2265 teeth`` always\n    (``cos \u03b4 \u2208 (0, 1)`` for ``0 < \u03b4 < 90\u00b0``), if the real count clears\n    the undercut threshold the virtual count clears it by a wider margin.\n    The :attr:`virtual_teeth` attribute exposes ``z_v`` for reference.\nmate_teeth : int\n    Tooth count of the meshing partner.  Together with ``shaft_angle``,\n    this drives the pitch-cone angle ``\u03b4`` via the formula\n    ``\u03b4 = atan2(sin \u03a3, (mate_teeth/teeth) + cos \u03a3)``.\nface_width : float\n    Cone-distance span (slant measurement, mm) from heel to toe.\n    Must be strictly less than ``outer_cone_distance`` (hard constraint);\n    exceeding ``outer_cone_distance / 3`` triggers a ``UserWarning``\n    (convention, not enforced).\nbore : float | Bore | None\n    Central through-bore.  Pass a plain diameter ``float`` for a round\n    bore, or a composable :class:`Bore` instance.  ``None`` = solid hub.\npressure_angle : float\n    Half-angle between the tooth face and the pitch-circle tangent\n    (degrees).  Default 20\u00b0.\nshaft_angle : float\n    Angle \u03a3 (degrees) between the two shaft axes.  Default 90\u00b0 (the\n    dominant RC/Lego right-angle drive case).  Must satisfy\n    ``0 < \u03a3 < 180``; 0\u00b0 and 180\u00b0 give degenerate parallel/anti-parallel\n    cones.\nn_flank : int\n    Number of sample points on each involute flank.  Default 32.\nprofile_shift : float\n    Dimensionless ISO 21771 / DIN 3960 profile shift coefficient ``x``\n    applied to the heel tooth profile.  Default ``0.0``.  Because mating\n    straight-bevel gears share a fixed pitch apex, mating pairs should\n    use balanced opposite shifts (``x\u2081 + x\u2082 \u2248 0``, e.g. ``+x`` on the\n    pinion and ``-x`` on the wheel) to avoid tooth interference in\n    :meth:`mesh_with`.\n\nAttributes\n----------\npitch_angle : float\n    Pitch-cone half-angle \u03b4 in **radians**.\n    ``\u03b4 = atan2(sin \u03a3, (mate_teeth/teeth) + cos \u03a3)``\n    For a 90\u00b0 miter pair (z == mate_teeth) \u03b4 = \u03c0/4 (45\u00b0).\nouter_cone_distance : float\n    Outer (heel) slant height ``A_o = pitch_radius / sin \u03b4`` (mm).\npitch_apex_z : float\n    ``Z``-coordinate of the pitch apex on the gear axis\n    (``A_o \u00b7 cos \u03b4 = pitch_radius / tan \u03b4``).\n    Used by :meth:`mesh_with` to pose the coincident-apex bevel pair.\nvirtual_teeth : float\n    Tredgold virtual (back-cone developed) tooth count\n    ``z_v = teeth / cos \u03b4``.  Exposed for reference; the actual profile\n    is generated for the *real* tooth count (see simplification disclosure\n    above).\n\nNotes\n-----\n**Datum:** The flat heel/mounting face sits at ``Z = 0``.  The conical\nbody tapers into ``+Z`` toward the pitch apex.  The bore axis is ``+Z``.\n\n**Origin:** ``(0, 0, 0)`` is the centre of the heel face (the gear axis\nintersects the heel plane here).",
       "constructors": [
         {
           "kind": "init",
@@ -5917,6 +6227,15 @@
               "type": "int",
               "required": false,
               "default": "32",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "profile_shift",
+              "type": "float",
+              "required": false,
+              "default": "0.0",
               "units": null,
               "allowed_values": null,
               "value_doc": null
@@ -6077,7 +6396,7 @@
       "module": "vibe_cading.mechanical.gears.helical",
       "name": "HelicalGear",
       "fqn": "vibe_cading.mechanical.gears.helical.HelicalGear",
-      "doc": "Parametric involute helical gear.\n\nParameters\n----------\nmodule : float\n    Normal module (mm). Standard values: 0.5, 1, 1.5, 2...\nteeth : int\n    Number of teeth.\nface_width : float\n    Axial thickness (mm).\nhelix_angle : float\n    Helix angle in degrees. Positive for right-hand, negative for left-hand.\n    For ``double_helix=True`` the sign sets the hand of the *bottom* half;\n    the top half is always the mirror image.\nbore : float | Bore | None\n    Central through-bore (see :class:`SpurGear`).\npressure_angle : float\n    Normal pressure angle in degrees. Default 20\u00b0.\nn_flank : int\n    Number of points per flank.\ndouble_helix : bool\n    When ``True``, build a herringbone (double-helical) gear: two\n    opposite-hand halves of ``face_width / 2`` meeting at a chevron apex\n    on the mid-plane.  Default ``False`` (single helix).",
+      "doc": "Parametric involute helical gear.\n\nParameters\n----------\nmodule : float\n    Normal module (mm). Standard values: 0.5, 1, 1.5, 2...\nteeth : int\n    Number of teeth.\nface_width : float\n    Axial thickness (mm).\nhelix_angle : float\n    Helix angle in degrees. Positive for right-hand, negative for left-hand.\n    For ``double_helix=True`` the sign sets the hand of the *bottom* half;\n    the top half is always the mirror image.\nbore : float | Bore | None\n    Central through-bore (see :class:`SpurGear`).\npressure_angle : float\n    Normal pressure angle in degrees. Default 20\u00b0.\nn_flank : int\n    Number of points per flank.\ndouble_helix : bool\n    When ``True``, build a herringbone (double-helical) gear: two\n    opposite-hand halves of ``face_width / 2`` meeting at a chevron apex\n    on the mid-plane.  Default ``False`` (single helix).\nprofile_shift : float\n    Dimensionless normal profile shift coefficient ``x_n`` (ISO 21771;\n    converted to transverse shift ``x_t = x_n * cos(helix_angle)``).\n    Default ``0.0``.",
       "constructors": [
         {
           "kind": "init",
@@ -6151,6 +6470,15 @@
               "units": null,
               "allowed_values": null,
               "value_doc": null
+            },
+            {
+              "name": "profile_shift",
+              "type": "float",
+              "required": false,
+              "default": "0.0",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
             }
           ]
         }
@@ -6163,6 +6491,97 @@
       "assembly_members": [],
       "related_classes": [],
       "mating_plane": null
+    },
+    {
+      "module": "vibe_cading.mechanical.gears.planetary",
+      "name": "PlanetaryGearbox",
+      "fqn": "vibe_cading.mechanical.gears.planetary.PlanetaryGearbox",
+      "doc": "Parametric planetary (epicyclic) gearbox assembly with auto profile shift.\n\nZero required constructor arguments; defaults produce a compact, FDM-ready\n4:1 reduction gearbox (``12T`` sun / ``12T`` planets / ``36T`` ring,\n``module = 1.25 mm``, 3 planets) demonstrating automatic positive profile\nshift and tolerance-profile-driven running clearances.\n\nParameters\n----------\nmodule:\n    Gear module in mm (default ``1.25``).\nsun_teeth:\n    Number of teeth on the central sun gear (``>= 6``, 8T+ explicitly\n    supported via automatic profile shift; default ``12``).\nplanet_teeth:\n    Number of teeth on each planet gear (``>= 6``; default ``12``).\nnum_planets:\n    Number of equally spaced planet gears: ``3``, ``4``, or ``5``\n    (default ``3``).  Must divide ``sun_teeth + ring_teeth``.\nface_width:\n    Axial thickness of the sun, planet, and ring gears in mm (default ``8.0``).\nbore_diameter:\n    Nominal shaft bore diameter in mm for both the sun input bore and the\n    matching planet-carrier central output bore (default ``5.0``).\nprofile:\n    Tolerance profile (``ToleranceProfile | str | None``). ``None``\n    resolves via :func:`~vibe_cading.print_settings.resolve_profile`.\n\nNotes\n-----\nDesign scope & limitations:\n\n* **No axial planet retention:** Planet axle pins terminate flush at\n  ``Z = face_width`` with a 45\u00b0 top lead-in chamfer for drop-in assembly;\n  add an external housing lid, washer, or retaining clip when axial\n  containment under load is required.\n* **Plain round slip-fit bores:** Both the sun input bore and the planet\n  carrier's central output bore are plain round bores\n  (``bore_diameter + 2 * profile.slip.radial``) without keys or D-flats;\n  pair with an external hub/coupler, set-screw collar, or adhesive fit to\n  transmit significant torque.\n* **Contact ratio on very small pinions:** Configurations with very low\n  tooth counts (e.g. 6T\u20138T) may yield transverse contact ratio ``< 1.0``\n  and emit a ``UserWarning`` (check :attr:`sun_planet_contact_ratio` and\n  :attr:`planet_ring_contact_ratio`).",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "module",
+              "type": "float",
+              "required": false,
+              "default": "1.25",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "sun_teeth",
+              "type": "int",
+              "required": false,
+              "default": "12",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "planet_teeth",
+              "type": "int",
+              "required": false,
+              "default": "12",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "num_planets",
+              "type": "int",
+              "required": false,
+              "default": "3",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "face_width",
+              "type": "float",
+              "required": false,
+              "default": "8.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "bore_diameter",
+              "type": "float",
+              "required": false,
+              "default": "5.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid",
+        "assembly"
+      ],
+      "design": null,
+      "assembly_members": [
+        "vibe_cading.mechanical.gears.ring.InternalRingGear"
+      ],
+      "related_classes": [
+        "vibe_cading.mechanical.gears.spur.SpurGear"
+      ],
+      "mating_plane": "Coaxial +Z gear axis centered at (0, 0); sun, planet, and ring gears span Z in [0, face_width] with flat bottoms on Z=0; planet carrier plate sits below Z=0 with axial clearance and integral axle pins rising through Z in [0, face_width]"
     },
     {
       "module": "vibe_cading.mechanical.gears.rack",
@@ -6229,10 +6648,117 @@
       "mating_plane": null
     },
     {
+      "module": "vibe_cading.mechanical.gears.ring",
+      "name": "InternalRingGear",
+      "fqn": "vibe_cading.mechanical.gears.ring.InternalRingGear",
+      "doc": "Parametric internal involute ring gear (inward-pointing teeth).\n\nSatisfies :class:`~vibe_cading.protocols.PartProtocol` (``.solid -> Solid``,\n``solid_count == 1``) with zero required constructor arguments and lazy\nnative ``build123d`` construction (zero CAD kernel imports at instantiation).\n\nParameters\n----------\nmodule:\n    Gear module in mm (default ``1.25``).\nteeth:\n    Number of internal teeth (default ``36``).\nface_width:\n    Axial thickness along ``+Z`` in mm (default ``8.0``).\nrim_thickness:\n    Radial wall thickness outside the outer tooth-root circle in mm\n    (must be ``> 0``; default ``3.0``).\npressure_angle:\n    Pressure angle in degrees (default ``20.0``).\nprofile_shift:\n    ISO 21771 / DIN 3960 profile shift coefficient ``x``; positive values\n    shift tooth spaces radially outward (default ``0.0``).\nn_flank:\n    Number of sample points per involute flank (default ``32``).\nbacklash:\n    Optional explicit normal flank space widening in mm (``>= 0``).\n    When ``None`` (default), resolves automatically to\n    ``profile.free.radial`` from the active tolerance profile.\nprofile:\n    Tolerance profile (``ToleranceProfile | str | None``). ``None``\n    resolves via :func:`~vibe_cading.print_settings.resolve_profile`.",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "module",
+              "type": "float",
+              "required": false,
+              "default": "1.25",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "teeth",
+              "type": "int",
+              "required": false,
+              "default": "36",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "face_width",
+              "type": "float",
+              "required": false,
+              "default": "8.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "rim_thickness",
+              "type": "float",
+              "required": false,
+              "default": "3.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "pressure_angle",
+              "type": "float",
+              "required": false,
+              "default": "20.0",
+              "units": "deg",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "profile_shift",
+              "type": "float",
+              "required": false,
+              "default": "0.0",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "n_flank",
+              "type": "int",
+              "required": false,
+              "default": "32",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "backlash",
+              "type": "float | None",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ],
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.mechanical.gears.planetary.PlanetaryGearbox",
+        "vibe_cading.mechanical.gears.spur.SpurGear"
+      ],
+      "mating_plane": "Coaxial +Z gear axis centered at (0, 0); flat bottom face sits on Z=0 and top face at Z=face_width; internal tooth Space 0 is centered on +X"
+    },
+    {
       "module": "vibe_cading.mechanical.gears.spur",
       "name": "SpurGear",
       "fqn": "vibe_cading.mechanical.gears.spur.SpurGear",
-      "doc": "Parametric involute spur gear (straight teeth).\n\nThe tooth profile is a true involute generated by unwinding a taut\nstring from the base circle.  Between teeth the profile follows the\nroot circle; below the base circle a straight radial stub connects the\nroot circle to the start of the involute.\n\nThe 2D toothed cross-section is supplied by\n:meth:`Gear.gear_blank_with_teeth_2d` \u2014 see :mod:`vibe_cading.mechanical.gears.base`\nfor the shared math.  This class only owns the straight extrusion.\n\nParameters\n----------\nmodule : float\n    Gear module (pitch diameter \u00f7 teeth).  Standard values: 0.5, 0.8,\n    1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0 mm \u2014 see\n    ``ISO_STANDARD_MODULES`` and :meth:`Gear.from_iso` for the ISO\n    check.\nteeth : int\n    Number of teeth.\nface_width : float\n    Axial thickness of the gear body (mm).  The gear extrudes from\n    ``Z = 0`` to ``Z = face_width``.\nbore : float | Bore | None\n    Central through-bore.  Pass a plain diameter ``float`` for a round\n    bore (legacy interface, equivalent to ``RoundBore(diameter=\u2026)``),\n    or a composable :class:`Bore` instance (``RoundBore``,\n    ``HexBore``, ``DBore``, ``KeyedBore``).  ``None`` = solid hub.\npressure_angle : float\n    Half-angle between the tooth face and the pitch-circle tangent\n    (degrees).  Default 20\u00b0.\nn_flank : int\n    Number of sample points on each involute flank.",
+      "doc": "Parametric involute spur gear (straight teeth).\n\nThe tooth profile is a true involute generated by unwinding a taut\nstring from the base circle.  Between teeth the profile follows the\nroot circle; below the base circle a straight radial stub connects the\nroot circle to the start of the involute.\n\nThe 2D toothed cross-section is supplied by\n:meth:`Gear.gear_blank_with_teeth_2d` \u2014 see :mod:`vibe_cading.mechanical.gears.base`\nfor the shared math.  This class only owns the straight extrusion.\n\nParameters\n----------\nmodule : float\n    Gear module (pitch diameter \u00f7 teeth).  Standard values: 0.5, 0.8,\n    1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0 mm \u2014 see\n    ``ISO_STANDARD_MODULES`` and :meth:`Gear.from_iso` for the ISO\n    check.\nteeth : int\n    Number of teeth.\nface_width : float\n    Axial thickness of the gear body (mm).  The gear extrudes from\n    ``Z = 0`` to ``Z = face_width``.\nbore : float | Bore | None\n    Central through-bore.  Pass a plain diameter ``float`` for a round\n    bore (legacy interface, equivalent to ``RoundBore(diameter=\u2026)``),\n    or a composable :class:`Bore` instance (``RoundBore``,\n    ``HexBore``, ``DBore``, ``KeyedBore``).  ``None`` = solid hub.\npressure_angle : float\n    Half-angle between the tooth face and the pitch-circle tangent\n    (degrees).  Default 20\u00b0.\nn_flank : int\n    Number of sample points on each involute flank.\nprofile_shift : float\n    Dimensionless ISO 21771 / DIN 3960 profile shift coefficient ``x``\n    (radial shift ``x * module``).  Default ``0.0`` (standard unshifted\n    gear).  Positive shift avoids undercut on low-tooth-count pinions\n    (e.g. ``profile_shift=0.53`` for an 8T 20\u00b0 PA pinion), with automatic\n    topland truncation keeping tip width ``>= 0.25 * module``.",
       "constructors": [
         {
           "kind": "init",
@@ -6289,6 +6815,15 @@
               "units": null,
               "allowed_values": null,
               "value_doc": null
+            },
+            {
+              "name": "profile_shift",
+              "type": "float",
+              "required": false,
+              "default": "0.0",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
             }
           ]
         }
@@ -6299,7 +6834,10 @@
       ],
       "design": null,
       "assembly_members": [],
-      "related_classes": [],
+      "related_classes": [
+        "vibe_cading.mechanical.gears.planetary.PlanetaryGearbox",
+        "vibe_cading.mechanical.gears.ring.InternalRingGear"
+      ],
       "mating_plane": null
     },
     {
@@ -6422,7 +6960,9 @@
       ],
       "design": null,
       "assembly_members": [],
-      "related_classes": [],
+      "related_classes": [
+        "vibe_cading.mechanical.enclosures.hinged_storage_box.HingedStorageBox"
+      ],
       "mating_plane": "Pivot axis along Y through (0, 0, 0); Leaf A along +X, Leaf B along -X; flat print-bed bottom at Z=-knuckle_diameter/2"
     },
     {
@@ -6603,7 +7143,9 @@
       ],
       "design": null,
       "assembly_members": [],
-      "related_classes": [],
+      "related_classes": [
+        "vibe_cading.mechanical.enclosures.electronics_enclosure.ElectronicsEnclosure"
+      ],
       "mating_plane": null
     },
     {
@@ -6668,7 +7210,9 @@
       ],
       "design": null,
       "assembly_members": [],
-      "related_classes": [],
+      "related_classes": [
+        "vibe_cading.mechanical.enclosures.electronics_enclosure.ElectronicsEnclosure"
+      ],
       "mating_plane": null
     },
     {
@@ -6983,7 +7527,9 @@
       ],
       "design": null,
       "assembly_members": [],
-      "related_classes": [],
+      "related_classes": [
+        "vibe_cading.mechanical.enclosures.electronics_enclosure.ElectronicsEnclosure"
+      ],
       "mating_plane": null
     },
     {
@@ -7137,7 +7683,10 @@
       ],
       "design": null,
       "assembly_members": [],
-      "related_classes": [],
+      "related_classes": [
+        "vibe_cading.mechanical.enclosures.electronics_enclosure.ElectronicsEnclosure",
+        "vibe_cading.mechanical.enclosures.hinged_storage_box.HingedStorageBox"
+      ],
       "mating_plane": null
     },
     {
@@ -7249,14 +7798,146 @@
       ],
       "design": null,
       "assembly_members": [],
-      "related_classes": [],
+      "related_classes": [
+        "vibe_cading.mechanical.enclosures.gridfinity_bin.GridfinityBin",
+        "vibe_cading.mechanical.enclosures.hinged_storage_box.HingedStorageBox"
+      ],
       "mating_plane": null
+    },
+    {
+      "module": "vibe_cading.mechanical.mounts.mounting_bracket",
+      "name": "MountingBracket",
+      "fqn": "vibe_cading.mechanical.mounts.mounting_bracket.MountingBracket",
+      "doc": "Parametric L-shaped mounting bracket with gusset ribs and bolt holes.\n\nParameters\n----------\nleg_a:\n    Horizontal leg length along ``+X`` from the outer corner in mm\n    (default ``40.0``).\nleg_b:\n    Vertical leg length along ``+Z`` from the outer corner in mm\n    (default ``40.0``).\nwidth:\n    Bracket width along ``Y`` in mm, centered at ``Y = 0`` (default ``30.0``).\nthickness:\n    Plate thickness of both legs in mm (``>= 2.0``; default ``5.0``).\ngusset_style:\n    Rib reinforcement style: ``\"side_ribs\"`` (twin outer ribs flush with\n    ``\u00b1Y``), ``\"center_rib\"`` (single rib at ``Y = 0``, requiring even\n    ``holes_per_leg``), or ``\"none\"`` (plain L-bracket with generous inner\n    corner fillet). Default ``\"side_ribs\"``.\nbolt_size:\n    ISO metric fastener size: ``\"M3\"``, ``\"M4\"``, or ``\"M5\"`` (default\n    ``\"M4\"``). Nominal clearance and socket-head dimensions are derived\n    from :data:`~vibe_cading.mechanical.screws.constants.METRIC_SIZES`.\nholes_per_leg:\n    Number of mounting holes on each leg (``>= 1``; default ``2``).\nslotted:\n    When ``True``, cuts adjustable oblong slots along each leg's axis using\n    :class:`~vibe_cading.mechanical.holes.SlottedHole` (takes precedence\n    over ``counterbore``). Default ``False``.\ncounterbore:\n    When ``True`` and ``slotted=False``, recesses each fastener head on the\n    inner face of each leg using\n    :class:`~vibe_cading.mechanical.holes.CounterboreHole` (capped to keep\n    a safe structural bearing floor under the bolt head). Default ``False``.\nprofile:\n    Tolerance profile (``ToleranceProfile | str | None``). ``None`` resolves\n    via :func:`~vibe_cading.print_settings.resolve_profile`.",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "leg_a",
+              "type": "float",
+              "required": false,
+              "default": "40.0",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "leg_b",
+              "type": "float",
+              "required": false,
+              "default": "40.0",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "width",
+              "type": "float",
+              "required": false,
+              "default": "30.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "thickness",
+              "type": "float",
+              "required": false,
+              "default": "5.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "gusset_style",
+              "type": "str",
+              "required": false,
+              "default": "'side_ribs'",
+              "units": null,
+              "allowed_values": [
+                "side_ribs",
+                "center_rib",
+                "none"
+              ],
+              "value_doc": {
+                "side_ribs": "Twin outer triangular gusset ribs flush with \u00b1Y edges (default)",
+                "center_rib": "Single central triangular gusset rib at Y=0 (requires even holes_per_leg)",
+                "none": "Plain L-bracket with generous inner corner fillet and no gusset ribs"
+              }
+            },
+            {
+              "name": "bolt_size",
+              "type": "str",
+              "required": false,
+              "default": "'M4'",
+              "units": null,
+              "allowed_values": [
+                "M3",
+                "M4",
+                "M5"
+              ],
+              "value_doc": {
+                "M3": "ISO M3 fastener clearance / socket-head dimensions from METRIC_SIZES",
+                "M4": "ISO M4 fastener clearance / socket-head dimensions from METRIC_SIZES (default)",
+                "M5": "ISO M5 fastener clearance / socket-head dimensions from METRIC_SIZES"
+              }
+            },
+            {
+              "name": "holes_per_leg",
+              "type": "int",
+              "required": false,
+              "default": "2",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "slotted",
+              "type": "bool",
+              "required": false,
+              "default": "False",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "counterbore",
+              "type": "bool",
+              "required": false,
+              "default": "False",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ],
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": "Outer L-corner at (0, 0, 0), symmetric in Y; Leg A outer face at Z=0 (+X), Leg B outer face at X=0 (+Z)"
     },
     {
       "module": "vibe_cading.mechanical.nuts.metric",
       "name": "MetricHexNut",
       "fqn": "vibe_cading.mechanical.nuts.metric.MetricHexNut",
-      "doc": "Standard Metric Hex Nut generator (ISO 4032 / DIN 934).",
+      "doc": "Standard Metric Hex Nut generator (ISO 4032 / DIN 934).\n\nBy default (``render_threads=False``), cuts a smooth cylindrical bore.\nPass ``render_threads=True`` (with ``pitch`` \u2014 auto-filled by\n:meth:`from_size`) to cut internal 3D helical threads via\n:class:`~vibe_cading.mechanical.threads.ScrewThread`; ``thread_profile``\nand ``thread_fit`` (``\"free\"`` or ``\"slip\"``) take effect only when\n``render_threads=True``.",
       "constructors": [
         {
           "kind": "init",
@@ -7287,6 +7968,48 @@
               "units": "mm",
               "allowed_values": null,
               "value_doc": null
+            },
+            {
+              "name": "pitch",
+              "type": "float | None",
+              "required": false,
+              "default": "None",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "render_threads",
+              "type": "bool",
+              "required": false,
+              "default": "False",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "thread_profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "thread_fit",
+              "type": "str",
+              "required": false,
+              "default": "'free'",
+              "units": null,
+              "allowed_values": [
+                "free",
+                "slip"
+              ],
+              "value_doc": {
+                "free": "Standard running/assembly thread clearance derived from profile.free.radial (default)",
+                "slip": "Snug low-backlash thread clearance derived from profile.slip.radial"
+              }
             }
           ]
         },
@@ -7307,9 +8030,53 @@
                 "M4",
                 "M5",
                 "M6",
-                "M8"
+                "M8",
+                "M10",
+                "M12"
               ],
               "value_doc": null
+            },
+            {
+              "name": "pitch",
+              "type": "float | None",
+              "required": false,
+              "default": "None",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "render_threads",
+              "type": "bool",
+              "required": false,
+              "default": "False",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "thread_profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "thread_fit",
+              "type": "str",
+              "required": false,
+              "default": "'free'",
+              "units": null,
+              "allowed_values": [
+                "free",
+                "slip"
+              ],
+              "value_doc": {
+                "free": "Standard running/assembly thread clearance derived from profile.free.radial (default)",
+                "slip": "Snug low-backlash thread clearance derived from profile.slip.radial"
+              }
             }
           ]
         }
@@ -7321,14 +8088,16 @@
       ],
       "design": null,
       "assembly_members": [],
-      "related_classes": [],
+      "related_classes": [
+        "vibe_cading.mechanical.threads.thread.ScrewThread"
+      ],
       "mating_plane": null
     },
     {
       "module": "vibe_cading.mechanical.nuts.metric",
       "name": "MetricNylocNut",
       "fqn": "vibe_cading.mechanical.nuts.metric.MetricNylocNut",
-      "doc": "Standard Metric Nyloc Nut generator (DIN 985).",
+      "doc": "Standard Metric Nyloc Nut generator (ISO 10511 / DIN 985).\n\nUses ISO 4032 / ISO 10511 across-flats widths for M10 (16.0 mm) and\nM12 (18.0 mm) to stay consistent with :class:`MetricHexNut`.",
       "constructors": [
         {
           "kind": "init",
@@ -7359,6 +8128,48 @@
               "units": "mm",
               "allowed_values": null,
               "value_doc": null
+            },
+            {
+              "name": "pitch",
+              "type": "float | None",
+              "required": false,
+              "default": "None",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "render_threads",
+              "type": "bool",
+              "required": false,
+              "default": "False",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "thread_profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "thread_fit",
+              "type": "str",
+              "required": false,
+              "default": "'free'",
+              "units": null,
+              "allowed_values": [
+                "free",
+                "slip"
+              ],
+              "value_doc": {
+                "free": "Standard running/assembly thread clearance derived from profile.free.radial (default)",
+                "slip": "Snug low-backlash thread clearance derived from profile.slip.radial"
+              }
             }
           ]
         },
@@ -7378,9 +8189,53 @@
                 "M4",
                 "M5",
                 "M6",
-                "M8"
+                "M8",
+                "M10",
+                "M12"
               ],
               "value_doc": null
+            },
+            {
+              "name": "pitch",
+              "type": "float | None",
+              "required": false,
+              "default": "None",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "render_threads",
+              "type": "bool",
+              "required": false,
+              "default": "False",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "thread_profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "thread_fit",
+              "type": "str",
+              "required": false,
+              "default": "'free'",
+              "units": null,
+              "allowed_values": [
+                "free",
+                "slip"
+              ],
+              "value_doc": {
+                "free": "Standard running/assembly thread clearance derived from profile.free.radial (default)",
+                "slip": "Snug low-backlash thread clearance derived from profile.slip.radial"
+              }
             }
           ]
         }
@@ -7399,7 +8254,7 @@
       "module": "vibe_cading.mechanical.nuts.metric",
       "name": "MetricSquareNut",
       "fqn": "vibe_cading.mechanical.nuts.metric.MetricSquareNut",
-      "doc": "Standard Metric Square Nut generator (DIN 562).",
+      "doc": "Standard Metric Square Nut generator (DIN 562).\n\nBy default (``render_threads=False``), cuts a smooth cylindrical bore.\nPass ``render_threads=True`` (with ``pitch`` \u2014 auto-filled by\n:meth:`from_size`) to cut internal 3D helical threads via\n:class:`~vibe_cading.mechanical.threads.ScrewThread`; ``thread_profile``\nand ``thread_fit`` (``\"free\"`` or ``\"slip\"``) take effect only when\n``render_threads=True``.",
       "constructors": [
         {
           "kind": "init",
@@ -7430,6 +8285,48 @@
               "units": "mm",
               "allowed_values": null,
               "value_doc": null
+            },
+            {
+              "name": "pitch",
+              "type": "float | None",
+              "required": false,
+              "default": "None",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "render_threads",
+              "type": "bool",
+              "required": false,
+              "default": "False",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "thread_profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "thread_fit",
+              "type": "str",
+              "required": false,
+              "default": "'free'",
+              "units": null,
+              "allowed_values": [
+                "free",
+                "slip"
+              ],
+              "value_doc": {
+                "free": "Standard running/assembly thread clearance derived from profile.free.radial (default)",
+                "slip": "Snug low-backlash thread clearance derived from profile.slip.radial"
+              }
             }
           ]
         },
@@ -7449,9 +8346,53 @@
                 "M3",
                 "M4",
                 "M5",
-                "M6"
+                "M6",
+                "M8",
+                "M10"
               ],
               "value_doc": null
+            },
+            {
+              "name": "pitch",
+              "type": "float | None",
+              "required": false,
+              "default": "None",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "render_threads",
+              "type": "bool",
+              "required": false,
+              "default": "False",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "thread_profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "thread_fit",
+              "type": "str",
+              "required": false,
+              "default": "'free'",
+              "units": null,
+              "allowed_values": [
+                "free",
+                "slip"
+              ],
+              "value_doc": {
+                "free": "Standard running/assembly thread clearance derived from profile.free.radial (default)",
+                "slip": "Snug low-backlash thread clearance derived from profile.slip.radial"
+              }
             }
           ]
         }
@@ -7768,7 +8709,10 @@
                 "T15",
                 "T20",
                 "T25",
-                "T30"
+                "T30",
+                "T40",
+                "T50",
+                "T55"
               ],
               "value_doc": null
             }
@@ -7788,7 +8732,7 @@
       "module": "vibe_cading.mechanical.screws.imperial",
       "name": "ImperialMachineScrew",
       "fqn": "vibe_cading.mechanical.screws.imperial.ImperialMachineScrew",
-      "doc": "Standard Unified Thread Standard (UTS) Imperial machine screws.",
+      "doc": "Standard Unified Thread Standard (UTS) Imperial machine screws.\n\nBy default (``render_threads=False``), builds a fast smooth cylindrical\nshaft. Pass ``render_threads=True`` (with ``pitch`` \u2014 auto-filled by\n:meth:`from_size`) to generate world-``Z = 0`` phase-registered 3D helical\nthreads via :class:`~vibe_cading.mechanical.threads.ScrewThread`.\n``flat_sides`` (``\u00b1Y`` horizontal-print bed flats in ``[0.0, 0.35]``) and\n``external_clearance`` (radial thread shrink in mm) take effect only when\n``render_threads=True``.",
       "constructors": [
         {
           "kind": "init",
@@ -7862,6 +8806,42 @@
               "units": "deg",
               "allowed_values": null,
               "value_doc": null
+            },
+            {
+              "name": "pitch",
+              "type": "float | None",
+              "required": false,
+              "default": "None",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "render_threads",
+              "type": "bool",
+              "required": false,
+              "default": "False",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "flat_sides",
+              "type": "float",
+              "required": false,
+              "default": "0.0",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "external_clearance",
+              "type": "float",
+              "required": false,
+              "default": "0.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
             }
           ]
         },
@@ -7880,7 +8860,9 @@
                 "6-32",
                 "8-32",
                 "10-24",
-                "1/4-20"
+                "1/4-20",
+                "5/16-18",
+                "3/8-16"
               ],
               "value_doc": null
             },
@@ -7918,6 +8900,42 @@
                 "torx"
               ],
               "value_doc": null
+            },
+            {
+              "name": "pitch",
+              "type": "float | None",
+              "required": false,
+              "default": "None",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "render_threads",
+              "type": "bool",
+              "required": false,
+              "default": "False",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "flat_sides",
+              "type": "float",
+              "required": false,
+              "default": "0.0",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "external_clearance",
+              "type": "float",
+              "required": false,
+              "default": "0.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
             }
           ]
         }
@@ -7936,7 +8954,7 @@
       "module": "vibe_cading.mechanical.screws.metric",
       "name": "MetricMachineScrew",
       "fqn": "vibe_cading.mechanical.screws.metric.MetricMachineScrew",
-      "doc": "Standard ISO metric machine screws.",
+      "doc": "Standard ISO metric machine screws.\n\nBy default (``render_threads=False``), builds a fast smooth cylindrical\nshaft. Pass ``render_threads=True`` (with ``pitch`` \u2014 auto-filled by\n:meth:`from_size`) to generate world-``Z = 0`` phase-registered 3D helical\nthreads via :class:`~vibe_cading.mechanical.threads.ScrewThread`.\n``flat_sides`` (``\u00b1Y`` horizontal-print bed flats in ``[0.0, 0.35]``) and\n``external_clearance`` (radial thread shrink in mm) take effect only when\n``render_threads=True``.",
       "constructors": [
         {
           "kind": "init",
@@ -8035,13 +9053,49 @@
               "units": null,
               "allowed_values": null,
               "value_doc": null
+            },
+            {
+              "name": "pitch",
+              "type": "float | None",
+              "required": false,
+              "default": "None",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "render_threads",
+              "type": "bool",
+              "required": false,
+              "default": "False",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "flat_sides",
+              "type": "float",
+              "required": false,
+              "default": "0.0",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "external_clearance",
+              "type": "float",
+              "required": false,
+              "default": "0.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
             }
           ]
         },
         {
           "kind": "classmethod",
           "name": "from_size",
-          "doc": "Factory method to create a MetricMachineScrew from a standardized string identifier (e.g., 'M3').",
+          "doc": "Factory method to create a MetricMachineScrew from a standardized string identifier (e.g., 'M3', 'M10').",
           "params": [
             {
               "name": "size",
@@ -8053,7 +9107,11 @@
                 "M2.5",
                 "M3",
                 "M4",
-                "M5"
+                "M5",
+                "M6",
+                "M8",
+                "M10",
+                "M12"
               ],
               "value_doc": null
             },
@@ -8091,6 +9149,42 @@
                 "torx"
               ],
               "value_doc": null
+            },
+            {
+              "name": "pitch",
+              "type": "float | None",
+              "required": false,
+              "default": "None",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "render_threads",
+              "type": "bool",
+              "required": false,
+              "default": "False",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "flat_sides",
+              "type": "float",
+              "required": false,
+              "default": "0.0",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "external_clearance",
+              "type": "float",
+              "required": false,
+              "default": "0.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
             }
           ]
         }
@@ -8102,7 +9196,9 @@
       ],
       "design": null,
       "assembly_members": [],
-      "related_classes": [],
+      "related_classes": [
+        "vibe_cading.mechanical.threads.thread.ScrewThread"
+      ],
       "mating_plane": null
     },
     {
@@ -8271,7 +9367,7 @@
       "module": "vibe_cading.mechanical.screws.setscrew",
       "name": "SetScrew",
       "fqn": "vibe_cading.mechanical.screws.setscrew.SetScrew",
-      "doc": "Headless grub screws / set screws typically used for trapping shafts or locking gears.",
+      "doc": "Headless grub / set screws for trapping shafts or locking gears.\n\nBy default (``render_threads=False``), builds a fast smooth cylinder.\nPass ``render_threads=True`` (with ``pitch`` \u2014 auto-filled by\n:meth:`from_size`) to generate world-``Z = 0`` phase-registered 3D helical\nthreads via :class:`~vibe_cading.mechanical.threads.ScrewThread`.\n``external_clearance`` (radial thread shrink in mm) takes effect only when\n``render_threads=True``.",
       "constructors": [
         {
           "kind": "init",
@@ -8322,6 +9418,33 @@
                 "torx"
               ],
               "value_doc": null
+            },
+            {
+              "name": "pitch",
+              "type": "float | None",
+              "required": false,
+              "default": "None",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "render_threads",
+              "type": "bool",
+              "required": false,
+              "default": "False",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "external_clearance",
+              "type": "float",
+              "required": false,
+              "default": "0.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
             }
           ]
         },
@@ -8340,7 +9463,11 @@
                 "M2.5",
                 "M3",
                 "M4",
-                "M5"
+                "M5",
+                "M6",
+                "M8",
+                "M10",
+                "M12"
               ],
               "value_doc": null
             },
@@ -8363,6 +9490,33 @@
                 "slotted",
                 "torx"
               ],
+              "value_doc": null
+            },
+            {
+              "name": "pitch",
+              "type": "float | None",
+              "required": false,
+              "default": "None",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "render_threads",
+              "type": "bool",
+              "required": false,
+              "default": "False",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "external_clearance",
+              "type": "float",
+              "required": false,
+              "default": "0.0",
+              "units": "mm",
+              "allowed_values": null,
               "value_doc": null
             }
           ]
@@ -8575,6 +9729,313 @@
       "mating_plane": null
     },
     {
+      "module": "vibe_cading.mechanical.threads.spec",
+      "name": "ThreadSpec",
+      "fqn": "vibe_cading.mechanical.threads.spec.ThreadSpec",
+      "doc": "Pure-data geometric specification of a helical screw thread profile.\n\nAll linear dimensions are in millimetres and flank angles are in degrees\nmeasured from the **horizontal radial line** perpendicular to the thread\naxis:\n\n* ``lower_flank_deg = 30.0`` and ``upper_flank_deg = 30.0`` give a\n  standard 60\u00b0 ISO included angle (downward-facing overhang from vertical\n  is ``90\u00b0 - lower_flank_deg = 60\u00b0``).\n* ``lower_flank_deg = 47.5`` gives a ``42.5\u00b0`` overhang from vertical \u2014\n  safely inside the 45\u00b0 support-free FDM limit even after helical lead tilt\n  and tessellation.\n\nParameters\n----------\nmajor_diameter:\n    Nominal outer crest diameter (mm).\npitch:\n    Axial distance between adjacent thread ridges (mm).\nlower_flank_deg:\n    Lower (downward-facing in +Z) flank half-angle measured from the\n    horizontal radial plane (deg, strictly in ``(0, 89)``). Default 30.0.\nupper_flank_deg:\n    Upper (upward-facing in +Z) flank half-angle measured from the\n    horizontal radial plane (deg, strictly in ``(0, 89)``). Default 30.0.\ncrest_flat_ratio:\n    Crest flat axial width as a fraction of ``pitch`` (ISO 68-1 ``1/8 = 0.125``).\nroot_flat_ratio:\n    Inter-ridge root gap axial width as a fraction of ``pitch``\n    (ISO 68-1 ``1/4 = 0.25``).\nstarts:\n    Number of helical starts (``>= 1``). ``lead = pitch * starts``.\nlefthand:\n    When ``True``, generate a left-hand helix instead of standard right-hand.",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "major_diameter",
+              "type": "float",
+              "required": true,
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "pitch",
+              "type": "float",
+              "required": true,
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "lower_flank_deg",
+              "type": "float",
+              "required": false,
+              "default": "30.0",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "upper_flank_deg",
+              "type": "float",
+              "required": false,
+              "default": "30.0",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "crest_flat_ratio",
+              "type": "float",
+              "required": false,
+              "default": "0.125",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "root_flat_ratio",
+              "type": "float",
+              "required": false,
+              "default": "0.25",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "starts",
+              "type": "int",
+              "required": false,
+              "default": "1",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "lefthand",
+              "type": "bool",
+              "required": false,
+              "default": "False",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        },
+        {
+          "kind": "classmethod",
+          "name": "iso_metric",
+          "doc": "Create an ISO 68-1 60\u00b0 metric thread spec from a designation string.\n\nAccepts coarse designations such as ``\"M10\"`` (looked up in\n:data:`ISO_METRIC_THREADS`), fine/custom inline pitches such as\n``\"M10x1.25\"`` / ``\"M10\u00d71.5\"`` (case-insensitive), or an explicit\n``pitch=`` override.",
+          "params": [
+            {
+              "name": "size",
+              "type": "str",
+              "required": true,
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        },
+        {
+          "kind": "classmethod",
+          "name": "uts",
+          "doc": "Create a 60\u00b0 Unified National Coarse (UNC) thread spec from :data:`UTS_THREADS`.\n\nAccepts designations such as ``\"3/8-16\"``, ``'3/8\"-16'``, ``\"1/4-20\"``,\n``\"#4-40\"``, or ``\"4-40\"``.",
+          "params": [
+            {
+              "name": "size",
+              "type": "str",
+              "required": true,
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        },
+        {
+          "kind": "classmethod",
+          "name": "fdm",
+          "doc": "Create a support-free FDM-optimized symmetric thread spec.\n\nDefault ``flank_angle_deg=95.0`` sets both flanks to ``47.5\u00b0`` from\nhorizontal (``42.5\u00b0`` overhang from vertical), keeping downward-facing\nhelical flanks safely within the 45\u00b0 support-free FDM overhang limit.",
+          "params": [
+            {
+              "name": "major_diameter",
+              "type": "float",
+              "required": true,
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "pitch",
+              "type": "float",
+              "required": false,
+              "default": "3.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        },
+        {
+          "kind": "classmethod",
+          "name": "trapezoidal",
+          "doc": "Create an ISO 2904 (30\u00b0) or ASME B1.5 Acme (29\u00b0) trapezoidal thread spec.\n\nSets symmetric crest and root flat ratios to\n``0.5 * (1 - tan(flank_angle_deg / 2))`` so the basic thread depth is\nidentically ``0.5 * pitch`` (for 30\u00b0 ISO 2904: ``flat_ratio \u2248 0.3660``;\nfor 29\u00b0 Acme: ``flat_ratio \u2248 0.3707``).",
+          "params": [
+            {
+              "name": "major_diameter",
+              "type": "float",
+              "required": true,
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "pitch",
+              "type": "float",
+              "required": true,
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        },
+        {
+          "kind": "classmethod",
+          "name": "buttress",
+          "doc": "Create an asymmetric buttress thread spec.\n\nDefaults combine an FDM-safe ``47.5\u00b0`` lower flank (``42.5\u00b0`` overhang\nfrom vertical when printing the external thread upright in ``+Z``) with\na steep ``7.0\u00b0`` high-axial-load upper flank facing ``+Z``.\n\nNotes\n-----\n* **Load direction:** the steep ``7.0\u00b0`` load-bearing flank faces\n  ``+Z`` (resisting axial load pushing a mating nut toward ``-Z`` /\n  compressing the stud). For a tension bolt with its head at ``Z = 0``\n  via :meth:`ScrewThread.male`, swap the flanks\n  (``lower_flank_deg=7.0, upper_flank_deg=47.5``) and print tip-down.\n* **Internal nut orientation:** an internal buttress nut cut by\n  :meth:`ScrewThread.to_cutter` inverts the flank slopes and should be\n  flipped 180\u00b0 about X/Y to print support-free (unlike symmetric\n  :meth:`fdm` 95\u00b0 nuts, which print support-free either way).\n* **Clearance:** because pure-radial clearance scales as\n  ``1 / sin(min(lower, upper))``, prefer ``fit=\"slip\"`` (or a coarser\n  pitch) for FDM buttress threads to limit axial backlash.",
+          "params": [
+            {
+              "name": "major_diameter",
+              "type": "float",
+              "required": true,
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "pitch",
+              "type": "float",
+              "required": true,
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": null,
+      "capabilities": [],
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.mechanical.threads.thread.ScrewThread"
+      ],
+      "mating_plane": null
+    },
+    {
+      "module": "vibe_cading.mechanical.threads.thread",
+      "name": "ScrewThread",
+      "fqn": "vibe_cading.mechanical.threads.thread.ScrewThread",
+      "doc": "Parametric 3D helical screw thread and phase-registered bore cutter.\n\nConforms to :class:`~vibe_cading.protocols.PartProtocol` (``.solid``),\n:class:`~vibe_cading.protocols.CutterProtocol` (``.to_cutter()``), and\n:class:`~vibe_cading.protocols.JointProtocol` (``.male()`` + ``.to_cutter()``).\nGeometry builds lazily so instantiation imports zero CAD kernels.\n\nParameters\n----------\nspec:\n    Pure-math :class:`ThreadSpec` defining diameters, pitch, flank angles,\n    starts, and handedness.\nlength:\n    Axial threaded length in mm (``> 0``). Spans ``Z \u2208 [0, length]``.\nprofile:\n    Optional default manufacturing :class:`ToleranceProfile` (or profile\n    name string) used by :meth:`to_cutter` when no call-time override is\n    passed. Defaults to ``None`` (resolved via :func:`resolve_profile`).\nfit:\n    Default internal thread fit grade: ``\"free\"`` (running clearance,\n    default) or ``\"slip\"`` (snug low-backlash).\nchamfer_ends:\n    Apply 45\u00b0 lead-in / lead-out chamfers at ``Z = 0`` and ``Z = length``.\n    Pass a ``bool`` for both ends or a ``(bottom, top)`` tuple.\nflat_sides:\n    Optional fraction in ``[0.0, 0.35]`` clipped symmetrically off ``\u00b1Y``\n    of the crest radius (``|y| <= r_crest * (1 - flat_sides)``) to create\n    bed-flat faces for strong horizontal-axis FDM bolt printing.\nexternal_clearance:\n    Optional radial shrink applied to the external thread (mm, ``>= 0``).\n    Default ``0.0`` (nominal external thread; internal clearance is carried\n    by :meth:`to_cutter` via the active :class:`ToleranceProfile`).",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "spec",
+              "type": "ThreadSpec",
+              "required": true,
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "length",
+              "type": "float",
+              "required": true,
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        },
+        {
+          "kind": "classmethod",
+          "name": "from_iso",
+          "doc": "Create a :class:`ScrewThread` from an ISO 68-1 metric designation (e.g. ``\"M10\"``).",
+          "params": [
+            {
+              "name": "size",
+              "type": "str",
+              "required": true,
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "length",
+              "type": "float",
+              "required": true,
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        },
+        {
+          "kind": "classmethod",
+          "name": "from_uts",
+          "doc": "Create a :class:`ScrewThread` from a UNC designation (e.g. ``\"3/8-16\"``).",
+          "params": [
+            {
+              "name": "size",
+              "type": "str",
+              "required": true,
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "length",
+              "type": "float",
+              "required": true,
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        },
+        {
+          "kind": "classmethod",
+          "name": "from_fdm",
+          "doc": "Create a support-free FDM 95\u00b0 coarse :class:`ScrewThread`.",
+          "params": [
+            {
+              "name": "major_diameter",
+              "type": "float",
+              "required": true,
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "length",
+              "type": "float",
+              "required": true,
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid",
+        "cutter",
+        "male"
+      ],
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.mechanical.nuts.metric.MetricHexNut",
+        "vibe_cading.mechanical.screws.metric.MetricMachineScrew",
+        "vibe_cading.mechanical.threads.spec.ThreadSpec"
+      ],
+      "mating_plane": "Z=0 thread start (datum face for .male() host union and blind .to_cutter(through=False) entry); thread spans Z in [0, length]"
+    },
+    {
       "module": "vibe_cading.print_settings",
       "name": "FitGrade",
       "fqn": "vibe_cading.print_settings.FitGrade",
@@ -8736,7 +10197,7 @@
       "module": "vibe_cading.rc.arrma_granite_wing_spacer",
       "name": "ArrmaGraniteWingSpacer",
       "fqn": "vibe_cading.rc.arrma_granite_wing_spacer.ArrmaGraniteWingSpacer",
-      "doc": "Crack-resistant Open-X wing-mount spacer for Arrma Granite stand plates.\n\nCombines two full-thickness ``Z \u2208 [0, thickness]`` ``R3`` rounded-rectangle\nend columns matched to the ``33.0 \u00d7 14.0 mm`` Arrma stand plates centered at\n``(\u00b1hole_spacing / 2, 0)``, intersecting diagonal X-arms across the open\ncenter gap, and a compact central spine carrying a ``+Z`` Y-direction\nkeyway groove. Origin ``(0, 0, 0)`` lies at the geometric center of the flat\ncounterbore mating face (the print bed plane ``Z = 0``).\n\nParameters\n----------\nthickness : float\n    Primary spacer thickness between the two mating faces (mm). Default ``20.0``.\nhole_spacing : float\n    Center-to-center spacing along X between the two mounting holes (mm). Default ``40.0``.\nwidth : float\n    Overall outer width along X spanning both stand columns (mm). Default ``54.0``.\nheight : float\n    Overall outer length along Y matching each stand pad (mm). Default ``33.0``.\nend_corner_radius : float\n    Plan-view corner fillet radius on each ``33 \u00d7 14 mm`` end column (mm). Default ``3.0``.\nscrew_size : Literal[\"M2\", \"M2.5\", \"M3\", \"M4\", \"M5\"]\n    Metric fastener size controlling clearance bore diameter via\n    ``METRIC_SIZES`` and ``profile.free.radial``.\n    Allowed values: ``\"M2\"``, ``\"M2.5\"``, ``\"M3\"``, ``\"M4\"``, ``\"M5\"``.\nboss_diameter : float\n    Nominal outer diameter of each raised ``+Z`` locating boss (mm). Default ``7.0``.\nboss_height : float\n    Height of each ``+Z`` locating boss above ``Z = thickness`` (mm). Default ``2.0``.\narm_width : float\n    In-plane structural width of each diagonal X-brace arm (mm). Default ``4.5``.\ncenter_spine_width : float\n    Center spine width along X at ``X = 0`` (mm). Default ``7.0``.\ncenter_spine_length : float\n    Center spine span along Y carrying the ``+Z`` Y-groove over the empty\n    underside (mm). Default ``22.0``.\ncenter_groove_width : float\n    Width along X of the recessed ``+Z`` center Y-direction groove (mm). Default ``2.5``.\ncenter_groove_depth : float\n    Depth along ``-Z`` from ``Z = thickness`` of the center Y-direction groove\n    (mm; set ``0.0`` to omit). Default ``4.5``.\ngroove_chamfer : float\n    45-degree entry bevel along the ``+Z`` mouth of the center groove (mm). Default ``0.3``.\narm_fillet : float\n    Vertical ``|Z`` blend radius at outer X-arm intersections with the center spine\n    and end columns (mm). Default ``2.0``.\nwindow_fillet : float\n    Vertical ``|Z`` blend radius inside the left and right triangular side\n    cutouts (mm). Default ``2.0``.\nbed_chamfer : float\n    45-degree elephant's-foot chamfer at ``Z = 0`` outer, window, and\n    counterbore mouths (mm). Default ``0.4``.\ntop_chamfer : float\n    45-degree edge chamfer on the ``Z = thickness`` outer and window rims (mm). Default ``0.4``.\nboss_chamfer : float\n    45-degree outer lead-in chamfer at the top of each ``+Z`` locating boss (mm). Default ``0.3``.\nbore_chamfer : float\n    45-degree chamfer at the ``+Z`` exit of each through-bore (mm). Default ``0.2``.\nlayer_height : float\n    Target FDM layer height ``h`` used to size OH5 bridging steps (mm). Default ``0.2``.\nenable_honeycomb : bool\n    Open the vertical Z-walls with an FDM self-supporting regular flat-top\n    hexagon honeycomb lattice (horizontal top/bottom edges parallel to ``Y``\n    on end columns and parallel to the arm axis on diagonal X-arms; ``30\u00b0``\n    angled side walls; 32 cells total at 20 mm thickness) when ``True``.\n    Default ``True``.\nhoneycomb_deck : float\n    Solid top and bottom horizontal deck thickness above/below Z-wall\n    honeycomb cells (mm). Default ``3.0``.\nhoneycomb_wall : float\n    Minimum solid wall thickness preserved between adjacent honeycomb\n    cells (mm). Default ``1.6``.\nhoneycomb_web_thickness : float\n    Solid inner X-wall thickness retained at each end column behind the\n    recessed end-lobe honeycomb cells (mm). Default ``2.6``.\ncounterbore_bridge : Literal[\"stepped\", \"membrane\", \"none\"]\n    DfAM OH5 strategy for the downward-facing counterbore step at\n    ``Z = counterbore_depth``: ``\"stepped\"`` (OH5(b) two-layer slot-then-square\n    bridge), ``\"membrane\"`` (OH5(a) single-layer sacrificial plug), or\n    ``\"none\"`` (plain annular step).\nprofile : ProfileSpec\n    Tolerance profile or profile name resolved via\n    :func:`vibe_cading.print_settings.resolve_profile`. ``None`` uses the\n    active project default (``PRINT_PROFILE`` env or ``\"fdm_standard\"``).",
+      "doc": "Crack-resistant Open-X wing-mount spacer for Arrma Granite stand plates.\n\nCombines two full-thickness ``Z \u2208 [0, thickness]`` ``R3`` rounded-rectangle\nend columns matched to the ``33.0 \u00d7 14.0 mm`` Arrma stand plates centered at\n``(\u00b1hole_spacing / 2, 0)``, intersecting diagonal X-arms across the open\ncenter gap, and a compact central spine carrying a ``+Z`` Y-direction\nkeyway groove. Origin ``(0, 0, 0)`` lies at the geometric center of the flat\ncounterbore mating face (the print bed plane ``Z = 0``).\n\nParameters\n----------\nthickness : float\n    Primary spacer thickness between the two mating faces (mm). Default ``20.0``.\nhole_spacing : float\n    Center-to-center spacing along X between the two mounting holes (mm). Default ``40.0``.\nwidth : float\n    Overall outer width along X spanning both stand columns (mm). Default ``54.0``.\nheight : float\n    Overall outer length along Y matching each stand pad (mm). Default ``33.0``.\nend_corner_radius : float\n    Plan-view corner fillet radius on each ``33 \u00d7 14 mm`` end column (mm). Default ``3.0``.\nscrew_size : Literal[\"M2\", \"M2.5\", \"M3\", \"M4\", \"M5\", \"M6\", \"M8\", \"M10\", \"M12\"]\n    Metric fastener size controlling clearance bore diameter via\n    ``METRIC_SIZES`` and ``profile.free.radial``. Sizes larger than ``\"M4\"``\n    require enlarging ``boss_diameter`` and end-column dimensions to keep\n    minimum wall thickness.\n    Allowed values: ``\"M2\"``, ``\"M2.5\"``, ``\"M3\"``, ``\"M4\"``, ``\"M5\"``,\n    ``\"M6\"``, ``\"M8\"``, ``\"M10\"``, ``\"M12\"``.\nboss_diameter : float\n    Nominal outer diameter of each raised ``+Z`` locating boss (mm). Default ``7.0``.\nboss_height : float\n    Height of each ``+Z`` locating boss above ``Z = thickness`` (mm). Default ``2.0``.\narm_width : float\n    In-plane structural width of each diagonal X-brace arm (mm). Default ``4.5``.\ncenter_spine_width : float\n    Center spine width along X at ``X = 0`` (mm). Default ``7.0``.\ncenter_spine_length : float\n    Center spine span along Y carrying the ``+Z`` Y-groove over the empty\n    underside (mm). Default ``22.0``.\ncenter_groove_width : float\n    Width along X of the recessed ``+Z`` center Y-direction groove (mm). Default ``2.5``.\ncenter_groove_depth : float\n    Depth along ``-Z`` from ``Z = thickness`` of the center Y-direction groove\n    (mm; set ``0.0`` to omit). Default ``4.5``.\ngroove_chamfer : float\n    45-degree entry bevel along the ``+Z`` mouth of the center groove (mm). Default ``0.3``.\narm_fillet : float\n    Vertical ``|Z`` blend radius at outer X-arm intersections with the center spine\n    and end columns (mm). Default ``2.0``.\nwindow_fillet : float\n    Vertical ``|Z`` blend radius inside the left and right triangular side\n    cutouts (mm). Default ``2.0``.\nbed_chamfer : float\n    45-degree elephant's-foot chamfer at ``Z = 0`` outer, window, and\n    counterbore mouths (mm). Default ``0.4``.\ntop_chamfer : float\n    45-degree edge chamfer on the ``Z = thickness`` outer and window rims (mm). Default ``0.4``.\nboss_chamfer : float\n    45-degree outer lead-in chamfer at the top of each ``+Z`` locating boss (mm). Default ``0.3``.\nbore_chamfer : float\n    45-degree chamfer at the ``+Z`` exit of each through-bore (mm). Default ``0.2``.\nlayer_height : float\n    Target FDM layer height ``h`` used to size OH5 bridging steps (mm). Default ``0.2``.\nenable_honeycomb : bool\n    Open the vertical Z-walls with an FDM self-supporting regular flat-top\n    hexagon honeycomb lattice (horizontal top/bottom edges parallel to ``Y``\n    on end columns and parallel to the arm axis on diagonal X-arms; ``30\u00b0``\n    angled side walls; 32 cells total at 20 mm thickness) when ``True``.\n    Default ``True``.\nhoneycomb_deck : float\n    Solid top and bottom horizontal deck thickness above/below Z-wall\n    honeycomb cells (mm). Default ``3.0``.\nhoneycomb_wall : float\n    Minimum solid wall thickness preserved between adjacent honeycomb\n    cells (mm). Default ``1.6``.\nhoneycomb_web_thickness : float\n    Solid inner X-wall thickness retained at each end column behind the\n    recessed end-lobe honeycomb cells (mm). Default ``2.6``.\ncounterbore_bridge : Literal[\"stepped\", \"membrane\", \"none\"]\n    DfAM OH5 strategy for the downward-facing counterbore step at\n    ``Z = counterbore_depth``: ``\"stepped\"`` (OH5(b) two-layer slot-then-square\n    bridge), ``\"membrane\"`` (OH5(a) single-layer sacrificial plug), or\n    ``\"none\"`` (plain annular step).\nprofile : ProfileSpec\n    Tolerance profile or profile name resolved via\n    :func:`vibe_cading.print_settings.resolve_profile`. ``None`` uses the\n    active project default (``PRINT_PROFILE`` env or ``\"fdm_standard\"``).",
       "constructors": [
         {
           "kind": "init",
@@ -8799,14 +10260,22 @@
                 "M2.5",
                 "M3",
                 "M4",
-                "M5"
+                "M5",
+                "M6",
+                "M8",
+                "M10",
+                "M12"
               ],
               "value_doc": {
                 "M2": "M2 machine screw clearance bore (2.2 mm nominal + 2 * free.radial)",
                 "M2.5": "M2.5 machine screw clearance bore (2.7 mm nominal + 2 * free.radial)",
                 "M3": "M3 machine screw clearance bore (3.2 mm nominal + 2 * free.radial; default)",
                 "M4": "M4 machine screw clearance bore (4.3 mm nominal + 2 * free.radial)",
-                "M5": "M5 machine screw clearance bore (5.3 mm nominal + 2 * free.radial)"
+                "M5": "M5 machine screw clearance bore (5.3 mm nominal + 2 * free.radial)",
+                "M6": "M6 machine screw clearance bore (6.6 mm nominal + 2 * free.radial)",
+                "M8": "M8 machine screw clearance bore (9.0 mm nominal + 2 * free.radial)",
+                "M10": "M10 machine screw clearance bore (11.0 mm nominal + 2 * free.radial)",
+                "M12": "M12 machine screw clearance bore (13.5 mm nominal + 2 * free.radial)"
               }
             },
             {
@@ -9651,7 +11120,6 @@
         "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountAssembly",
         "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountBase",
         "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountClamp",
-        "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountOnePiece",
         "vibe_cading.lego_adapters.servos.shaft_body.ShaftBody",
         "vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown"
       ],

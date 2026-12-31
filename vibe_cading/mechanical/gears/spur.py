@@ -51,6 +51,12 @@ class SpurGear(Gear):
         (degrees).  Default 20°.
     n_flank : int
         Number of sample points on each involute flank.
+    profile_shift : float
+        Dimensionless ISO 21771 / DIN 3960 profile shift coefficient ``x``
+        (radial shift ``x * module``).  Default ``0.0`` (standard unshifted
+        gear).  Positive shift avoids undercut on low-tooth-count pinions
+        (e.g. ``profile_shift=0.53`` for an 8T 20° PA pinion), with automatic
+        topland truncation keeping tip width ``>= 0.25 * module``.
     """
 
     def __init__(
@@ -61,8 +67,11 @@ class SpurGear(Gear):
         bore: float | Bore | None = None,
         pressure_angle: float = 20.0,
         n_flank: int = 32,
+        profile_shift: float = 0.0,
     ) -> None:
-        super().__init__(module, teeth, face_width, bore, pressure_angle)
+        super().__init__(
+            module, teeth, face_width, bore, pressure_angle, profile_shift
+        )
         self._n_flank = int(n_flank)
         self._solid: Solid | None = None
 
@@ -80,6 +89,7 @@ class SpurGear(Gear):
             teeth=self.teeth,
             pressure_angle=self.pressure_angle,
             n_flank=self._n_flank,
+            profile_shift=self.profile_shift,
         )
 
         wire = bd.Wire.make_polygon([(x, y, 0.0) for (x, y) in pts], close=True)
@@ -88,6 +98,9 @@ class SpurGear(Gear):
         if self.bore is not None:
             gear = gear.cut(Gear.bore_cutter(self.bore, self.face_width))
 
+        assert gear.solid_count == 1, (
+            f"SpurGear._build: expected single solid, got {gear.solid_count}"
+        )
         return gear
 
     @classmethod

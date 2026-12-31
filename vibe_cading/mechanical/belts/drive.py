@@ -67,7 +67,6 @@ class TimingBeltDrive:
         total_width: float = 7.60,
         belt_backing_thickness: float = 1.35,
         pretension: float = 0.01,
-        mating_pins: bool = True,
         profile: ProfileSpec = None,
         spec: BeltProfileSpec | None = None,
         one_piece: bool = False,
@@ -90,7 +89,6 @@ class TimingBeltDrive:
         pulley_a = TimingPulley(
             teeth=teeth_a,
             bore=bore_a,
-            mating_pins=mating_pins,
             one_piece=one_piece,
             profile=profile,
             spec=resolved_spec,
@@ -98,7 +96,6 @@ class TimingBeltDrive:
         pulley_b = TimingPulley(
             teeth=teeth_b,
             bore=bore_b,
-            mating_pins=mating_pins,
             one_piece=one_piece,
             profile=profile,
             spec=resolved_spec,

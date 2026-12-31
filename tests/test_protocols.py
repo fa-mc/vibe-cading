@@ -12,7 +12,7 @@ Asserts:
 1. **Canonical protocol re-export identity** — legacy family paths re-export
    the exact protocol classes from ``vibe_cading.protocols``.
 2. **Structural typing** — ``isinstance(instance, <Protocol>)`` across every
-   concrete cutter, screw, nut, joint, drive, magnet, shaft, bearing, hub
+   concrete cutter, screw, nut, joint, drive, magnet, bearing, hub
    interface, and wheel face.
 3. **Uniform ``profile=None`` signature** — ``inspect.signature(inst.to_cutter)``
    declares parameter ``profile`` defaulting to ``None`` on every cutter class.
@@ -114,8 +114,6 @@ _CUTTER_CASES: list[tuple[str, str, object, str, str | None]] = [
      {"diameter": 6.0, "thickness": 2.0}, "magnet", None),
     ("vibe_cading.mechanical.magnets", "BarMagnet",
      {"length": 10.0, "width": 5.0, "thickness": 2.0}, "magnet", None),
-    # Lego-adapter servo Shaft — PartProtocol + CutterProtocol (profile=None)
-    ("vibe_cading.lego_adapters.servos.shaft", "Shaft", {}, "cutter", None),
     # RC servo wrapper — CutterProtocol
     ("vibe_cading.rc.servo.sg90", "Sg90Servo", {}, "cutter", None),
     # Screws — ScrewProtocol + PartProtocol + CutterProtocol
@@ -367,7 +365,7 @@ def test_nut_to_captive_slot_returns_solid():
 
 
 # --------------------------------------------------------------------------
-# OQ3 drift guards: Magnets, Bearing, Shaft, HubInterface, WheelFace, WheelFaceplate
+# OQ3 drift guards: Magnets, Bearing, HubInterface, WheelFace, WheelFaceplate
 # --------------------------------------------------------------------------
 
 def test_magnets_have_no_pocket_method():
@@ -408,24 +406,6 @@ def test_bearing_part_protocol_and_multi_cutter_api():
     assert len(dims_prof) == 2 and all(isinstance(v, float) for v in dims_prof)
     assert len(dims_str) == 2 and all(isinstance(v, float) for v in dims_str)
     assert dims_prof[0] > dims_str[0]
-
-
-def test_shaft_part_and_cutter_protocol():
-    """OQ3: ``Shaft`` satisfies both ``PartProtocol`` and ``CutterProtocol``."""
-    from vibe_cading.lego_adapters.servos.shaft import Shaft
-
-    shaft = Shaft()
-    prof = get_profile("fdm_standard")
-
-    assert isinstance(shaft, PartProtocol)
-    assert isinstance(shaft, CutterProtocol)
-    assert isinstance(shaft.solid, Solid)
-
-    cutter_prof = shaft.to_cutter(profile=prof)
-    cutter_str = shaft.to_cutter(profile="cnc")
-    assert isinstance(cutter_prof, Solid)
-    assert isinstance(cutter_str, Solid)
-    assert cutter_prof.bounding_box().xlen > cutter_str.bounding_box().xlen
 
 
 @pytest.mark.parametrize(
@@ -508,6 +488,8 @@ def test_all_six_composites_and_assembly_satisfy_assembly_protocol():
     from vibe_cading.lego.belts.drive import TechnicBeltDrive
     from vibe_cading.lego_adapters.servos.sg90.servo_mount import ServoMountAssembly
     from vibe_cading.mechanical.belts.drive import TimingBeltDrive
+    from vibe_cading.mechanical.enclosures.hinged_storage_box import HingedStorageBox
+    from vibe_cading.mechanical.gears.planetary import PlanetaryGearbox
     from vibe_cading.mechanical.hinge import PrintInPlaceHinge
     from vibe_cading.rc.wheels.assembly import RcWheel
     from vibe_cading.rc.wheels.modular_assembly import ModularRcWheel
@@ -522,6 +504,8 @@ def test_all_six_composites_and_assembly_satisfy_assembly_protocol():
     mod_wheel_bare = ModularRcWheel(preset="2.2_mt", faceplate=None, profile="fdm_standard")
     servo_asm = ServoMountAssembly()
     hinge = PrintInPlaceHinge(profile="fdm_standard")
+    storage_box = HingedStorageBox(profile="fdm_standard")
+    gearbox = PlanetaryGearbox(profile="fdm_standard")
     manual_asm = Assembly("Manual").add(hinge.leaf_a, name="A").add(hinge.leaf_b, name="B")
 
     composites = [
@@ -533,6 +517,8 @@ def test_all_six_composites_and_assembly_satisfy_assembly_protocol():
         ("ModularRcWheel(bare)", mod_wheel_bare, 2),
         ("ServoMountAssembly", servo_asm, 2),
         ("PrintInPlaceHinge", hinge, 2),
+        ("HingedStorageBox", storage_box, 2),
+        ("PlanetaryGearbox", gearbox, 6),
         ("Assembly", manual_asm, 2),
     ]
     for label, inst, expected_count in composites:
@@ -578,6 +564,8 @@ def test_single_parts_and_subassemblies_do_not_satisfy_assembly_protocol():
     from vibe_cading.lego_adapters.axle_hex_hub.axle_hex_hub_adapter import AxleHexHubAdapter
     from vibe_cading.mechanical.belts.pulley import TimingPulley
     from vibe_cading.mechanical.calibration.profile_calibration_gauge import ProfileCalibrationGauge
+    from vibe_cading.mechanical.gears.ring import InternalRingGear
+    from vibe_cading.mechanical.mounts.mounting_bracket import MountingBracket
     from vibe_cading.rc.hex_hub_bearing.hex_hub_with_bearing import HexHubWithBearing
 
     for inst in (
@@ -586,5 +574,7 @@ def test_single_parts_and_subassemblies_do_not_satisfy_assembly_protocol():
         ProfileCalibrationGauge(gauges=("m3",)),
         TimingPulley(teeth=16, profile="fdm_standard"),
         TechnicDiffTimingPulley(teeth=24, profile="fdm_standard"),
+        MountingBracket(profile="fdm_standard"),
+        InternalRingGear(profile="fdm_standard"),
     ):
         assert not isinstance(inst, AssemblyProtocol), type(inst).__name__

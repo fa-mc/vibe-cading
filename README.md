@@ -75,7 +75,7 @@ Each line below is a complete parametric build — browse [`vibe_cading/`](vibe_
 | ISO gears | `SpurGear.from_iso(module=1.0, teeth=20, face_width=5.0)` | ISO module + teeth → spur, helical, herringbone, bevel & rack profiles |
 | Timing belt drives | `TechnicBeltDrive.create(teeth_a=16, teeth_b=24, stud_distance=6.0)` | Two-pulley kinematic solver + matched toothed belt & Technic axle bores |
 | Modular RC wheel | `ModularRcWheel(preset="2.2_mt", hub_interface="basher_5bolt", faceplate="mesh")` | 3-piece scale wheel: swappable faceplates, hub standards & axle hexes |
-| Fasteners & nuts | `MetricMachineScrew.from_size("M3", length=12)` | M2–M5 screws (socket/flat/pan; hex/Torx/Phillips/slotted) & M2–M8 nuts with `.to_cutter()` |
+| Fasteners & nuts | `MetricMachineScrew.from_size("M10", length=20, render_threads=True)` | M2–M12 & UNC screws (socket/flat/pan; hex/Torx/Phillips/slotted) & M2–M12 nuts with opt-in `render_threads` & `.to_cutter(fit="threaded")` |
 | Snap-fit joint | `CantileverSnapFit(hook_depth=1.5, retention_angle=90)` | `.male()` solid / profile-cleared `.to_cutter()` cavity |
 | Lego Technic | `LegoTechnicBeam(length_in_studs=5)` | 8&nbsp;mm stud-grid beams, liftarms, axles & `65414` differential couplers |
 
@@ -161,8 +161,8 @@ Before your first precision print, print [`ProfileCalibrationGauge`](vibe_cading
 | Calibrate printer & filament tolerances | [docs/print-tolerances.md](docs/print-tolerances.md) |
 | Preview models in offline 3D HTML/GLB or shaded PNGs | [docs/viewer.md](docs/viewer.md) |
 | Browse tool-agnostic CAD/DfAM engineering skills | [vibe/skills/](vibe/skills/) |
-| Design a 3D part with an AI agent (lightweight intake + 2D draft) | [vibe/workflows/design-part.md](vibe/workflows/design-part.md) |
-| Look up Lego Technic dimensions or fastener sizes | [docs/lego-technic.md](docs/lego-technic.md) · [docs/screws.md](docs/screws.md) |
+| Design a 3D part with an AI agent (ambiguity-gated intake + 2D confirmation) | [vibe/workflows/design-part.md](vibe/workflows/design-part.md) |
+| Look up Lego Technic dimensions, fastener sizes, or 3D threads | [docs/lego-technic.md](docs/lego-technic.md) · [docs/screws.md](docs/screws.md) · [docs/threads.md](docs/threads.md) |
 | Set up, test, and contribute parts | [CONTRIBUTING.md](CONTRIBUTING.md) |
 | Understand the agentic workflow or onboard an AI agent | [docs/agentic-workflow.md](docs/agentic-workflow.md) · [AGENTS.md](AGENTS.md) |
 | Check release history & versioning policy | [CHANGELOG.md](CHANGELOG.md) · [docs/releasing.md](docs/releasing.md) |

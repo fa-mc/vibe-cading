@@ -54,7 +54,7 @@ def by_name(artifact: dict) -> dict[str, dict]:
 
 
 def test_all_six_assemblies_detected_with_solid_accessor(artifact):
-    """Exactly the 6 shipped multi-part assemblies carry ``'assembly'``."""
+    """All shipped multi-part assemblies carry ``'assembly'`` and ``'.solid'`` accessor."""
     expected_assemblies = {
         "TimingBeltDrive",
         "TechnicBeltDrive",
@@ -62,6 +62,9 @@ def test_all_six_assemblies_detected_with_solid_accessor(artifact):
         "ModularRcWheel",
         "ServoMountAssembly",
         "PrintInPlaceHinge",
+        "HingedStorageBox",
+        "ElectronicsEnclosure",
+        "PlanetaryGearbox",
     }
     actual_assemblies = {
         rec["name"]
@@ -77,13 +80,14 @@ def test_all_six_assemblies_detected_with_solid_accessor(artifact):
 
 
 def test_non_assemblies_do_not_carry_assembly_capability(by_name):
-    """Fused deliverables, gauges, and standalone pulleys stay non-assemblies."""
+    """Fused deliverables, gauges, standalone pulleys, and monolithic bins stay non-assemblies."""
     for cls_name in (
         "HexHubWithBearing",
         "AxleHexHubAdapter",
         "ProfileCalibrationGauge",
         "TimingPulley",
         "TechnicDiffTimingPulley",
+        "GridfinityBin",
     ):
         rec = by_name[cls_name]
         assert "assembly" not in rec["capabilities"], cls_name
@@ -122,6 +126,10 @@ def test_assembly_members_for_all_six_assemblies(by_name):
         "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountClamp",
     ]
     assert by_name["PrintInPlaceHinge"]["assembly_members"] == []
+    assert by_name["HingedStorageBox"]["assembly_members"] == []
+    assert by_name["PlanetaryGearbox"]["assembly_members"] == [
+        "vibe_cading.mechanical.gears.ring.InternalRingGear",
+    ]
 
 
 def test_schema_1_4_key_order_immediately_after_design(artifact):
@@ -186,9 +194,6 @@ def test_seeded_kits_relations_and_mating_planes(by_name):
     assert by_name["TimingBelt"]["mating_plane"] is not None
 
     # Servo mounts & 3-lobe servo saver
-    assert "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountOnePiece" in (
-        by_name["ServoMountAssembly"]["related_classes"]
-    )
     assert "vibe_cading.rc.servo.sg90.Sg90Servo" in (
         by_name["ServoMountAssembly"]["related_classes"]
     )
@@ -197,7 +202,7 @@ def test_seeded_kits_relations_and_mating_planes(by_name):
     )
     for saver_cls in ("ShaftCrown", "ShaftBody", "SpringSeatWasher"):
         assert by_name[saver_cls]["mating_plane"] is not None
-        assert "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountOnePiece" in (
+        assert "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountBase" in (
             by_name[saver_cls]["related_classes"]
         )
     assert "vibe_cading.lego_adapters.servos.shaft_body.ShaftBody" in (
@@ -220,9 +225,27 @@ def test_seeded_kits_relations_and_mating_planes(by_name):
             if a != b:
                 assert by_name[b]["fqn"] in by_name[a]["related_classes"]
 
-    # PrintInPlaceHinge
+    # PrintInPlaceHinge & HingedStorageBox & MountingBracket
     assert by_name["PrintInPlaceHinge"]["mating_plane"] is not None
     assert "knuckle_diameter" in by_name["PrintInPlaceHinge"]["mating_plane"]
+    assert by_name["HingedStorageBox"]["mating_plane"] is not None
+    assert "open_angle=180" in by_name["HingedStorageBox"]["mating_plane"]
+    assert "vibe_cading.mechanical.hinge.PrintInPlaceHinge" in (
+        by_name["HingedStorageBox"]["related_classes"]
+    )
+    assert by_name["MountingBracket"]["mating_plane"] is not None
+    assert "Z=0" in by_name["MountingBracket"]["mating_plane"]
+
+    # PlanetaryGearbox & InternalRingGear
+    assert by_name["PlanetaryGearbox"]["mating_plane"] is not None
+    assert "Z=0" in by_name["PlanetaryGearbox"]["mating_plane"]
+    assert "vibe_cading.mechanical.gears.spur.SpurGear" in (
+        by_name["PlanetaryGearbox"]["related_classes"]
+    )
+    assert by_name["InternalRingGear"]["mating_plane"] is not None
+    assert "vibe_cading.mechanical.gears.planetary.PlanetaryGearbox" in (
+        by_name["InternalRingGear"]["related_classes"]
+    )
 
     # Fused RC/Lego adapters
     assert "vibe_cading.rc.hex_hub_bearing.hex_hub_nut.HexHubNut" in (

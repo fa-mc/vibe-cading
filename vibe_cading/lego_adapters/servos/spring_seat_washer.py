@@ -44,7 +44,6 @@ _API_RELATIONS = {
             "ShaftCrown",
             "ShaftBody",
             "ServoMountBase",
-            "ServoMountOnePiece",
         ],
         "mating_plane": (
             "Print .solid: flat spring-seat face on Z_print=0, 44-deg inner cone up; "

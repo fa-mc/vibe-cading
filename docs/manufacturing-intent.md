@@ -60,12 +60,13 @@ Mainstream slicers (including OrcaSlicer `v2.5.4`) import `.3mf` archives produc
 
 ## Practical FDM `SlicingHints` & `INFILL_PATTERNS`
 
-In addition to `max_nozzle_mm`, `layer_height_mm`, `supports`, `seam_policy`, `wall_generator`, `wall_order`, and `cooling_note`, `SlicingHints` supports optional FDM workflow hints (omitted when unset):
+In addition to `max_nozzle_mm`, `layer_height_mm`, `supports`, `seam_policy`, `wall_generator`, and `cooling_note`, `SlicingHints` provides these practical FDM workflow controls (optional fields omitted when unset):
 
+- `wall_order` — use `"inner_outer"` (paired with the `precise_wall` constraint rule, never `"outer_inner"` or `outer_walls_first`) on bodies with unsupported overhangs or 45° slopes when `supports.policy == "none"` so overhang perimeters anchor to inner walls first.
 - `max_volumetric_speed_mm3_s` (`> 0`) — volumetric flow cap (maps to `filament_max_volumetric_speed`, e.g. `~3 mm³/s` for soft TPU).
 - `avoid_crossing_walls` (`bool`) — minimize travel crossings over open walls/teeth/flexures (maps to `reduce_crossing_wall`).
 - `print_sequence` (`"by_layer" | "by_object"`) — per-object vs. per-layer ordering for multi-part flexible or tall builds.
-- `scarf_seam` (`"auto" | "prefer" | "forbid"`) — explicitly allow or forbid tapered scarf seams (e.g. `"forbid"` on fine gear or timing-belt teeth where `seam_policy: "avoid_mating_surfaces"` still requires sharp Z-seams).
+- `scarf_seam` (`"auto" | "prefer" | "forbid"`) — explicitly allow or forbid tapered scarf seams: set `"forbid"` (with `seam_policy: "aligned"` or `"rear"`) on fine gear/timing-belt teeth, PETG parts, and small-diameter cylinders (`< 15 mm` OD) where external scarf ramps starve PETG into pitted bands or torn seams.
 
 `StructuralIntent.preferred_infill_patterns` accepts: `aligned_rectilinear`, `concentric`, `crosshatch`, `cubic`, `adaptive_cubic`, `grid`, `gyroid`, `honeycomb`, `lightning`, `rectilinear`, `triangles`.
 
@@ -86,3 +87,7 @@ python3 vibe_cading/tools/design_build.py --design vibe_cading.mechanical.enclos
 ```
 
 Pass `--no-intent` to `export.py` to emit bare `.3mf` or `.step` geometry without embedded metadata.
+
+## Python Export Usage
+
+Unlike `export.py` and `design_build.py`, direct Python `export_3mf()`, `Solid.export_3mf()`, and `Assembly.export_3mf()` calls default to `intent=None` and do not auto-embed metadata (nor read a model's `manufacturing_intent()` hook — read any existing hook first with `vibe_cading.design.protocol.get_manufacturing_intent(instance)`). Synthesize `intent=` with `vibe_cading.design.intent.synthesize_intent()` (passing `declared=ManufacturingIntent(...)` for part- or body-specific structural, orientation, tolerance, and slicing rules, with `PartIdentity(..., bodies=asm.to_body_specs())` on assemblies), pass `intent=` + `embed_step=True`, and verify round-trip metadata via `extract_intent_from_3mf(path)`. See [`vibe/commands/export.md`](../vibe/commands/export.md) for a minimal runnable pattern.

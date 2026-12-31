@@ -12,19 +12,28 @@ from vibe_cading.protocols import AssemblyPiece
 
 
 # Standard Technic counterbore spec (measured from STP loose-fit file)
-TECHNIC_PIN_CB_DIAMETER: float = 6.2   # outer flange / counterbore diameter
-TECHNIC_PIN_CB_DEPTH: float = 1.0      # depth of each counterbore end
+TECHNIC_PIN_CB_DIAMETER: float = 6.2          # outer flange / counterbore diameter
+TECHNIC_PIN_CB_DEPTH: float = 1.0             # depth of each counterbore end
+
+_VALID_COUNTERBORE_ENDS = ("both", "entry", "none")
+_VALID_COUNTERBORE_CHAMFERS = ("none", "entry", "far", "both")
 
 
 # Per-value glosses for the engine_api `value_doc` field (schema 1.1).
-# Co-located with the `fit` Literal so the drift-guard test reads the
+# Co-located with the Literal annotations so the drift-guard test reads the
 # same source the annotation declares (design §D5).  The validator
-# (R8b) enforces these keys stay a subset of the `fit` allowed_values.
+# (R8b) enforces these keys stay a subset of the allowed_values.
 _VALUE_DOC = {
     "TechnicPinHole.fit": {
         "free":  "loosest grade — generous clearance for easy hand assembly",
         "slip":  "default sliding fit — pin slides/rotates without play (pin-in-socket)",
         "press": "tightest grade — interference fit, firm push-in, self-retaining",
+    },
+    "TechnicPinHole.counterbore_chamfer": {
+        "none":  "90-deg square counterbore step on both ends (standard LEGO)",
+        "entry": "45-deg internal conical transition inboard of the entry (Z=0) counterbore",
+        "far":   "45-deg internal conical transition inboard of the far (Z=depth) counterbore",
+        "both":  "45-deg internal conical transition inboard of both counterbores",
     },
 }
 
@@ -120,6 +129,20 @@ class TechnicPinHole:
         :func:`~vibe_cading.print_settings.get_profile`), or ``None`` to
         resolve the process-global profile lazily at construction time.
         Ignored when ``diameter`` is passed explicitly.
+    counterbore_chamfer:
+        Opt-in 45 deg internal conical transition inboard of the selected
+        cylindrical counterbore(s) to eliminate bed-opening 90 deg annular
+        overhangs (DfAM OH5) while preserving the full ``counterbore_depth``
+        collar seat. Keyword-only, default ``"none"`` (standard square step).
+
+        * ``"none"`` (default) — square 90 deg step on both ends.
+        * ``"entry"`` — 45 deg cone from ``Z = counterbore_depth`` to
+          ``Z = counterbore_depth + (counterbore_diameter - bore_diameter) / 2``.
+        * ``"far"`` — 45 deg cone from ``Z = depth - counterbore_depth`` down to
+          ``Z = depth - counterbore_depth - (counterbore_diameter - bore_diameter) / 2``
+          (requires ``counterbore_ends="both"``).
+        * ``"both"`` — 45 deg cones inboard of both counterbores (requires
+          ``counterbore_ends="both"``).
     """
 
     DEFAULT_DIAMETER: float = PIN_HOLE_DIAMETER
@@ -138,16 +161,15 @@ class TechnicPinHole:
         fit: Literal["free", "slip", "press"] = "slip",
         profile: ProfileSpec = None,
         counterbore_ends: Literal["both", "entry", "none"] = "both",
+        counterbore_chamfer: Literal["none", "entry", "far", "both"] = "none",
     ) -> TechnicPinHole:
         """Factory: standard Technic pin hole with default counterbore spec.
 
-        Forwards ``fit`` and ``profile`` through to the constructor so
-        the printed bore tracks the active
-        :class:`~vibe_cading.print_settings.ToleranceProfile`.  Counterbore
-        defaults remain at the real-liftarm Cailliau spec.
-
-        ``counterbore_ends`` selects which rims are flanged — see the
-        constructor.  Default ``"both"``, the through-hole shape.
+        Forwards ``fit``, ``profile``, ``counterbore_ends``, and
+        ``counterbore_chamfer`` through to the constructor so the printed bore
+        tracks the active :class:`~vibe_cading.print_settings.ToleranceProfile`
+        and optional FDM printability relief. Counterbore defaults remain at
+        the real-liftarm Cailliau spec.
         """
         return cls(
             depth=depth,
@@ -157,6 +179,7 @@ class TechnicPinHole:
             fit=fit,
             profile=profile,
             counterbore_ends=counterbore_ends,
+            counterbore_chamfer=counterbore_chamfer,
         )
 
     def __init__(
@@ -169,11 +192,17 @@ class TechnicPinHole:
         profile: ProfileSpec = None,
         *,
         counterbore_ends: Literal["both", "entry", "none"] = "both",
+        counterbore_chamfer: Literal["none", "entry", "far", "both"] = "none",
     ):
-        if counterbore_ends not in ("both", "entry", "none"):
+        if counterbore_ends not in _VALID_COUNTERBORE_ENDS:
             raise ValueError(
                 f"counterbore_ends must be 'both', 'entry' or 'none', "
                 f"got {counterbore_ends!r}"
+            )
+        if counterbore_chamfer not in _VALID_COUNTERBORE_CHAMFERS:
+            raise ValueError(
+                f"counterbore_chamfer must be 'none', 'entry', 'far' or 'both', "
+                f"got {counterbore_chamfer!r}"
             )
         # Bore-diameter resolution — the single load-bearing formula.
         # An explicit ``diameter=`` kwarg wins as-is; the profile path is
@@ -192,6 +221,39 @@ class TechnicPinHole:
             grade = getattr(resolved_profile, fit)
             bore_diameter = PIN_HOLE_DIAMETER + 2 * grade.radial
 
+        has_cb = counterbore_depth > 0 and counterbore_ends != "none"
+        if counterbore_chamfer != "none":
+            if not has_cb:
+                raise ValueError(
+                    "counterbore_chamfer requires an active counterbore "
+                    f"(counterbore_depth={counterbore_depth!r}, "
+                    f"counterbore_ends={counterbore_ends!r})"
+                )
+            if counterbore_chamfer in ("far", "both") and counterbore_ends != "both":
+                raise ValueError(
+                    f"counterbore_chamfer={counterbore_chamfer!r} requires a far "
+                    f"counterbore (counterbore_ends='both'), got {counterbore_ends!r}"
+                )
+            if counterbore_diameter <= bore_diameter:
+                raise ValueError(
+                    f"counterbore_chamfer requires counterbore_diameter "
+                    f"({counterbore_diameter}) > bore diameter ({bore_diameter})"
+                )
+            cone_h = (counterbore_diameter - bore_diameter) / 2.0
+            z_bore_hi = (
+                depth - counterbore_depth
+                if counterbore_ends == "both"
+                else depth
+            )
+            avail_span = z_bore_hi - counterbore_depth
+            needed_span = 2.0 * cone_h if counterbore_chamfer == "both" else cone_h
+            if needed_span >= avail_span - 1e-9:
+                raise ValueError(
+                    f"counterbore_chamfer={counterbore_chamfer!r} needs {needed_span:.3f} mm "
+                    f"of axial bore span (cone_h={cone_h:.3f} mm), exceeding available "
+                    f"bore span ({avail_span:.3f} mm)"
+                )
+
         self.depth = depth
         self.diameter = bore_diameter
         # Counterbore stays at nominal — printer-independent seating
@@ -199,15 +261,62 @@ class TechnicPinHole:
         self.counterbore_depth = counterbore_depth
         self.counterbore_diameter = counterbore_diameter
         self.counterbore_ends = counterbore_ends
+        self.counterbore_chamfer = counterbore_chamfer
         self._solid: Solid = self._build()
+
+    def _build_revolved_chamfered(self, bd) -> Solid:
+        """Build an axially symmetric pin hole with 45 deg internal counterbore cone(s)."""
+        r_b = self.diameter / 2.0
+        r_c = self.counterbore_diameter / 2.0
+        cb = self.counterbore_depth
+        d = self.depth
+        ov = self._ENTRY_OVERCUT
+        cone_h = r_c - r_b
+
+        # Explicit 3D meridian in the XZ plane (X >= 0) revolved around Axis.Z so
+        # cylinders and 45 deg cones are exact analytic OCCT surfaces with zero
+        # coincident-face boolean seams.
+        meridian: list[tuple[float, float]] = [
+            (0.0, -ov),
+            (r_c, -ov),
+            (r_c, cb),
+        ]
+        if self.counterbore_chamfer in ("entry", "both"):
+            meridian.append((r_b, cb + cone_h))
+        else:
+            meridian.append((r_b, cb))
+
+        if self.counterbore_ends == "both":
+            if self.counterbore_chamfer in ("far", "both"):
+                meridian.append((r_b, d - cb - cone_h))
+                meridian.append((r_c, d - cb))
+            else:
+                meridian.append((r_b, d - cb))
+                meridian.append((r_c, d - cb))
+            meridian.append((r_c, d))
+        else:
+            meridian.append((r_b, d))
+        meridian.append((0.0, d))
+
+        pts_3d = [(x, 0.0, z) for x, z in meridian]
+        face = bd.Face(bd.Wire.make_polygon(pts_3d, close=True))
+        return Solid.from_native(
+            bd.revolve(face, axis=bd.Axis.Z, revolution_arc=360.0)
+        )
 
     def _build(self) -> Solid:
         # Standard bore strictly bounded to the requested depth.
         # We use a small overcut at the bottom (Z=0) so it cuts cleanly
         # when placed flush against a face, but it ends exactly at self.depth.
         bd = require_build123d("TechnicPinHole")
-        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
+        if self.counterbore_chamfer != "none":
+            return self._build_revolved_chamfered(bd)
+
         overcut = self._ENTRY_OVERCUT
+
+        # Default path (counterbore_chamfer="none"): preserved verbatim so all
+        # pre-existing callers stay byte-for-byte identical.
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         bore = Solid.from_native(
             bd.Pos(0.0, 0.0, -overcut)
             * bd.Cylinder(

@@ -126,7 +126,8 @@ def test_timing_pulley_composable_bores_and_mating_pins() -> None:
         assert a_top.intersect(shaft.rotate("Z", 180.0)).volume > 1.0
 
     # Default two-piece mode: seated mating pins have zero interference and lock rotation positively
-    p_pins = TimingPulley(teeth=16, bore=5.0, mating_pins=True, profile="petg")
+    p_pins = TimingPulley(teeth=16, bore=5.0, profile="petg")
+    assert p_pins.mating_pins is True
     assert p_pins.solid.bounding_box().zmax == pytest.approx(5.00, abs=1e-4)
     bot, top = p_pins.assembled_halves()
     assert bot.intersect(top).volume < 1e-4
@@ -135,10 +136,6 @@ def test_timing_pulley_composable_bores_and_mating_pins() -> None:
     asm = p_pins.assembled_solid()
     assert asm.solid_count == 1
     assert asm.bounding_box().zmax == pytest.approx(7.60, abs=1e-4)
-
-    # mating_pins=False on two-piece produces clean flat mid-plane at Z = half_width
-    p_flat = TimingPulley(teeth=16, bore=5.0, mating_pins=False, profile="petg")
-    assert p_flat.solid.bounding_box().zmax == pytest.approx(3.80, abs=1e-4)
 
     # Flangeless two-piece pulley (flange_height=0.0) builds cleanly without OCCT errors
     p_flangeless = TimingPulley(
@@ -153,29 +150,24 @@ def test_timing_pulley_composable_bores_and_mating_pins() -> None:
     assert f_bot.intersect(f_top).volume < 1e-4
 
     # Thin valid two-piece pulley rejects mating_pins when h_pin cannot seat with glue well,
-    # and succeeds cleanly with mating_pins=False or opt-in one_piece=True.
+    # and succeeds cleanly with one_piece=True.
     thin_spec = BeltProfileSpec(total_width=2.2, flange_height=0.5)
     with pytest.raises(ValueError, match="too thin for mating_pins"):
-        TimingPulley(teeth=16, bore=5.0, mating_pins=True, spec=thin_spec, profile="petg")
-    p_thin = TimingPulley(teeth=16, bore=5.0, mating_pins=False, spec=thin_spec, profile="petg")
-    assert p_thin.solid.solid_count == 1
-    t_bot, t_top = p_thin.assembled_halves()
-    assert t_bot.intersect(t_top).volume < 1e-4
+        TimingPulley(teeth=16, bore=5.0, spec=thin_spec, profile="petg")
     assert (
         TimingPulley(teeth=16, bore=5.0, spec=thin_spec, one_piece=True, profile="petg")
         .solid.solid_count
         == 1
     )
 
-    # Tiny 8T hub rejects mating_pins in two-piece mode, succeeds with mating_pins=False or 1-piece
+    # Tiny 8T hub rejects two-piece mating_pins, succeeds with one_piece=True
     with pytest.raises(ValueError, match="hub wall for mating_pins"):
-        TimingPulley(teeth=8, bore=None, mating_pins=True, profile="petg")
-    assert TimingPulley(teeth=8, bore=None, mating_pins=False, profile="petg").solid.solid_count == 1
+        TimingPulley(teeth=8, bore=None, profile="petg")
     assert TimingPulley(teeth=8, bore=None, one_piece=True, profile="petg").solid.solid_count == 1
 
     # Oversized bore fails wall validation cleanly
     with pytest.raises(ValueError, match="hub wall"):
-        TimingPulley(teeth=12, bore=11.0, mating_pins=False, profile="petg")
+        TimingPulley(teeth=12, bore=11.0, one_piece=True, profile="petg")
 
     # demo() builds cleanly with default two-piece + opt-in one-piece
     demo_pieces = TimingPulley.demo(profile="petg")
@@ -310,10 +302,15 @@ def test_generic_drive_from_pulleys_zero_interference() -> None:
         assert p_1p_edge.solid.solid_count == 1
         assert p_1p_edge.solid.bounding_box().zmax == pytest.approx(7.60, abs=1e-4)
 
-    # Positional profile argument still binds to profile (not one_piece)
-    p_pos = TimingPulley(16, 4.0, 7.6, 5.0, 1.35, True, "fdm_standard")
+    # Positional profile argument binds to profile (not one_piece), and mating_pins is not accepted
+    p_pos = TimingPulley(16, 4.0, 7.6, 5.0, 1.35, "fdm_standard")
     assert p_pos.one_piece is False
+    assert p_pos.mating_pins is True
     assert p_pos._profile.name == "fdm_standard"
+    with pytest.raises(TypeError, match="mating_pins"):
+        TimingPulley(teeth=16, bore=5.0, mating_pins=False)  # type: ignore[call-arg]
+    with pytest.raises(TypeError, match="mating_pins"):
+        TimingBeltDrive.create(16, 24, mating_pins=False)  # type: ignore[call-arg]
 
     # TimingBeltDrive.create(..., one_piece=True) emits 3 pieces
     drive_1p_create = TimingBeltDrive.create(

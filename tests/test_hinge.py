@@ -205,3 +205,56 @@ def test_parametric_scale_large_leaf() -> None:
     assert abs(y_vals[0] - 15.0) < 1e-6, (
         f"Expected |Y|=15.0 for 60mm width, got {y_vals}"
     )
+
+
+# ── T_LEAVES_NON_INTERSECTING — Leaf A and Leaf B have zero interference ─────
+
+@pytest.mark.parametrize("angle", [0.0, 90.0, 180.0])
+def test_leaves_zero_interference_across_angles(angle: float) -> None:
+    """Conical pins and sockets clear with strictly zero seated intersection
+    (< 1e-4 mm³) across pivot angles while delivering strong radial interlock.
+    """
+    h = PrintInPlaceHinge(screw_holes=False, angle=angle, profile="fdm_standard")
+    assert h.leaf_a.solid_count == 1
+    assert h.leaf_b.solid_count == 1
+    iv = h.leaf_a.intersect(h.leaf_b).volume
+    assert iv < 1e-4, f"Leaf A and Leaf B intersect at angle={angle}: vol={iv:.6f} mm³"
+    pull_x = h.leaf_a.intersect(h.leaf_b.translate((1.5, 0.0, 0.0))).volume
+    pull_z = h.leaf_a.intersect(h.leaf_b.translate((0.0, 0.0, 1.5))).volume
+    assert max(pull_x, pull_z) > 20.0, (
+        f"Expected strong conical pin pull-apart interlock at angle={angle} "
+        f"(pull_x={pull_x:.4f}, pull_z={pull_z:.4f})"
+    )
+
+
+@pytest.mark.parametrize("profile_name", ["fdm_standard", "cnc"])
+def test_conical_pins_engage_into_opposite_knuckle_with_tip_clearance(
+    profile_name: str,
+) -> None:
+    """Pivot-axis ray probe proves Leaf A conical pins penetrate > 2.5 mm deep
+    into Leaf B's knuckle span with positive tip clearance and strong interlock.
+    """
+    from tests._geom_probe import SolidProbe
+
+    h = PrintInPlaceHinge(
+        width=30.0, knuckle_diameter=10.0, knuckle_count=3,
+        screw_holes=False, angle=0.0, profile=profile_name,
+    )
+    assert h.leaf_a.intersect(h.leaf_b).volume < 1e-4
+
+    pa = SolidProbe(h.leaf_a)
+    pb = SolidProbe(h.leaf_b)
+    y_a = [(-20.0 + a, -20.0 + b) for a, b in pa.ray_intervals((0.0, -20.0, 0.0), (0.0, 1.0, 0.0), 0.0, 40.0)]
+    y_b = [(-20.0 + a, -20.0 + b) for a, b in pb.ray_intervals((0.0, -20.0, 0.0), (0.0, 1.0, 0.0), 0.0, 40.0)]
+    assert len(y_a) == 2 and len(y_b) == 1
+
+    # Odd knuckle 1 starts around -4.95; Leaf A pin 0 must penetrate > 2.5 mm inside it.
+    b_start = h._get_knuckle_ranges(1)[0][0]
+    penetration = y_a[0][1] - b_start
+    assert penetration > 2.5, f"Pin penetration too shallow ({profile_name}): {penetration:.3f} mm"
+    # Positive axial clearance at r = 0 between pin tip and socket ceiling.
+    tip_gap = y_b[0][0] - y_a[0][1]
+    assert tip_gap > 0.05, f"Pin tip clearance missing ({profile_name}): {tip_gap:.4f} mm"
+    # Strong pull-apart interlock even under tight CNC tolerances.
+    assert h.leaf_a.intersect(h.leaf_b.translate((1.5, 0.0, 0.0))).volume > 20.0
+

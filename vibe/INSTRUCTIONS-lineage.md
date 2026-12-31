@@ -403,3 +403,80 @@ end-user part design from repo maintenance:
 ## `design-part.md` Refresh & 3MF-First Export Alignment
 
 *Changed 2026-12-25 (operational/tooling refresh following PRs #124–#157; no policy change).* Refreshed `vibe/workflows/design-part.md` after 33 PRs since `0.8.0` (`0.8.0` → `0.21.3`) to cover library reuse (`engine_api.json` / MCP), multi-part `Assembly` / `AssemblyProtocol`, `vibe_cading/tools/structural_check.py`, `ManufacturingIntent` v1.0 via `export.py --format 3mf --embed-step`, `render_3d.py --compact`, the optional VTK caveat on `render_png.py`, `section_slicer.py`'s `.step` CLI scope, and accurate checkout/MCP/sandbox framing, while echoing PR #157's 3MF-first delivery preference in `vibe/INSTRUCTIONS.md` §5 and `vibe/commands/export.md`.
+
+## DfAM Slicing & Manufacturing Intent Rules (`SI1–SI2`, `vibe/skills/dfam-fdm/references/rules.md`)
+
+*Added 2026-12-28 (non-policy domain DfAM addition, `0.22.1`).* Captured empirical
+Bambu P1S PETG print-test feedback on `servo_saver_spmsa370_two_piece_plate.3mf`
+in [`vibe/skills/dfam-fdm/references/rules.md`](skills/dfam-fdm/references/rules.md)
+(`SI1`–`SI2`) and [`docs/manufacturing-intent.md`](../docs/manufacturing-intent.md):
+forbidding `wall_order = "outer_inner"` / `outer_walls_first` on support-free
+overhangs and 45° slopes (preferring `inner_outer` + `precise_wall`), forbidding
+`scarf_seam` (`"forbid"` + `aligned`/`rear`) on PETG and `< 15 mm` OD cylinders
+where external scarf ramps caused pitted bands and torn seams, and noting moderate
+PETG overhang fan (~65% vs. 90% over-chilling) plus `archimedeanchords` /
+small-area flow compensation for circular/slotted first-layer footprints.
+
+## Ambiguity-Gated Stage 1 → Stage 2 Transition (`vibe/workflows/design-part.md`)
+
+*Changed 2026-12-29 (explicit human policy sign-off).* Tightened Stage 1 →
+Stage 2 in [`vibe/workflows/design-part.md`](workflows/design-part.md) (and its
+summary lines in [`AGENTS.md`](../AGENTS.md),
+[`vibe/INSTRUCTIONS.md`](INSTRUCTIONS.md),
+[`docs/agentic-workflow.md`](../docs/agentic-workflow.md),
+[`CONTRIBUTING.md`](../CONTRIBUTING.md), and [`README.md`](../README.md)) to
+require an explicit task-ambiguity check before starting 3D B-Rep modeling.
+Supersedes item 1 of the 2026-12-19 *Streamlined Part-Design Workflow* entry
+(which treated the 2D SVG draft as optional without an explicit confirmation
+gate).
+
+*Triggering incident:* On an open-ended part request (a 1-stud-thick LEGO
+mounting plate for 540/550 motors with a Control+ XL front mounting surface),
+the agent drafted an initial 2D SVG and started asking clarifying questions,
+then treated a user's partial correction (a revised motor photo plus *"Having
+the front patterns only is OK"*) as full Stage 1 sign-off and jumped straight
+into Stage 2 (`build123d` scripting, STEP export, DfAM/structural loops) without
+ever getting confirmation on an updated 2D layout — even though the 540/550
+Ø13 mm front boss physically overlapped the Control+ XL ±8 mm pin holes.
+
+*Why ambiguity gating rather than a blanket pre-build pause:* Requiring a 2D
+draft on every part would reintroduce unnecessary friction on unambiguous
+requests, library primitives, and follow-up parameter tweaks. Separating three
+Stage 1 paths (tightly specified → jump straight to 3D; obvious shape with
+missing scalar dimensions → ask ≤ 1–3 questions only; open-ended/non-obvious
+layout or conflicting constraints → confirm an annotated 2D SVG first), treating
+partial corrections as Stage 1 updates rather than implicit sign-off, and
+classifying user-visible geometric conflicts as Stage 1 layout trade-offs (not
+silent Stage 2 engineering details) keeps simple builds fast while preventing
+premature 3D modeling on open designs.
+
+## Python 3MF Exports & Slicing Guidance in `ManufacturingIntent`
+
+*Added 2026-12-30 (operational/tooling refinement; no policy change).* Tightened
+[`vibe/workflows/design-part.md`](workflows/design-part.md) (Stage 3),
+[`vibe/INSTRUCTIONS.md`](INSTRUCTIONS.md) (§5),
+[`vibe/commands/export.md`](commands/export.md), and
+[`docs/manufacturing-intent.md`](../docs/manufacturing-intent.md) to make two
+export invariants explicit: (1) direct Python `export_3mf()`,
+`Solid.export_3mf()`, and `Assembly.export_3mf()` calls default silently to
+`intent=None` (unlike `export.py` / `design_build.py`), so custom Python exports
+must always synthesize and pass `intent=` via
+`vibe_cading.design.intent.synthesize_intent()` and verify
+`extract_intent_from_3mf()` is non-null on every exported `.3mf`; and (2) any
+part- or body-specific slicing, structural, orientation, or tolerance guidance
+the agent determines or recommends must be encoded directly in
+`ManufacturingIntent` rather than stated only in chat prose.
+
+*Triggering incident:* While building a custom 4-part 540/550 LEGO motor mount
+and couplers kit via a standalone Python script calling
+`export_3mf(..., embed_step=True)` and
+`Assembly.export_3mf(..., embed_step=True)`, the agent omitted `intent=`
+completely — leaving all 5 exported `.3mf` files without
+`Metadata/manufacturing_intent.json` — while stating concrete part- and
+body-specific slicing recommendations (6–8 concentric wall loops / 100% solid on
+couplers, 4 walls + 25% gyroid on plates, `wall_order="inner_outer"`,
+`scarf_seam="forbid"`, locked inverted orientation on the front nose, modeled
+elephant-foot relief, and baked-in PETG clearances) only in chat prose until the
+user asked whether they had been added to metadata. Providing a concise runnable
+Python pattern in `vibe/commands/export.md` closes the friction gap without
+bloating the always-loaded cold-start instructions.

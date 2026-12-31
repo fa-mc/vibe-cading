@@ -8,27 +8,53 @@ The screw package ([`vibe_cading/mechanical/screws/`](../vibe_cading/mechanical/
 
 ### Key Concepts
 
-1.  **Simplified Geometry:** The screw models generate simplified 3D shapes (cylinders instead of true helical threads) returned as backend-neutral [`vibe_cading.geometry.Solid`](../vibe_cading/geometry/solid.py) values. This ensures boolean operations (cuts and unions) remain fast and mathematically stable.
-2.  **`to_cutter()`:** The primary use of a screw object is to call its `.to_cutter()` method. This generates the negative volume needed to subtract the screw's shape from your part.
+1.  **Fast Smooth Default + Opt-in 3D Threads (`render_threads=True`):** By default (`render_threads=False`), screw and nut models generate simplified cylindrical shafts/bores returned as backend-neutral [`vibe_cading.geometry.Solid`](../vibe_cading/geometry/solid.py) values so boolean operations stay fast and stable. Pass `render_threads=True` on `MetricMachineScrew`, `ImperialMachineScrew`, `SetScrew`, `MetricHexNut`, `MetricNylocNut`, or `MetricSquareNut` to generate exact 3D helical threads backed by [`vibe_cading.mechanical.threads`](threads.md) (or use `ScrewThread` directly for custom FDM 95°, trapezoidal, buttress, multi-start, or left-hand threads).
+2.  **`to_cutter()`:** The primary use of a screw object is to call its `.to_cutter()` method. This generates the negative volume needed to subtract the screw's shape from your part — including `fit="threaded"` for phase-registered 3D internal thread bores.
 3.  **Coordinate Z=0 is the Mating Surface:** For all screws, Z=0 represents the surface of the part the screw is entering.
     *   For a **countersunk (flat) head**, the top of the head is at Z=0. The head extends down into the part (-Z).
     *   For a **non-countersunk (socket/pan) head**, the bottom of the head is at Z=0. The head sits on top of the part (+Z), and the shaft extends down into the part (-Z).
 
 ## Generating Standard Screws
 
-Instead of defining every constraint manually, use the provided subclasses with standard designations.
+Instead of defining every constraint manually, use the provided subclasses with standard designations (`MetricMachineScrew`: `M2`–`M12`, `ImperialMachineScrew`: `4-40`–`3/8-16`, `SetScrew`: `M2`–`M12`, `MetricHexNut`: `M2`–`M12`, `MetricNylocNut`: `M2.5`–`M12`, `MetricSquareNut`: `M2`–`M10`).
 
 ### Metric Machine Screws
 
 ```python
 from vibe_cading.mechanical.screws import MetricMachineScrew
 
-# Create an M4 flat head (countersunk) screw, 12mm long
+# Create an M4 flat head (countersunk) screw, 12mm long (fast smooth cylinder by default)
 m4_flat = MetricMachineScrew.from_size(size="M4", length=12.0, head_type="flat", drive_type="hex")
 
 # Get the basic 3D shape representing the physical screw
 solid = m4_flat.solid
 ```
+
+### Opt-in Printable 3D Threaded Bolts & Nuts
+
+Set `render_threads=True` on printable bolt/nut sizes (`M6`–`M12`, `5/16-18`, `3/8-16`). For strong horizontal-print FDM bolts (like replacement M10 or `3/8-16` toilet-seat bolts), add `flat_sides=0.10..0.15` to clip `±Y` bed-contact flats onto the threaded shaft while keeping the thread phase-registered to `Z = 0`:
+
+```python
+from vibe_cading.mechanical.nuts import MetricHexNut
+from vibe_cading.mechanical.screws import ImperialMachineScrew, MetricMachineScrew
+
+# Horizontal-print M10x1.5 bolt (flat_sides=0.12 clips ±Y bed flats for shear strength)
+m10_bolt = MetricMachineScrew.from_size(
+    "M10", length=50.0, head_type="socket", render_threads=True, flat_sides=0.12
+).solid
+
+# Matching M10x1.5 printed hex nut with active-profile internal thread clearance
+m10_nut = MetricHexNut.from_size(
+    "M10", render_threads=True, thread_profile="fdm_standard"
+).solid
+
+# US 3/8-16 UNC horizontal-print toilet-seat bolt (pass external_clearance=0.2 for a metal nut)
+seat_bolt = ImperialMachineScrew.from_size(
+    "3/8-16", length=60.0, head_type="pan", render_threads=True, flat_sides=0.12
+).solid
+```
+
+> **Note:** Internal thread cutters on nuts and `to_cutter(fit="threaded")` inherit the `ScrewThread` printability guard — fine pitches such as `M3×0.5` raise `ValueError` under `fdm_standard` (`free`) and succeed under finer profiles like `"cnc"` or `"resin_precise"`.
 
 ### Wood / Self-Tapping Screws
 
@@ -50,11 +76,12 @@ A cutter automatically includes:
 
 ### Fits
 
-The `fit` parameter determines how tight the hole is (all three apply to machine and wood screws; `SetScrew.to_cutter()` accepts `"clearance"` / `"tap"`, and `PlasticsScrew.to_cutter()` defaults to `"tap"` and accepts `"clearance"` / `"tap"`):
+The `fit` parameter determines how tight the hole is (`"clearance"`, `"tap"`, `"interference"`, and `"threaded"` apply to `MetricMachineScrew` and `ImperialMachineScrew`; `WoodScrew` supports `"clearance"` / `"tap"` / `"interference"`; `SetScrew.to_cutter()` accepts `"clearance"` / `"tap"` / `"threaded"`; and `PlasticsScrew.to_cutter()` defaults to `"tap"` and accepts `"clearance"` / `"tap"`):
 
 1.  **`fit="clearance"`**: A loose hole meant for the screw to pass straight through. The hole diameter is larger than the thread's major diameter (e.g., 4.3mm for an M4).
 2.  **`fit="tap"`**: A tighter hole meant for the threads to bite into the material. The hole diameter is equal to the root (minor) diameter of the thread (e.g., ~3.3mm for an M4).
 3.  **`fit="interference"`**: An interference fit (slightly under the major diameter) for press-in applications.
+4.  **`fit="threaded"`**: A phase-registered 3D internal helical thread bore cutter (plus matching counterbore/countersink head recess on headed screws) sized from `profile.free.radial` via `ScrewThread.to_cutter()`. Requires `pitch` (auto-populated by `from_size()`).
 
 ### Examples
 

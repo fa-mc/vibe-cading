@@ -19,10 +19,17 @@ import math
 
 import pytest
 
+from tests._geom_probe import SolidProbe, box_solid, is_valid_solid
 from vibe_cading.geometry import Solid
 from vibe_cading.lego.constants import PIN_HOLE_DIAMETER
-from vibe_cading.lego.cutters.technic_pin_hole import TechnicPinHole
+from vibe_cading.lego.cutters.technic_pin_hole import (
+    TECHNIC_PIN_CB_DEPTH,
+    TECHNIC_PIN_CB_DIAMETER,
+    TechnicPinHole,
+    _VALUE_DOC,
+)
 from vibe_cading.print_settings import get_profile
+from vibe_cading.tools.dfam_check import run_dfam_check
 
 
 # ── Pinned per-profile bore-diameter matrix (load-bearing snapshot) ──────────
@@ -178,3 +185,144 @@ def test_counterbore_ends_none_is_a_plain_bore() -> None:
 def test_counterbore_ends_rejects_an_unknown_token() -> None:
     with pytest.raises(ValueError, match="counterbore_ends"):
         TechnicPinHole(depth=8.0, counterbore_ends="top")
+
+
+# ── 6. Opt-in FDM printability: counterbore_chamfer ──────────────────────────
+
+
+def test_fdm_options_default_equivalence_and_value_doc() -> None:
+    """Default options match explicit 'none' byte-for-byte / volume-identically; _VALUE_DOC keys match."""
+    default_h = TechnicPinHole.standard(depth=8.0, profile="fdm_standard")
+    explicit_none = TechnicPinHole.standard(
+        depth=8.0,
+        profile="fdm_standard",
+        counterbore_chamfer="none",
+    )
+    assert default_h.counterbore_chamfer == "none"
+    assert default_h.to_cutter().volume == pytest.approx(explicit_none.to_cutter().volume, rel=1e-12)
+    assert default_h.to_cutter().cut(explicit_none.to_cutter()).volume == pytest.approx(0.0, abs=1e-9)
+    assert explicit_none.to_cutter().cut(default_h.to_cutter()).volume == pytest.approx(0.0, abs=1e-9)
+
+    # _VALUE_DOC entries stay aligned with allowed Literal tokens (engine_api R8b).
+    assert set(_VALUE_DOC["TechnicPinHole.counterbore_chamfer"]) == {
+        "none", "entry", "far", "both",
+    }
+    assert "TechnicPinHole.teardrop" not in _VALUE_DOC
+    with pytest.raises(TypeError):
+        TechnicPinHole(depth=8.0, teardrop="truncated")  # type: ignore[call-arg]
+    with pytest.raises(TypeError):
+        TechnicPinHole.standard(depth=8.0, teardrop="truncated")  # type: ignore[call-arg]
+
+
+@pytest.mark.parametrize("chamfer", ["entry", "far", "both"])
+def test_counterbore_chamfer_geometry_and_exact_45deg_cone(chamfer: str) -> None:
+    """45 deg internal cone(s) preserve full 1.0 mm counterbore seats and exact radius slope."""
+    h = TechnicPinHole.standard(
+        depth=8.0,
+        profile="fdm_standard",
+        counterbore_ends="both",
+        counterbore_chamfer=chamfer,
+    )
+    sol = h.to_cutter()
+    assert sol.solid_count == 1 and is_valid_solid(sol)
+
+    r_cb = TECHNIC_PIN_CB_DIAMETER / 2.0  # 3.10
+    r_b = h.diameter / 2.0                # 2.45
+    cb = TECHNIC_PIN_CB_DEPTH             # 1.00
+    cone_h = r_cb - r_b                   # 0.65
+    probe = SolidProbe(sol)
+
+    def _r_at(z: float) -> float:
+        ivs = probe.ray_intervals((0.0, 0.0, z), (1.0, 0.0, 0.0), 0.0, 5.0)
+        assert len(ivs) == 1
+        return ivs[0][1]
+
+    # Full 1.0 mm cylindrical counterbores remain intact at both ends.
+    assert _r_at(0.50) == pytest.approx(r_cb, abs=1e-3)
+    assert _r_at(0.99) == pytest.approx(r_cb, abs=1e-3)
+    assert _r_at(7.01) == pytest.approx(r_cb, abs=1e-3)
+    assert _r_at(7.50) == pytest.approx(r_cb, abs=1e-3)
+    # Mid-bore stays exact bore radius.
+    assert _r_at(4.00) == pytest.approx(r_b, abs=1e-3)
+
+    # Entry transition (Z = 1.00 .. 1.65): 45 deg cone iff chamfer in ("entry", "both").
+    z_entry_mid = cb + 0.5 * cone_h
+    if chamfer in ("entry", "both"):
+        assert _r_at(z_entry_mid) == pytest.approx(r_cb - 0.5 * cone_h, abs=1e-3)
+        assert _r_at(cb + cone_h + 0.05) == pytest.approx(r_b, abs=1e-3)
+    else:
+        assert _r_at(cb + 0.05) == pytest.approx(r_b, abs=1e-3)
+
+    # Far transition (Z = 6.35 .. 7.00): 45 deg cone iff chamfer in ("far", "both").
+    z_far_mid = (8.0 - cb) - 0.5 * cone_h
+    if chamfer in ("far", "both"):
+        assert _r_at(z_far_mid) == pytest.approx(r_cb - 0.5 * cone_h, abs=1e-3)
+        assert _r_at(8.0 - cb - cone_h - 0.05) == pytest.approx(r_b, abs=1e-3)
+    else:
+        assert _r_at(8.0 - cb - 0.05) == pytest.approx(r_b, abs=1e-3)
+
+    # Analytic volume matches cylinder + counterbores + 45 deg frustum(s).
+    v_base = TechnicPinHole.standard(depth=8.0, profile="fdm_standard").to_cutter().volume
+    v_cone_extra = (math.pi * cone_h / 3.0) * (r_cb**2 + r_cb * r_b + r_b**2) - math.pi * r_b**2 * cone_h
+    n_cones = 2 if chamfer == "both" else 1
+    assert sol.volume == pytest.approx(v_base + n_cones * v_cone_extra, rel=1e-4)
+
+
+def test_counterbore_chamfer_entry_only_blind_hole() -> None:
+    """``counterbore_ends='entry', counterbore_chamfer='entry'`` builds cleanly."""
+    h = TechnicPinHole.standard(
+        depth=8.0,
+        profile="fdm_standard",
+        counterbore_ends="entry",
+        counterbore_chamfer="entry",
+    )
+    sol = h.to_cutter()
+    assert sol.solid_count == 1 and is_valid_solid(sol)
+    probe = SolidProbe(sol)
+    assert probe.ray_intervals((0.0, 0.0, 0.5), (1.0, 0.0, 0.0), 0.0, 5.0)[0][1] == pytest.approx(3.10, abs=1e-3)
+    assert probe.ray_intervals((0.0, 0.0, 1.3), (1.0, 0.0, 0.0), 0.0, 5.0)[0][1] == pytest.approx(2.80, abs=1e-3)
+    assert probe.ray_intervals((0.0, 0.0, 7.5), (1.0, 0.0, 0.0), 0.0, 5.0)[0][1] == pytest.approx(h.diameter / 2.0, abs=1e-3)
+
+
+def test_counterbore_chamfer_validation_errors() -> None:
+    """Invalid counterbore_chamfer tokens, missing CBs, or colliding cones raise ValueError."""
+    with pytest.raises(ValueError, match="counterbore_chamfer"):
+        TechnicPinHole(depth=8.0, counterbore_chamfer="top")
+    with pytest.raises(ValueError, match="active counterbore"):
+        TechnicPinHole(depth=8.0, counterbore_depth=0.0, counterbore_chamfer="entry")
+    with pytest.raises(ValueError, match="active counterbore"):
+        TechnicPinHole(depth=8.0, counterbore_ends="none", counterbore_chamfer="entry")
+    with pytest.raises(ValueError, match="far counterbore"):
+        TechnicPinHole(depth=8.0, counterbore_ends="entry", counterbore_chamfer="far")
+    with pytest.raises(ValueError, match="far counterbore"):
+        TechnicPinHole(depth=8.0, counterbore_ends="entry", counterbore_chamfer="both")
+    with pytest.raises(ValueError, match="counterbore_diameter"):
+        TechnicPinHole(depth=8.0, diameter=6.2, counterbore_diameter=6.2, counterbore_chamfer="entry")
+    with pytest.raises(ValueError, match="axial bore span"):
+        # avail_span = 3.0 - 2.0 = 1.0 < 2 * 0.65 = 1.30
+        TechnicPinHole.standard(depth=3.0, profile="fdm_standard", counterbore_chamfer="both")
+    with pytest.raises(ValueError, match="axial bore span"):
+        # avail_span = 2.5 - 2.0 = 0.5 < 0.65
+        TechnicPinHole.standard(depth=2.5, profile="fdm_standard", counterbore_chamfer="entry")
+
+
+def test_dfam_block_with_counterbore_chamfer() -> None:
+    """DfAM check passes C1=0 and C2 ok=True on FDM chamfered pin-hole block, with positive control."""
+    # Vertical bed-opening counterbore: positive control ("none" fails C2) vs "entry" (passes).
+    blk_v = box_solid(14.0, 14.0, 8.0, centered=(True, True, False))
+    plain_v = blk_v.cut(
+        TechnicPinHole.standard(depth=8.0, profile="fdm_standard", counterbore_chamfer="none").to_cutter()
+    )
+    rep_plain_v = run_dfam_check(plain_v, checks=["c1", "c2"])
+    assert not rep_plain_v["checks"]["c2"]["ok"], "Positive control: plain bed-opening CB must fail C2"
+
+    chamf_v = blk_v.cut(
+        TechnicPinHole.standard(depth=8.0, profile="fdm_standard", counterbore_chamfer="entry").to_cutter()
+    )
+    rep_chamf_v = run_dfam_check(chamf_v, checks=["topology", "c1", "c2", "c5"])
+    assert rep_chamf_v["checks"]["topology"]["ok"]
+    assert rep_chamf_v["checks"]["c1"]["ok"]
+    assert rep_chamf_v["checks"]["c1"]["non_bridge_area_mm2"] == pytest.approx(0.0, abs=1e-6)
+    assert rep_chamf_v["checks"]["c2"]["ok"]
+    assert rep_chamf_v["checks"]["c2"]["failed_count"] == 0
+    assert rep_chamf_v["checks"]["c5"]["ok"]

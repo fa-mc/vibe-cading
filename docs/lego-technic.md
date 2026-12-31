@@ -174,6 +174,14 @@ in the counterbore (no sliding interface), and the 6.2 × 1.0 mm value is
 already the FDM-friendly edge of the Cailliau range, so widening it
 further would risk flange-seat loss.
 
+For support-free FDM parts, `TechnicPinHole` and `TechnicPinHole.standard()`
+also expose a backward-compatible keyword-only printability option (defaulting
+to `"none"` so standard geometry stays unchanged): `counterbore_chamfer`
+(`"none" | "entry" | "far" | "both"`) adds an exact 45° internal conical
+transition inboard of the selected `1.0 mm` counterbore(s) to eliminate
+bed-opening OH5 annular overhangs while keeping the collar seat (and any
+upward-facing retention shoulder) intact.
+
 **Hole-axis convention.** Liftarm pin holes pass perpendicular to beam
 length. In this project's convention:
 

@@ -208,7 +208,12 @@ class PrintInPlaceHinge:
         return ranges
 
     def _build_pin(self, y_gap: float, dir_y: int) -> Solid:
-        """ dir_y is 1 for +Y, -1 for -Y. """
+        """Build a 45-degree conical pin pointing along ``+Y`` (``dir_y == 1``)
+        or ``-Y`` (``dir_y == -1``).
+
+        Note: ``bd.Plane.XZ`` has normal ``-Y``, so the unrotated cone points
+        along ``-Y`` and ``dir_y == 1`` rotates 180° around X to point ``+Y``.
+        """
         bd = require_build123d("PrintInPlaceHinge")
         align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         pin_h = self.cone_height - self.clearance
@@ -224,12 +229,17 @@ class PrintInPlaceHinge:
             * bd.Cylinder(radius=pin_r, height=self.face_gap, align=align_min)
         )
         pin = cone.union(back)
-        if dir_y == -1:
+        if dir_y == 1:
             pin = pin.rotate("X", 180.0)
         return pin.translate((0.0, y_gap, 0.0))
 
     def _build_socket(self, y_gap: float, dir_y: int) -> Solid:
-        """ dir_y is 1 for +Y, -1 for -Y. """
+        """Build a 45-degree conical socket cavity pointing along ``+Y``
+        (``dir_y == 1``) or ``-Y`` (``dir_y == -1``).
+
+        Note: ``bd.Plane.XZ`` has normal ``-Y``, so ``dir_y == 1`` rotates
+        180° around X to align with ``+Y``.
+        """
         bd = require_build123d("PrintInPlaceHinge")
         align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         soc_h = self.cone_height
@@ -250,7 +260,7 @@ class PrintInPlaceHinge:
             * bd.Cylinder(radius=soc_r, height=self.face_gap, align=align_min)
         )
         soc = cone.union(back)
-        if dir_y == -1:
+        if dir_y == 1:
             soc = soc.rotate("X", 180.0)
         return soc.translate((0.0, y_gap, 0.0))
 
@@ -347,15 +357,16 @@ class PrintInPlaceHinge:
             ).translate((0.0, y_mid, 0.0))
             knuckles_solid = knuckle if knuckles_solid is None else knuckles_solid.union(knuckle)
 
-        # Cut female cavities (which only ever exist on B leaf knuckles)
+        leaf = plate if knuckles_solid is None else plate.union(knuckles_solid)
+
+        # Cut female cavities AFTER unioning plate and knuckles so the leaf
+        # plate does not refill the lower portion of the conical sockets.
         if knuckles_solid is not None:
             for (left_idx, right_idx, y_gap) in self._gaps_list:
                 if left_idx % 2 == 0:
-                    knuckles_solid = knuckles_solid.cut(self._build_socket(y_gap, 1))
+                    leaf = leaf.cut(self._build_socket(y_gap, 1))
                 elif right_idx % 2 == 0:
-                    knuckles_solid = knuckles_solid.cut(self._build_socket(y_gap, -1))
-
-        leaf = plate if knuckles_solid is None else plate.union(knuckles_solid)
+                    leaf = leaf.cut(self._build_socket(y_gap, -1))
 
         if self.screw_holes:
             # Centers for leaf_b: same Y offsets, but X is negated (−X direction).
