@@ -1,8 +1,9 @@
 # Servo Mounts & Compliant Servo Saver
 
 Parametric housings and a support-free FDM 3-lobe compliant servo saver that
-connect 9g RC micro-servos (Spektrum A370 `SPMSA370`, generic `SG90`) to Lego
-Technic assemblies on the **8 mm stud grid**.
+connect micro-servos (Spektrum A370 `SPMSA370`, generic `SG90`, and INJORA
+`INJS2065` 7 kg / `INJS2065 PRO` 9 kg) to Lego Technic assemblies on the
+**8 mm stud grid**.
 
 ## Compliant 3-Lobe Servo Saver (`shaft_with_saver.py`)
 
@@ -16,14 +17,17 @@ metric compression springs (music wire / 65Mn, closed & ground ends,
 - **Drop-in alternative:** `0.9 × 10 × 10 mm` (`OD = 10.0 mm`, `ID = 8.2 mm`,
   free height `10.0 mm`, preload `4.20 mm` at rest)
 
-Both springs work in the `5.80 mm` assembled rest gap (`Z_seat = 14.40 mm` to
-mount ceiling `Z_ceil = 20.20 mm`) with `4.40 mm` min compressed height at full
+Both springs work in the `5.80 mm` nominal assembled rest gap (`Z_seat = 14.40 mm` to
+mount ceiling `Z_ceil = 20.20 mm` on SG90; `Z_seat = 16.40 mm` to
+`Z_ceil = 22.20 mm` on INJS2065 when the press-fit crown is seated at nominal
+`Z = 6.70 mm`, or up to `~0.35–0.40 mm` wider gap if pressed flush onto the
+`6.30–6.35 mm` INJS2065 case top) with `4.40 mm` min compressed height at full
 `1.40 mm` cam lift (`+0.35 to +0.90 mm` anti-bind margin above `Ls`).
 
 | Module / Class | Role & Print Orientation |
 |---|---|
 | `cam_utils.py` | Shared spring & 3-lobe rounded-apex V-cam constants (`CAM_LOBES = 3`, `CAM_LIFT = 1.4 mm`, `alpha ~ 36.1°` at `r_m = 4.225 mm`), kinematic helpers, and exact zero-ripple ruled-BSpline V-cam cutters. |
-| `shaft_crown.py` / `ShaftCrown` | Press-fits onto the servo spline (`servo_profile="SG90"` or `"SPMSA370"`). Prints spline-face down (`Z = 0`), 3-lobe cam UP, `R = 3.30 mm` centering pilot with 45° lead-in nose (`+0.60 mm` full-diameter engagement at max lift), 45° internal socket-to-screw cone, and `0.40 mm × 45°` B1 bed chamfers. |
+| `shaft_crown.py` / `ShaftCrown` | Press-fits onto the servo spline (`servo_profile="SG90"`, `"SPMSA370"`, or `"INJS2065"`). Prints spline-face down (`Z = 0`), 3-lobe cam UP, `R = 3.30 mm` centering pilot with 45° lead-in nose (`+0.60 mm` full-diameter engagement at max lift), 45° internal socket-to-screw cone, and `0.40 mm × 45°` B1 bed chamfers. For `"INJS2065"` (25T `Ø 5.9 mm` hardened steel spline), auto-selects `spline_bore_r = 2.85 mm`, `disc_height = 5.60 mm`, `inner_disk_height = 7.60 mm`, `spline_socket_depth = 3.80 mm`, and `shaft_bore_r = 1.20 mm` (`Ø 2.40 mm` M2 clearance) so unmodified `ShaftBody` and `SpringSeatWasher` drop right in. |
 | `shaft_body.py` / `ShaftBody` | Driven 3-lobe cam + Lego Technic cross-axle output (`profile`-resolved pilot bore and `TechnicAxleHole`). `.solid` ships flipped 180° print-ready (axle face on bed, 44° self-supporting flare, cam UP); `.assembled_solid()` returns upright assembly orientation (`Z_world = 10.30 -> 20.90 mm`). |
 | `spring_seat_washer.py` / `SpringSeatWasher` | Converts `ShaftBody`'s 44° flare into a dead-flat horizontal spring seat at `Z_world = 14.40 mm`. Prints flat spring-seat face on bed (`Z = 0`, `1.40 mm` = 7 layers: `0.80 mm` base + `0.60 mm` 44° mating inner cone UP out to `R = 4.48 mm`; accepted M1 bevel-tip deviation: `0.47 mm > 1e` outer rim flat backed by the `1.05 mm` base ring). |
 | `shaft_with_saver.py` | Re-exports `ShaftCrown`, `ShaftBody`, `SpringSeatWasher` and exposes `assemble()` for 3D assembly / kinematic inspection. |
@@ -57,10 +61,11 @@ python3 vibe_cading/tools/render_3d.py --assembly vibe_cading.lego_adapters.serv
   against the ceiling) while keeping `ShaftCrown` separately serviceable before
   installing `ShaftBody`.
 
-## Servo Housing (`sg90/`)
+## Servo Housings (`sg90/` & `injs2065/`)
 
 | File / Class | Description |
 |---|---|
 | `sg90/servo_mount.py` / `ServoMountBase`, `ServoMountClamp`, `ServoMountAssembly` | **Upgraded 2-piece, support-free, glue-free** SG90 / Spektrum A370 housing (`24 × 24 × 21.2 mm` base with `R = 4.0 mm` upper corners transitioning via a support-free `<= 43.5°` rear-corner bevel at `Z = 7.2 -> 5.4 mm` into a straight `5.4 mm` lower rear skirt + flat-printing `5.4 mm` clamp arm with a flush flat front mating face at `Y = 6.4 + slip.radial`, `R = 9.5 mm` curved rear tail, and 45° countersunk rear tab screw hole). Interlocks mechanically via symmetric 45° horizontal Y-dovetail slots/rails (`0.8 mm` vertical neck land + exact 45° bevel `Z = 0.8 -> 2.0 mm`, full-length `>= 1.35 mm` outer slot walls all the way to `Y = 6.4 mm` meeting Clamp across a hairline `slip.radial` seam, `0.4 mm × 45°` tip lead-in chamfers, and `0.20 mm` B1 rail bed-edge relief) with compliant 45° tactile snap-detent bumps/recesses (`0.000 mm³` seated interference, positive `±Z` spring-thrust lock and `+Y` detent click, zero glue, zero legacy `Z = 6.0` cantilevers). `ServoMountBase` uses `TechnicPinHole(..., counterbore_ends="both", counterbore_chamfer="far")` on the 4 top blind pin holes (keeping both counterbores intact with zero OH5 ceilings) and plain round `TechnicPinHole(..., counterbore_ends="entry")` on the 4 horizontal side holes (keeping `>= 1.10 mm` solid dovetail roof), achieving **zero planar C1 overhangs** and **`0` C2 ceiling failures** on both `ServoMountBase.print_solid()` and `ServoMountClamp.solid` across `fdm_standard` and `petg`. Accepts `profile: ProfileSpec = None` across all three classes (`resolve_profile` forwarded to all LEGO Technic pin/axle bores and dovetail/mating clearances), keeps `ServoMountBase.solid` upright for backward compatibility while exposing bed-ready upside-down `ServoMountBase.print_solid()` and spaced bed-ready `ServoMountAssembly.print_plate()`. |
+| `injs2065/servo_mount.py` / `Injs2065ServoMountBase`, `Injs2065ServoMountClamp`, `Injs2065ServoMountAssembly` | **2-piece, support-free, glue-free** INJORA INJS2065 (7 kg & PRO 9 kg) housing (`24 × 24 × 23.2 mm`, `+2.0 mm` taller than SG90 while preserving the exact `12.0 mm` = 1.5-stud side-to-top LEGO grid and all 12 Technic holes: 4 top corner dual-CB `counterbore_chamfer="far"` pin holes + 4 top axle holes at `Z = 15.2 -> 23.2 mm`, 4 horizontal side pin holes at `Z = 11.2 mm`). Features a `13.7 × 6.60 mm` open-bottom servo cavity clearing both 7 kg (`6.30 mm`) and PRO (`6.35 mm`) upper cases, `Z = 22.20 mm` spring ceiling (`1.00 mm` roof, `R = 3.75 mm` shaft exit bore), outboard-shifted 45° horizontal Y-dovetails (`X_in = 8.05`, `X_neck = 9.45`, `X_wide = 10.65`, `5.8 mm` tall rails with `>= 1.90 mm` solid roof below side pin counterbores) + tactile snap-detents, straight `6.6 mm` lower rear skirt + `<= 43.5°` corner bevel, `R = 9.5 mm` curved rear tail (`Y_max = 17.4 mm`) enclosing both 7 kg and PRO rear mounting ears, and exact `27.0 mm` pitch `Ø 1.60 mm` M2 self-tapping pilot bores (`Y = -13.4` blind in Base, `Y = +13.6` through in Clamp; `0.95 / 1.00 mm` cavity walls passing C3). Pairs directly with `ShaftCrown(servo_profile="INJS2065")` and unmodified `ShaftBody` + `SpringSeatWasher` (`shaft_with_saver.assemble(servo_profile="INJS2065", include_mount=True, include_servo=True)`). |
 
 `ServoMountBase` keeps the `21.2 mm` total height, side-wall (`Y = 2.4, -13.6`, `Z = 9.2`, 1 stud deep with outer counterbore only) and top-face 8 mm LEGO Technic pin/axle holes (top holes `Z = 13.2 -> 21.2 mm`), and the updated internal shaft pocket (`Z = 20.20 mm` spring ceiling -> `1.00 mm` / 5-layer roof, `R = 3.75 mm` top exit bore clearing the `R = 3.60 mm` `ShaftBody` barrel). It also opens the rear secondary-gearbox zone (`Z = 4.5 -> 8.7 mm`) into a hollow `8.4 × 10.8 mm` corridor (`X ∈ [-4.2, +4.2]`, `Y ∈ [-5.6, +5.2]`) so 9g metal-gear servos (Spektrum A370, MG90S, etc.) seat freely without trimming while retaining full `7.8 mm` side LEGO pin sleeves and a solid `1.2 mm` rear wall.

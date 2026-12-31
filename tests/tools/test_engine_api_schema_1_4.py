@@ -61,6 +61,7 @@ def test_all_six_assemblies_detected_with_solid_accessor(artifact):
         "RcWheel",
         "ModularRcWheel",
         "ServoMountAssembly",
+        "Injs2065ServoMountAssembly",
         "PrintInPlaceHinge",
         "HingedStorageBox",
         "ElectronicsEnclosure",
@@ -124,6 +125,10 @@ def test_assembly_members_for_all_six_assemblies(by_name):
     assert by_name["ServoMountAssembly"]["assembly_members"] == [
         "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountBase",
         "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountClamp",
+    ]
+    assert by_name["Injs2065ServoMountAssembly"]["assembly_members"] == [
+        "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountBase",
+        "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountClamp",
     ]
     assert by_name["PrintInPlaceHinge"]["assembly_members"] == []
     assert by_name["HingedStorageBox"]["assembly_members"] == []
@@ -200,9 +205,18 @@ def test_seeded_kits_relations_and_mating_planes(by_name):
     assert "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountClamp" in (
         by_name["ServoMountBase"]["related_classes"]
     )
+    assert "vibe_cading.rc.servo.injs2065.Injs2065Servo" in (
+        by_name["Injs2065ServoMountAssembly"]["related_classes"]
+    )
+    assert "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountClamp" in (
+        by_name["Injs2065ServoMountBase"]["related_classes"]
+    )
     for saver_cls in ("ShaftCrown", "ShaftBody", "SpringSeatWasher"):
         assert by_name[saver_cls]["mating_plane"] is not None
         assert "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountBase" in (
+            by_name[saver_cls]["related_classes"]
+        )
+        assert "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountBase" in (
             by_name[saver_cls]["related_classes"]
         )
     assert "vibe_cading.lego_adapters.servos.shaft_body.ShaftBody" in (
@@ -824,11 +838,16 @@ def test_extractor_api_relations_dotted_fqn_and_import_alias(tmp_path):
 def test_seeded_mating_planes_match_live_constants(by_name):
     """Pin high-risk numeric datums in ``mating_plane`` against live class constants."""
     from vibe_cading.lego_adapters.poweredup_hub.housing import PoweredUpHubHousing
+    from vibe_cading.rc.servo.injs2065 import Injs2065Servo
     from vibe_cading.rc.servo.sg90 import Sg90Servo
 
     tab_top_z = Sg90Servo.TAB_Z_BOTTOM + Sg90Servo.TAB_THICKNESS
     assert f"Z={tab_top_z:.1f}" in by_name["Sg90Servo"]["mating_plane"]
     assert f"-{tab_top_z:.1f}" in by_name["Sg90Servo"]["mating_plane"]
+
+    injs_tab_top_z = Injs2065Servo.TAB_Z_BOTTOM + Injs2065Servo.TAB_THICKNESS
+    assert f"Z={injs_tab_top_z:.1f}" in by_name["Injs2065Servo"]["mating_plane"]
+    assert f"-{injs_tab_top_z:.1f}" in by_name["Injs2065Servo"]["mating_plane"]
 
     assert f"DECK_Z={PoweredUpHubHousing.DECK_Z:.1f}" in (
         by_name["PoweredUpHubHousing"]["mating_plane"]

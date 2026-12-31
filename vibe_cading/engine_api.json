@@ -2743,6 +2743,263 @@
       "mating_plane": null
     },
     {
+      "module": "vibe_cading.lego_adapters.servos.injs2065.servo_mount",
+      "name": "Injs2065ServoMountAssembly",
+      "fqn": "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountAssembly",
+      "doc": "Assembled 2-piece support-free, glue-free INJORA INJS2065 servo mount.\n\nComposes :class:`Injs2065ServoMountBase` and\n:class:`Injs2065ServoMountClamp` under a shared manufacturing tolerance\nprofile.  ``.solid`` exposes the seated 2-solid assembled compound in\nupright coordinates, while :meth:`print_plate` arranges both parts flat on\n``Z = 0.0`` in their respective support-free print orientations spaced\ncleanly along ``+Y`` with zero overlap.\n\nParameters\n----------\nprofile : ProfileSpec\n    Manufacturing tolerance profile resolved via\n    :func:`~vibe_cading.print_settings.resolve_profile` and forwarded to\n    both :class:`Injs2065ServoMountBase` and\n    :class:`Injs2065ServoMountClamp`.",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid",
+        "assembly"
+      ],
+      "design": null,
+      "assembly_members": [
+        "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountBase",
+        "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountClamp"
+      ],
+      "related_classes": [
+        "vibe_cading.rc.servo.injs2065.Injs2065Servo"
+      ],
+      "mating_plane": "Upright frame: Z=0 mount bottom (INJS2065 tab top seat), Z=23.2 top LEGO face, shaft axis at (0, -5.6); Clamp slides -Y along 45-deg horizontal dovetails (Z in [0, 5.8])"
+    },
+    {
+      "module": "vibe_cading.lego_adapters.servos.injs2065.servo_mount",
+      "name": "Injs2065ServoMountBase",
+      "fqn": "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountBase",
+      "doc": "Parametric support-free, glue-free INJORA INJS2065 LEGO Technic servo mount base.\n\nAccepts both the standard INJORA INJS2065 7 kg and INJS2065 PRO 9 kg\nmicro-servos and interlocks mechanically (glue-free) with\n:class:`Injs2065ServoMountClamp` via symmetric 45 deg horizontal Y-dovetail\nslots with tactile snap-detent recesses on both rear pillars.  All four\nupper vertical outer corners carry ``R = corner_r`` (``4.0 mm``) fillets;\nbelow ``Z = 8.40 mm``, the two rear corners transition via a revolved\n``<= 43.5 deg`` cone into a straight ``6.60 mm`` lower rear skirt\n(``X = \u00b112.0`` continuously to ``Y = +6.40 mm``), mating flush with\n:class:`Injs2065ServoMountClamp` with zero side-wall gap.\n\nOrientation\n-----------\n* ``.solid`` returns the **assembled upright orientation** (``Z = 0`` servo\n  mounting-tab top seat, ``Z = 23.2`` flat top LEGO Technic face, shaft\n  axis at ``Y = -5.6``).\n* :meth:`print_solid` returns the **bed-ready upside-down print orientation**\n  (rotated 180 deg around X and shifted to ``Z_print in [0.0, total_height]``)\n  with the flat top LEGO Technic face resting on ``Z_print = 0.0``.\n\nFDM printability & documented accepted deviations\n-------------------------------------------------\n* **Top 4 corner pin holes (zero OH5 overhangs):** retain BOTH ``1.0 mm``\n  counterbores (``counterbore_ends=\"both\"``) with ``counterbore_chamfer=\"far\"``\n  on the bed-opening face (``0`` C2 failures).\n* **Horizontal 4 side-wall pin holes (accepted OH3 circular bores):** plain\n  round :class:`TechnicPinHole` (``counterbore_ends=\"entry\"``) for authentic\n  LEGO Technic engagement.\n* **C3 (accepted LEGO-grid deviations):** (1) the side-wall ``\u00d8 6.2 mm``\n  pin counterbores at ``Y = -13.6 / +2.4`` graze the ``R = 4.0 mm`` outer\n  corner fillets, and (2) inside the top LEGO plate (``Z = 15.2..22.2``),\n  the ``R = 5.15 mm`` spring pocket leaves a thin ``0.40 mm`` (``fdm_standard``)\n  / ``0.30 mm`` (``petg``) tangential web to the tips of the 4 surrounding\n  top LEGO cross-axle holes (inherited from the 24 mm 3\u00d73-stud LEGO grid,\n  identical to :class:`~vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountBase`).\n  Zero C3 violations exist in the dovetail slot or front M2 screw regions.\n\nParameters\n----------\nouter_size : float\n    Square outer footprint (mm). Default 24.0.\ntotal_height : float\n    Full height from tab-seat bottom to top LEGO face (mm). Default 23.2.\ncorner_r : float\n    Outer vertical corner fillet radius on the front corners (full height)\n    and upper rear corners (``Z >= 8.40 mm``) (mm). Default 4.0.\ncavity_depth : float\n    Nominal open-bottom servo cavity height above Z = 0 (mm). Default 6.6.\ncavity_half_x : float\n    Half-width of the servo cavity in X (mm). Default 6.85 (13.70 mm width).\ncavity_front_y : float | None\n    Inner front (-Y) wall of the cavity in world Y (mm). Defaults to\n    ``servo_center_y - 6.05`` (``-11.65 mm`` at default ``servo_center_y``).\nservo_center_y : float\n    Y position of the servo shaft axis (mm). Default -5.6.\npin_hole_ys : tuple[float, ...]\n    Y centres of the side-wall LEGO pin holes (mm). Default ``(2.4, -13.6)``.\npin_hole_z : float\n    Z height of side-wall LEGO pin hole centres (mm). Default 11.2\n    (exact ``23.2 - 11.2 = 12.0 mm`` = 1.5-stud LEGO grid).\ntop_plate_z : float\n    Z where the 8 mm top LEGO Technic plate begins (mm). Default 15.2.\narm_inner_x : float\n    Inner X boundary of the rear clamp side-arms (mm). Default 6.85.\ntop_pin_positions : tuple[tuple[float, float], ...]\n    ``(x, y)`` centres of the four Technic pin holes on the top face.\nprofile : ProfileSpec\n    Manufacturing tolerance profile resolved via\n    :func:`~vibe_cading.print_settings.resolve_profile` and forwarded to\n    all LEGO Technic pin/axle cutters and horizontal dovetail slot\n    clearances (``slip.radial`` and ``slip.axial``).",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "outer_size",
+              "type": "float",
+              "required": false,
+              "default": "OUTER_SIZE",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "total_height",
+              "type": "float",
+              "required": false,
+              "default": "TOTAL_HEIGHT",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "corner_r",
+              "type": "float",
+              "required": false,
+              "default": "CORNER_R",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "cavity_depth",
+              "type": "float",
+              "required": false,
+              "default": "CAVITY_DEPTH",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "cavity_half_x",
+              "type": "float",
+              "required": false,
+              "default": "CAVITY_HALF_X",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "cavity_front_y",
+              "type": "float | None",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "servo_center_y",
+              "type": "float",
+              "required": false,
+              "default": "SERVO_CENTER_Y",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "pin_hole_ys",
+              "type": "tuple",
+              "required": false,
+              "default": "PIN_HOLE_YS",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "pin_hole_z",
+              "type": "float",
+              "required": false,
+              "default": "PIN_HOLE_Z",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "top_plate_z",
+              "type": "float",
+              "required": false,
+              "default": "TOP_PLATE_Z",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "arm_inner_x",
+              "type": "float",
+              "required": false,
+              "default": "ARM_INNER_X",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "top_pin_positions",
+              "type": "tuple",
+              "required": false,
+              "default": "TOP_PIN_POSITIONS",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ],
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountAssembly",
+        "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountClamp",
+        "vibe_cading.lego_adapters.servos.shaft_body.ShaftBody",
+        "vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown",
+        "vibe_cading.lego_adapters.servos.spring_seat_washer.SpringSeatWasher",
+        "vibe_cading.rc.servo.injs2065.Injs2065Servo"
+      ],
+      "mating_plane": "Upright .solid: Z=0 mount bottom (INJS2065 tab top seat), Z=23.2 top LEGO face, shaft axis at (0, -5.6), 45-deg Y-dovetail slots at Y in [1.3, 6.4]; .print_solid() flips top face onto Z=0"
+    },
+    {
+      "module": "vibe_cading.lego_adapters.servos.injs2065.servo_mount",
+      "name": "Injs2065ServoMountClamp",
+      "fqn": "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountClamp",
+      "doc": "Support-free, glue-free locking clamp arm for :class:`Injs2065ServoMountBase`.\n\nSlides horizontally along ``-Y`` into :class:`Injs2065ServoMountBase`'s\nsymmetric 45 deg dovetail slots, locks axially against vertical spring\nthrust (``\u00b1Z``) without glue, clicks into place via dual compliant tactile\nsnap-detent bumps, mates flush across a flat front face at\n``Y = 6.40 + slip.radial`` against Base's straight ``6.6 mm`` lower rear\nskirt, and captures the rear INJS2065 mounting tab via an M2 self-tapping\nthrough-bore at ``(0.0, +13.6, Z = 0 -> 6.6)`` inside a broad ``R = 9.5 mm``\ncurved rear tail (enclosing both 7 kg and PRO rear tab corners with\n``>= 1.25 mm`` margin).\n\nPrint orientation\n-----------------\n``.solid`` sits flat on its bottom face (``Z = 0.0``) ready for 100%\nsupport-free FDM printing (``0.000 mm^2`` non-bridge overhangs in C1, zero\nC2 ceilings, passing standard & fine C3 wall thickness, zero C3b small\nholes, strict 0.20 mm grid C4 pass, and zero C5 islands).\n\nParameters\n----------\nouter_x : float\n    Outer half-width of the clamp in X (mm). Default 12.0.\narm_inner_x : float\n    Inner half-width clearing the protruding INJS2065 servo body (mm).\n    Default 6.85 (13.70 mm width).\nprofile : ProfileSpec\n    Manufacturing tolerance profile resolved via\n    :func:`~vibe_cading.print_settings.resolve_profile` for the flat front\n    mating face clearance ``gap = profile.slip.radial`` at\n    ``Y = BASE_REAR_Y + gap``.\nrear_corner_r : float\n    Curved rear tail corner radius at ``Y = +17.4 mm`` (mm). Default 9.5.\nbase_rear_y : float\n    Rear (+Y) skirt face of the mating :class:`Injs2065ServoMountBase`\n    (mm). Default ``BASE_REAR_Y`` (6.4).",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "outer_x",
+              "type": "float",
+              "required": false,
+              "default": "12.0",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "arm_inner_x",
+              "type": "float",
+              "required": false,
+              "default": "Injs2065ServoMountBase.ARM_INNER_X",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "rear_corner_r",
+              "type": "float",
+              "required": false,
+              "default": "REAR_CORNER_R",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "base_rear_y",
+              "type": "float",
+              "required": false,
+              "default": "BASE_REAR_Y",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ],
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountAssembly",
+        "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountBase",
+        "vibe_cading.rc.servo.injs2065.Injs2065Servo"
+      ],
+      "mating_plane": "Z=0 bottom face (print bed & INJS2065 tab top seat), CLAMP_HEIGHT=6.6; 45-deg horizontal dovetail rails slide -Y into Injs2065ServoMountBase (Y in [1.5, 6.4], Z in [0, 5.8])"
+    },
+    {
       "module": "vibe_cading.lego_adapters.servos.sg90.servo_mount",
       "name": "ServoMountAssembly",
       "fqn": "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountAssembly",
@@ -3209,18 +3466,20 @@
       "design": null,
       "assembly_members": [],
       "related_classes": [
+        "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountBase",
         "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountBase",
         "vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown",
         "vibe_cading.lego_adapters.servos.spring_seat_washer.SpringSeatWasher",
+        "vibe_cading.rc.servo.injs2065.Injs2065Servo",
         "vibe_cading.rc.servo.sg90.Sg90Servo"
       ],
-      "mating_plane": "Print .solid: axle face on Z_print=0; .assembled_solid(): Z_asm=0 cam tips (world Z=10.30 on ShaftCrown troughs), 44-deg flare at Z_asm in [2.20, 3.60] seats SpringSeatWasher"
+      "mating_plane": "Print .solid: axle face on Z_print=0; .assembled_solid(): Z_asm=0 cam tips (world Z=10.30 on SG90 / Z=12.30 on INJS2065 ShaftCrown troughs), 44-deg flare at Z_asm in [2.20, 3.60] seats SpringSeatWasher"
     },
     {
       "module": "vibe_cading.lego_adapters.servos.shaft_crown",
       "name": "ShaftCrown",
       "fqn": "vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown",
-      "doc": "Part 1 \u2014 Crown: press-fits onto the servo spline and drives the 3-lobe cam.\n\nAxial layout (``Z = 0`` at servo collar top / print bed, ``+Z`` toward Lego axle):\n\n===========  ========  ====================================================\nZ range      Height    Zone\n===========  ========  ====================================================\n0.00 -> 1.80 1.80 mm   Solid base (R = 4.95 mm; 0.40 x 45 deg B1 bed chamfer)\n1.80 -> 3.20 1.40 mm   3-lobe 36 deg rounded-apex V-cam (r = 3.50 -> 4.95 mm)\n0.00 -> 3.80 3.80 mm   Centering pilot cylinder (R = 3.30 mm; +0.60 mm engaged at max lift)\n3.80 -> 4.20 0.40 mm   45 deg pilot lead-in nose (R = 3.30 -> 2.90 mm; 0.80 mm screw roof)\n0.00 -> 2.60 2.60 mm   Spline socket bore (0.40 x 45 deg mouth lead-in)\n2.60 -> 3.40 0.80 mm   45 deg internal cone to R = 1.50 mm screw through-bore\n===========  ========  ====================================================\n\nAssembled world datum inside :class:`ServoMountBase`: ``Z = 0`` rests on the\nservo collar top at world ``Z = 8.50 mm`` (cam troughs at world ``Z = 10.30 mm``).\n\nRetaining-screw note: above the ``Z = 4.20 mm`` pilot nose top there is\n``0.80 mm`` of axial clearance before ``ShaftBody``'s cross-axle ribs begin.\nInside :class:`ServoMountBase`, the crown is retained axially by the\npress-fit spline plus compression spring without a screw, or with a 90 deg\nflat countersunk M2 screw / ultra-low wafer head (``H <= 0.80 mm``); tall\nstock pan-head servo horn screws (``H ~ 1.3-1.6 mm``) are not intended here.\n\nParameters\n----------\nservo_profile\n    Named servo spline bore preset (``\"SG90\"`` -> R = 2.30 mm,\n    ``\"SPMSA370\"`` -> R = 2.25 mm). Ignored if *spline_bore_r* is explicit.\nspline_bore_r\n    Explicit press-fit spline bore radius (mm). Overrides *servo_profile*.\ndisc_r\n    Outer radius of the crown base and cam (mm). Default 4.95.\ninner_disk_height\n    Top Z of the full-diameter cylindrical centering pilot (mm). Default 3.80.\ndisc_height\n    Z of the cam trough = top of solid base (mm). Default 1.80.\nspline_socket_depth\n    Depth of the cylindrical spline socket from Z = 0 (mm). Default 2.60.\nshaft_bore_r\n    Central screw clearance through-bore radius (mm). Default 1.50.\ncam_lift\n    Peak-to-trough cam lift height (mm). Default 1.40 (7 x 0.2 mm layers).\ncam_r_inner\n    Nominal inner radius of the annular cam zone (mm). Default 3.50.\ncam_r_outer\n    Outer radius of the annular cam zone (mm). Default 4.95.\ncam_steps\n    Kept for API compatibility (exact ruled V-cam ignores step sampling).\npilot_r\n    Outer radius of the centering pilot cylinder (mm). Default 3.30.\npilot_nose_chamfer\n    45 deg nose chamfer height added atop the cylindrical pilot (mm) so the\n    M2 screw roof above the 45 deg internal socket cone is >= 0.80 mm (4h)\n    while nesting cleanly inside ``ShaftBody``'s 45 deg internal cone.\n    Default 0.40.\nbed_chamfer\n    B1 elephant's-foot chamfer (45 deg) on bottom outer & spline-mouth edges\n    (mm). Default 0.40.\ncam_lobes\n    Number of symmetric cam lobes. Default 3.\nprofile\n    Manufacturing tolerance profile resolved via :func:`resolve_profile`.\n    Ensures the annular pilot-to-cam relief clears ``pilot_r + free.radial``.",
+      "doc": "Part 1 \u2014 Crown: press-fits onto the servo spline and drives the 3-lobe cam.\n\nAxial layout (``Z = 0`` at servo collar top / print bed, ``+Z`` toward Lego axle):\n\n===========  ========  ====================================================\nZ range      Height    Zone\n===========  ========  ====================================================\n0.00 -> 1.80 1.80 mm   Solid base (R = 4.95 mm; 0.40 x 45 deg B1 bed chamfer)\n1.80 -> 3.20 1.40 mm   3-lobe 36 deg rounded-apex V-cam (r = 3.50 -> 4.95 mm)\n0.00 -> 3.80 3.80 mm   Centering pilot cylinder (R = 3.30 mm; +0.60 mm engaged at max lift)\n3.80 -> 4.20 0.40 mm   45 deg pilot lead-in nose (R = 3.30 -> 2.90 mm; 0.80 mm screw roof)\n0.00 -> 2.60 2.60 mm   Spline socket bore (0.40 x 45 deg mouth lead-in)\n2.60 -> 3.40 0.80 mm   45 deg internal cone to R = 1.50 mm screw through-bore\n===========  ========  ====================================================\n\nAssembled world datums:\n\n* Inside :class:`ServoMountBase` (``SG90`` / ``SPMSA370``): ``Z = 0`` rests\n  on the servo collar top at world ``Z = 8.50 mm`` (cam troughs at world\n  ``Z = 10.30 mm``).\n* Inside :class:`Injs2065ServoMountBase` (``INJS2065``): ``Z = 0`` sits\n  nominally at world ``Z = 6.70 mm`` (``disc_height = 5.60``,\n  ``inner_disk_height = 7.60``, ``pilot_top_z = 8.00``,\n  ``spline_socket_depth = 3.80``, ``spline_bore_r = 2.85``,\n  ``shaft_bore_r = 1.20`` -> cam troughs at nominal world ``Z = 12.30 mm``).\n  Because no physical shoulder stops the press-fit crown at ``6.70 mm``\n  above the ``6.30\u20136.35 mm`` INJS2065 upper case, pressing it flush onto\n  the case seats the crown up to ~``0.35\u20130.40 mm`` lower (slightly\n  increasing the nominal ``5.80 mm`` rest spring gap while preserving\n  ``>= 4.40 mm`` compressed clearance).\n\nRetaining-screw note: above the ``Z = 4.20 mm`` pilot nose top there is\n``0.80 mm`` of axial clearance before ``ShaftBody``'s cross-axle ribs begin.\nInside :class:`ServoMountBase`, the crown is retained axially by the\npress-fit spline plus compression spring without a screw, or with a 90 deg\nflat countersunk M2 screw / ultra-low wafer head (``H <= 0.80 mm``); tall\nstock pan-head servo horn screws (``H ~ 1.3-1.6 mm``) are not intended here.\n\nParameters\n----------\nservo_profile\n    Named servo spline bore & stack preset (``\"SG90\"`` -> R = 2.30 mm,\n    ``\"SPMSA370\"`` -> R = 2.25 mm, ``\"INJS2065\"`` -> R = 2.85 mm 25T\n    self-tapping bore with taller 5.60 mm base, 7.60 mm pilot, 3.80 mm\n    socket depth, and R = 1.20 mm M2 through-bore for\n    :class:`Injs2065ServoMountBase`). Individual explicit geometry\n    arguments override the preset values.\nspline_bore_r\n    Explicit press-fit spline bore radius (mm). Overrides *servo_profile*.\ndisc_r\n    Outer radius of the crown base and cam (mm). Default 4.95.\ninner_disk_height\n    Top Z of the full-diameter cylindrical centering pilot (mm). Defaults\n    to the *servo_profile* preset (3.80 for SG90/SPMSA370; 7.60 for INJS2065).\ndisc_height\n    Z of the cam trough = top of solid base (mm). Defaults to the\n    *servo_profile* preset (1.80 for SG90/SPMSA370; 5.60 for INJS2065).\nspline_socket_depth\n    Depth of the cylindrical spline socket from Z = 0 (mm). Defaults to the\n    *servo_profile* preset (2.60 for SG90/SPMSA370; 3.80 for INJS2065).\nshaft_bore_r\n    Central screw clearance through-bore radius (mm). Defaults to the\n    *servo_profile* preset (1.50 for SG90/SPMSA370; 1.20 for INJS2065).\ncam_lift\n    Peak-to-trough cam lift height (mm). Default 1.40 (7 x 0.2 mm layers).\ncam_r_inner\n    Nominal inner radius of the annular cam zone (mm). Default 3.50.\ncam_r_outer\n    Outer radius of the annular cam zone (mm). Default 4.95.\ncam_steps\n    Kept for API compatibility (exact ruled V-cam ignores step sampling).\npilot_r\n    Outer radius of the centering pilot cylinder (mm). Default 3.30.\npilot_nose_chamfer\n    45 deg nose chamfer height added atop the cylindrical pilot (mm) so the\n    M2 screw roof above the 45 deg internal socket cone is >= 0.80 mm (4h)\n    while nesting cleanly inside ``ShaftBody``'s 45 deg internal cone.\n    Default 0.40.\nbed_chamfer\n    B1 elephant's-foot chamfer (45 deg) on bottom outer & spline-mouth edges\n    (mm). Default 0.40.\ncam_lobes\n    Number of symmetric cam lobes. Default 3.\nprofile\n    Manufacturing tolerance profile resolved via :func:`resolve_profile`.\n    Ensures the annular pilot-to-cam relief clears ``pilot_r + free.radial``.",
       "constructors": [
         {
           "kind": "init",
@@ -3256,36 +3515,36 @@
             },
             {
               "name": "inner_disk_height",
-              "type": "float",
+              "type": "float | None",
               "required": false,
-              "default": "INNER_DISK_HEIGHT",
+              "default": "None",
               "units": "mm",
               "allowed_values": null,
               "value_doc": null
             },
             {
               "name": "disc_height",
-              "type": "float",
+              "type": "float | None",
               "required": false,
-              "default": "DISC_HEIGHT",
+              "default": "None",
               "units": "mm",
               "allowed_values": null,
               "value_doc": null
             },
             {
               "name": "spline_socket_depth",
-              "type": "float",
+              "type": "float | None",
               "required": false,
-              "default": "SPLINE_SOCKET_DEPTH",
+              "default": "None",
               "units": "mm",
               "allowed_values": null,
               "value_doc": null
             },
             {
               "name": "shaft_bore_r",
-              "type": "float",
+              "type": "float | None",
               "required": false,
-              "default": "SHAFT_BORE_R",
+              "default": "None",
               "units": null,
               "allowed_values": null,
               "value_doc": null
@@ -3381,12 +3640,14 @@
       "design": null,
       "assembly_members": [],
       "related_classes": [
+        "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountBase",
         "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountBase",
         "vibe_cading.lego_adapters.servos.shaft_body.ShaftBody",
         "vibe_cading.lego_adapters.servos.spring_seat_washer.SpringSeatWasher",
+        "vibe_cading.rc.servo.injs2065.Injs2065Servo",
         "vibe_cading.rc.servo.sg90.Sg90Servo"
       ],
-      "mating_plane": "Z=0 spline-socket base (print bed; world Z=8.50 on servo collar top), Z=1.80 3-lobe cam troughs (ShaftBody seat), Z=3.80 centering pilot top"
+      "mating_plane": "Z=0 spline-socket base (print bed; world Z=8.50 on SG90 collar top or world Z=6.70 on INJS2065), cam troughs at Z=disc_height (1.80 SG90 -> world Z=10.30; 5.60 INJS2065 -> world Z=12.30), centering pilot top at Z=inner_disk_height"
     },
     {
       "module": "vibe_cading.lego_adapters.servos.spring_seat_washer",
@@ -3472,11 +3733,12 @@
       "design": null,
       "assembly_members": [],
       "related_classes": [
+        "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountBase",
         "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountBase",
         "vibe_cading.lego_adapters.servos.shaft_body.ShaftBody",
         "vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown"
       ],
-      "mating_plane": "Print .solid: flat spring-seat face on Z_print=0, 44-deg inner cone up; .assembled_solid(): seats on ShaftBody flare at world Z=13.00 (flat spring seat at Z=14.40)"
+      "mating_plane": "Print .solid: flat spring-seat face on Z_print=0, 44-deg inner cone up; .assembled_solid(): seats on ShaftBody flare at world Z=13.00 (SG90, flat spring seat Z=14.40) or world Z=15.00 (INJS2065, flat spring seat Z=16.40)"
     },
     {
       "module": "vibe_cading.lego_adapters.technic_axle_to_bearing_sleeve",
@@ -10747,6 +11009,189 @@
         "vibe_cading.rc.hex_hub_bearing.hex_hub_nut.HexHubNut"
       ],
       "mating_plane": "Z=0 fused seam between BearingHexHousing (-bearing_width+overlap_eps..0) and HexHubNut (0..thickness), centered on Z axis"
+    },
+    {
+      "module": "vibe_cading.rc.servo.injs2065",
+      "name": "Injs2065Servo",
+      "fqn": "vibe_cading.rc.servo.injs2065.Injs2065Servo",
+      "doc": "Reference solid for the INJORA INJS2065 micro-servo body (7 kg & PRO).\n\nIntended for assembly visualisation and clearance checking \u2014 not for\nprinting.  Shaft axis sits at (X=0, Y=0) with Z=0 at the bottom of the\nservo; to seat it in :class:`Injs2065ServoMountBase`, translate by\n``(0, servo_center_y, -(tab_z_bottom + tab_thickness))`` (default\n``(0, -5.6, -19.5)``).\n\nParameters\n----------\nbody_width : float\n    Length of the main body in Y (mm). Default 23.0.\nbody_depth : float\n    Width of the main body in X (mm). Default 13.0.\nbody_height : float\n    Height from body bottom to top of upper case / low collar (mm).\n    Default 25.8 (7 kg; 25.9 for PRO).\nbody_y_offset : float\n    Offset of the body centre from the shaft axis in Y (mm).\n    Near face sits 5.8 mm from shaft -> ``23.0 / 2 - 5.8 = +5.7``. Default 5.7.\ntab_protrusion : float\n    How far each mounting ear extends beyond the body in \u00b1Y (mm).\n    Default 3.4 (29.8 mm total span; 3.5 / 30.0 mm for PRO).\ntab_depth : float\n    Tab width in X (mm), matches body depth. Default 13.0.\ntab_thickness : float\n    Thickness (Z height) of the mounting tabs (mm).\n    Default 2.5 (2.55 for PRO).\ntab_z_bottom : float\n    Z position of the tab underside from body bottom (mm). Default 17.0.\ntab_hole_r : float\n    Half-width / radius of the open-ended M2 U-slot in each tab (mm).\n    Default 1.1 (\u00d8 2.2 mm M2 clearance).\ntab_hole_y_offset : float\n    Distance from each outer body Y-face to the M2 U-slot centre (mm).\n    Default 2.0 (yields ``23.0 + 2 * 2.0 = 27.0 mm`` hole pitch).\ncollar_r : float\n    Radius of the low top collar ring around the output spline (mm).\n    Default 4.6.\ncollar_height : float\n    Height of the low collar step integrated at the top of *body_height*\n    (mm). Default 0.4 (main case rises to ``body_height - collar_height``).\nshaft_r : float\n    Outer radius of the 25T hardened stainless-steel output spline (mm).\n    Default 2.95 (\u00d8 5.9 mm OD).\nshaft_height : float\n    Height of the output spline stub above *body_height* (mm).\n    Default 4.2 (total height 30.0 mm for 7 kg; 3.9 / 29.8 mm for PRO).\ncorner_r : float\n    Outer vertical corner fillet radius on the main body (mm). Default 0.5.\ncutter_clearance : float\n    Nominal Z cavity clearance added in :meth:`to_cutter` (mm).\n    Default 0.30 (gives 6.60 mm cavity above tab top, clearing both 7 kg\n    6.30 mm and PRO 6.35 mm, with 13.70 mm X width and 23.50 mm Y length).\nextend_shaft_up : float\n    Extra +Z length on the spline stub in :meth:`to_cutter` (mm).\n    Default 5.0.",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "body_width",
+              "type": "float",
+              "required": false,
+              "default": "BODY_WIDTH",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "body_depth",
+              "type": "float",
+              "required": false,
+              "default": "BODY_DEPTH",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "body_height",
+              "type": "float",
+              "required": false,
+              "default": "BODY_HEIGHT",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "body_y_offset",
+              "type": "float",
+              "required": false,
+              "default": "BODY_Y_OFFSET",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "tab_protrusion",
+              "type": "float",
+              "required": false,
+              "default": "TAB_PROTRUSION",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "tab_depth",
+              "type": "float",
+              "required": false,
+              "default": "TAB_DEPTH",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "tab_thickness",
+              "type": "float",
+              "required": false,
+              "default": "TAB_THICKNESS",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "tab_z_bottom",
+              "type": "float",
+              "required": false,
+              "default": "TAB_Z_BOTTOM",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "tab_hole_r",
+              "type": "float",
+              "required": false,
+              "default": "TAB_HOLE_R",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "tab_hole_y_offset",
+              "type": "float",
+              "required": false,
+              "default": "TAB_HOLE_Y_OFFSET",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "collar_r",
+              "type": "float",
+              "required": false,
+              "default": "COLLAR_R",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "collar_height",
+              "type": "float",
+              "required": false,
+              "default": "COLLAR_HEIGHT",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "shaft_r",
+              "type": "float",
+              "required": false,
+              "default": "SHAFT_R",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "shaft_height",
+              "type": "float",
+              "required": false,
+              "default": "SHAFT_HEIGHT",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "corner_r",
+              "type": "float",
+              "required": false,
+              "default": "CORNER_R",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "cutter_clearance",
+              "type": "float",
+              "required": false,
+              "default": "DEFAULT_CUTTER_CLEARANCE",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "extend_shaft_up",
+              "type": "float",
+              "required": false,
+              "default": "DEFAULT_EXTEND_SHAFT_UP",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid",
+        "cutter"
+      ],
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountAssembly",
+        "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountBase",
+        "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountClamp",
+        "vibe_cading.lego_adapters.servos.shaft_body.ShaftBody",
+        "vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown"
+      ],
+      "mating_plane": "Shaft axis at (0, 0), Z=0 body bottom, Z=19.5 mounting-tab top face (tab_z_bottom+tab_thickness; seats against Injs2065ServoMountBase Z=0 via translate(0, -5.6, -19.5)), Z=25.8 case/collar top, Z=30.0 spline tip"
     },
     {
       "module": "vibe_cading.rc.servo.sg90",

@@ -48,11 +48,13 @@ _API_RELATIONS = {
             "SpringSeatWasher",
             "ServoMountBase",
             "Sg90Servo",
+            "Injs2065ServoMountBase",
+            "Injs2065Servo",
         ],
         "mating_plane": (
             "Print .solid: axle face on Z_print=0; .assembled_solid(): Z_asm=0 cam "
-            "tips (world Z=10.30 on ShaftCrown troughs), 44-deg flare at "
-            "Z_asm in [2.20, 3.60] seats SpringSeatWasher"
+            "tips (world Z=10.30 on SG90 / Z=12.30 on INJS2065 ShaftCrown troughs), "
+            "44-deg flare at Z_asm in [2.20, 3.60] seats SpringSeatWasher"
         ),
     },
 }

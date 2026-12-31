@@ -114,8 +114,9 @@ _CUTTER_CASES: list[tuple[str, str, object, str, str | None]] = [
      {"diameter": 6.0, "thickness": 2.0}, "magnet", None),
     ("vibe_cading.mechanical.magnets", "BarMagnet",
      {"length": 10.0, "width": 5.0, "thickness": 2.0}, "magnet", None),
-    # RC servo wrapper — CutterProtocol
+    # RC servo wrappers — CutterProtocol
     ("vibe_cading.rc.servo.sg90", "Sg90Servo", {}, "cutter", None),
+    ("vibe_cading.rc.servo.injs2065", "Injs2065Servo", {}, "cutter", None),
     # Screws — ScrewProtocol + PartProtocol + CutterProtocol
     ("vibe_cading.mechanical.screws.metric", "MetricMachineScrew",
      ("from_size", {"size": "M3", "length": 10}), "screw", None),
@@ -486,6 +487,9 @@ def test_wheel_faceplate_protocol():
 def test_all_six_composites_and_assembly_satisfy_assembly_protocol():
     """All 6 true multi-part composites + Assembly implement AssemblyProtocol & PartProtocol."""
     from vibe_cading.lego.belts.drive import TechnicBeltDrive
+    from vibe_cading.lego_adapters.servos.injs2065.servo_mount import (
+        Injs2065ServoMountAssembly,
+    )
     from vibe_cading.lego_adapters.servos.sg90.servo_mount import ServoMountAssembly
     from vibe_cading.mechanical.belts.drive import TimingBeltDrive
     from vibe_cading.mechanical.enclosures.hinged_storage_box import HingedStorageBox
@@ -503,6 +507,7 @@ def test_all_six_composites_and_assembly_satisfy_assembly_protocol():
     mod_wheel = ModularRcWheel(preset="2.2_mt", profile="fdm_standard")
     mod_wheel_bare = ModularRcWheel(preset="2.2_mt", faceplate=None, profile="fdm_standard")
     servo_asm = ServoMountAssembly()
+    injs2065_asm = Injs2065ServoMountAssembly()
     hinge = PrintInPlaceHinge(profile="fdm_standard")
     storage_box = HingedStorageBox(profile="fdm_standard")
     gearbox = PlanetaryGearbox(profile="fdm_standard")
@@ -516,6 +521,7 @@ def test_all_six_composites_and_assembly_satisfy_assembly_protocol():
         ("ModularRcWheel", mod_wheel, 3),
         ("ModularRcWheel(bare)", mod_wheel_bare, 2),
         ("ServoMountAssembly", servo_asm, 2),
+        ("Injs2065ServoMountAssembly", injs2065_asm, 2),
         ("PrintInPlaceHinge", hinge, 2),
         ("HingedStorageBox", storage_box, 2),
         ("PlanetaryGearbox", gearbox, 6),
