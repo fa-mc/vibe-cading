@@ -11,16 +11,11 @@ from vibe_cading.geometry import Solid
 from vibe_cading.print_settings import ProfileSpec, resolve_profile
 from vibe_cading.protocols import AssemblyPiece
 
+from . import MR85_ID, MR85_OD, MR85_W
+
 # Single source of truth for outer_pocket()'s `fit` param -- reused for both
 # the type annotation and runtime validation so the two can't drift apart.
 _FitGradeName = Literal["press", "free", "slip"]
-
-# MR85-2RS standard dimensions -- the single source of truth for the whole
-# vibe_cading.rc.* hex-hub family (FreespinHexHub, HexHubNut,
-# BearingHexHousing), which previously each defined their own copy.
-MR85_ID = 5.0  # mm -- inner (shaft) diameter
-MR85_OD = 8.0  # mm -- outer diameter
-MR85_W = 2.5   # mm -- axial width
 
 
 class Bearing:
@@ -192,6 +187,16 @@ class Bearing:
     def b624(cls) -> "Bearing":
         """4x13x5mm"""
         return cls(4.0, 13.0, 5.0)
+
+    @classmethod
+    def b625(cls) -> "Bearing":
+        """625-2RS bearing: 5x16x5mm"""
+        return cls(5.0, 16.0, 5.0)
+
+    @classmethod
+    def b6000(cls) -> "Bearing":
+        """6000-2RS bearing: 10x26x8mm"""
+        return cls(10.0, 26.0, 8.0)
 
     @classmethod
     def b6702(cls) -> "Bearing":
