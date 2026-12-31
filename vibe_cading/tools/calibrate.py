@@ -184,19 +184,20 @@ def _set_grade_field(
     return updated
 
 
-def _effective_pre_slip_radial(
-    pre_entry: dict[str, Any],
+def _effective_grade_radial(
+    entry: dict[str, Any],
+    grade: str,
     profile_name: str,
     shipped: dict[str, dict[str, Any]],
 ) -> float:
-    if _entry_has_grade_field(pre_entry, "slip", "radial"):
-        return float(pre_entry["slip"]["radial"])
+    if _entry_has_grade_field(entry, grade, "radial"):
+        return float(entry[grade]["radial"])
     shipped_entry = shipped.get(profile_name)
     if isinstance(shipped_entry, dict):
-        slip = shipped_entry.get("slip")
-        if isinstance(slip, dict) and slip.get("radial") is not None:
-            return float(slip["radial"])
-    return _PROFILE_NESTED_DEFAULTS[("slip", "radial")]
+        sub = shipped_entry.get(grade)
+        if isinstance(sub, dict) and sub.get("radial") is not None:
+            return float(sub["radial"])
+    return _PROFILE_NESTED_DEFAULTS[(grade, "radial")]
 
 
 def _validate_finite(name: str, val: float | None, *, positive: bool = False) -> None:
@@ -434,7 +435,7 @@ def main(argv: list[str] | None = None) -> int:
         return float(pre_entry[grade][field]) if _entry_has_grade_field(pre_entry, grade, field) else None
 
     shank_nominal = float(shank_d) if shank_d is not None else _M3_MAJOR_DIA
-    r_pre_effective = _effective_pre_slip_radial(pre_entry, profile_name, shipped)
+    r_pre_effective = _effective_grade_radial(pre_entry, "slip", profile_name, shipped)
     r_effective = r_pre_effective
 
     if slot_built_radial is not None and slot is None:
@@ -509,6 +510,42 @@ def main(argv: list[str] | None = None) -> int:
                 f"slip.slot ({existing_slot:.4f} mm) stayed unchanged, shifting "
                 f"TechnicAxleHole ARM_WIDTH and TIP_TO_TIP by {shift:+.3f} mm. Re-verify "
                 f"with TechnicAxleFitGauge(slot_slip_radial={r_effective:.4f})."
+            )
+
+    if any(v is not None for v in (press_d, slip_d, free_d)):
+        eff_press = _effective_grade_radial(after_entry, "press", profile_name, shipped)
+        eff_slip = _effective_grade_radial(after_entry, "slip", profile_name, shipped)
+        eff_free = _effective_grade_radial(after_entry, "free", profile_name, shipped)
+        if eff_free <= eff_slip:
+            shift_mm = _M3_CLEARANCE_DIA - shank_nominal
+            shift_note = (
+                f" M3FitGauge uses {_M3_CLEARANCE_DIA:.2f} mm nominal for --free-diameter "
+                f"vs {shank_nominal:.2f} mm for --slip-diameter ({shift_mm:+.2f} mm shift), "
+                f"which inverts free <= slip whenever the free hole is <= {shift_mm:.2f} mm "
+                f"larger than the slip hole."
+                if shift_mm > 0.0
+                else ""
+            )
+            hint = ""
+            if free_d is not None:
+                shank_rel = _compute_radial(free_d, shank_nominal)
+                if shank_rel > eff_slip:
+                    hint = (
+                        f" (e.g. {_format_value(shank_rel)} mm relative to "
+                        f"{shank_nominal:.2f} mm shank)"
+                    )
+            warnings_to_show.append(
+                f"WARNING: resolved free.radial ({eff_free:+.4f} mm) <= slip.radial "
+                f"({eff_slip:+.4f} mm).{shift_note} Same-nominal consumers "
+                f"(TechnicPinHole, Bearing, PrintInPlaceHinge) expect "
+                f"free.radial > slip.radial; consider raising free.radial above "
+                f"{eff_slip:+.4f} mm{hint}."
+            )
+        if eff_slip < eff_press:
+            warnings_to_show.append(
+                f"WARNING: resolved slip.radial ({eff_slip:+.4f} mm) < press.radial "
+                f"({eff_press:+.4f} mm); same-nominal consumers expect "
+                f"slip.radial >= press.radial (verify --slip-diameter >= --press-diameter)."
             )
 
     for msg in warnings_to_show:

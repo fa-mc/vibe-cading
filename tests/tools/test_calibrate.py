@@ -275,3 +275,59 @@ def test_process_flag_defaults_preservation_and_roundtrip_get_profile(
     out6 = capsys.readouterr().out
     assert "process: (unset) -> fdm" in out6
     assert get_profile("legacy_custom", strict=True).process == "fdm"
+
+
+def test_radial_grade_monotonicity_warnings(tmp_path, monkeypatch, capsys):
+    """Warn loudly when resolved radials violate free > slip >= press."""
+    user_file = tmp_path / "print_profiles_user.json"
+    monkeypatch.setattr(calibrate_mod, "_USER_FILE", user_file)
+
+    # 1. M3FitGauge 3.20 vs 3.00 nominal inversion: slip=3.25 (+0.125), free=3.35 (+0.075).
+    rc1 = calibrate_mod.main([
+        "--press-diameter", "3.08",
+        "--slip-diameter", "3.25",
+        "--free-diameter", "3.35",
+        "--profile", "bambu_p1s__tpu72d_inv",
+        "--yes",
+    ])
+    assert rc1 == 0
+    out1 = capsys.readouterr().out
+    assert "WARNING: resolved free.radial (+0.0750 mm) <= slip.radial (+0.1250 mm)" in out1
+    assert "0.175 mm relative to 3.00 mm shank" in out1
+    assert "slip.radial (+0.1250 mm) < press.radial" not in out1
+
+    # 2. Inverted slip < press triggers the slip/press warning only.
+    rc2 = calibrate_mod.main([
+        "--press-diameter", "3.20",
+        "--slip-diameter", "3.10",
+        "--free-diameter", "3.60",
+        "--profile", "bambu_p1s__slip_inv",
+        "--yes",
+    ])
+    assert rc2 == 0
+    out2 = capsys.readouterr().out
+    assert "WARNING: resolved slip.radial (+0.0500 mm) < press.radial (+0.1000 mm)" in out2
+    assert "resolved free.radial" not in out2
+
+    # 3. Partial update pushing slip.radial above existing free.radial warns too.
+    rc3 = calibrate_mod.main([
+        "--slip-diameter", "3.45",
+        "--profile", "bambu_p1s__slip_inv",
+        "--yes",
+    ])
+    assert rc3 == 0
+    out3 = capsys.readouterr().out
+    assert "WARNING: resolved free.radial (+0.2000 mm) <= slip.radial (+0.2250 mm)" in out3
+
+    # 4. Positive control: strictly ordered free (0.175) > slip (0.125) >= press (0.04) stays quiet.
+    rc4 = calibrate_mod.main([
+        "--press-diameter", "3.08",
+        "--slip-diameter", "3.25",
+        "--free-diameter", "3.55",
+        "--profile", "bambu_p1s__ordered",
+        "--yes",
+    ])
+    assert rc4 == 0
+    out4 = capsys.readouterr().out
+    assert "resolved free.radial" not in out4
+    assert "resolved slip.radial" not in out4
