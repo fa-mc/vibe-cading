@@ -411,6 +411,7 @@ def test_folded_32_tile_full_ball_balance_and_equator_clearance() -> None:
         ("cnc", 35.0, 5.0),
         ("cnc", 35.0, 3.0),
         ("petg", 35.0, 3.0),
+        ("tpu_95a", 35.0, 3.0),
     ],
 )
 def test_equator_pins_honor_profile_slip_clearance_across_profiles(
@@ -503,6 +504,31 @@ def test_multi_head_and_single_head_assembly_protocol(tmp_path) -> None:
     # Positive control: pulling Living Hinges +0.35 mm in X engages dovetail shoulders
     pulled = hinge_g.translate((0.35, 0.0, 0.0))
     assert (pent_g.intersect(pulled).volume + hex_g.intersect(pulled).volume) > 1.0
+
+    # Smallest legal multi-head corner (26 mm ball, 1.4 mm seam): all 15 bowtie anchors
+    # must stay strictly disjoint with >= 0.85 mm solid pentagon web between neighbors.
+    tight_multi = FoldableFoosball(
+        ball_diameter=26.0,
+        wall_thickness=4.4,
+        seam_gap=1.4,
+        hinge_thickness=0.4,
+        printer_mode="multi_head",
+        profile="petg",
+    )
+    t_pent, t_hex, t_hinge = [p[0] for p in tight_multi.assembly_pieces()]
+    assert t_hinge.solid_count == 15
+    assert t_pent.intersect(t_hinge).volume == pytest.approx(0.0, abs=1e-4)
+    assert t_hex.intersect(t_hinge).volume == pytest.approx(0.0, abs=1e-4)
+    assert (t_pent.volume + t_hex.volume + t_hinge.volume) == pytest.approx(
+        tight_multi.solid.volume, abs=1e-2
+    )
+    hinge_solids = [s.to_build123d() for s in t_hinge.solids()]
+    min_hinge_web = min(
+        hinge_solids[i].distance_to(hinge_solids[j])
+        for i in range(len(hinge_solids))
+        for j in range(i + 1, len(hinge_solids))
+    )
+    assert min_hinge_web >= 0.85
 
     # Pair layout keeps 3 extruder groups (12 pentagons, 20 hexagons, 30 hinges)
     multi_pair = FoldableFoosball(

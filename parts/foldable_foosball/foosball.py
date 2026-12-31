@@ -34,7 +34,8 @@ Architecture & Datums
   self-supporting ``<= 40°``-roofed sockets on the outer ``P2`` equator bevels
   (cleared via ``profile.slip``).  Because both halves are identical, closing
   two halves creates 10 symmetric interlocking registration points around the
-  360° zigzag equator with ``0.0 mm²`` overhangs and zero external visibility.
+  360° zigzag equator with ``0.0 mm²`` overhangs while keeping the outer
+  spherical rolling surface untouched.
 - **Single-Head & Multi-Head Printer Support (``printer_mode``):**
   - ``"single_head"`` (default): monolithic single-solid half-net (``solid_count == 1``)
     for single-extruder PETG/TPU printing.
@@ -116,10 +117,12 @@ _MAX_HINGE_STRAIN: float = 0.30  # <= 30% nominal single-fold outer-fiber strain
 _DEFAULT_LAYER_HEIGHT_MM: float = 0.20  # Target layer grid for hinge alignment
 _HINGE_WIDTH_FRACTION: float = 0.65  # Stop short of vertices to prevent 3-way clash
 _HINGE_OVERLAP_MM: float = 0.45  # Embed bridge solidly into both vertical walls
-_DOVETAIL_NECK_FRACTION: float = 0.48  # Multi-head bowtie neck / pent inset edge
-_DOVETAIL_TAIL_FRACTION: float = 0.72  # Multi-head bowtie tail / pent inset edge
-_DOVETAIL_MAX_DEPTH_MM: float = 0.85  # Max XY dovetail embed depth per tile
+_DOVETAIL_NECK_RATIO: float = 0.68  # Multi-head bowtie neck / tail width ratio
+_DOVETAIL_TAIL_FRACTION: float = 0.68  # Max multi-head bowtie tail / pent inset edge
+_DOVETAIL_MAX_DEPTH_MM: float = 0.80  # Max XY dovetail embed depth per tile
+_DOVETAIL_MIN_WEB_MM: float = 0.90  # >= 2 nozzle lines between adjacent P0 dovetails
 _LUG_EMBED_MM: float = 0.50  # Inward union overlap for H2 alignment lug
+_LUG_MIN_SCALE: float = 0.35  # Lower floor when auto-scaling lug for thin walls / large slip
 _LUG_MAX_PROTRUSION_MM: float = 0.85  # Max horizontal H2 lug protrusion at Z=0
 _LUG_PROTRUSION_RATIO: float = 0.28  # Scaled lug protrusion / pent bed apothem
 _LUG_WALL_PROTRUSION_RATIO: float = 0.20  # Scaled lug protrusion / wall_thickness
@@ -481,11 +484,9 @@ class FoldableFoosball:
             _LUG_PROTRUSION_RATIO * pent_bed_apothem,
             _LUG_WALL_PROTRUSION_RATIO * h,
         )
-        p1 = _LUG_TOP_PROTRUSION_RATIO * p0
         w_bot = min(_LUG_MAX_WIDTH_MM, _LUG_WIDTH_RATIO * pent_bed_edge)
         w_top = _LUG_TOP_WIDTH_RATIO * w_bot
         hm_lug = min(_LUG_MAX_HEIGHT_MM, _LUG_HEIGHT_RATIO * h)
-        ht_lug = hm_lug + p1 / math.tan(math.radians(_LUG_TOP_SLOPE_DEG))
 
         a5 = math.atan(_TAN_ALPHA_5)
         a6 = math.atan(_TAN_ALPHA_6)
@@ -503,74 +504,85 @@ class FoldableFoosball:
             horiz_inward = u_perp / cos_a5
             return horiz_inward, z_p2
 
-        # Transform all 3 lug ridge stations into P2's local print frame
-        d_bot_nom, z_bot_p2 = _h2_to_p2(p0, 0.0)
-        d_mid_nom, z_mid_p2 = _h2_to_p2(p1, hm_lug)
-        d_tip_nom, z_tip_p2 = _h2_to_p2(0.02, ht_lug)
-
         slip_r = self.profile.slip.radial
         slip_z = self.profile.slip.axial
         clear_r = slip_r + _SOCKET_LEADIN_MM
         clear_d_horiz = clear_r / cos_a5
+        roof_slope_delta = math.tan(math.radians(_SOCKET_ROOF_DEG)) - _TAN_ALPHA_5
 
-        # Base socket depth covers both the bottom lug tip and the Z=0 entry plane;
-        # mid socket depth covers the transformed shoulder (d_mid_nom, z_mid_p2) and
-        # any higher lug tip projection while keeping a <= 40 deg roof.
-        d0 = max(d_bot_nom, d_mid_nom) + clear_d_horiz
-        # At Z = hm_sock (above z_mid_p2 + slip_z), ensure straight interpolation from
-        # (d0 at Z=0) to (d1 at Z=hm_sock) clears (d_bot_nom + clear_d_horiz at z_bot_p2)
-        # AND (d_mid_nom + clear_d_horiz at z_mid_p2).
-        hm_sock = max(z_mid_p2, z_tip_p2) + max(slip_z, clear_r)
-        # Evaluate required d1 at hm_sock so the linear wall [0 -> hm_sock] stays >= target
-        req_d1_from_bot = d0
-        if hm_sock > z_bot_p2 > 0.0:
-            # At z_bot_p2, wall is d0 + (d1 - d0) * (z_bot_p2 / hm_sock) >= d_bot_nom + clear_d_horiz
-            req_d1_from_bot = d_bot_nom + clear_d_horiz
-        d1 = max(d_mid_nom + clear_d_horiz, req_d1_from_bot * 0.65, d_tip_nom + clear_d_horiz)
-        # Re-verify linear envelope at z_bot_p2 and z_mid_p2 and bump d1 if needed
-        for z_pt, d_req in (
-            (z_bot_p2, d_bot_nom + clear_d_horiz),
-            (z_mid_p2, d_mid_nom + clear_d_horiz),
-            (z_tip_p2, d_tip_nom + clear_d_horiz),
-        ):
-            if 0.0 < z_pt < hm_sock:
-                t = z_pt / hm_sock
-                d_wall = d0 * (1.0 - t) + d1 * t
-                if d_wall < d_req:
-                    d1 += (d_req - d_wall) / t
+        def _solve_for_scale(scale: float) -> dict[str, float]:
+            s_p0 = p0 * scale
+            s_p1 = _LUG_TOP_PROTRUSION_RATIO * s_p0
+            s_hm_lug = hm_lug * scale
+            s_ht_lug = s_hm_lug + s_p1 / math.tan(math.radians(_LUG_TOP_SLOPE_DEG))
 
-        # Roof back-wall slope <= _SOCKET_ROOF_DEG (40 deg) from vertical in P2 print frame
-        dz = (d1 + 0.05) / (math.tan(math.radians(_SOCKET_ROOF_DEG)) - _TAN_ALPHA_5)
-        ht_sock = hm_sock + dz
+            d_bot_nom, z_bot_p2 = _h2_to_p2(s_p0, 0.0)
+            d_mid_nom, z_mid_p2 = _h2_to_p2(s_p1, s_hm_lug)
+            d_tip_nom, z_tip_p2 = _h2_to_p2(0.02, s_ht_lug)
 
-        # Socket half-widths at Z=0 and Z=hm_sock: ensure linear taper clears w_bot at z_bot_p2
-        # and w_top at z_mid_p2 by at least clear_r on each side.
-        hw0 = w_bot / 2.0 + clear_r
-        hw1 = w_top / 2.0 + clear_r
-        for z_pt, hw_req in (
-            (z_bot_p2, w_bot / 2.0 + clear_r),
-            (z_mid_p2, w_top / 2.0 + clear_r),
-        ):
-            if 0.0 < z_pt < hm_sock:
-                t = z_pt / hm_sock
-                hw_wall = hw0 * (1.0 - t) + hw1 * t
-                if hw_wall < hw_req:
-                    hw1 += (hw_req - hw_wall) / t
+            d0 = max(d_bot_nom, d_mid_nom) + clear_d_horiz
+            hm_sock = max(z_mid_p2, z_tip_p2) + max(slip_z, clear_r)
+            req_d1_from_bot = d_bot_nom + clear_d_horiz if hm_sock > z_bot_p2 > 0.0 else d0
+            d1 = max(d_mid_nom + clear_d_horiz, req_d1_from_bot * 0.65, d_tip_nom + clear_d_horiz)
+            for z_pt, d_req in (
+                (z_bot_p2, d_bot_nom + clear_d_horiz),
+                (z_mid_p2, d_mid_nom + clear_d_horiz),
+                (z_tip_p2, d_tip_nom + clear_d_horiz),
+            ):
+                if 0.0 < z_pt < hm_sock:
+                    t = z_pt / hm_sock
+                    d_wall = d0 * (1.0 - t) + d1 * t
+                    if d_wall < d_req:
+                        d1 += (d_req - d_wall) / t
 
-        return {
-            "p0": p0,
-            "p1": p1,
-            "w_bot": w_bot,
-            "w_top": w_top,
-            "hm_lug": hm_lug,
-            "ht_lug": ht_lug,
-            "d0": d0,
-            "d1": d1,
-            "hm_sock": hm_sock,
-            "ht_sock": ht_sock,
-            "hw0": hw0,
-            "hw1": hw1,
-        }
+            dz = (d1 + 0.05) / roof_slope_delta
+            ht_sock = hm_sock + dz
+
+            hw0 = w_bot / 2.0 + clear_r
+            hw1 = w_top / 2.0 + clear_r
+            for z_pt, hw_req in (
+                (z_bot_p2, w_bot / 2.0 + clear_r),
+                (z_mid_p2, w_top / 2.0 + clear_r),
+            ):
+                if 0.0 < z_pt < hm_sock:
+                    t = z_pt / hm_sock
+                    hw_wall = hw0 * (1.0 - t) + hw1 * t
+                    if hw_wall < hw_req:
+                        hw1 += (hw_req - hw_wall) / t
+
+            return {
+                "p0": s_p0,
+                "p1": s_p1,
+                "w_bot": w_bot,
+                "w_top": w_top,
+                "hm_lug": s_hm_lug,
+                "ht_lug": s_ht_lug,
+                "d0": d0,
+                "d1": d1,
+                "hm_sock": hm_sock,
+                "ht_sock": ht_sock,
+                "hw0": hw0,
+                "hw1": hw1,
+            }
+
+        # Use full nominal lug size whenever the <=40 deg socket roof fits below the dome;
+        # on thin walls with generous slip (e.g. 3.0 mm wall + TPU 95A), scale lug depth/height
+        # down cleanly so all legacy wall/profile combinations stay valid.
+        res = _solve_for_scale(1.0)
+        z_limit = h - 0.15
+        if res["ht_sock"] > z_limit:
+            lo_s, hi_s = _LUG_MIN_SCALE, 1.0
+            if _solve_for_scale(lo_s)["ht_sock"] <= z_limit:
+                for _ in range(18):
+                    mid_s = 0.5 * (lo_s + hi_s)
+                    if _solve_for_scale(mid_s)["ht_sock"] <= z_limit:
+                        lo_s = mid_s
+                    else:
+                        hi_s = mid_s
+                res = _solve_for_scale(lo_s)
+            else:
+                res = _solve_for_scale(lo_s)
+        return res
 
     @property
     def solid(self) -> Solid:
@@ -782,12 +794,17 @@ class FoldableFoosball:
                 ).moved(bd.Location((0.0, 0.0, hinge_z_lo)))
             )
 
-        # Multi-head XY bowtie/dovetail interlock profile
+        # Multi-head XY bowtie/dovetail interlock profile, bounded inside the polar
+        # pentagon's narrowing chord at anchor depth so adjacent anchors keep >= 0.90 mm web.
         pent_inset_apothem = self.pent_apothem - self.seam_inset
         pent_inset_edge = 2.0 * pent_inset_apothem * math.tan(math.pi / 5.0)
-        hw_neck = 0.5 * _DOVETAIL_NECK_FRACTION * pent_inset_edge
-        hw_tail = 0.5 * _DOVETAIL_TAIL_FRACTION * pent_inset_edge
-        d_anchor = min(_DOVETAIL_MAX_DEPTH_MM, 0.30 * pent_inset_apothem)
+        d_anchor = min(_DOVETAIL_MAX_DEPTH_MM, 0.28 * pent_inset_apothem)
+        # Half-width of pentagon at radial distance (pent_inset_apothem - d_anchor) from center,
+        # minus perpendicular clearance to the corner bisector so adjacent tails stay >= web apart.
+        bisector_margin = (_DOVETAIL_MIN_WEB_MM / 2.0) / math.cos(math.pi / 5.0)
+        max_hw_tail = (pent_inset_apothem - d_anchor) * math.tan(math.pi / 5.0) - bisector_margin
+        hw_tail = min(0.5 * _DOVETAIL_TAIL_FRACTION * pent_inset_edge, max(0.70, max_hw_tail))
+        hw_neck = _DOVETAIL_NECK_RATIO * hw_tail
         x_in = self.seam_inset
         x_out = x_in + d_anchor
         pts = [
@@ -1342,11 +1359,24 @@ class FoldableFoosball:
                 PostProcessingStep(
                     kind="other",
                     description=(
-                        "Remove outer brim, lightly deburr inner bed edges if needed so "
-                        "bevels seat flush, fold each 16-face half-net downward into a "
-                        "hemisphere, apply CA superglue along the internal beveled "
-                        "mating faces, and bond the two identical hemispheres at the "
-                        "equator."
+                        (
+                            "Remove outer brim and clear any brim residue from the 5 "
+                            "equator alignment sockets, lightly deburr inner bed edges "
+                            "if needed, fold each 16-face half-net downward into a "
+                            "hemisphere, dry-fit the 10 equator lugs into their mating "
+                            "sockets to verify concentric registration, then apply CA "
+                            "superglue along the internal beveled faces (keeping excess "
+                            "glue out of the sockets) and bond the two identical "
+                            "hemispheres together."
+                        )
+                        if self.equator_pins
+                        else (
+                            "Remove outer brim, lightly deburr inner bed edges if needed "
+                            "so bevels seat cleanly, fold each 16-face half-net downward "
+                            "into a hemisphere, apply CA superglue along the internal "
+                            "beveled mating faces, and bond the two identical hemispheres "
+                            "at the equator."
+                        )
                     ),
                     selector=WholePartSelector(),
                 ),
