@@ -195,12 +195,14 @@ def test_public_build_toml_schema_valid():
     public = presets_mod.load_presets(include_public=True, include_local=False)
     assert len(public) >= 6
     assert "cable_clip" in public
+    from vibe_cading.print_settings import _FALLBACK_PROFILES
+
     for preset_id, entry in public.items():
         assert entry["source"] == "public", preset_id
         assert not entry["model"].startswith("experiments."), (
             f"Public build.toml must not reference experiments/: {preset_id}"
         )
-        assert entry["profile"] in (None, "fdm_standard", "resin_precise", "cnc", "petg"), (
+        assert entry["profile"] is None or entry["profile"] in _FALLBACK_PROFILES, (
             f"Public build.toml must not pin personal profile: {preset_id}"
         )
         assert entry["pinned_profile"] != "bambu_p1s__petg", (

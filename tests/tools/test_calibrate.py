@@ -331,3 +331,37 @@ def test_radial_grade_monotonicity_warnings(tmp_path, monkeypatch, capsys):
     out4 = capsys.readouterr().out
     assert "resolved free.radial" not in out4
     assert "resolved slip.radial" not in out4
+
+
+def test_load_shipped_profiles_fallback_and_new_material_profile_override(
+    tmp_path, monkeypatch, capsys
+):
+    """Fallback mirrors _FALLBACK_PROFILES (all 8 keys) and shipped material overrides inherit process."""
+    from vibe_cading.print_settings import _FALLBACK_PROFILES, get_profile
+
+    monkeypatch.setattr(calibrate_mod, "_SHIPPED_PROFILES_PATH", tmp_path / "missing.json")
+    fallback = calibrate_mod._load_shipped_profiles()
+    assert set(fallback.keys()) == set(_FALLBACK_PROFILES.keys())
+    assert {"pla", "tpu_95a", "tpu_72d", "abs_asa"}.issubset(fallback.keys())
+    # Returning a copy ensures callers cannot mutate print_settings._FALLBACK_PROFILES.
+    fallback["tpu_72d"]["slip"]["radial"] = 99.0
+    assert _FALLBACK_PROFILES["tpu_72d"]["slip"]["radial"] == 0.125
+
+    user_file = tmp_path / "print_profiles_user.json"
+    monkeypatch.setattr(calibrate_mod, "_USER_FILE", user_file)
+    monkeypatch.setenv("VIBE_PRINT_PROFILES_USER_PATH", str(user_file))
+
+    # Calibrating shipped 'tpu_72d' with --slot compensates against shipped slip.radial=0.125
+    # (delta +0.075 vs built 0.05 -> 0.20 - 0.075 = 0.125, distinct from shipped 0.075 so the
+    # resolved-profile check is falsifiable) and omits 'process' so deep-merge inherits 'fdm'.
+    rc = calibrate_mod.main(["--slot", "0.20", "--profile", "tpu_72d", "--yes"])
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "slip.slot compensated" in out
+    raw = json.loads(user_file.read_text(encoding="utf-8"))
+    assert "process" not in raw["tpu_72d"]
+    assert raw["tpu_72d"]["slip"]["slot"] == 0.125
+    prof = get_profile("tpu_72d", strict=True)
+    assert prof.process == "fdm"
+    assert prof.slip.radial == 0.125
+    assert prof.slip.slot == 0.125

@@ -462,20 +462,22 @@ def test_tongue_ribs_locate_sideways_without_obstructing_withdrawal():
 
 @pytest.mark.parametrize("profile_name", ["resin_precise", "cnc", "petg"])
 def test_tongue_ribs_locate_sideways_on_other_profiles(profile_name):
-    """The rib fit must hold at every shipped profile, not just the default.
+    """The rib fit must hold across rigid shipped profiles, not just the default.
 
     Guards the specific error described in the sibling test above: a flank gap
     pinned as a literal passes at ``fdm_standard`` and is silently wrong
     elsewhere. Falsifier: hard-code any single value into
     ``tongue_rib_flank_gap`` and at least one of these profiles fails.
 
-    ``petg`` earns its place twice over. It is the widest-clearance profile
-    (``free.radial`` 0.200, so the gap is 0.450 -- the furthest from the
-    0.400 literal that briefly shipped), and until round 88 it was the one
-    profile that could not build the Housing AT ALL: a latch-skin assertion
-    compared a float against a floor petg's geometry lands on exactly. That
-    crash went unnoticed because nothing in the suite ever constructed this
-    class at petg. It does now.
+    ``petg`` earns its place twice over. It is the widest-clearance rigid
+    profile (``free.radial`` 0.200, so the gap is 0.450 -- the furthest from
+    the 0.400 literal that briefly shipped; elastomeric ``tpu_95a`` at
+    ``free.radial`` 0.250 is unsuitable for rigid housings per ``MAT5`` and
+    intentionally trips the 0.800 mm latch-skin guard), and until round 88 it
+    was the one profile that could not build the Housing AT ALL: a latch-skin
+    assertion compared a float against a floor petg's geometry lands on
+    exactly. That crash went unnoticed because nothing in the suite ever
+    constructed this class at petg. It does now.
     """
     _assert_ribs_locate(profile_name)
 

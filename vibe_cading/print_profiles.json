@@ -22,5 +22,29 @@
         "free":  {"radial": 0.20, "axial": 0.25, "slot": 0.00},
         "slip":  {"radial": 0.15, "axial": 0.25, "slot": 0.15},
         "press": {"radial": 0.06, "axial": 0.25, "slot": 0.00}
+    },
+    "pla": {
+        "process": "fdm",
+        "free":  {"radial": 0.15, "axial": 0.20, "slot": 0.00},
+        "slip":  {"radial": 0.05, "axial": 0.20, "slot": 0.10},
+        "press": {"radial": 0.04, "axial": 0.20, "slot": 0.00}
+    },
+    "tpu_95a": {
+        "process": "fdm",
+        "free":  {"radial": 0.25, "axial": 0.30, "slot": 0.00},
+        "slip":  {"radial": 0.18, "axial": 0.30, "slot": 0.15},
+        "press": {"radial": 0.00, "axial": 0.30, "slot": 0.00}
+    },
+    "tpu_72d": {
+        "process": "fdm",
+        "free":  {"radial": 0.18, "axial": 0.20, "slot": 0.00},
+        "slip":  {"radial": 0.125, "axial": 0.20, "slot": 0.075},
+        "press": {"radial": 0.04, "axial": 0.20, "slot": 0.00}
+    },
+    "abs_asa": {
+        "process": "fdm",
+        "free":  {"radial": 0.20, "axial": 0.25, "slot": 0.00},
+        "slip":  {"radial": 0.10, "axial": 0.25, "slot": 0.12},
+        "press": {"radial": 0.05, "axial": 0.25, "slot": 0.00}
     }
 }

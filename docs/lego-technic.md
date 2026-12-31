@@ -253,7 +253,7 @@ Tolerances are carried by a per-machine/material `ToleranceProfile` — the
 allowances — that every model class reads via `get_profile()`. See
 [docs/print-tolerances.md](print-tolerances.md) for the authoritative model: what
 each grade means physically, what each allowance modifies geometrically, the
-shipped `fdm_standard` / `resin_precise` / `cnc` / `petg` values, and the calibration
+shipped profile values (`fdm_standard`, `resin_precise`, `cnc`, `pla`, `petg`, `tpu_95a`, `tpu_72d`, `abs_asa`), and the calibration
 workflow.
 
 ---

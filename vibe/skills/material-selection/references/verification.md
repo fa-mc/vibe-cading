@@ -137,14 +137,20 @@ selected process and filament:
 1. Resolve the active or requested profile key against
    [`vibe_cading/print_profiles.json`](../../../../vibe_cading/print_profiles.json)
    merged with the resolved `local/print_profiles_user.json` (shipped keys:
-   `fdm_standard`, `petg`, `resin_precise`, `cnc`).
+   `fdm_standard`, `pla`, `petg`, `tpu_95a`, `tpu_72d`, `abs_asa`,
+   `resin_precise`, `cnc`).
 2. Confirm the profile key **exists** in the merged registry (no typo or unknown
    filament name relying on fallback to `fdm_standard` with a warning).
-3. Confirm **process and filament match**:
+3. Confirm **process and filament match** (and record the calibration caveat
+   whenever using an uncalibrated shipped starting point rather than a
+   machine-calibrated `<machine>__<material>[__<brand>]` key):
    - `resin_precise` and `cnc` are **not** valid for FDM prints;
-   - `fdm_standard` is generic FDM / PLA baseline and `petg` is PETG;
-   - ABS, ASA, TPU 85A–95A, TPU ~72D, PA, and PA-GF have **no** shipped key —
-     require a calibrated user key (`<machine>__<material>[__<brand>]` via
+   - shipped FDM material-class starting points map as: PLA → `pla` /
+     `fdm_standard`, PETG → `petg`, ABS/ASA → `abs_asa` (small/medium bores;
+     large-span shrinkage in slicer XY scaling), TPU 85A–95A → `tpu_95a`,
+     TPU ~72D → `tpu_72d`;
+   - **PA and PA-GF** have **no** shipped key — require a calibrated user key
+     (`<machine>__<material>[__<brand>]` via
      [`vibe_cading/tools/calibrate.py`](../../../../vibe_cading/tools/calibrate.py))
      or explicit user confirmation before printable export.
 4. Confirm zero hardcoded clearance literals appear in geometry or design specs;
@@ -158,16 +164,19 @@ selected process and filament:
 - **Falsifier:** Any of:
   - an unknown or typo'd profile key relying on fallback to `fdm_standard`;
   - a process mismatch (`resin_precise` or `cnc` assigned to an FDM filament);
-  - a filament mismatch (e.g. `petg` assigned to PLA, or `fdm_standard`
-    silently used for ABS / ASA / TPU 85A–95A / TPU ~72D / PA / PA-GF with no
-    calibration or explicit user confirmation);
+  - a filament mismatch (e.g. `petg` or `tpu_95a` assigned to PLA, `tpu_95a`
+    assigned to semi-rigid TPU ~72D, or `fdm_standard` silently used for
+    ABS / ASA / TPU 85A–95A / TPU ~72D / PA / PA-GF with no calibration or
+    explicit user confirmation);
   - a hardcoded clearance literal in geometry/design text with no
     `ToleranceProfile` grade source;
   - a fresh user key overriding only `slip.radial` while assuming `slip.slot` or
-    `axial` is inherited from `fdm_standard` or `petg`.
+    `axial` is inherited from a shipped profile.
 - **Positive controls:**
-  - A TPU ~72D part assigned unknown key `"tpu72d"` (which would fall back to
-    `fdm_standard`) or unconfirmed `"fdm_standard"` **must fail**.
+  - A TPU ~72D part assigned typo'd unknown key `"tpu72d"` (missing underscore —
+    would fall back to `fdm_standard`) or unconfirmed `"fdm_standard"` **must fail**.
+  - A PA-GF bracket assigned `"pa_gf"` (no shipped key) or unconfirmed
+    `"fdm_standard"` **must fail**.
   - An FDM ABS bracket assigned `"resin_precise"` or `"cnc"` **must fail**.
   - A fresh `local/print_profiles_user.json` entry setting only `slip.radial` for a
     Technic cross-axle part **must flag** that missing `slip.slot` defaults to
