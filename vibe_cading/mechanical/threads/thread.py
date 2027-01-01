@@ -990,9 +990,10 @@ class ScrewThread:
 
             bd = require_build123d("ScrewThread.to_cutter")
             min_flank = min(self.spec.lower_flank_deg, self.spec.upper_flank_deg)
-            # Steeper >= 52 deg cone (<= 38 deg overhang from vertical) keeps
-            # the cone-to-helicoid intersection safely below 45 deg when meshed.
-            tan_cone = math.tan(math.radians(max(min_flank + 4.0, 52.0)))
+            # Steeper >= 52 deg cone (<= 38 deg overhang from vertical), capped
+            # at 85 deg so extreme custom flanks (> 86 deg) never invert tan().
+            cone_deg = min(85.0, max(min_flank + 4.0, 52.0))
+            tan_cone = math.tan(math.radians(cone_deg))
             r_flare = r_crest + min(0.30, 0.35 * self.spec.thread_depth)
             cone_h = min((r_flare - r_root) * tan_cone, 0.35 * self.length)
             r_cone_inner = max(0.05, r_flare - cone_h / tan_cone)
