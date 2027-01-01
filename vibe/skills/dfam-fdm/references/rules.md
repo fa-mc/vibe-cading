@@ -122,6 +122,26 @@ surface must satisfy OH1–OH4 on its own (the gap's roof is an overhang).
 (polygon facets and inward squish). That is what the radial allowance in F1
 compensates; do not add a second, ad-hoc enlargement.
 
+**F4 — Fastener bores and no blind press-fit extrapolation.** Derive fastener
+clearance bores from standard nominal fastener tables plus the project's tolerance
+profile (F1; vibe-cading: `METRIC_SIZES` / `IMPERIAL_SIZES` or standard screw/hole
+primitives with `resolve_profile(profile)`, see
+[`docs/screws.md`](../../../../docs/screws.md)), never bare magic floats. For new
+metal-to-plastic press-fit or self-tapping/self-broaching bores (e.g., metal
+servo splines, shafts, pins, or bosses pressed into FDM plastic; self-tapping
+screw pilot holes always confirm with a test coupon per H3), never blindly copy
+an uncompensated interference offset from unrelated hardware — small FDM bores
+already shrink inward (F3), and rigid metal will not yield. Either size the bore
+from the primary-source or standard hardware OD plus the `press` grade of a
+tolerance profile **calibrated on the target printer and material** (using F1's
+bore-shrinkage allowance, not an extra ad-hoc enlargement under F3; in
+vibe-cading, a user-calibrated profile via `ProfileCalibrationGauge` /
+`calibrate.py` in [`docs/print-tolerances.md`](../../../../docs/print-tolerances.md),
+not an uncalibrated shipped starting-point profile), or — when the hardware OD
+is unverified or no calibrated profile exists for that printer and material —
+ship a compact, labeled multi-bore fit-test coupon spanning the candidate bore
+diameters alongside the nominal part.
+
 ## Strength
 
 **S1 — Layers are the weak direction.** Inter-layer bonding is substantially

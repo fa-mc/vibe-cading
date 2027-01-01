@@ -132,17 +132,24 @@ reported here — C1 and C2 cover those. Resolution is one layer.
 - **Positive controls:** a body floating above a box is reported; a deck on two
   piers is not.
 
-## C6 — Fits (rules F1–F3)
+## C6 — Fits (rules F1–F4)
 
 For mating parts, check *function*, not shape (see vibe-cading
 `vibe/INSTRUCTIONS.md` §3, *Kinematic Checks for Mechanisms*): seated
 interference ≈ 0, and nonzero interference only along the intended
-retention/removal path. Confirm the clearance used traces back to the tolerance
-model, not a literal.
+retention/removal path. Confirm every clearance and fastener bore traces back to
+standard size tables and the tolerance model (never a bare literal), and that
+any new metal-to-plastic press-fit or self-tapping/self-broaching bore is either
+sized from primary-source or standard hardware OD plus the `press` grade of a
+profile user-calibrated on the target printer and material (not an uncalibrated
+shipped starting-point profile), or paired with a compact multi-bore fit-test
+coupon (self-tapping screw pilot holes follow H3).
 
 - **Falsifier:** nonzero seated interference (other than a deliberate press fit
-  modeled from the `press` grade), or a clearance with no tolerance-model
-  source.
+  modeled from the `press` grade), a clearance or fastener bore with no
+  size-table / tolerance-model source, or a new metal-to-plastic press-fit /
+  self-broaching bore with neither primary-source/standard OD + user-calibrated
+  `press`-grade sizing nor a paired fit-test coupon.
 - **Positive control:** a deliberately overlapping pair reports its interference.
 
 ## Reporting
