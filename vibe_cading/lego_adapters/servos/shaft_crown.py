@@ -115,7 +115,8 @@ class ShaftCrown:
       ``inner_disk_height = 7.20``, ``pilot_nose_chamfer = 0.20``,
       ``pilot_top_z = 7.40``, ``spline_socket_depth = 3.20``,
       ``spline_teeth = 25``, ``spline_tooth_depth = 0.24``,
-      ``spline_bore_r = 2.95 + profile.slip.radial`` (or ``2.95 + profile.press.radial``
+      ``spline_bore_r = 3.00 + profile.slip.radial`` (nominal 2.95 mm + 0.05 mm
+      V-flute flank allowance + ``slip.radial``; or ``2.95 + profile.press.radial``
       when ``spline_teeth == 0``), ``shaft_bore_r = 1.50 + profile.free.radial``,
       ``screw_countersink_r = 2.65`` -> cam troughs at nominal world
       ``Z = 12.30 mm``. The profile-cleared M3 bore + 90 deg flathead
@@ -235,7 +236,8 @@ class ShaftCrown:
             "pilot_nose_chamfer": 0.2,     # keeps 0.45 mm top rim & seats DIN 7991 M3x8 <= 7.95 mm
             "spline_socket_depth": 3.2,    # 45 deg cone bottoms on spline tip above 7 kg & PRO cases
             "spline_profile_scaled": True, # add profile.slip.radial (toothed) or press.radial (smooth)
-            "spline_teeth": 25,            # 25T internal spline flutes clearing Ø 5.90 mm steel spline
+            "spline_flute_allowance": 0.05, # print-verified V-flute flank allowance for Ø 5.93 mm 25T spline
+            "spline_teeth": 25,            # 25T internal spline flutes clearing Ø 5.93 mm steel spline
             "spline_tooth_depth": 0.24,    # radial tooth depth inward from valley radius
             "shaft_bore_nominal_r": 1.50,  # nominal M3 radius (+ profile.free.radial)
             "screw_countersink_r": 2.65,   # 90 deg M3 flathead seat clearing ShaftBody in all profiles
@@ -325,14 +327,23 @@ class ShaftCrown:
         elif servo_profile and servo_profile in self.SERVO_PROFILES:
             nom_r = self.SERVO_PROFILES[servo_profile]
             if stack.get("spline_profile_scaled"):
-                if self.spline_teeth > 0 and self.profile.slip.radial >= self.spline_tooth_depth - 1e-6:
+                flute_allow = (
+                    float(stack.get("spline_flute_allowance", 0.0))
+                    if self.spline_teeth > 0
+                    else 0.0
+                )
+                if (
+                    self.spline_teeth > 0
+                    and (self.profile.slip.radial + flute_allow) >= self.spline_tooth_depth - 1e-6
+                ):
                     raise ValueError(
-                        f"profile slip.radial ({self.profile.slip.radial:.3f}) must be < "
+                        f"profile slip.radial + flute allowance "
+                        f"({self.profile.slip.radial + flute_allow:.3f}) must be < "
                         f"spline_tooth_depth ({self.spline_tooth_depth:.3f}) to maintain "
                         f"positive {self.spline_teeth}T spline tooth engagement"
                     )
                 offset = (
-                    self.profile.slip.radial
+                    flute_allow + self.profile.slip.radial
                     if self.spline_teeth > 0
                     else self.profile.press.radial
                 )
