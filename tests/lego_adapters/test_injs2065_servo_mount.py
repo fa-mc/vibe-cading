@@ -19,8 +19,9 @@ Covers:
    straight ``6.6 mm`` lower rear skirt + ``<= 43.5 deg`` corner bevel,
    45 deg horizontal Y-dovetails with ``>= 1.90 mm`` roof below side pin CB,
    tactile snap-detents, ``R=9.5`` curved rear tail enclosing 7 kg & PRO rear
-   tabs, and exact 27.0 mm pitch M2 self-tapping pilot bores (``>= 0.95 mm``
-   front wall, ``>= 1.00 mm`` rear wall).
+   tabs, and profile-compensated M2 self-tapping pilot bores via
+   ``ClearanceHole`` shifted ``0.20 mm`` outward along the open U-slots
+   (``27.4 mm`` pitch, ``>= 0.95 mm`` front wall, ``>= 1.00 mm`` rear wall).
 4. Positive-controlled kinematic interlock & interference sweeps across Base +
    Clamp, 7 kg & PRO servos, and the matched ``INJS2065`` 3-lobe servo saver
    (``ShaftCrown(servo_profile="INJS2065")`` + unmodified ``ShaftBody`` +
@@ -354,20 +355,56 @@ def test_injs2065_mount_exact_lego_grid_cavity_dovetails_and_screws(profile: str
     )
     assert (roof_ivs[0][1] - roof_ivs[0][0]) >= 1.90 - 1e-6
 
-    # 5. M2 self-tapping pilot bores at exact 27.0 mm pitch (Y = -13.4 & +13.6).
-    assert clamp.REAR_SCREW_Y - base.BOTTOM_SCREW_Y == pytest.approx(27.0)
-    # Front blind M2 bore (Z = 0 -> 9.0) with 0.95 mm wall to cavity front (-11.65)
-    assert not p_base.contains((0.0, -13.4, 4.0))
-    assert not p_base.contains((0.0, -13.4, 8.8))
-    assert p_base.contains((0.0, -13.4, 9.2))
-    front_wall_ivs = p_base.ray_intervals((0.0, -13.4, 4.0), (0.0, 1.0, 0.0), 0.0, 5.0)
-    assert (front_wall_ivs[0][1] - front_wall_ivs[0][0]) == pytest.approx(0.95, abs=1e-3)
+    # 5. Profile-compensated M2 self-tapping pilot bores shifted 0.20 mm outward
+    #    along the open-ended U-slots (27.4 mm pitch: Y = -13.6 & +13.8).
+    expected_m2_r = 0.80 + prof.free.radial
+    assert base.bottom_screw_r == pytest.approx(expected_m2_r)
+    assert clamp.rear_screw_r == pytest.approx(expected_m2_r)
+    assert clamp.REAR_SCREW_Y - base.BOTTOM_SCREW_Y == pytest.approx(27.4)
+    # Front blind M2 bore (Z = 0 -> 9.0) with >= 0.95 mm wall to cavity front (-11.65)
+    assert not p_base.contains((0.0, -13.6, 4.0))
+    assert not p_base.contains((0.0, -13.6, 8.8))
+    assert p_base.contains((0.0, -13.6, 9.2))
+    front_bore_x = p_base.ray_intervals((0.0, -13.6, 4.0), (1.0, 0.0, 0.0), 0.0, 5.0)
+    assert front_bore_x[0][0] == pytest.approx(expected_m2_r, abs=1e-3)
+    front_wall_ivs = p_base.ray_intervals((0.0, -13.6, 4.0), (0.0, 1.0, 0.0), 0.0, 5.0)
+    expected_front_wall = (-11.65 - (-13.6)) - expected_m2_r
+    assert (front_wall_ivs[0][1] - front_wall_ivs[0][0]) == pytest.approx(
+        expected_front_wall, abs=1e-3
+    )
+    assert expected_front_wall >= 0.95 - 1e-6
 
-    # Rear M2 through-bore (Z = 0 -> 6.6) with 1.00 mm wall to INNER_CUTOUT_Y (11.80)
-    assert not p_clamp.contains((0.0, 13.6, 0.2))
-    assert not p_clamp.contains((0.0, 13.6, 6.4))
-    rear_wall_ivs = p_clamp.ray_intervals((0.0, 13.6, 3.0), (0.0, -1.0, 0.0), 0.0, 5.0)
-    assert (rear_wall_ivs[0][1] - rear_wall_ivs[0][0]) == pytest.approx(1.00, abs=1e-3)
+    # Rear M2 through-bore (Z = 0 -> 6.6) with >= 1.00 mm wall to INNER_CUTOUT_Y (11.80)
+    assert not p_clamp.contains((0.0, 13.8, 0.2))
+    assert not p_clamp.contains((0.0, 13.8, 6.4))
+    rear_bore_x = p_clamp.ray_intervals((0.0, 13.8, 3.0), (1.0, 0.0, 0.0), 0.0, 5.0)
+    assert rear_bore_x[0][0] == pytest.approx(expected_m2_r, abs=1e-3)
+    rear_wall_ivs = p_clamp.ray_intervals((0.0, 13.8, 3.0), (0.0, -1.0, 0.0), 0.0, 5.0)
+    expected_rear_wall = (13.8 - 11.80) - expected_m2_r
+    assert (rear_wall_ivs[0][1] - rear_wall_ivs[0][0]) == pytest.approx(
+        expected_rear_wall, abs=1e-3
+    )
+    assert expected_rear_wall >= 1.00 - 1e-6
+
+    # Direct geometric check: Ø 2.0 mm M2 screw shanks at (0, -13.6) and (0, +13.8)
+    # pass cleanly through BOTH 7 kg and PRO open-ended U-slots (zero clash), with
+    # a falsifiable positive control shifted +0.5 mm in X into the tab ear.
+    from vibe_cading._b123d_utils import require_build123d
+
+    _bd = require_build123d("test_injs2065_m2_uslot_clearance")
+    for srv_ref in (Injs2065Servo(), _make_pro_servo()):
+        sw = srv_ref.solid.translate((0.0, cy, -srv_ref.tab_top_z))
+        for sy in (base.BOTTOM_SCREW_Y, clamp.REAR_SCREW_Y):
+            m2_shank = Solid.from_native(
+                _bd.Pos(0.0, sy, -4.0)
+                * _bd.Cylinder(
+                    radius=1.0,
+                    height=10.0,
+                    align=(_bd.Align.CENTER, _bd.Align.CENTER, _bd.Align.MIN),
+                )
+            )
+            assert sw.intersect(m2_shank).volume == pytest.approx(0.0, abs=1e-4)
+            assert sw.intersect(m2_shank.translate((0.5, 0.0, 0.0))).volume > 0.2
 
     # Curved R = 9.5 rear tail encloses BOTH 7 kg (±6.50, 15.00) and PRO (±6.50, 15.10) tabs.
     for sx in (-1.0, 1.0):

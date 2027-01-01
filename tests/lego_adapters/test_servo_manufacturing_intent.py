@@ -414,6 +414,11 @@ def test_mount_base_clamp_and_assembly_dual_frame_intents(
     assert isinstance(front_m2.selector, CylinderSelector)
     assert front_m2.selector.origin_mm == pytest.approx((0.0, base.BOTTOM_SCREW_Y, 0.0))
     assert front_m2.selector.length_mm == pytest.approx(base.BOTTOM_SCREW_DEPTH)
+    if base_cls is Injs2065ServoMountBase:
+        assert front_m2.fit_grade == "free"
+        assert front_m2.selector.radius_mm == pytest.approx(base.bottom_screw_r)
+    else:
+        assert front_m2.fit_grade == "nominal"
     assert _constraints_by_rule(front_m2, "no_supports")[0].strength == "must"
 
     # Print-oriented Base (.print_solid())
@@ -451,6 +456,11 @@ def test_mount_base_clamp_and_assembly_dual_frame_intents(
     assert _constraints_by_rule(rail, "precise_wall")[0].strength == "must"
     assert _constraints_by_rule(rail, "no_seam")[0].strength == "must"
     screw = _feature_by_id(cl_intent, "clamp_rear_m2_screw_bore")
+    if clamp_cls is Injs2065ServoMountClamp:
+        assert screw.fit_grade == "free"
+        assert screw.selector.radius_mm == pytest.approx(clamp.rear_screw_r)
+    else:
+        assert screw.fit_grade == "nominal"
     assert _constraints_by_rule(screw, "no_supports")[0].strength == "must"
 
     # Direct geometric probe: verify bore selectors land on real open bores (void at axis midpoint)
