@@ -13,19 +13,38 @@ import importlib
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from .spec import ISO_METRIC_THREADS, UTS_THREADS, ThreadSpec
+    from .spec import (
+        FDM_TRAPEZOIDAL_FLANK_DEG,
+        ISO_METRIC_THREADS,
+        MIN_TRAPEZOIDAL_FLAT_WIDTH,
+        UTS_THREADS,
+        ThreadClearance,
+        ThreadSpec,
+    )
     from .thread import ScrewThread
 
 _EXPORTS: dict[str, tuple[str, str]] = {
+    "FDM_TRAPEZOIDAL_FLANK_DEG": (
+        "vibe_cading.mechanical.threads.spec",
+        "FDM_TRAPEZOIDAL_FLANK_DEG",
+    ),
     "ISO_METRIC_THREADS": ("vibe_cading.mechanical.threads.spec", "ISO_METRIC_THREADS"),
+    "MIN_TRAPEZOIDAL_FLAT_WIDTH": (
+        "vibe_cading.mechanical.threads.spec",
+        "MIN_TRAPEZOIDAL_FLAT_WIDTH",
+    ),
     "UTS_THREADS": ("vibe_cading.mechanical.threads.spec", "UTS_THREADS"),
+    "ThreadClearance": ("vibe_cading.mechanical.threads.spec", "ThreadClearance"),
     "ThreadSpec": ("vibe_cading.mechanical.threads.spec", "ThreadSpec"),
     "ScrewThread": ("vibe_cading.mechanical.threads.thread", "ScrewThread"),
 }
 
 __all__ = [
+    "FDM_TRAPEZOIDAL_FLANK_DEG",
     "ISO_METRIC_THREADS",
+    "MIN_TRAPEZOIDAL_FLAT_WIDTH",
     "UTS_THREADS",
+    "ThreadClearance",
     "ThreadSpec",
     "ScrewThread",
 ]

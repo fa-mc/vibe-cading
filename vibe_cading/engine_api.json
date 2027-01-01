@@ -6290,7 +6290,7 @@
       "module": "vibe_cading.mechanical.enclosures.threaded_container",
       "name": "ThreadedContainer",
       "fqn": "vibe_cading.mechanical.enclosures.threaded_container.ThreadedContainer",
-      "doc": "Parametric two-piece screw-top cylindrical jar with 45-degree FDM threads.\n\nGenerates a flush-silhouette ``\"Jar Body\"`` (stepped externally threaded\nneck, smooth interior cavity with support-free conical shoulder transition,\nand B1 bottom chamfer) mated to a ``\"Screw Lid\"`` (matching internal\ntrapezoidal thread, solid top cap, and optional printable vertical grip\nribs inspired by :class:`~vibe_cading.mechanical.enclosures.knob.RibbedKnob`).\n\nParameters\n----------\nouter_diameter:\n    Nominal outer diameter of both the jar body and flush screw lid in mm\n    (default ``55.0``).\nheight:\n    Overall assembled height from jar base (``Z = 0``) to lid top face\n    (``Z = height``) in mm (default ``65.0``).\nwall_thickness:\n    Nominal shell wall thickness in mm (``>= 1.2``; default ``2.4``).\nthread_pitch:\n    Coarse FDM-friendly 45-degree trapezoidal thread pitch in mm\n    (default ``3.0``). Minimum valid pitch depends on *profile* (typically\n    ``>= 2.0 mm`` on FDM profiles such as ``\"fdm_standard\"`` / ``\"petg\"``\n    so clearance stays below 70% of thread depth, down to ``> 1.25 mm``\n    geometrically on tight ``\"resin_precise\"`` / ``\"cnc\"`` profiles).\nknurled_lid:\n    When ``True`` (default), adds crisp vertical straight-knurl grip flutes\n    with 42-degree end bevels around the screw lid exterior.\nprofile:\n    Tolerance profile (``ToleranceProfile | str | None``). ``None``\n    resolves via :func:`~vibe_cading.print_settings.resolve_profile`.",
+      "doc": "Parametric two-piece screw-top cylindrical jar with 45-degree FDM threads.\n\nGenerates a flush-silhouette ``\"Jar Body\"`` (stepped externally threaded\nneck, smooth interior cavity with support-free conical shoulder transition,\nand B1 bottom chamfer) mated to a ``\"Screw Lid\"`` (matching internal\ntrapezoidal thread, solid top cap, and optional printable vertical grip\nribs inspired by :class:`~vibe_cading.mechanical.enclosures.knob.RibbedKnob`).\n\nParameters\n----------\nouter_diameter:\n    Nominal outer diameter of both the jar body and flush screw lid in mm\n    (default ``55.0``).\nheight:\n    Overall assembled height from jar base (``Z = 0``) to lid top face\n    (``Z = height``) in mm (default ``65.0``).\nwall_thickness:\n    Nominal shell wall thickness in mm (``>= 1.2``; default ``2.4``).\nthread_pitch:\n    Coarse FDM-friendly 45-degree trapezoidal thread pitch in mm\n    (default ``3.0``). Minimum valid pitch depends on *profile* (typically\n    ``>= 2.0 mm`` on FDM profiles such as ``\"fdm_standard\"`` / ``\"petg\"``\n    so clearance stays below 75% of thread depth, down to ``> 1.25 mm``\n    geometrically on tight ``\"resin_precise\"`` / ``\"cnc\"`` profiles).\nknurled_lid:\n    When ``True`` (default), adds crisp vertical straight-knurl grip flutes\n    with 42-degree end bevels around the screw lid exterior.\nprofile:\n    Tolerance profile (``ToleranceProfile | str | None``). ``None``\n    resolves via :func:`~vibe_cading.print_settings.resolve_profile`.",
       "constructors": [
         {
           "kind": "init",
@@ -6363,6 +6363,7 @@
       "assembly_members": [],
       "related_classes": [
         "vibe_cading.mechanical.enclosures.knob.RibbedKnob",
+        "vibe_cading.mechanical.threads.spec.ThreadSpec",
         "vibe_cading.mechanical.threads.thread.ScrewThread"
       ],
       "mating_plane": "Centered in XY around +Z thread axis; Jar Body print-bed base on Z=0; Screw Lid sits flush with outer_diameter above stepped jar shoulder with assembled top face at Z=height"
@@ -8341,6 +8342,7 @@
         "vibe_cading.mechanical.enclosures.cable_clip.CableClip",
         "vibe_cading.mechanical.enclosures.knob.RibbedKnob",
         "vibe_cading.mechanical.mounts.mounting_bracket.MountingBracket",
+        "vibe_cading.mechanical.threads.spec.ThreadSpec",
         "vibe_cading.mechanical.threads.thread.ScrewThread"
       ],
       "mating_plane": "Symmetric about Y=0; Clamp Body lower jaw bottom on Z=0 and inner desk-edge spine on X=0 (jaws in -X, hook in +X); Thumb Screw threads vertically along +Z through the lower jaw bore"
@@ -10451,6 +10453,101 @@
     },
     {
       "module": "vibe_cading.mechanical.threads.spec",
+      "name": "ThreadClearance",
+      "fqn": "vibe_cading.mechanical.threads.spec.ThreadClearance",
+      "doc": "Pure-math resolved internal mating clearance summary for a :class:`ThreadSpec`.",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "spec",
+              "type": "ThreadSpec",
+              "required": true,
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "profile_name",
+              "type": "str",
+              "required": true,
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "fit",
+              "type": "str",
+              "required": true,
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "radial_clearance",
+              "type": "float",
+              "required": true,
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "flank_normal_clearance",
+              "type": "float",
+              "required": true,
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "axial_clearance",
+              "type": "float",
+              "required": true,
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "radial_engagement",
+              "type": "float",
+              "required": true,
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "internal_major_diameter",
+              "type": "float",
+              "required": true,
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "internal_minor_diameter",
+              "type": "float",
+              "required": true,
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": null,
+      "capabilities": [],
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.mechanical.threads.spec.ThreadSpec"
+      ],
+      "mating_plane": null
+    },
+    {
+      "module": "vibe_cading.mechanical.threads.spec",
       "name": "ThreadSpec",
       "fqn": "vibe_cading.mechanical.threads.spec.ThreadSpec",
       "doc": "Pure-data geometric specification of a helical screw thread profile.\n\nAll linear dimensions are in millimetres and flank angles are in degrees\nmeasured from the **horizontal radial line** perpendicular to the thread\naxis:\n\n* ``lower_flank_deg = 30.0`` and ``upper_flank_deg = 30.0`` give a\n  standard 60\u00b0 ISO included angle (downward-facing overhang from vertical\n  is ``90\u00b0 - lower_flank_deg = 60\u00b0``).\n* ``lower_flank_deg = 47.5`` gives a ``42.5\u00b0`` overhang from vertical \u2014\n  safely inside the 45\u00b0 support-free FDM limit even after helical lead tilt\n  and tessellation.\n\nParameters\n----------\nmajor_diameter:\n    Nominal outer crest diameter (mm).\npitch:\n    Axial distance between adjacent thread ridges (mm).\nlower_flank_deg:\n    Lower (downward-facing in +Z) flank half-angle measured from the\n    horizontal radial plane (deg, strictly in ``(0, 89)``). Default 30.0.\nupper_flank_deg:\n    Upper (upward-facing in +Z) flank half-angle measured from the\n    horizontal radial plane (deg, strictly in ``(0, 89)``). Default 30.0.\ncrest_flat_ratio:\n    Crest flat axial width as a fraction of ``pitch`` (ISO 68-1 ``1/8 = 0.125``).\nroot_flat_ratio:\n    Inter-ridge root gap axial width as a fraction of ``pitch``\n    (ISO 68-1 ``1/4 = 0.25``).\nstarts:\n    Number of helical starts (``>= 1``). ``lead = pitch * starts``.\nlefthand:\n    When ``True``, generate a left-hand helix instead of standard right-hand.",
@@ -10588,6 +10685,30 @@
         },
         {
           "kind": "classmethod",
+          "name": "fdm_trapezoidal",
+          "doc": "Create a support-free FDM blunt-crest symmetric trapezoidal thread spec.\n\nDefault ``flank_deg=48.0`` sets both flanks to ``48.0\u00b0`` from horizontal\n(``42.0\u00b0`` overhang from vertical \u2014 strictly ``<= 45\u00b0`` even after\nhelical lead tilt and tessellation) with symmetric blunt crest and root\nflats of width ``max(min_flat_width, 0.18 * pitch)`` (``>= 0.45 mm`` by\ndefault, never knife-edge slivers). Ideal for printed jars, caps, and\nclamp thumb screws.",
+          "params": [
+            {
+              "name": "major_diameter",
+              "type": "float",
+              "required": true,
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "pitch",
+              "type": "float",
+              "required": false,
+              "default": "3.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        },
+        {
+          "kind": "classmethod",
           "name": "trapezoidal",
           "doc": "Create an ISO 2904 (30\u00b0) or ASME B1.5 Acme (29\u00b0) trapezoidal thread spec.\n\nSets symmetric crest and root flat ratios to\n``0.5 * (1 - tan(flank_angle_deg / 2))`` so the basic thread depth is\nidentically ``0.5 * pitch`` (for 30\u00b0 ISO 2904: ``flat_ratio \u2248 0.3660``;\nfor 29\u00b0 Acme: ``flat_ratio \u2248 0.3707``).",
           "params": [
@@ -10638,6 +10759,9 @@
       "design": null,
       "assembly_members": [],
       "related_classes": [
+        "vibe_cading.mechanical.enclosures.threaded_container.ThreadedContainer",
+        "vibe_cading.mechanical.mounts.desk_clamp_hook.DeskClampHook",
+        "vibe_cading.mechanical.threads.spec.ThreadClearance",
         "vibe_cading.mechanical.threads.thread.ScrewThread"
       ],
       "mating_plane": null
@@ -10646,7 +10770,7 @@
       "module": "vibe_cading.mechanical.threads.thread",
       "name": "ScrewThread",
       "fqn": "vibe_cading.mechanical.threads.thread.ScrewThread",
-      "doc": "Parametric 3D helical screw thread and phase-registered bore cutter.\n\nConforms to :class:`~vibe_cading.protocols.PartProtocol` (``.solid``),\n:class:`~vibe_cading.protocols.CutterProtocol` (``.to_cutter()``), and\n:class:`~vibe_cading.protocols.JointProtocol` (``.male()`` + ``.to_cutter()``).\nGeometry builds lazily so instantiation imports zero CAD kernels.\n\nParameters\n----------\nspec:\n    Pure-math :class:`ThreadSpec` defining diameters, pitch, flank angles,\n    starts, and handedness.\nlength:\n    Axial threaded length in mm (``> 0``). Spans ``Z \u2208 [0, length]``.\nprofile:\n    Optional default manufacturing :class:`ToleranceProfile` (or profile\n    name string) used by :meth:`to_cutter` when no call-time override is\n    passed. Defaults to ``None`` (resolved via :func:`resolve_profile`).\nfit:\n    Default internal thread fit grade: ``\"free\"`` (running clearance,\n    default) or ``\"slip\"`` (snug low-backlash).\nchamfer_ends:\n    Apply 45\u00b0 lead-in / lead-out chamfers at ``Z = 0`` and ``Z = length``.\n    Pass a ``bool`` for both ends or a ``(bottom, top)`` tuple.\nflat_sides:\n    Optional fraction in ``[0.0, 0.35]`` clipped symmetrically off ``\u00b1Y``\n    of the crest radius (``|y| <= r_crest * (1 - flat_sides)``) to create\n    bed-flat faces for strong horizontal-axis FDM bolt printing.\nexternal_clearance:\n    Optional radial shrink applied to the external thread (mm, ``>= 0``).\n    Default ``0.0`` (nominal external thread; internal clearance is carried\n    by :meth:`to_cutter` via the active :class:`ToleranceProfile`).",
+      "doc": "Parametric 3D helical screw thread and phase-registered bore cutter.\n\nConforms to :class:`~vibe_cading.protocols.PartProtocol` (``.solid``),\n:class:`~vibe_cading.protocols.CutterProtocol` (``.to_cutter()``), and\n:class:`~vibe_cading.protocols.JointProtocol` (``.male()`` + ``.to_cutter()``).\nGeometry builds lazily so instantiation imports zero CAD kernels.\n\nParameters\n----------\nspec:\n    Pure-math :class:`ThreadSpec` defining diameters, pitch, flank angles,\n    starts, and handedness.\nlength:\n    Axial threaded length in mm (``> 0``). Spans ``Z \u2208 [0, length]``.\nprofile:\n    Optional default manufacturing :class:`ToleranceProfile` (or profile\n    name string) used by :meth:`to_cutter` when no call-time override is\n    passed. Defaults to ``None`` (resolved via :func:`resolve_profile`).\nfit:\n    Default internal thread fit grade: ``\"free\"`` (running clearance,\n    default) or ``\"slip\"`` (snug low-backlash).\nchamfer_ends:\n    Apply conical lead-in / lead-out chamfers at ``Z = 0`` and\n    ``Z = length`` (45\u00b0 from horizontal by default, steepened to\n    ``max(45\u00b0, flank_deg)`` on steeper FDM flanks so downward cones stay\n    ``<= 45\u00b0`` overhang). Pass a ``bool`` for both ends or a\n    ``(bottom, top)`` tuple.\nflat_sides:\n    Optional fraction in ``[0.0, 0.35]`` clipped symmetrically off ``\u00b1Y``\n    of the crest radius (``|y| <= r_crest * (1 - flat_sides)``) to create\n    bed-flat faces for strong horizontal-axis FDM bolt printing.\nexternal_clearance:\n    Optional radial shrink applied to the external thread (mm, ``>= 0``).\n    Default ``0.0`` (nominal external thread; internal clearance is carried\n    by :meth:`to_cutter` via the active :class:`ToleranceProfile`).\nphase_offset_z:\n    Optional axial phase offset (mm; default ``0.0``) anchoring helical\n    phase 0 at ``Z = phase_offset_z`` (modulo ``spec.lead``) so mating\n    threads placed at arbitrary world Z elevations register identically.\ncontinuous:\n    When ``True``, build one continuous seam-free helical ribbon across the\n    full length instead of tiling 1-lead segments. Eliminates internal\n    horizontal Z-seams (preventing B-Rep mesh artifacts on large-diameter\n    FDM jars/lids and accelerating downstream OCCT booleans on short-to-\n    medium threads); defaults to ``False`` to preserve O(1)-boolean tiling\n    speed on long multi-dozen-turn bolts.",
       "constructors": [
         {
           "kind": "init",
@@ -10721,6 +10845,29 @@
           "kind": "classmethod",
           "name": "from_fdm",
           "doc": "Create a support-free FDM 95\u00b0 coarse :class:`ScrewThread`.",
+          "params": [
+            {
+              "name": "major_diameter",
+              "type": "float",
+              "required": true,
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "length",
+              "type": "float",
+              "required": true,
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        },
+        {
+          "kind": "classmethod",
+          "name": "from_fdm_trapezoidal",
+          "doc": "Create a support-free blunt-crest FDM trapezoidal :class:`ScrewThread`.\n\nDefaults to ``continuous=True`` (seam-free helical ribbon) so printed\njars, caps, and clamp thumb screws avoid tile-seam mesh artifacts and\nkeep downstream OCCT booleans fast and compact.",
           "params": [
             {
               "name": "major_diameter",

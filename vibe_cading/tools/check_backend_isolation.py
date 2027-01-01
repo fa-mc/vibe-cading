@@ -111,7 +111,6 @@ LAYER_B_MODULES: tuple[str, ...] = (
     "vibe_cading.print_settings",
     "vibe_cading.lego.constants",
     "vibe_cading.mechanical.protocols",
-    "vibe_cading.mechanical._threads",
     "vibe_cading.mechanical.screws.constants",
     "vibe_cading.mechanical.screws.protocol",
     "vibe_cading.mechanical.nuts.protocol",

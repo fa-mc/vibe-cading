@@ -30,12 +30,11 @@ import math
 from typing import TYPE_CHECKING
 
 from vibe_cading._b123d_utils import require_build123d
-from vibe_cading.mechanical._threads import (
+from vibe_cading.mechanical.threads import (
     FDM_TRAPEZOIDAL_FLANK_DEG,
-    _TrapezoidalThreadDims,
-    build_external_thread,
-    build_internal_thread_cutter,
-    compute_trapezoidal_thread,
+    ScrewThread,
+    ThreadClearance,
+    ThreadSpec,
 )
 from vibe_cading.print_settings import ProfileSpec, ToleranceProfile, resolve_profile
 
@@ -51,6 +50,7 @@ _API_RELATIONS = {
         "assembly_members": [],
         "related_classes": [
             "vibe_cading.mechanical.enclosures.knob.RibbedKnob",
+            "vibe_cading.mechanical.threads.spec.ThreadSpec",
             "vibe_cading.mechanical.threads.thread.ScrewThread",
         ],
         "mating_plane": (
@@ -94,7 +94,7 @@ class ThreadedContainer:
         Coarse FDM-friendly 45-degree trapezoidal thread pitch in mm
         (default ``3.0``). Minimum valid pitch depends on *profile* (typically
         ``>= 2.0 mm`` on FDM profiles such as ``"fdm_standard"`` / ``"petg"``
-        so clearance stays below 70% of thread depth, down to ``> 1.25 mm``
+        so clearance stays below 75% of thread depth, down to ``> 1.25 mm``
         geometrically on tight ``"resin_precise"`` / ``"cnc"`` profiles).
     knurled_lid:
         When ``True`` (default), adds crisp vertical straight-knurl grip flutes
@@ -139,7 +139,8 @@ class ThreadedContainer:
 
         # Probe pure-math clearance & thread depth (independent of major_d) first.
         probe_d = max(10.0, od)
-        probe_dims = compute_trapezoidal_thread(probe_d, pitch, profile=prof)
+        probe_spec = ThreadSpec.fdm_trapezoidal(probe_d, pitch)
+        probe_dims = probe_spec.clearance(prof, include_axial=True)
         r_thread_major = r_int_major_target - probe_dims.radial_clearance
         thread_major_d = 2.0 * r_thread_major
         if thread_major_d <= 6.0:
@@ -149,12 +150,9 @@ class ThreadedContainer:
                 f"{thread_major_d:.2f} mm <= 6.0 mm)"
             )
 
-        thread_dims = compute_trapezoidal_thread(
-            thread_major_d,
-            pitch,
-            profile=prof,
-        )
-        r_thread_root = 0.5 * thread_dims.minor_diameter
+        thread_spec = ThreadSpec.fdm_trapezoidal(thread_major_d, pitch)
+        thread_dims = thread_spec.clearance(prof, include_axial=True)
+        r_thread_root = 0.5 * thread_spec.minor_diameter
         r_body_inner = r_outer - wt
         neck_wall = max(1.2, 0.75 * wt)
         r_neck_inner = min(r_body_inner, r_thread_root - neck_wall)
@@ -216,9 +214,10 @@ class ThreadedContainer:
         self.outer_radius: float = r_outer
         self.body_inner_radius: float = r_body_inner
         self.neck_inner_radius: float = r_neck_inner
-        self.thread_dims: _TrapezoidalThreadDims = thread_dims
-        self.thread_major_diameter: float = thread_dims.major_diameter
-        self.thread_minor_diameter: float = thread_dims.minor_diameter
+        self.thread_spec: ThreadSpec = thread_spec
+        self.thread_dims: ThreadClearance = thread_dims
+        self.thread_major_diameter: float = thread_spec.major_diameter
+        self.thread_minor_diameter: float = thread_spec.minor_diameter
         self.thread_length: float = thread_len
         self.floor_thickness: float = floor_t
         self.cap_thickness: float = cap_t
@@ -281,15 +280,19 @@ class ThreadedContainer:
         # External 45-degree FDM trapezoidal threaded neck anchored with an
         # embedded root stub extending cleanly into the jar body below shoulder_z.
         stub_embed = min(0.8, 0.4 * (self.shoulder_z - self.floor_thickness))
-        neck_thread = build_external_thread(
-            major_diameter=self.thread_major_diameter,
-            pitch=self.thread_pitch,
-            length=self.thread_length,
-            inner_diameter=0.0,
-            chamfer_bottom=True,
-            chamfer_top=True,
-            bottom_stub=self._neck_collar_h + stub_embed,
-        ).translate((0.0, 0.0, self.thread_z_min))
+        neck_thread = (
+            ScrewThread(
+                self.thread_spec,
+                self.thread_length,
+                chamfer_ends=(True, True),
+                continuous=True,
+            )
+            .male(
+                overlap=self._neck_collar_h + stub_embed,
+                chamfer_bottom=True,
+            )
+            .translate((0.0, 0.0, self.thread_z_min))
+        )
 
         jar_solid_blank = body_blank.union(neck_thread)
 
@@ -404,16 +407,17 @@ class ThreadedContainer:
         # Subtract phase-registered blind internal 45-degree trapezoidal thread
         # cavity (Z_local=0 corresponds to world lid_z_min).
         bore_depth = self.lid_ceiling_z - self.lid_z_min
-        cutter = build_internal_thread_cutter(
-            major_diameter=self.thread_major_diameter,
-            pitch=self.thread_pitch,
-            length=bore_depth,
+        cutter = ScrewThread(
+            self.thread_spec,
+            bore_depth,
             profile=self._profile,
-            chamfer_bottom=True,
-            chamfer_top=False,
-            entry_overcut=0.6,
+            continuous=True,
+        ).to_cutter(
             through=False,
+            include_axial=True,
+            chamfer_ends=(True, False),
             phase_offset_z=self.thread_z_min - self.lid_z_min,
+            entry_overcut=0.6,
         )
         lid = blank.cut(cutter).translate((0.0, 0.0, self.lid_z_min))
         assert lid.solid_count == 1, (

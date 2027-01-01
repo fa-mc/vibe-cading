@@ -15,11 +15,15 @@ from OCP.gp import gp_Pnt
 from tests._geom_probe import box_solid, is_valid_solid
 from vibe_cading.geometry import Solid
 from vibe_cading.mechanical.threads import (
+    FDM_TRAPEZOIDAL_FLANK_DEG,
     ISO_METRIC_THREADS,
+    MIN_TRAPEZOIDAL_FLAT_WIDTH,
     UTS_THREADS,
     ScrewThread,
+    ThreadClearance,
     ThreadSpec,
 )
+from vibe_cading.print_settings import FitGrade, ToleranceProfile
 from vibe_cading.protocols import CutterProtocol, JointProtocol, PartProtocol
 from vibe_cading.tools.dfam_check import check_overhangs
 
@@ -195,6 +199,42 @@ def test_fdm_trapezoidal_buttress_and_clearance_math():
         math.degrees(math.atan(1.5 / (math.pi * iso.pitch_diameter))), rel=1e-12
     )
 
+    fdm_trap = ThreadSpec.fdm_trapezoidal(30.0, 3.0)
+    assert fdm_trap.lower_flank_deg == pytest.approx(FDM_TRAPEZOIDAL_FLANK_DEG)
+    assert fdm_trap.upper_flank_deg == pytest.approx(FDM_TRAPEZOIDAL_FLANK_DEG)
+    assert fdm_trap.crest_width >= MIN_TRAPEZOIDAL_FLAT_WIDTH
+    assert fdm_trap.root_width == pytest.approx(fdm_trap.crest_width, rel=1e-12)
+    assert fdm_trap.crest_width == pytest.approx(max(0.45, 0.18 * 3.0), rel=1e-12)
+
+    # Dual radial + axial clearance helper
+    assert fdm_trap.radial_shift_for_clearance(0.15, 0.0) == pytest.approx(
+        fdm_trap.radial_shift_for_normal_clearance(0.15), rel=1e-12
+    )
+    ax_shift = fdm_trap.radial_shift_for_clearance(0.05, 0.50)
+    expected_ax = 0.50 / (2.0 * math.tan(math.radians(FDM_TRAPEZOIDAL_FLANK_DEG)))
+    assert ax_shift == pytest.approx(expected_ax, rel=1e-12)
+
+    axial_heavy = ToleranceProfile(
+        name="custom_axial",
+        process="fdm",
+        free=FitGrade(radial=0.05, axial=0.50),
+        slip=FitGrade(radial=0.03, axial=0.20),
+        press=FitGrade(radial=0.02, axial=0.10),
+    )
+    clr = fdm_trap.clearance(axial_heavy, include_axial=True)
+    assert isinstance(clr, ThreadClearance)
+    assert clr.profile_name == "custom_axial"
+    assert clr.radial_clearance == pytest.approx(expected_ax, rel=1e-12)
+    assert clr.axial_clearance >= 0.50 - 1e-9
+    assert clr.internal_major_diameter == pytest.approx(30.0 + 2.0 * expected_ax, rel=1e-12)
+    assert clr.internal_minor_diameter == pytest.approx(
+        fdm_trap.minor_diameter + 2.0 * expected_ax, rel=1e-12
+    )
+    clr_rad_only = fdm_trap.clearance(axial_heavy, include_axial=False)
+    assert clr_rad_only.radial_clearance == pytest.approx(
+        fdm_trap.radial_shift_for_normal_clearance(0.05), rel=1e-12
+    )
+
 
 def test_thread_spec_and_screw_thread_validation():
     with pytest.raises(ValueError, match="major_diameter"):
@@ -239,6 +279,16 @@ def test_thread_spec_and_screw_thread_validation():
         ScrewThread(spec, 10.0, external_clearance=4.5)
     with pytest.raises(ValueError, match="overlap"):
         ScrewThread(spec, 10.0).male(overlap=-0.5)
+    with pytest.raises(ValueError, match="axial_clearance"):
+        spec.radial_shift_for_clearance(0.1, -0.05)
+    with pytest.raises(ValueError, match="include_axial"):
+        spec.clearance("fdm_standard", include_axial="yes")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="continuous"):
+        ScrewThread(spec, 10.0, continuous="yes")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="entry_overcut"):
+        ScrewThread(spec, 10.0).to_cutter(entry_overcut=-0.1)
+    with pytest.raises(ValueError, match="exit_overcut"):
+        ScrewThread(spec, 10.0).to_cutter(exit_overcut=-0.1)
 
 
 # ---------------------------------------------------------------------------
@@ -451,6 +501,86 @@ def test_40_turn_chamfered_flat_bolt_fast_and_valid():
     assert bb.ymin == pytest.approx(-4.4, abs=2e-3)
     assert bb.ymax == pytest.approx(4.4, abs=2e-3)
     assert elapsed < 20.0, f"40-turn bolt took unexpectedly long: {elapsed:.2f}s"
+
+
+def test_continuous_phase_offset_and_custom_overcuts_mating():
+    """Continuous seam-free ScrewThread supports multi-start, lefthand, flat_sides, phase_offset_z, and custom overcuts."""
+    z_off = 1.73
+    for spec in (
+        ThreadSpec.fdm_trapezoidal(24.0, 3.0),
+        ThreadSpec.fdm_trapezoidal(24.0, 2.5, starts=2, lefthand=True),
+    ):
+        ext_th = ScrewThread(spec, 9.0, chamfer_ends=(True, True), continuous=True)
+        ext = ext_th.solid.translate((0.0, 0.0, z_off))
+        assert ext.solid_count == 1 and is_valid_solid(ext)
+
+        cutter = ScrewThread(spec, 12.0, continuous=True).to_cutter(
+            profile="fdm_standard",
+            through=True,
+            include_axial=True,
+            chamfer_ends=(True, True),
+            phase_offset_z=z_off,
+            entry_overcut=0.5,
+            exit_overcut=0.5,
+        )
+        cbb = cutter.bounding_box()
+        assert cbb.zmin == pytest.approx(-0.5, abs=1e-4)
+        assert cbb.zmax == pytest.approx(12.5, abs=1e-4)
+
+        nut = box_solid(34.0, 34.0, 12.0).cut(cutter)
+        assert nut.solid_count == 1 and is_valid_solid(nut)
+        _assert_kinematic_mating(ext, nut, spec, z_off + 1.0, z_off + 8.0)
+
+    # Continuous mode with flat_sides + entry_overcut=0.0 edge case
+    flat_c = ScrewThread.from_fdm_trapezoidal(
+        20.0, 9.0, pitch=3.0, flat_sides=0.12, continuous=True
+    ).solid
+    assert flat_c.solid_count == 1 and is_valid_solid(flat_c)
+    assert flat_c.bounding_box().ymax == pytest.approx(10.0 * 0.88, abs=2e-3)
+
+    zero_ov_cutter = ScrewThread.from_fdm_trapezoidal(20.0, 9.0, pitch=3.0).to_cutter(
+        profile="fdm_standard",
+        through=True,
+        chamfer_ends=(True, True),
+        entry_overcut=0.0,
+        exit_overcut=0.0,
+    )
+    assert zero_ov_cutter.solid_count == 1 and is_valid_solid(zero_ov_cutter)
+    zbb = zero_ov_cutter.bounding_box()
+    assert zbb.zmin == pytest.approx(0.0, abs=1e-4)
+    assert zbb.zmax == pytest.approx(9.0, abs=1e-4)
+
+    # Explicit chamfer_bottom override is honored even when overlap == 0.0
+    th_ch = ScrewThread.from_fdm_trapezoidal(20.0, 9.0, pitch=3.0, chamfer_ends=(True, True))
+    m_ch_true = th_ch.male(overlap=0.0, chamfer_bottom=True)
+    m_ch_false = th_ch.male(overlap=0.0, chamfer_bottom=False)
+    assert m_ch_false.solid_count == 1 and is_valid_solid(m_ch_false)
+    assert m_ch_false.volume > m_ch_true.volume + 1.0
+
+
+@pytest.mark.parametrize("length", [8.0, 9.0, 13.7])
+def test_continuous_swapped_buttress_phased_matches_tiled_and_mates(length: float):
+    """Regression: continuous=True sequential end-chamfering on swapped-flank buttress never corrupts volume."""
+    spec = ThreadSpec.buttress(20.0, 4.0, lower_flank_deg=7.0, upper_flank_deg=47.5)
+    ph = 1.1
+    tiled = ScrewThread(spec, length, continuous=False, phase_offset_z=ph).solid
+    cont = ScrewThread(spec, length, continuous=True, phase_offset_z=ph).solid
+    unchamf = ScrewThread(
+        spec, length, chamfer_ends=False, continuous=True, phase_offset_z=ph
+    ).solid
+
+    assert cont.solid_count == 1 and is_valid_solid(cont)
+    assert cont.volume < unchamf.volume
+    assert cont.volume == pytest.approx(tiled.volume, rel=1e-3)
+
+    if length == 8.0:
+        cutter = ScrewThread(spec, length, continuous=True, phase_offset_z=ph).to_cutter(
+            profile="fdm_standard", fit="slip"
+        )
+        nut = box_solid(30.0, 30.0, length).cut(cutter)
+        assert nut.solid_count == 1 and is_valid_solid(nut)
+        assert (cont.intersect(nut).volume if not cont.intersect(nut).is_empty else 0.0) < 1e-4
+        _assert_kinematic_mating(cont, nut, spec, 1.5, length - 1.5)
 
 
 # ---------------------------------------------------------------------------
