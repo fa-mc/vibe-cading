@@ -55,8 +55,11 @@ rationale, and fix patterns.
    multiples of `e` (XY) and `h` (Z).
 4. **First layer (B1–B3).** Elephant's-foot relief on mating bottom edges; enough
    bed contact; no fillets on bed edges.
-5. **Fits and assembly (F1–F3).** Clearances from the tolerance model; print-in-place
-   gaps; split parts that cannot be printed support-free.
+5. **Fits and assembly (F1–F4).** Clearances and fastener bores from standard
+   tables + the tolerance model; print-in-place gaps; user-calibrated
+   `press`-grade sizing from primary-source/standard OD or a multi-bore fit-test
+   coupon for uncalibrated metal-to-plastic press fits; split parts that cannot
+   be printed support-free.
 6. **Strength (S1–S3).** Load along layers; snap-fits and cantilevers lying in
    the XY plane; no sharp re-entrant corners on stressed features.
 7. **Hardware (H1–H3).** Heat-set inserts, captive nuts, screws into plastic.
