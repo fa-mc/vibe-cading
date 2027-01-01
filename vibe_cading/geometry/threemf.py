@@ -564,7 +564,11 @@ def _resolve_3mf_model_path(zf: zipfile.ZipFile, entries: Sequence[str]) -> str:
 
 
 def inspect_3mf(source: Path | str | bytes) -> dict[str, Any]:
-    """Inspect structure, objects, mesh counts, and embedded metadata in a 3MF archive."""
+    """Inspect a 3MF archive, reporting local mesh bounds in millimeters.
+
+    The returned ``unit`` retains the model's source unit (millimeter if omitted).
+    Unsupported model units raise :class:`ValueError`.
+    """
     if isinstance(source, (bytes, bytearray)):
         zf_ctx = zipfile.ZipFile(io.BytesIO(source), "r")
     else:
@@ -577,6 +581,18 @@ def inspect_3mf(source: Path | str | bytes) -> dict[str, Any]:
     root = ET.fromstring(model_xml)
     ns = {"m": _NS_CORE}
     unit = root.attrib.get("unit", "millimeter")
+    # 3MF Core model units apply to every vertex, including imported non-mm files.
+    unit_to_mm = {
+        "micron": 0.001,
+        "millimeter": 1.0,
+        "centimeter": 10.0,
+        "inch": 25.4,
+        "foot": 304.8,
+        "meter": 1000.0,
+    }
+    if unit not in unit_to_mm:
+        raise ValueError(f"Unsupported 3MF model unit: {unit!r}")
+    scale = unit_to_mm[unit]
     meta_map: dict[str, str] = {}
     for elem in root.findall("m:metadata", ns):
         key = elem.attrib.get("name")
@@ -608,9 +624,9 @@ def inspect_3mf(source: Path | str | bytes) -> dict[str, Any]:
         hi = [-math.inf, -math.inf, -math.inf]
         for v in verts:
             coords = (
-                float(v.attrib["x"]),
-                float(v.attrib["y"]),
-                float(v.attrib["z"]),
+                float(v.attrib["x"]) * scale,
+                float(v.attrib["y"]) * scale,
+                float(v.attrib["z"]) * scale,
             )
             for ax in range(3):
                 if coords[ax] < lo[ax]:

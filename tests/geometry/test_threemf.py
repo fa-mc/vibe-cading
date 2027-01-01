@@ -170,6 +170,59 @@ def test_pack_3mf_welds_seams_is_deterministic_and_embeds_metadata(tmp_path):
     assert read_3mf_source_step(out_path) == fake_step
 
 
+@pytest.mark.parametrize(
+    "unit, expected_min, expected_max",
+    [
+        ("micron", [-0.0012, -0.0024, -0.0036], [0.0008, 0.0016, 0.0024]),
+        ("millimeter", [-1.2, -2.4, -3.6], [0.8, 1.6, 2.4]),
+        ("centimeter", [-12.0, -24.0, -36.0], [8.0, 16.0, 24.0]),
+        ("inch", [-30.48, -60.96, -91.44], [20.32, 40.64, 60.96]),
+        ("foot", [-365.76, -731.52, -1097.28], [243.84, 487.68, 731.52]),
+        ("meter", [-1200.0, -2400.0, -3600.0], [800.0, 1600.0, 2400.0]),
+        (None, [-1.2, -2.4, -3.6], [0.8, 1.6, 2.4]),
+    ],
+)
+@pytest.mark.parametrize("from_path", [False, True], ids=["bytes", "path"])
+def test_inspect_3mf_reports_bounds_in_mm(unit, expected_min, expected_max, from_path, tmp_path):
+    verts, tris = _split_face_box_mesh()
+    verts = [(x - 1.2, y - 2.4, z - 3.6) for x, y, z in verts]
+    archive, _ = pack_3mf_bytes([(verts, tris, "UnitBox")])
+    result = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(archive)) as source, zipfile.ZipFile(result, "w") as target:
+        for name in source.namelist():
+            data = source.read(name)
+            if name == "3D/3dmodel.model":
+                replacement = b"" if unit is None else f' unit="{unit}"'.encode()
+                assert b' unit="millimeter"' in data
+                data = data.replace(b' unit="millimeter"', replacement)
+            target.writestr(name, data)
+    payload = result.getvalue()
+    if from_path:
+        path = tmp_path / "unit-box.3mf"
+        path.write_bytes(payload)
+        info = inspect_3mf(path)
+    else:
+        info = inspect_3mf(payload)
+    assert info["unit"] == (unit or "millimeter")
+    assert len(info["objects"]) == 1
+    obj = info["objects"][0]
+    assert obj["name"] == "UnitBox"
+    assert (obj["vertices"], obj["triangles"]) == (8, 12)
+    assert obj["bbox_mm"]["min"] == expected_min
+    assert obj["bbox_mm"]["max"] == expected_max
+
+
+def test_inspect_3mf_rejects_unsupported_unit():
+    verts, tris = _split_face_box_mesh()
+    archive, _ = pack_3mf_bytes([(verts, tris, "InvalidUnit")])
+    result = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(archive)) as source, zipfile.ZipFile(result, "w") as target:
+        for name in source.namelist():
+            target.writestr(name, source.read(name).replace(b'unit="millimeter"', b'unit="yard"'))
+    with pytest.raises(ValueError, match="Unsupported 3MF model unit: 'yard'"):
+        inspect_3mf(result.getvalue())
+
+
 def test_pack_3mf_rejects_empty_or_invalid_inputs():
     with pytest.raises(ValueError, match="at least one part"):
         pack_3mf_bytes([])
