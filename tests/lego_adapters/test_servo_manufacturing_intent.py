@@ -88,7 +88,11 @@ def _constraints_by_rule(feature, rule: str):
     return [c for c in feature.constraints if c.rule == rule]
 
 
-def _assert_petg_slicing_contract(intent: ManufacturingIntent) -> None:
+def _assert_petg_slicing_contract(
+    intent: ManufacturingIntent,
+    *,
+    expect_no_supports: bool = True,
+) -> None:
     assert intent.environment is not None
     assert intent.material is not None
     assert intent.material.recommended[0].family == "PETG"
@@ -98,12 +102,16 @@ def _assert_petg_slicing_contract(intent: ManufacturingIntent) -> None:
 
     hints = intent.slicing_hints
     assert hints is not None
+    assert hints.seam_policy == "aligned"
     assert hints.scarf_seam == "forbid"
     assert hints.wall_generator == "arachne"
     assert hints.wall_order == "inner_outer"
     assert hints.avoid_crossing_walls is True
     assert hints.cooling_note and "65%" in hints.cooling_note
-    assert hints.supports is not None and hints.supports.policy == "none"
+    if expect_no_supports:
+        assert hints.supports is not None and hints.supports.policy == "none"
+    else:
+        assert hints.supports is None
 
     ext = intent.extensions_dict()
     assert "x-petg-slicing" in ext
@@ -161,7 +169,10 @@ def test_all_servo_classes_satisfy_manufacturing_intent_protocol(factory):
     assert intent.tolerances.profile_name == "petg"
     assert intent.tolerances.applied is True
     assert intent.tolerances.xy_compensation_policy == "preserve_zero"
-    _assert_petg_slicing_contract(intent)
+    is_upright_mount_asm = isinstance(
+        obj, (ServoMountAssembly, Injs2065ServoMountAssembly)
+    )
+    _assert_petg_slicing_contract(intent, expect_no_supports=not is_upright_mount_asm)
 
     # Every spatial feature selector must stay inside the object's .solid bbox.
     bb = obj.solid.bounding_box()
@@ -380,6 +391,11 @@ def test_mount_base_clamp_and_assembly_dual_frame_intents(
     for suffix in ("pos_y", "neg_y", "neg_x", "pos_x"):
         axle = _feature_by_id(up_intent, f"top_technic_axle_{suffix}")
         assert _constraints_by_rule(axle, "no_supports")[0].strength == "must"
+    front_m2 = _feature_by_id(up_intent, "base_front_m2_screw_bore")
+    assert isinstance(front_m2.selector, CylinderSelector)
+    assert front_m2.selector.origin_mm == pytest.approx((0.0, base.BOTTOM_SCREW_Y, 0.0))
+    assert front_m2.selector.length_mm == pytest.approx(base.BOTTOM_SCREW_DEPTH)
+    assert _constraints_by_rule(front_m2, "no_supports")[0].strength == "must"
 
     # Print-oriented Base (.print_solid())
     pr_intent = base.manufacturing_intent(print_oriented=True)
@@ -399,6 +415,10 @@ def test_mount_base_clamp_and_assembly_dual_frame_intents(
     assert isinstance(pr_slot.selector, BBoxSelector)
     assert pr_slot.selector.min_mm[2] == pytest.approx(expected_h - base.dovetail_slot_top_z)
     assert pr_slot.selector.max_mm[2] == pytest.approx(expected_h)
+    pr_front_m2 = _feature_by_id(pr_intent, "base_front_m2_screw_bore")
+    assert isinstance(pr_front_m2.selector, CylinderSelector)
+    assert pr_front_m2.selector.origin_mm[1] == pytest.approx(-base.BOTTOM_SCREW_Y)
+    assert pr_front_m2.selector.origin_mm[2] == pytest.approx(expected_h - base.BOTTOM_SCREW_DEPTH)
 
     # Clamp (.solid, print-ready on Z=0)
     cl_intent = clamp.manufacturing_intent()
@@ -414,14 +434,30 @@ def test_mount_base_clamp_and_assembly_dual_frame_intents(
     screw = _feature_by_id(cl_intent, "clamp_rear_m2_screw_bore")
     assert _constraints_by_rule(screw, "no_supports")[0].strength == "must"
 
-    # Assembly: upright vs print_plate()
+    # Assembly: upright (reference pose) vs print_plate() (support-free bed pose)
     asm_up = asm.manufacturing_intent(print_oriented=False)
     assert len(asm_up.part.bodies) == 2
     assert len(asm_up.features) == len(up_intent.features) + len(cl_intent.features)
+    assert asm_up.tolerances.elephant_foot_relief_modeled is True
+    assert asm_up.orientation is not None
+    assert asm_up.orientation.candidates[0].up_axis == (0.0, 0.0, 1.0)
+    assert asm_up.orientation.candidates[0].strength == "avoid"
+    assert asm_up.orientation.allow_auto_reorient is True
+    assert asm_up.slicing_hints is not None and asm_up.slicing_hints.supports is None
+    # Upright assembly must not attach no_supports constraints onto unflipped Base features.
+    for feat in asm_up.features:
+        if feat.id.startswith("base_"):
+            assert _constraints_by_rule(feat, "no_supports") == []
 
     asm_pr = asm.manufacturing_intent(print_oriented=True, plate_gap=6.0)
+    assert asm_pr.tolerances.elephant_foot_relief_modeled is True
     assert asm_pr.orientation is not None
+    assert asm_pr.orientation.candidates[0].up_axis == (0.0, 0.0, 1.0)
+    assert asm_pr.orientation.candidates[0].strength == "must"
     assert asm_pr.orientation.allow_auto_reorient is False
+    assert asm_pr.slicing_hints is not None
+    assert asm_pr.slicing_hints.supports is not None
+    assert asm_pr.slicing_hints.supports.policy == "none"
     plate_sols = asm.print_plate(gap=6.0).solids()
     assert len(plate_sols) == 2
     base_plate_bb, clamp_plate_bb = plate_sols[0].bounding_box(), plate_sols[1].bounding_box()
@@ -433,6 +469,10 @@ def test_mount_base_clamp_and_assembly_dual_frame_intents(
         else:
             assert feat.id.startswith("clamp_")
             _assert_bbox_inside(sbb, clamp_plate_bb, label=feat.id)
+    # Flipped Base features retain no_supports=must on the print plate.
+    assert _constraints_by_rule(
+        _feature_by_id(asm_pr, "base_dovetail_slot_pos_x"), "no_supports"
+    )[0].strength == "must"
 
     with pytest.raises(ValueError, match="plate_gap"):
         asm.manufacturing_intent(print_oriented=True, plate_gap=0.0)
@@ -643,6 +683,8 @@ def test_build_print_plate_zero_overlap_and_aligned_composed_intent(
         assert rr.requirement.solid is True
 
     # x-plate-plan splits Plate 1 (mount at 0.20 mm) and Plate 2 (fine saver at 0.10 / 0.12 mm)
+    # and propagates modeled elephant-foot relief so slicers force compensation to 0.
+    assert intent.tolerances.elephant_foot_relief_modeled is True
     ext = intent.extensions_dict()
     assert "x-plate-plan" in ext
     plates = ext["x-plate-plan"]["plates"]
@@ -650,10 +692,18 @@ def test_build_print_plate_zero_overlap_and_aligned_composed_intent(
     assert plates[0]["plate"] == 1
     assert plates[0]["bodies"] == expected_mount_names
     assert plates[0]["layer_height_mm"]["target"] == pytest.approx(0.20)
+    assert plates[0]["elephant_foot_relief_modeled"] is True
     assert plates[1]["plate"] == 2
     assert plates[1]["bodies"] == expected_fine_names
     assert plates[1]["layer_height_mm"]["target"] == pytest.approx(0.10)
     assert plates[1]["layer_height_mm"]["fallback_mm"] == pytest.approx(0.12)
+    assert plates[1]["elephant_foot_relief_modeled"] is True
+    ef_by_body = ext["x-plate-plan"]["elephant_foot_relief_by_body"]
+    assert ef_by_body[expected_mount_names[0]] is False
+    assert ef_by_body[expected_mount_names[1]] is True
+    assert ef_by_body["ShaftCrown"] is True
+    assert ef_by_body["ShaftBody"] is True
+    assert ef_by_body["SpringSeatWasher_1.4mm"] is False
 
     # Every feature selector on the plate lies strictly inside its owner body's placed bbox,
     # and every fine body has at least one translated fine_layers=0.10 must feature inside its bbox.
@@ -711,6 +761,7 @@ def test_build_print_plate_options_lockout_saver_only_and_guards():
     assert intent_lock.slicing_hints.layer_height_mm.max_mm == pytest.approx(0.12)
     assert intent_lock.structural is not None
     assert intent_lock.structural.min_infill_pct == pytest.approx(100.0)
+    assert intent_lock.tolerances.elephant_foot_relief_modeled is True
     plates = intent_lock.extensions_dict()["x-plate-plan"]["plates"]
     assert len(plates) == 1
     assert plates[0]["bodies"] == names
@@ -742,6 +793,8 @@ def test_build_print_plate_options_lockout_saver_only_and_guards():
         if isinstance(rr.selector, BodySelector)
     ] == [p.name for p in asm_dup.parts]
 
+    with pytest.raises(ValueError, match="servo_profile"):
+        build_print_plate(servo_profile="injs2065")
     with pytest.raises(ValueError, match="gap"):
         build_print_plate(gap=0.0)
     with pytest.raises(ValueError, match="washer_heights"):

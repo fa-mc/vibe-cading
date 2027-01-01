@@ -223,18 +223,31 @@ def build_print_plate(
       ``ShaftCrown(servo_profile=...).solid``, ``ShaftBody.solid``, each
       ``SpringSeatWasher(height=h).solid`` for *washer_heights*, and an
       optional rigid lockout ``SpringSeatWasher(height=lockout_height).solid``
-      when *include_lockout* is ``True``.
+      when *include_lockout* is ``True``. Note: ``1.4 mm`` is the nominal
+      full-travel washer (``4.40 mm`` compressed spring gap at ``1.40 mm`` lift
+      for ``1.0 x 10 x 8 mm`` / ``0.9 x 10 x 10 mm`` springs with
+      ``Ls <= 4.05 mm``); taller preload-tuning shims (``2.0 mm`` -> ``3.80 mm``
+      gap, ``2.6 mm`` -> ``3.20 mm`` gap at full lift) increase break-away
+      preload and reduce available cam travel unless paired with shorter
+      solid-height springs.
 
     Composes the returned :class:`ManufacturingIntent` directly from each
     component's own ``manufacturing_intent()`` by translating every spatial
     selector (``BBoxSelector``, ``CylinderSelector``, ``PlaneFaceSelector``) by
-    its body placement offset ``(dx, dy, dz)``, adding ``BodySelector``
-    :class:`ReinforcedRegion` entries (``min_wall_loops=4``,
-    ``min_infill_pct=100.0``, ``solid=True``) for every fine-layer cam/washer
-    body, and attaching an ``x-plate-plan`` extension splitting Plate 1
-    (mount at ``0.20 mm``) and Plate 2 (saver at ``0.10 mm`` / ``0.12 mm``
-    fallback).
+    its body placement offset ``(dx, dy, dz)``, propagating modeled
+    elephant-foot relief (``any(...)`` so slicers force compensation to ``0``
+    and never double-erode chamfered bodies, with per-body detail recorded in
+    ``x-plate-plan``), adding ``BodySelector`` :class:`ReinforcedRegion`
+    entries (``min_wall_loops=4``, ``min_infill_pct=100.0``, ``solid=True``)
+    for every fine-layer cam/washer body, and attaching an ``x-plate-plan``
+    extension splitting Plate 1 (mount at ``0.20 mm``) and Plate 2 (saver at
+    ``0.10 mm`` / ``0.12 mm`` fallback).
     """
+    if servo_profile not in ShaftCrown.SERVO_PROFILES:
+        raise ValueError(
+            f"Unknown servo_profile {servo_profile!r}; expected one of "
+            f"{sorted(ShaftCrown.SERVO_PROFILES)}"
+        )
     if gap <= 0.0:
         raise ValueError(f"gap must be > 0, got {gap}")
     heights = tuple(float(h) for h in washer_heights)
@@ -338,6 +351,7 @@ def build_print_plate(
     seen_load_labels: set[str] = set()
     mount_body_names: list[str] = []
     fine_body_names: list[str] = []
+    elephant_foot_by_body: dict[str, bool] = {}
     seen_feat_ids: set[str] = set()
 
     def _place_row(
@@ -359,6 +373,9 @@ def build_print_plate(
                 material_role="structural",
             )
             body_name = asm.parts[-1].name
+            elephant_foot_by_body[body_name] = (
+                comp_intent.tolerances.elephant_foot_relief_modeled
+            )
             if is_fine:
                 fine_body_names.append(body_name)
             else:
@@ -415,6 +432,11 @@ def build_print_plate(
 
     plate_bb = asm.bounding_box()
 
+    # If ANY body on the plate models bottom-edge elephant-foot relief
+    # (ShaftCrown, ShaftBody, Clamp), force global slicer compensation to 0
+    # to prevent double chamfer erosion, and expose per-body flags in x-plate-plan.
+    any_elephant_foot_modeled = any(elephant_foot_by_body.values())
+
     plates_spec: list[dict[str, object]] = []
     if mount_body_names:
         plates_spec.append(
@@ -429,6 +451,9 @@ def build_print_plate(
                 },
                 "infill_pct": 30.0,
                 "min_wall_loops": 4,
+                "elephant_foot_relief_modeled": any(
+                    elephant_foot_by_body[b] for b in mount_body_names
+                ),
                 "notes": (
                     "Print mount base (top LEGO face on Z=0) and clamp (flat on Z=0) "
                     "at 0.20 mm layers with inner_outer wall order and no supports."
@@ -448,6 +473,9 @@ def build_print_plate(
             },
             "infill_pct": 100.0,
             "min_wall_loops": 4,
+            "elephant_foot_relief_modeled": any(
+                elephant_foot_by_body[b] for b in fine_body_names
+            ),
             "notes": (
                 "Print ShaftCrown, ShaftBody, and SpringSeatWasher(s) 100% solid "
                 "at 0.10 mm layers (0.12 mm fallback) for smooth 36 deg cam ramps "
@@ -457,6 +485,7 @@ def build_print_plate(
     )
     plate_plan: dict[str, object] = {
         "plates": plates_spec,
+        "elephant_foot_relief_by_body": dict(elephant_foot_by_body),
         "single_plate_fallback": {
             "layer_height_mm": 0.10,
             "fallback_mm": 0.12,
@@ -500,7 +529,7 @@ def build_print_plate(
         tolerances=servo_tolerance_contract(
             prof,
             layer_height_mm=0.10,
-            elephant_foot_relief_modeled=False,
+            elephant_foot_relief_modeled=any_elephant_foot_modeled,
         ),
         environment=servo_environment(load_type="impact"),
         material=servo_petg_material(

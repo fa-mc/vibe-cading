@@ -718,6 +718,9 @@ class Injs2065ServoMountBase:
             detent_recess_depth=self.DETENT_RECESS_DEPTH,
             dovetail_slot_y_end=self.DOVETAIL_SLOT_Y_END,
             dovetail_slot_top_z=self.dovetail_slot_top_z,
+            bottom_screw_y=self.BOTTOM_SCREW_Y,
+            bottom_screw_outer_r=self.BOTTOM_SCREW_R + self.BOTTOM_SCREW_ENTRY_CHAMFER,
+            bottom_screw_depth=self.BOTTOM_SCREW_DEPTH,
             print_oriented=print_oriented,
         )
 

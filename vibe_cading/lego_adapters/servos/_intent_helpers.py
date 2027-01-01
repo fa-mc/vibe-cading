@@ -36,7 +36,6 @@ from vibe_cading.design.intent import (
     PlaneFaceSelector,
     PrinterGates,
     Provenance,
-    ReinforcedRegion,
     Selector,
     ServiceEnvironment,
     SlicingHints,
@@ -171,22 +170,28 @@ def servo_tolerance_contract(
 def petg_slicing_hints(
     *,
     layer_height_mm: LayerHeightRange,
-    support_reason: str,
+    support_reason: str | None,
     cooling_note: str,
     seam_policy: Literal[
         "aligned", "rear", "nearest", "random", "avoid_mating_surfaces"
-    ] = "avoid_mating_surfaces",
+    ] = "aligned",
+    include_supports: bool = True,
 ) -> SlicingHints:
     """Build validated FDM/PETG ``SlicingHints`` per ``dfam-fdm`` SI1 & SI2."""
-    return SlicingHints(
-        max_nozzle_mm=0.40,
-        layer_height_mm=layer_height_mm,
-        supports=SupportHint(
+    supports = (
+        SupportHint(
             policy="none",
             type="auto",
             interface_material=None,
-            reason=support_reason,
-        ),
+            reason=support_reason or "",
+        )
+        if include_supports
+        else None
+    )
+    return SlicingHints(
+        max_nozzle_mm=0.40,
+        layer_height_mm=layer_height_mm,
+        supports=supports,
         seam_policy=seam_policy,
         scarf_seam="forbid",
         wall_generator="arachne",
@@ -332,21 +337,6 @@ def flip_x_180_translate_z_feature(
     )
 
 
-def translate_reinforced_region(
-    region: ReinforcedRegion,
-    offset: tuple[float, float, float],
-    *,
-    label_prefix: str = "",
-) -> ReinforcedRegion:
-    """Return a copy of *region* with translated selector and optional label prefix."""
-    new_label = f"{label_prefix}_{region.label}" if label_prefix else region.label
-    return replace(
-        region,
-        label=new_label,
-        selector=translate_selector(region.selector, offset),
-    )
-
-
 def selector_bbox_mm(selector: Selector) -> BBox3D | None:
     """Compute the axis-aligned bounding box of a ``BBoxSelector`` or ``CylinderSelector``."""
     if isinstance(selector, BBoxSelector):
@@ -400,6 +390,9 @@ def build_mount_base_intent(
     detent_recess_depth: float,
     dovetail_slot_y_end: float,
     dovetail_slot_top_z: float,
+    bottom_screw_y: float,
+    bottom_screw_outer_r: float,
+    bottom_screw_depth: float,
     print_oriented: bool = False,
 ) -> ManufacturingIntent:
     """Build ``ManufacturingIntent`` for a 2-piece LEGO Technic servo mount base.
@@ -590,6 +583,33 @@ def build_mount_base_intent(
                     ),
                 )
             )
+
+    upright_features.append(
+        FeatureIntent(
+            id="base_front_m2_screw_bore",
+            label="Front M2 servo-tab blind screw pilot bore",
+            kind="screw_hole",
+            fit_grade="nominal",
+            selector=CylinderSelector(
+                origin_mm=(0.0, _r6(bottom_screw_y), 0.0),
+                axis=(0.0, 0.0, 1.0),
+                radius_mm=_r6(bottom_screw_outer_r),
+                length_mm=_r6(bottom_screw_depth),
+            ),
+            constraints=(
+                FeatureConstraint(
+                    rule="no_supports",
+                    strength="must",
+                    reason="Blind front M2 pilot bore opens upward when Base is flipped onto its top LEGO face.",
+                ),
+                FeatureConstraint(
+                    rule="precise_wall",
+                    strength="prefer",
+                    reason="Preserves clean M2 self-tapping thread engagement in the front mounting tab boss.",
+                ),
+            ),
+        )
+    )
 
     upright_bed_face = PlaneFaceSelector(
         point_mm=(0.0, _r6(cy), _r6(total_height)),
@@ -905,10 +925,25 @@ def build_mount_assembly_intent(
     print_oriented: bool = False,
 ) -> ManufacturingIntent:
     """Compose Base + Clamp intents for a 2-piece servo mount assembly."""
-    base_feats = tuple(
+    base_feats_raw = (
         translate_feature(feat, (0.0, 0.0, 0.0), id_prefix="base")
         for feat in base_intent.features
     )
+    if print_oriented:
+        base_feats = tuple(base_feats_raw)
+    else:
+        # In the unsplit upright assembly pose, Base is NOT yet flipped onto its
+        # top LEGO face, so strip Base's support-free-when-flipped `no_supports`
+        # constraints to avoid contradicting the upright geometry's overhangs.
+        base_feats = tuple(
+            replace(
+                feat,
+                constraints=tuple(
+                    c for c in feat.constraints if c.rule != "no_supports"
+                ),
+            )
+            for feat in base_feats_raw
+        )
     clamp_feats = tuple(
         translate_feature(feat, clamp_offset, id_prefix="clamp")
         for feat in clamp_intent.features
@@ -926,6 +961,14 @@ def build_mount_assembly_intent(
         if lc.label not in seen_labels:
             seen_labels.add(lc.label)
             merged_loads.append(lc)
+
+    # Propagate modeled elephant-foot relief conservatively: if ANY body models
+    # bottom-edge B1 chamfers (Clamp's 0.20 mm dovetail rail chamfer), the
+    # assembly must force slicer compensation to 0 to prevent double erosion.
+    elephant_foot_modeled = (
+        base_intent.tolerances.elephant_foot_relief_modeled
+        or clamp_intent.tolerances.elephant_foot_relief_modeled
+    )
 
     if print_oriented:
         orientation = OrientationIntent(
@@ -948,22 +991,43 @@ def build_mount_assembly_intent(
             allow_auto_reorient=False,
             adhesion_hint="skirt",
         )
+        slicing_hints = petg_slicing_hints(
+            layer_height_mm=MOUNT_LAYER_HEIGHT_RANGE,
+            support_reason=(
+                "100% support-free when Base is printed inverted on its top LEGO "
+                "face and Clamp is printed flat on Z=0."
+            ),
+            cooling_note=PETG_MOUNT_COOLING_NOTE,
+            include_supports=True,
+        )
     else:
         orientation = OrientationIntent(
             candidates=(
                 OrientationCandidate(
                     up_axis=(0.0, 0.0, 1.0),
-                    strength="prefer",
+                    strength="avoid",
                     reason=(
-                        "Assembled upright reference orientation; for printing, split "
-                        "into separate bodies (flip Base 180 deg onto its flat top "
-                        "LEGO face, keep Clamp flat on Z=0) or export print_plate()."
+                        "Assembled upright reference pose cannot be printed "
+                        "support-free as a rigid unit (Base has internal ceilings "
+                        "upright and Clamp overhangs if flipped whole); split into "
+                        "separate bodies (flip Base 180 deg onto its flat top LEGO "
+                        "face, keep Clamp flat on Z=0) or export print_plate() / "
+                        "shaft_with_saver.build_print_plate()."
                     ),
                     rule_ref="dfam-fdm:O1,O3",
                 ),
             ),
             allow_auto_reorient=True,
             adhesion_hint="skirt",
+        )
+        slicing_hints = petg_slicing_hints(
+            layer_height_mm=MOUNT_LAYER_HEIGHT_RANGE,
+            support_reason=None,
+            cooling_note=(
+                f"{PETG_MOUNT_COOLING_NOTE} Split Base (flip 180 deg onto top LEGO "
+                "face) and Clamp (flat on Z=0) before slicing for support-free printing."
+            ),
+            include_supports=False,
         )
 
     return ManufacturingIntent(
@@ -982,7 +1046,7 @@ def build_mount_assembly_intent(
         tolerances=servo_tolerance_contract(
             profile,
             layer_height_mm=0.20,
-            elephant_foot_relief_modeled=False,
+            elephant_foot_relief_modeled=elephant_foot_modeled,
         ),
         environment=servo_environment(load_type="sustained_clamp"),
         material=servo_petg_material(
@@ -999,14 +1063,7 @@ def build_mount_assembly_intent(
             load_cases=tuple(merged_loads),
         ),
         features=base_feats + clamp_feats,
-        slicing_hints=petg_slicing_hints(
-            layer_height_mm=MOUNT_LAYER_HEIGHT_RANGE,
-            support_reason=(
-                "100% support-free when Base is printed inverted on its top LEGO "
-                "face and Clamp is printed flat on Z=0."
-            ),
-            cooling_note=PETG_MOUNT_COOLING_NOTE,
-        ),
+        slicing_hints=slicing_hints,
         provenance=Provenance(
             generator="vibe-cading",
             model_fqn=model_fqn,
