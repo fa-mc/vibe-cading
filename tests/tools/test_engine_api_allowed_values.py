@@ -258,10 +258,17 @@ _GROUP_N: dict[tuple[str, str, str], list[str]] = {
     ("StepperMotorMount", "__init__", "mount_style"): ["l_bracket", "faceplate"],
 }
 
+# Group O — ShaftCoupler bore shape options (closed Literal set)
+_COUPLER_BORE_SHAPES = ["round", "d_shaft", "hex"]
+_GROUP_O: dict[tuple[str, str, str], list[str]] = {
+    ("ShaftCoupler", "__init__", "bore_a_shape"): _COUPLER_BORE_SHAPES,
+    ("ShaftCoupler", "__init__", "bore_b_shape"): _COUPLER_BORE_SHAPES,
+}
+
 _ALL_EMITTED = {
     **_GROUP_A, **_GROUP_B, **_GROUP_C, **_GROUP_D, **_GROUP_E,
     **_GROUP_F, **_GROUP_G, **_GROUP_H, **_GROUP_I, **_GROUP_J, **_GROUP_K,
-    **_GROUP_L, **_GROUP_M, **_GROUP_N,
+    **_GROUP_L, **_GROUP_M, **_GROUP_N, **_GROUP_O,
 }
 
 
@@ -708,6 +715,19 @@ def test_drift_group_n_pillow_block_and_stepper_mount_equality(artifact):
     )
 
 
+# --- Group O: ShaftCoupler bore shape runtime authority → EQUALITY ---
+
+
+@pytest.mark.parametrize("site", sorted(_GROUP_O))
+def test_drift_group_o_shaft_coupler_equality(site, artifact):
+    """Group O: declared ShaftCoupler bore shape Literal == _VALID_BORE_SHAPES."""
+    from vibe_cading.mechanical.couplers import _VALID_BORE_SHAPES
+    declared = set(_emitted_params(artifact)[site]["allowed_values"])
+    assert declared == set(_VALID_BORE_SHAPES), (
+        f"{site}: Literal {sorted(declared)} != authority {sorted(_VALID_BORE_SHAPES)}"
+    )
+
+
 # --- Cross-check: the declared Literal AST matches the emitted artifact ---
 
 
@@ -727,7 +747,7 @@ def test_artifact_matches_source_literal(site, artifact):
 def test_emitted_site_count(artifact):
     """The artifact emits exactly the Coverage-list emitted-site set.
 
-    74 emitted sites = Coverage Groups A(15)+B(7)+C(9)+D(2)+E(9)+F(8)+G(1)+H(2)+I(3)+J(2)+K(3)+L(6)+M(2)+N(5);
+    76 emitted sites = Coverage Groups A(15)+B(7)+C(9)+D(2)+E(9)+F(8)+G(1)+H(2)+I(3)+J(2)+K(3)+L(6)+M(2)+N(5)+O(2);
     the keyword-only TechnicPinHole.standard.fit is NOT emitted.
     """
     emitted = {
@@ -739,7 +759,7 @@ def test_emitted_site_count(artifact):
         f"missing: {set(_ALL_EMITTED) - emitted}; "
         f"extra: {emitted - set(_ALL_EMITTED)}"
     )
-    assert len(emitted) == 74
+    assert len(emitted) == 76
 
 
 def test_standard_fit_kwonly_not_emitted(artifact):
