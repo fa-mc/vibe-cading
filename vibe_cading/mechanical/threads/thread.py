@@ -303,6 +303,16 @@ def _build_helical_core_and_ribbon(
     return combined
 
 
+def _adaptive_volume(solid: Solid, *, eps: float = 1e-3) -> float:
+    """Compute solid volume with adaptive quadrature (avoids aliasing on multi-turn BSpline helicoids)."""
+    from OCP.BRepGProp import BRepGProp
+    from OCP.GProp import GProp_GProps
+
+    props = GProp_GProps()
+    BRepGProp.VolumeProperties_s(solid.to_ocp(), props, eps)
+    return float(props.Mass())
+
+
 def _build_thread_solid(
     spec: ThreadSpec,
     length: float,
@@ -366,35 +376,16 @@ def _build_thread_solid(
             span=span,
         )
 
-        cone_h_bot = (r_out - r_end) * tan_bot_c if chamfer_bot else 0.0
-        cone_h_top = (r_out - r_end) * tan_top_c if chamfer_top else 0.0
-        if (not chamfer_bot) and (not chamfer_top):
-            env = Solid.from_native(
-                bd.Cylinder(radius=r_out, height=length, align=align_min)
-            )
-            res = combined.intersect(env)
-        elif cone_h_bot + cone_h_top < length - 0.05:
-            env_pts: list[tuple[float, float]] = []
-            if chamfer_bot:
-                env_pts.extend([(0.0, 0.0), (r_end, 0.0), (r_out, cone_h_bot)])
-            else:
-                env_pts.extend([(0.0, 0.0), (r_out, 0.0)])
-            if chamfer_top:
-                env_pts.extend(
-                    [(r_out, length - cone_h_top), (r_end, length), (0.0, length)]
-                )
-            else:
-                env_pts.extend([(r_out, length), (0.0, length)])
-            env_wire = bd.Wire.make_polygon(
-                [(r, 0.0, z) for (r, z) in env_pts], close=True
-            )
-            env = Solid.from_native(bd.revolve(bd.Face(env_wire), axis=bd.Axis.Z))
-            res = combined.intersect(env)
-        else:
-            clip = Solid.from_native(
-                bd.Cylinder(radius=r_out, height=length, align=align_min)
-            )
-            res = combined.intersect(clip)
+        # Clip cleanly to a plain [0, length] cylinder first, then apply each
+        # lead-in/lead-out chamfer envelope sequentially (each envelope overcuts
+        # past its chamfered end to eliminate coplanar cap+cone degeneracies on
+        # steep asymmetric flanks).
+        clip = Solid.from_native(
+            bd.Cylinder(radius=r_out, height=length, align=align_min)
+        )
+        res = combined.intersect(clip)
+        if chamfer_bot or chamfer_top:
+            unchamfered_vol = _adaptive_volume(res)
             if chamfer_bot:
                 res = res.intersect(
                     _make_chamfer_envelope(
@@ -408,6 +399,12 @@ def _build_thread_solid(
                         bd, r_end, r_out, length, -1.0,
                         is_top=True, cone_angle_deg=top_cone_deg,
                     )
+                )
+            chamfered_vol = _adaptive_volume(res)
+            if chamfered_vol > unchamfered_vol * 1.002 + 1e-3:
+                raise GeometryError(
+                    f"Chamfered thread volume ({chamfered_vol:.3f} mm^3) exceeded "
+                    f"unchamfered volume ({unchamfered_vol:.3f} mm^3)"
                 )
 
         if flat_sides > 0.0:
@@ -562,8 +559,11 @@ class ScrewThread:
         Default internal thread fit grade: ``"free"`` (running clearance,
         default) or ``"slip"`` (snug low-backlash).
     chamfer_ends:
-        Apply 45° lead-in / lead-out chamfers at ``Z = 0`` and ``Z = length``.
-        Pass a ``bool`` for both ends or a ``(bottom, top)`` tuple.
+        Apply conical lead-in / lead-out chamfers at ``Z = 0`` and
+        ``Z = length`` (45° from horizontal by default, steepened to
+        ``max(45°, flank_deg)`` on steeper FDM flanks so downward cones stay
+        ``<= 45°`` overhang). Pass a ``bool`` for both ends or a
+        ``(bottom, top)`` tuple.
     flat_sides:
         Optional fraction in ``[0.0, 0.35]`` clipped symmetrically off ``±Y``
         of the crest radius (``|y| <= r_crest * (1 - flat_sides)``) to create
@@ -812,40 +812,62 @@ class ScrewThread:
             )
         return self._solid_cache
 
-    def male(self, overlap: float = 1.0, *, chamfer_bottom: bool = False) -> Solid:
+    def male(
+        self,
+        overlap: float = 1.0,
+        *,
+        chamfer_bottom: bool | None = None,
+    ) -> Solid:
         """Return the external thread prepared for boolean union onto a host at ``Z = 0``.
 
         When ``overlap > 0``, extends a root-radius cylindrical attachment stub
         into ``Z ∈ [-overlap, 0]`` (clipped by ``flat_sides`` if active so a
-        flat-printed bolt face remains flush). By default (``chamfer_bottom=False``)
-        suppresses the bottom chamfer at ``Z = 0`` while preserving the top tip
-        chamfer at ``Z = length``; pass ``chamfer_bottom=True`` to keep a smooth
-        conical lead-in bevel at ``Z = 0`` above an exposed smooth neck collar.
+        flat-printed bolt face remains flush). By default (``chamfer_bottom=None``)
+        suppresses the bottom chamfer at ``Z = 0`` when ``overlap > 0`` (or
+        inherits ``self.chamfer_ends[0]`` when ``overlap == 0``) while preserving
+        the top tip chamfer at ``Z = length``; pass an explicit ``bool`` for
+        ``chamfer_bottom`` to override (e.g. ``chamfer_bottom=True`` above an
+        exposed smooth neck collar).
         """
         ov = _require_finite_float("overlap", overlap)
         if ov < 0.0:
             raise ValueError(f"overlap must be >= 0, got {ov!r}")
-        if not isinstance(chamfer_bottom, bool):
+        if chamfer_bottom is not None and not isinstance(chamfer_bottom, bool):
             raise ValueError(
-                f"chamfer_bottom must be a bool, got {chamfer_bottom!r}"
+                f"chamfer_bottom must be a bool or None, got {chamfer_bottom!r}"
             )
+        r_crest = 0.5 * self.spec.major_diameter - self.external_clearance
+        r_root = 0.5 * self.spec.minor_diameter - self.external_clearance
+
         if ov == 0.0:
-            return self.solid
+            eff_bot = self.chamfer_ends[0] if chamfer_bottom is None else chamfer_bottom
+            if eff_bot == self.chamfer_ends[0]:
+                return self.solid
+            return _build_thread_solid(
+                self.spec,
+                self.length,
+                r_root=r_root,
+                r_crest=r_crest,
+                chamfer_bot=eff_bot,
+                chamfer_top=self.chamfer_ends[1],
+                flat_sides=self.flat_sides,
+                phase_offset_z=self.phase_offset_z,
+                continuous=self.continuous,
+            )
 
         from OCP.BRepCheck import BRepCheck_Analyzer
 
         from vibe_cading.geometry import GeometryError, Solid
 
         bd = require_build123d("ScrewThread.male")
-        r_crest = 0.5 * self.spec.major_diameter - self.external_clearance
-        r_root = 0.5 * self.spec.minor_diameter - self.external_clearance
+        eff_bot = False if chamfer_bottom is None else chamfer_bottom
 
         body = _build_thread_solid(
             self.spec,
             self.length,
             r_root=r_root,
             r_crest=r_crest,
-            chamfer_bot=chamfer_bottom,
+            chamfer_bot=eff_bot,
             chamfer_top=self.chamfer_ends[1],
             flat_sides=self.flat_sides,
             phase_offset_z=self.phase_offset_z,

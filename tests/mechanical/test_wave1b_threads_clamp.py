@@ -96,10 +96,15 @@ def test_trapezoidal_thread_pure_math_and_profile_clearances() -> None:
     assert spec.upper_flank_deg == pytest.approx(FDM_TRAPEZOIDAL_FLANK_DEG)
     assert 90.0 - spec.lower_flank_deg <= 45.0
 
-    for dims in (d_cnc, d_resin, d_fdm, d_petg):
+    for dims, min_eng_ratio in (
+        (d_cnc, 0.90),
+        (d_resin, 0.85),
+        (d_fdm, 0.65),
+        (d_petg, 0.60),
+    ):
         assert dims.crest_width >= MIN_TRAPEZOIDAL_FLAT_WIDTH
         assert dims.root_width >= MIN_TRAPEZOIDAL_FLAT_WIDTH
-        assert dims.radial_engagement > 0.25 * dims.thread_depth
+        assert dims.radial_engagement > min_eng_ratio * dims.thread_depth
         assert dims.internal_major_diameter > dims.major_diameter
         assert dims.internal_minor_diameter > dims.minor_diameter
 

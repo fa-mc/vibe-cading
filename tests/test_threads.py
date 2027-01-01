@@ -550,6 +550,38 @@ def test_continuous_phase_offset_and_custom_overcuts_mating():
     assert zbb.zmin == pytest.approx(0.0, abs=1e-4)
     assert zbb.zmax == pytest.approx(9.0, abs=1e-4)
 
+    # Explicit chamfer_bottom override is honored even when overlap == 0.0
+    th_ch = ScrewThread.from_fdm_trapezoidal(20.0, 9.0, pitch=3.0, chamfer_ends=(True, True))
+    m_ch_true = th_ch.male(overlap=0.0, chamfer_bottom=True)
+    m_ch_false = th_ch.male(overlap=0.0, chamfer_bottom=False)
+    assert m_ch_false.solid_count == 1 and is_valid_solid(m_ch_false)
+    assert m_ch_false.volume > m_ch_true.volume + 1.0
+
+
+@pytest.mark.parametrize("length", [8.0, 9.0, 13.7])
+def test_continuous_swapped_buttress_phased_matches_tiled_and_mates(length: float):
+    """Regression: continuous=True sequential end-chamfering on swapped-flank buttress never corrupts volume."""
+    spec = ThreadSpec.buttress(20.0, 4.0, lower_flank_deg=7.0, upper_flank_deg=47.5)
+    ph = 1.1
+    tiled = ScrewThread(spec, length, continuous=False, phase_offset_z=ph).solid
+    cont = ScrewThread(spec, length, continuous=True, phase_offset_z=ph).solid
+    unchamf = ScrewThread(
+        spec, length, chamfer_ends=False, continuous=True, phase_offset_z=ph
+    ).solid
+
+    assert cont.solid_count == 1 and is_valid_solid(cont)
+    assert cont.volume < unchamf.volume
+    assert cont.volume == pytest.approx(tiled.volume, rel=1e-3)
+
+    if length == 8.0:
+        cutter = ScrewThread(spec, length, continuous=True, phase_offset_z=ph).to_cutter(
+            profile="fdm_standard", fit="slip"
+        )
+        nut = box_solid(30.0, 30.0, length).cut(cutter)
+        assert nut.solid_count == 1 and is_valid_solid(nut)
+        assert (cont.intersect(nut).volume if not cont.intersect(nut).is_empty else 0.0) < 1e-4
+        _assert_kinematic_mating(cont, nut, spec, 1.5, length - 1.5)
+
 
 # ---------------------------------------------------------------------------
 # 7. Protocol conformance & demo() smoke test
