@@ -265,10 +265,15 @@ _GROUP_O: dict[tuple[str, str, str], list[str]] = {
     ("ShaftCoupler", "__init__", "bore_b_shape"): _COUPLER_BORE_SHAPES,
 }
 
+# Group P — DeskClampHook enum options (closed Literal sets)
+_GROUP_P: dict[tuple[str, str, str], list[str]] = {
+    ("DeskClampHook", "__init__", "hook_style"): ["headphone", "hook", "cable_comb"],
+}
+
 _ALL_EMITTED = {
     **_GROUP_A, **_GROUP_B, **_GROUP_C, **_GROUP_D, **_GROUP_E,
     **_GROUP_F, **_GROUP_G, **_GROUP_H, **_GROUP_I, **_GROUP_J, **_GROUP_K,
-    **_GROUP_L, **_GROUP_M, **_GROUP_N, **_GROUP_O,
+    **_GROUP_L, **_GROUP_M, **_GROUP_N, **_GROUP_O, **_GROUP_P,
 }
 
 
@@ -728,6 +733,19 @@ def test_drift_group_o_shaft_coupler_equality(site, artifact):
     )
 
 
+# --- Group P: DeskClampHook runtime authority → EQUALITY ---
+
+
+def test_drift_group_p_desk_clamp_hook_equality(artifact):
+    """Group P: declared DeskClampHook.hook_style Literal matches _VALID_HOOK_STYLES."""
+    from vibe_cading.mechanical.mounts.desk_clamp_hook import _VALID_HOOK_STYLES
+
+    params = _emitted_params(artifact)
+    assert set(params[("DeskClampHook", "__init__", "hook_style")]["allowed_values"]) == set(
+        _VALID_HOOK_STYLES
+    )
+
+
 # --- Cross-check: the declared Literal AST matches the emitted artifact ---
 
 
@@ -747,7 +765,7 @@ def test_artifact_matches_source_literal(site, artifact):
 def test_emitted_site_count(artifact):
     """The artifact emits exactly the Coverage-list emitted-site set.
 
-    76 emitted sites = Coverage Groups A(15)+B(7)+C(9)+D(2)+E(9)+F(8)+G(1)+H(2)+I(3)+J(2)+K(3)+L(6)+M(2)+N(5)+O(2);
+    77 emitted sites = Coverage Groups A(15)+B(7)+C(9)+D(2)+E(9)+F(8)+G(1)+H(2)+I(3)+J(2)+K(3)+L(6)+M(2)+N(5)+O(2)+P(1);
     the keyword-only TechnicPinHole.standard.fit is NOT emitted.
     """
     emitted = {
@@ -759,7 +777,7 @@ def test_emitted_site_count(artifact):
         f"missing: {set(_ALL_EMITTED) - emitted}; "
         f"extra: {emitted - set(_ALL_EMITTED)}"
     )
-    assert len(emitted) == 76
+    assert len(emitted) == 77
 
 
 def test_standard_fit_kwonly_not_emitted(artifact):
