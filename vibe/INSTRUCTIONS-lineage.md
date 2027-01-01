@@ -526,6 +526,64 @@ single-class CLI exports embed accurate feature and layer-height constraints
 automatically and gives multi-part kits/plates a single source of truth to
 compose from.
 
+## Primary-Source COTS Dimensions
+
+*Added 2026-12-31 (user directive).* Added the primary-source COTS verification
+invariant to [`vibe/INSTRUCTIONS.md`](INSTRUCTIONS.md) §3,
+[`vibe/workflows/design-part.md`](workflows/design-part.md) Stage 1, and
+`vibe/agents/reviewer.md` Lens 3 (now
+[`vibe/lenses/cad-and-mechanisms.md`](lenses/cad-and-mechanisms.md)): for
+third-party hardware interfaces, the mating identity (which fastener
+thread/head, bearing, or spline a device uses) and any non-standard mating
+dimension (spline OD, shaft/boss OD, hole pitch) must cite a primary source
+(user calipers or explicit specification, official drawing/STEP, or scaled
+photo measurement) — never an unverified web-search summary or a self-authored
+reference solid (once established, standard designations take nominal
+dimensions from published standards or library tables). Any unverified mating
+interface must be flagged explicitly rather than frozen into a brief, 2D
+schematic, or reference solid.
+
+*Triggering incident:* During physical fit testing of the `#180` INJORA
+`INJS2065` servo mount and 3-lobe servo saver (geometry fix tracked separately
+from this instruction-graph PR), a web-search summary had conflated the servo's
+M2 mounting and linkage screws with its center horn screw. That unverified "M2"
+assumption was frozen into both the implementation spec and the self-authored
+`Injs2065Servo` reference solid, producing a `Ø 2.40 mm` (`R = 1.20 mm`) crown
+screw bore. Scaled pixel measurement of INJORA's official top drawing and
+"In the Box" hardware photo plus user calipers later proved the center horn
+screw is M3 (`Ø 3.00 mm` thread).
+
+## Fastener Bores and No Blind Press-Fit Extrapolation (`F4`)
+
+*Added 2026-12-31 (user directive).* Added rule `F4` to
+[`vibe/skills/dfam-fdm/references/rules.md`](skills/dfam-fdm/references/rules.md)
+(with matching updates in [`SKILL.md`](skills/dfam-fdm/SKILL.md),
+[`verification.md`](skills/dfam-fdm/references/verification.md) `C6`,
+[`build123d.md`](skills/dfam-fdm/references/stacks/build123d.md),
+[`cadquery.md`](skills/dfam-fdm/references/stacks/cadquery.md),
+[`vibe/workflows/design-part.md`](workflows/design-part.md) Stage 2, and
+`vibe/agents/reviewer.md` Lens 3 — now
+[`vibe/lenses/cad-and-mechanisms.md`](lenses/cad-and-mechanisms.md)): fastener
+clearance bores must come from standard size tables + `resolve_profile(profile)`
+(`METRIC_SIZES` / `IMPERIAL_SIZES` or standard screw/hole primitives, never
+bare magic floats), and new metal-to-plastic press-fit or
+self-tapping/self-broaching bores must either be sized from primary-source or
+standard hardware OD plus the `press` grade of a profile user-calibrated on the
+target printer and material (not an uncalibrated shipped starting-point
+profile), or ship a compact, labeled multi-bore fit-test coupon alongside the
+nominal part (self-tapping screw pilot holes continue to require a test coupon
+per `H3`).
+
+*Triggering incident:* In the same `#180` INJORA `INJS2065` `ShaftCrown` build
+(geometry fix tracked separately), the center screw bore used bare literal
+radii instead of `METRIC_SIZES` + `resolve_profile(profile)`, and the smooth
+self-tapping 25T spline bore copied SG90's uncompensated `-0.20 mm` offset
+(`Ø 4.80 → Ø 4.60 mm`) onto a `Ø 5.90 mm` nominal / `Ø 5.93 mm`
+caliper-measured hardened stainless-steel spline (`Ø 5.70 mm` CAD /
+`R = 2.85 mm`) without user-calibrated profile sizing or a fit-test coupon.
+Under PETG small-hole shrinkage, the printed bore came out undersized and could
+not be pressed onto the steel spline.
+
 ## Lens-Based Pre-PR Verification (Retiring `vibe/agents/reviewer.md` Persona & Seat Framing)
 
 *Changed 2026-12-31 (maintainer direction; human sign-off before merge).* Retired
