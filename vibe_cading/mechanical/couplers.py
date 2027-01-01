@@ -40,6 +40,35 @@ import math
 from typing import TYPE_CHECKING, Literal
 
 from vibe_cading._b123d_utils import require_build123d
+from vibe_cading.design.intent import (
+    BBoxSelector,
+    CylinderSelector,
+    FeatureConstraint,
+    FeatureIntent,
+    GeometryRef,
+    LayerHeightRange,
+    LoadCase,
+    ManufacturingIntent,
+    MaterialExclusion,
+    MaterialRecommendation,
+    OrientationCandidate,
+    OrientationIntent,
+    PartIdentity,
+    PlaneFaceSelector,
+    Provenance,
+    RegionRequirement,
+    ReinforcedRegion,
+    ServiceEnvironment,
+    StructuralIntent,
+    WholePartSelector,
+)
+from vibe_cading.mechanical._intent_helpers import (
+    bbox_tuple,
+    fdm_slicing_hints,
+    functional_material_intent,
+    r6,
+    tolerance_contract_from_profile,
+)
 from vibe_cading.mechanical.screws.constants import METRIC_SIZES
 from vibe_cading.print_settings import ProfileSpec, ToleranceProfile, resolve_profile
 
@@ -922,6 +951,432 @@ class ShaftCoupler:
             f"ShaftCoupler expected 1 solid, got {body.solid_count}"
         )
         return body
+
+    def manufacturing_intent(self) -> ManufacturingIntent:
+        """Return validated ``ManufacturingIntent`` v1.0 for this shaft coupler."""
+        prof = self.tolerance
+        bb = self.solid.bounding_box()
+        bb_min, bb_max = bbox_tuple(bb)
+
+        r_a_max, _r_a_min, r_a_y = _bore_radii(
+            self.bore_a_mm, self.bore_a_shape, self.bore_clearance
+        )
+        r_b_max, _r_b_min, r_b_y = _bore_radii(
+            self.bore_b_mm, self.bore_b_shape, self.bore_clearance
+        )
+
+        z_a_len = self.flex_tier1_z_bot if self.flexible else self.bore_step_z
+        z_b_start = self._flex_pyr_z_bot if self.flexible else self.bore_step_z
+        z_b_len = self.length - z_b_start
+
+        bore_constraints = (
+            FeatureConstraint(
+                rule="no_seam",
+                strength="must",
+                reason="Z-seam bumps inside precision shaft bores cause concentricity runout and shaft binding.",
+            ),
+            FeatureConstraint(
+                rule="precise_wall",
+                strength="must",
+                reason="Maintains profile.slip.radial fit on round, D-shaft, or hex shaft bores.",
+            ),
+            FeatureConstraint(
+                rule="extra_perimeters",
+                strength="must",
+                reason="Extra concentric wall loops carry set-screw clamping and drive torque around bores.",
+            ),
+            FeatureConstraint(
+                rule="no_supports",
+                strength="must",
+                reason="Vertical coaxial bores and internal 45-degree transitions print support-free on Z=0.",
+            ),
+        )
+
+        features: list[FeatureIntent] = [
+            FeatureIntent(
+                id="bore_a",
+                label=f"Lower shaft bore ({self.bore_a_mm:g} mm {self.bore_a_shape})",
+                kind="mating_bore",
+                fit_grade="slip",
+                selector=CylinderSelector(
+                    origin_mm=(0.0, 0.0, 0.0),
+                    axis=(0.0, 0.0, 1.0),
+                    radius_mm=r6(r_a_max),
+                    length_mm=r6(z_a_len),
+                ),
+                constraints=bore_constraints,
+            ),
+            FeatureIntent(
+                id="bore_b",
+                label=f"Upper shaft bore ({self.bore_b_mm:g} mm {self.bore_b_shape})",
+                kind="mating_bore",
+                fit_grade="slip",
+                selector=CylinderSelector(
+                    origin_mm=(0.0, 0.0, r6(z_b_start)),
+                    axis=(0.0, 0.0, 1.0),
+                    radius_mm=r6(r_b_max),
+                    length_mm=r6(z_b_len),
+                ),
+                constraints=bore_constraints,
+            ),
+            FeatureIntent(
+                id="captive_nut_hub_a",
+                label="Lower hub M3 captive hex-nut trap",
+                kind="captive_nut",
+                fit_grade="free",
+                selector=BBoxSelector(
+                    min_mm=(
+                        r6(-self.nut_pocket_inscribed_radius),
+                        r6(self.y_nut_a_in),
+                        0.0,
+                    ),
+                    max_mm=(
+                        r6(self.nut_pocket_inscribed_radius),
+                        r6(self.y_nut_a_out),
+                        r6(self.z_screw_a + self.nut_pocket_circum_radius),
+                    ),
+                ),
+                constraints=(
+                    FeatureConstraint(
+                        rule="no_supports",
+                        strength="must",
+                        reason="Short ~2.6 mm M3 nut-pocket roof bridges cleanly without supports (dfam-fdm:H2).",
+                    ),
+                    FeatureConstraint(
+                        rule="extra_perimeters",
+                        strength="must",
+                        reason="Reinforces >=1.5 mm outer clamping wall behind the M3 captive nut.",
+                    ),
+                    FeatureConstraint(
+                        rule="bridging_flow",
+                        strength="prefer",
+                        reason="Clean flat bridged roof above lower drop-in nut trap.",
+                    ),
+                ),
+            ),
+            FeatureIntent(
+                id="captive_nut_hub_b",
+                label="Upper hub M3 captive hex-nut trap",
+                kind="captive_nut",
+                fit_grade="free",
+                selector=BBoxSelector(
+                    min_mm=(
+                        r6(-self.nut_pocket_inscribed_radius),
+                        r6(self.y_nut_b_in),
+                        r6(self.z_screw_b - self.nut_pocket_circum_radius),
+                    ),
+                    max_mm=(
+                        r6(self.nut_pocket_inscribed_radius),
+                        r6(self.y_nut_b_out),
+                        r6(self.length),
+                    ),
+                ),
+                constraints=(
+                    FeatureConstraint(
+                        rule="no_supports",
+                        strength="must",
+                        reason="Top-opening axial M3 nut trap prints 100% support-free.",
+                    ),
+                    FeatureConstraint(
+                        rule="extra_perimeters",
+                        strength="must",
+                        reason="Reinforces >=1.5 mm outer clamping wall behind the M3 captive nut.",
+                    ),
+                ),
+            ),
+            FeatureIntent(
+                id="set_screw_hole_a",
+                label="Lower hub radial M3 set-screw clearance bore",
+                kind="screw_hole",
+                fit_grade="free",
+                selector=CylinderSelector(
+                    origin_mm=(0.0, r6(r_a_y), r6(self.z_screw_a)),
+                    axis=(0.0, 1.0, 0.0),
+                    radius_mm=r6(self.m3_hole_radius),
+                    length_mm=r6(self.outer_radius - r_a_y),
+                ),
+                constraints=(
+                    FeatureConstraint(
+                        rule="no_supports",
+                        strength="must",
+                        reason=f"Small horizontal M3 clearance bore (Ø{2.0 * self.m3_hole_radius:.2f} mm) prints cleanly support-free.",
+                    ),
+                    FeatureConstraint(
+                        rule="extra_perimeters",
+                        strength="must",
+                        reason="Reinforces radial set-screw entry wall against M3 clamping load.",
+                    ),
+                ),
+            ),
+            FeatureIntent(
+                id="set_screw_hole_b",
+                label="Upper hub radial M3 set-screw clearance bore",
+                kind="screw_hole",
+                fit_grade="free",
+                selector=CylinderSelector(
+                    origin_mm=(0.0, r6(r_b_y), r6(self.z_screw_b)),
+                    axis=(0.0, 1.0, 0.0),
+                    radius_mm=r6(self.m3_hole_radius),
+                    length_mm=r6(self.outer_radius - r_b_y),
+                ),
+                constraints=(
+                    FeatureConstraint(
+                        rule="no_supports",
+                        strength="must",
+                        reason=f"Small horizontal M3 clearance bore (Ø{2.0 * self.m3_hole_radius:.2f} mm) prints cleanly support-free.",
+                    ),
+                    FeatureConstraint(
+                        rule="extra_perimeters",
+                        strength="must",
+                        reason="Reinforces radial set-screw entry wall against M3 clamping load.",
+                    ),
+                ),
+            ),
+        ]
+
+        load_cases: list[LoadCase] = [
+            LoadCase(
+                label="shaft_drive_torsion",
+                kind="torsion",
+                axis=(0.0, 0.0, 1.0),
+                duty="cyclic",
+                reason=(
+                    "Transmits drive torque coaxially around +Z between lower bore_a and "
+                    "upper bore_b (accepted structural-integrity:ST12 trade-off because "
+                    "concentric precision shaft bores must lie in XY per O2, mitigated by "
+                    ">=5 wall loops and 50-100% infill)."
+                ),
+                rule_ref="structural-integrity:ST8,ST12",
+            ),
+            LoadCase(
+                label="set_screw_hub_clamp",
+                kind="clamp_preload",
+                axis=(0.0, 1.0, 0.0),
+                duty="sustained_clamp",
+                reason="Radial M3 set screws react against captive hex nuts to clamp shafts onto flats/bores.",
+                rule_ref="structural-integrity:ST5",
+            ),
+        ]
+
+        if self.flexible:
+            load_cases.append(
+                LoadCase(
+                    label="flexure_misalignment_bending",
+                    kind="bending",
+                    axis=(1.0, 0.0, 0.0),
+                    duty="cyclic",
+                    reason=(
+                        "Two-tier 90-degree alternating flexure struts bend elastically to "
+                        "accommodate angular and axial shaft misalignment."
+                    ),
+                    rule_ref="structural-integrity:ST3",
+                )
+            )
+            features.append(
+                FeatureIntent(
+                    id="flexure_waist_slots",
+                    label="Two-tier 90-degree alternating flexure waist slots",
+                    kind="mating_slot",
+                    fit_grade="nominal",
+                    selector=BBoxSelector(
+                        min_mm=(
+                            r6(-self.waist_half_width),
+                            r6(-self.waist_half_width),
+                            r6(self.flex_z_lo),
+                        ),
+                        max_mm=(
+                            r6(self.waist_half_width),
+                            r6(self.waist_half_width),
+                            r6(self.flex_z_hi),
+                        ),
+                    ),
+                    constraints=(
+                        FeatureConstraint(
+                            rule="no_supports",
+                            strength="must",
+                            reason="Straight-chord <=9.6 mm bridge slits and 44-degree bevels must stay free of supports.",
+                        ),
+                        FeatureConstraint(
+                            rule="bridging_flow",
+                            strength="must",
+                            reason="Clean straight-strand bridges preserve full flexure slot clearance.",
+                        ),
+                        FeatureConstraint(
+                            rule="no_seam",
+                            strength="must",
+                            reason="Avoid Z-seam notches on flexing beam struts.",
+                        ),
+                        FeatureConstraint(
+                            rule="fine_layers",
+                            value=0.16,
+                            strength="prefer",
+                            reason="Finer layers produce smoother 44-degree waist flares and pyramidal bore transitions.",
+                        ),
+                    ),
+                )
+            )
+
+        excluded_mats = (
+            MaterialExclusion(
+                family="PLA",
+                strength="avoid",
+                reason=(
+                    "Standard PLA creeps under sustained M3 set-screw clamping preload"
+                    + (
+                        " and fractures under cyclic flexure-strut bending (MAT2, MAT3)."
+                        if self.flexible
+                        else " (MAT2)."
+                    )
+                ),
+                rule_ref="material-selection:MAT2,MAT3" if self.flexible else "material-selection:MAT2",
+            ),
+        )
+
+        return ManufacturingIntent(
+            part=PartIdentity(
+                name="shaft_coupler_flexible" if self.flexible else "shaft_coupler_rigid",
+                title=(
+                    f"{'Flexible' if self.flexible else 'Rigid'} Shaft Coupler "
+                    f"({self.bore_a_mm:g} mm -> {self.bore_b_mm:g} mm)"
+                ),
+                summary=(
+                    f"Monolithic {'flexible' if self.flexible else 'rigid'} shaft coupler "
+                    f"(OD={self.outer_diameter:g} mm, L={self.length:g} mm, "
+                    f"{self.bore_a_mm:g} mm {self.bore_a_shape} to "
+                    f"{self.bore_b_mm:g} mm {self.bore_b_shape}) with dual M3 captive-nut traps."
+                ),
+                tags=(
+                    "coupler",
+                    "shaft-coupler",
+                    "flexible" if self.flexible else "rigid",
+                    "captive-nut",
+                ),
+            ),
+            geometry_ref=GeometryRef(
+                bbox_min_mm=bb_min,
+                bbox_max_mm=bb_max,
+                body_count=1,
+            ),
+            tolerances=tolerance_contract_from_profile(
+                prof,
+                layer_height_mm=0.16 if self.flexible else 0.20,
+                # Only the outer rim has end_chamfer; bore_a and the lower M3
+                # nut-trap channel open sharply at Z=0 without mating relief.
+                elephant_foot_relief_modeled=False,
+            ),
+            environment=ServiceEnvironment(
+                service_temp_continuous_c=25.0,
+                service_temp_peak_c=45.0,
+                load_type="cyclic",
+                uv_outdoor=False,
+                moisture_exposure="indoor_dry",
+                chemical_exposure=("none",),
+                flex_required=self.flexible,
+            ),
+            material=functional_material_intent(
+                recommended=(
+                    MaterialRecommendation(
+                        family="PETG",
+                        strength="prefer",
+                        reason=(
+                            "Open-frame friendly choice (HDT @ 1.8 MPa 60-68 C -> 45 C MC1 "
+                            "ceiling) whose ductile toughness handles M3 set-screw clamping "
+                            "and cyclic flexure bending without brittle PLA fracture."
+                        ),
+                        rule_ref="material-selection:MAT1,MAT2,MAT3",
+                    ),
+                    MaterialRecommendation(
+                        family="PA",
+                        strength="prefer",
+                        reason=(
+                            "High fatigue endurance and wear resistance for continuous-duty "
+                            "couplings (dry PA6 HDT @ 1.8 MPa 60-80 C -> <=45 C MC1 ceiling; "
+                            "PA12 <=35 C; moisture conditioning lowers effective HDT; "
+                            "enclosure + pre-dry/dry-box feed + calibrated user "
+                            "ToleranceProfile key required, MAT1/MAT6/MAT7)."
+                        ),
+                        rule_ref="material-selection:MAT1,MAT3,MAT6,MAT7",
+                    ),
+                    MaterialRecommendation(
+                        family="ASA",
+                        strength="prefer",
+                        reason=(
+                            "Low-creep, higher-HDT (80-90 C @ 1.8 MPa -> 65 C MC1 ceiling) "
+                            "option near warm motor shafts (enclosure + fume ventilation "
+                            "required, MAT6)."
+                        ),
+                        rule_ref="material-selection:MAT1,MAT2,MAT6",
+                    ),
+                ),
+                excluded=excluded_mats,
+                drying_recommended=True,
+            ),
+            orientation=OrientationIntent(
+                candidates=(
+                    OrientationCandidate(
+                        up_axis=(0.0, 0.0, 1.0),
+                        bed_face=PlaneFaceSelector(
+                            point_mm=(0.0, 0.0, 0.0),
+                            normal=(0.0, 0.0, -1.0),
+                            tolerance_mm=0.1,
+                        ),
+                        strength="must",
+                        reason=(
+                            "Print upright on Z=0 so coaxial shaft bores remain concentric in XY (O2), "
+                            "internal 45-degree transitions and 44-degree flexure waist print support-free, "
+                            "and captive nut traps stay clean."
+                        ),
+                        rule_ref="dfam-fdm:O1,O2",
+                    ),
+                ),
+                allow_auto_reorient=False,
+                adhesion_hint=(
+                    "brim_outer" if self.length / self.outer_diameter > 1.8 else "skirt"
+                ),
+            ),
+            structural=StructuralIntent(
+                safety_factor=3.0,
+                min_wall_thickness_mm=2.0,
+                min_wall_loops=5,
+                min_top_bottom_thickness_mm=1.2,
+                min_infill_pct=100.0 if self.flexible else 50.0,
+                preferred_infill_patterns=("concentric", "gyroid"),
+                load_cases=tuple(load_cases),
+                reinforced_regions=(
+                    ReinforcedRegion(
+                        label="coupler_clamping_hubs",
+                        selector=WholePartSelector(),
+                        requirement=RegionRequirement(
+                            min_wall_loops=5,
+                            min_infill_pct=100.0 if self.flexible else 50.0,
+                            solid=True if self.flexible else None,
+                        ),
+                        reason="High perimeter density reinforces M3 nut traps, torque hubs, and flexure struts.",
+                        strength="must",
+                    ),
+                ),
+            ),
+            features=tuple(features),
+            slicing_hints=fdm_slicing_hints(
+                layer_height_mm=LayerHeightRange(
+                    min_mm=0.12,
+                    target_mm=0.16 if self.flexible else 0.20,
+                    max_mm=0.20,
+                ),
+                support_reason=(
+                    "100% support-free upright on Z=0: internal 45-degree bore transition, "
+                    "short bridged M3 nut roof, and 44-degree flexure waist/bridge slots."
+                ),
+                seam_policy="rear",
+                scarf_seam="forbid",
+                wall_order="inner_outer",
+                avoid_crossing_walls=True,
+            ),
+            provenance=Provenance(
+                generator="vibe-cading",
+                model_fqn="vibe_cading.mechanical.couplers.ShaftCoupler",
+            ),
+        )
 
     @classmethod
     def demo(cls, **kwargs) -> list[AssemblyPiece]:

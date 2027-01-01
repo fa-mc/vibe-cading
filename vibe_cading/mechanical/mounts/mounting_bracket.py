@@ -31,6 +31,34 @@ import math
 from typing import TYPE_CHECKING, Literal
 
 from vibe_cading._b123d_utils import require_build123d
+from vibe_cading.design.intent import (
+    BBoxSelector,
+    CylinderSelector,
+    FeatureConstraint,
+    FeatureIntent,
+    GeometryRef,
+    LayerHeightRange,
+    LoadCase,
+    ManufacturingIntent,
+    MaterialExclusion,
+    MaterialRecommendation,
+    OrientationCandidate,
+    OrientationIntent,
+    PartIdentity,
+    PlaneFaceSelector,
+    Provenance,
+    RegionRequirement,
+    ReinforcedRegion,
+    ServiceEnvironment,
+    StructuralIntent,
+)
+from vibe_cading.mechanical._intent_helpers import (
+    bbox_tuple,
+    fdm_slicing_hints,
+    functional_material_intent,
+    r6,
+    tolerance_contract_from_profile,
+)
 from vibe_cading.mechanical.screws.constants import METRIC_SIZES
 from vibe_cading.print_settings import ProfileSpec, ToleranceProfile, resolve_profile
 
@@ -594,6 +622,364 @@ class MountingBracket:
             f"MountingBracket expected 1 solid, got {body.solid_count}"
         )
         return body
+
+    def manufacturing_intent(self) -> ManufacturingIntent:
+        """Return validated ``ManufacturingIntent`` v1.0 for this mounting bracket."""
+        prof = self.tolerance
+        clr_xy = float(prof.free.radial)
+        bb = self.solid.bounding_box()
+        bb_min, bb_max = bbox_tuple(bb)
+
+        side_bed = PlaneFaceSelector(
+            point_mm=(r6(0.5 * self.thickness), r6(-0.5 * self.width), r6(0.5 * self.thickness)),
+            normal=(0.0, -1.0, 0.0),
+            tolerance_mm=0.1,
+        )
+        upright_bed = PlaneFaceSelector(
+            point_mm=(r6(0.5 * self.leg_a), 0.0, 0.0),
+            normal=(0.0, 0.0, -1.0),
+            tolerance_mm=0.1,
+        )
+        if self.gusset_style == "none" and not self.slotted:
+            ori_candidates: tuple[OrientationCandidate, ...] = (
+                OrientationCandidate(
+                    up_axis=(0.0, 1.0, 0.0),
+                    bed_face=side_bed,
+                    strength="must",
+                    reason=(
+                        "Model is exported upright (+Z); orient laid flat on its "
+                        "Y=-width/2 side face before slicing so continuous XY perimeters "
+                        "wrap around the 90-degree L-bend for maximum cantilever bending "
+                        "strength with zero rib or slot-bridge overhangs."
+                    ),
+                    rule_ref="dfam-fdm:O1,S1",
+                ),
+            )
+            support_reason = (
+                "gusset_style='none' (non-slotted) prints flat on its Y=-width/2 side "
+                "face with zero rib or slot-bridge overhangs and continuous XY perimeters "
+                "around the L-bend (horizontal fastener bores print cleanly under "
+                "inner_outer wall order)."
+            )
+        else:
+            avoid_detail = (
+                f"gusset_style={self.gusset_style!r} leaves unsupported horizontal "
+                "gusset-rib ceilings in mid-air"
+                if self.gusset_style != "none"
+                else "slotted=True leaves long unsupported horizontal slot bridge ceilings"
+            )
+            ori_candidates = (
+                OrientationCandidate(
+                    up_axis=(0.0, 0.0, 1.0),
+                    bed_face=upright_bed,
+                    strength="must",
+                    reason=(
+                        "Print upright on Z=0 so "
+                        + (
+                            f"{self.gusset_style} gusset hypotenuses face upward and "
+                            if self.gusset_style != "none"
+                            else ""
+                        )
+                        + "fastener holes/slots print 100% support-free with zero "
+                        "horizontal bridge ceilings."
+                    ),
+                    rule_ref="dfam-fdm:O1",
+                ),
+                OrientationCandidate(
+                    up_axis=(0.0, 1.0, 0.0),
+                    bed_face=side_bed,
+                    strength="avoid",
+                    reason=(
+                        f"Side-printing on Y=-width/2 fails C2 because {avoid_detail}; "
+                        "print upright on Z=0 (or use gusset_style='none' with "
+                        "slotted=False for side-printed continuous XY L-bend perimeters)."
+                    ),
+                    rule_ref="dfam-fdm:O1,OH4",
+                ),
+            )
+            support_reason = (
+                f"gusset_style={self.gusset_style!r}, slotted={self.slotted} prints "
+                "upright on Z=0 with zero planar overhangs (horizontal Leg B bores "
+                "print cleanly under inner_outer wall order)."
+            )
+
+        r_bore = self.clearance_diameter / 2.0 + clr_xy
+        use_cbore = self.counterbore and not self.slotted
+        r_hole_sel = (
+            self.head_diameter / 2.0 + max(0.0, clr_xy)
+            if use_cbore
+            else r_bore
+        )
+        hole_label_prefix = (
+            f"{self.bolt_size} slotted"
+            if self.slotted
+            else (
+                f"{self.bolt_size} counterbored screw"
+                if use_cbore
+                else f"{self.bolt_size} clearance screw"
+            )
+        )
+
+        features: list[FeatureIntent] = []
+        bolt_constraints = (
+            FeatureConstraint(
+                rule="extra_perimeters",
+                strength="must",
+                reason="Extra perimeters around bolt zones resist fastener bearing and clamping crush (ST4).",
+            ),
+            FeatureConstraint(
+                rule="no_supports",
+                strength="must",
+                reason="Mounting bores/slots print cleanly without slicer supports under inner_outer wall order.",
+            ),
+            FeatureConstraint(
+                rule="precise_wall",
+                strength="prefer",
+                reason=f"Maintains accurate {self.bolt_size} clearance and bolt-head seating geometry.",
+            ),
+        )
+
+        for idx, hy in enumerate(self.hole_ys, start=1):
+            if self.slotted:
+                half_sa = 0.5 * self.slot_length_a
+                features.append(
+                    FeatureIntent(
+                        id=f"leg_a_slot_{idx}",
+                        label=f"Leg A {hole_label_prefix} slot #{idx}",
+                        kind="mating_slot",
+                        fit_grade="free",
+                        selector=BBoxSelector(
+                            min_mm=(r6(self.hole_x - half_sa), r6(hy - r_bore), 0.0),
+                            max_mm=(r6(self.hole_x + half_sa), r6(hy + r_bore), r6(self.thickness)),
+                        ),
+                        constraints=bolt_constraints,
+                    )
+                )
+            else:
+                features.append(
+                    FeatureIntent(
+                        id=f"leg_a_screw_hole_{idx}",
+                        label=f"Leg A {hole_label_prefix} hole #{idx}",
+                        kind="screw_hole",
+                        fit_grade="free",
+                        selector=CylinderSelector(
+                            origin_mm=(r6(self.hole_x), r6(hy), 0.0),
+                            axis=(0.0, 0.0, 1.0),
+                            radius_mm=r6(r_hole_sel),
+                            length_mm=r6(self.thickness),
+                        ),
+                        constraints=bolt_constraints,
+                    )
+                )
+
+            if self.slotted:
+                half_sb = 0.5 * self.slot_length_b
+                features.append(
+                    FeatureIntent(
+                        id=f"leg_b_slot_{idx}",
+                        label=f"Leg B {hole_label_prefix} slot #{idx}",
+                        kind="mating_slot",
+                        fit_grade="free",
+                        selector=BBoxSelector(
+                            min_mm=(0.0, r6(hy - r_bore), r6(self.hole_z - half_sb)),
+                            max_mm=(r6(self.thickness), r6(hy + r_bore), r6(self.hole_z + half_sb)),
+                        ),
+                        constraints=bolt_constraints,
+                    )
+                )
+            else:
+                features.append(
+                    FeatureIntent(
+                        id=f"leg_b_screw_hole_{idx}",
+                        label=f"Leg B {hole_label_prefix} hole #{idx}",
+                        kind="screw_hole",
+                        fit_grade="free",
+                        selector=CylinderSelector(
+                            origin_mm=(0.0, r6(hy), r6(self.hole_z)),
+                            axis=(1.0, 0.0, 0.0),
+                            radius_mm=r6(r_hole_sel),
+                            length_mm=r6(self.thickness),
+                        ),
+                        constraints=bolt_constraints,
+                    )
+                )
+
+        return ManufacturingIntent(
+            part=PartIdentity(
+                name="mounting_bracket",
+                title=(
+                    f"L-Shaped Mounting Bracket ({self.leg_a:g}x{self.leg_b:g} mm, "
+                    f"{self.bolt_size}, {self.gusset_style})"
+                ),
+                summary=(
+                    f"Monolithic {self.leg_a:g} x {self.leg_b:g} x {self.width:g} mm "
+                    f"L-bracket with {self.gusset_style} gussets and {self.holes_per_leg} "
+                    f"{self.bolt_size} holes per leg."
+                ),
+                tags=(
+                    "bracket",
+                    "l-bracket",
+                    "mount",
+                    self.bolt_size.lower(),
+                    self.gusset_style,
+                ),
+            ),
+            geometry_ref=GeometryRef(
+                bbox_min_mm=bb_min,
+                bbox_max_mm=bb_max,
+                body_count=1,
+            ),
+            tolerances=tolerance_contract_from_profile(
+                prof,
+                layer_height_mm=0.20,
+                elephant_foot_relief_modeled=False,
+            ),
+            environment=ServiceEnvironment(
+                service_temp_continuous_c=25.0,
+                service_temp_peak_c=45.0,
+                load_type="static",
+                uv_outdoor=False,
+                moisture_exposure="indoor_dry",
+                chemical_exposure=("none",),
+                flex_required=False,
+            ),
+            material=functional_material_intent(
+                recommended=(
+                    MaterialRecommendation(
+                        family="PETG",
+                        strength="prefer",
+                        reason=(
+                            "Open-frame friendly choice (HDT @ 1.8 MPa 60-68 C -> 45 C MC1 "
+                            "ceiling), tough and less prone to bolted-joint creep than PLA "
+                            "(use metal washers under bolt heads for sustained clamp load, MAT2)."
+                        ),
+                        rule_ref="material-selection:MAT1,MAT2,MAT3",
+                    ),
+                    MaterialRecommendation(
+                        family="ASA",
+                        strength="prefer",
+                        reason=(
+                            "Low-creep, higher thermal (HDT @ 1.8 MPa 80-90 C -> 65 C MC1 "
+                            "ceiling) and UV resistance for warm or outdoor mounting "
+                            "(enclosure + fume ventilation required, MAT6)."
+                        ),
+                        rule_ref="material-selection:MAT1,MAT2,MAT4,MAT6",
+                    ),
+                ),
+                excluded=(
+                    MaterialExclusion(
+                        family="PLA",
+                        strength="avoid",
+                        reason=(
+                            "Unannealed PLA creeps under sustained bolted clamping preload "
+                            "(MAT2) and has a low loaded thermal ceiling (33 C @ 1.8 MPa)."
+                        ),
+                        rule_ref="material-selection:MAT1,MAT2",
+                    ),
+                ),
+                drying_recommended=True,
+            ),
+            orientation=OrientationIntent(
+                candidates=ori_candidates,
+                allow_auto_reorient=False,
+                adhesion_hint="skirt",
+            ),
+            structural=StructuralIntent(
+                safety_factor=2.5,
+                min_wall_thickness_mm=1.8,
+                min_wall_loops=4,
+                min_top_bottom_thickness_mm=1.2,
+                min_infill_pct=30.0,
+                preferred_infill_patterns=("gyroid", "cubic"),
+                load_cases=(
+                    LoadCase(
+                        label="leg_a_cantilever_bending",
+                        kind="bending",
+                        axis=(1.0, 0.0, 0.0),
+                        duty="static",
+                        reason=(
+                            "Cantilever bending loads horizontal Leg A along its X "
+                            "longitudinal fibers (continuous XY filaments in both upright "
+                            "and side-printed poses)."
+                        ),
+                        rule_ref="structural-integrity:ST1",
+                    ),
+                    LoadCase(
+                        label="leg_b_cantilever_bending",
+                        kind="bending",
+                        axis=(0.0, 0.0, 1.0),
+                        duty="static",
+                        reason=(
+                            "Cantilever bending loads vertical Leg B along its Z "
+                            "longitudinal fibers; side-printing on Y=-width/2 rotates "
+                            "these fibers strictly into XY (alpha=90 deg)."
+                            if (self.gusset_style == "none" and not self.slotted)
+                            else (
+                                "Cantilever bending loads vertical Leg B along its Z "
+                                "longitudinal fibers; accepted structural-integrity:ST12 "
+                                "trade-off in upright Z=0 pose (required to avoid "
+                                + (
+                                    "gusset-rib"
+                                    if self.gusset_style != "none"
+                                    else "slot-bridge"
+                                )
+                                + " overhangs), mitigated by "
+                                + ("gusset ribs and " if self.gusset_style != "none" else "")
+                                + ">=4 wall loops (use gusset_style='none' with slotted=False "
+                                "for continuous side-printed XY fibers around both legs)."
+                            )
+                        ),
+                        rule_ref=(
+                            "structural-integrity:ST1"
+                            if (self.gusset_style == "none" and not self.slotted)
+                            else "structural-integrity:ST1,ST12"
+                        ),
+                    ),
+                    LoadCase(
+                        label="bolt_clamp_preload",
+                        kind="clamp_preload",
+                        axis=(0.0, 0.0, 1.0),
+                        duty="sustained_clamp",
+                        reason=f"{self.bolt_size} fasteners clamp mounting legs flat against mating surfaces.",
+                        rule_ref="structural-integrity:ST5",
+                    ),
+                ),
+                reinforced_regions=(
+                    ReinforcedRegion(
+                        label="leg_a_bolt_zone",
+                        selector=BBoxSelector(
+                            min_mm=(r6(self.thickness), r6(-0.5 * self.width), 0.0),
+                            max_mm=(r6(self.leg_a), r6(0.5 * self.width), r6(self.thickness)),
+                        ),
+                        requirement=RegionRequirement(min_wall_loops=5),
+                        reason="Extra perimeters around Leg A bolt holes resist bearing and crush.",
+                        strength="prefer",
+                    ),
+                    ReinforcedRegion(
+                        label="leg_b_bolt_zone",
+                        selector=BBoxSelector(
+                            min_mm=(0.0, r6(-0.5 * self.width), r6(self.thickness)),
+                            max_mm=(r6(self.thickness), r6(0.5 * self.width), r6(self.leg_b)),
+                        ),
+                        requirement=RegionRequirement(min_wall_loops=5),
+                        reason="Extra perimeters around Leg B bolt holes resist bearing and crush.",
+                        strength="prefer",
+                    ),
+                ),
+            ),
+            features=tuple(features),
+            slicing_hints=fdm_slicing_hints(
+                layer_height_mm=LayerHeightRange(min_mm=0.16, target_mm=0.20, max_mm=0.24),
+                support_reason=support_reason,
+                seam_policy="rear",
+                scarf_seam="forbid",
+                wall_order="inner_outer",
+            ),
+            provenance=Provenance(
+                generator="vibe-cading",
+                model_fqn="vibe_cading.mechanical.mounts.mounting_bracket.MountingBracket",
+            ),
+        )
 
     @classmethod
     def demo(cls, **kwargs) -> list[AssemblyPiece]:

@@ -44,6 +44,35 @@ import math
 from typing import TYPE_CHECKING, Literal
 
 from vibe_cading._b123d_utils import require_build123d
+from vibe_cading.design.intent import (
+    BBoxSelector,
+    BodySelector,
+    BodySpec,
+    CylinderSelector,
+    FeatureConstraint,
+    FeatureIntent,
+    GeometryRef,
+    LayerHeightRange,
+    LoadCase,
+    ManufacturingIntent,
+    MaterialExclusion,
+    MaterialRecommendation,
+    OrientationCandidate,
+    OrientationIntent,
+    PartIdentity,
+    Provenance,
+    RegionRequirement,
+    ReinforcedRegion,
+    ServiceEnvironment,
+    StructuralIntent,
+)
+from vibe_cading.mechanical._intent_helpers import (
+    bbox_tuple,
+    fdm_slicing_hints,
+    functional_material_intent,
+    r6,
+    tolerance_contract_from_profile,
+)
 from vibe_cading.mechanical.threads import (
     FDM_TRAPEZOIDAL_FLANK_DEG,
     ScrewThread,
@@ -808,6 +837,304 @@ class DeskClampHook:
     def solid(self) -> Solid:
         """Multi-body compound combining ``Clamp Body`` and ``Thumb Screw`` without fusing them."""
         return self.to_assembly().solid
+
+    def manufacturing_intent(self) -> ManufacturingIntent:
+        """Return validated ``ManufacturingIntent`` v1.0 for this desk clamp hook."""
+        prof = self.tolerance
+        bb = self.solid.bounding_box()
+        bb_min, bb_max = bbox_tuple(bb)
+
+        bodies = (
+            BodySpec(id="clamp_body", name="Clamp Body", role="structural"),
+            BodySpec(id="thumb_screw", name="Thumb Screw", role="structural"),
+        )
+
+        thread_constraints = (
+            FeatureConstraint(
+                rule="fine_layers",
+                value=0.16,
+                strength="prefer",
+                reason="0.12-0.16 mm layer height produces smooth 42-degree trapezoidal clamping threads.",
+            ),
+            FeatureConstraint(
+                rule="no_seam",
+                strength="must",
+                reason="Z-seam bumps on thread flanks cause binding and rough thumb-screw action.",
+            ),
+            FeatureConstraint(
+                rule="no_supports",
+                strength="must",
+                reason="Coarse 42-degree FDM trapezoidal threads must stay completely free of slicer supports.",
+            ),
+            FeatureConstraint(
+                rule="precise_wall",
+                strength="must",
+                reason="Preserves profile.free.radial clearance for smooth thumb-screw tightening.",
+            ),
+            FeatureConstraint(
+                rule="extra_perimeters",
+                strength="must",
+                reason="Extra wall loops reinforce thread roots against sustained desk-clamping preload.",
+            ),
+        )
+
+        features: list[FeatureIntent] = [
+            FeatureIntent(
+                id="clamp_jaw_thread_bore",
+                label="Lower clamp jaw internal 45-degree FDM trapezoidal thread bore",
+                kind="thread",
+                fit_grade="free",
+                selector=CylinderSelector(
+                    origin_mm=(r6(self.screw_x), 0.0, 0.0),
+                    axis=(0.0, 0.0, 1.0),
+                    radius_mm=r6(0.5 * self.thread_dims.internal_major_diameter),
+                    length_mm=r6(self.lower_jaw_thickness),
+                ),
+                constraints=thread_constraints,
+            ),
+            FeatureIntent(
+                id="thumb_screw_external_thread",
+                label="Thumb Screw external 45-degree FDM trapezoidal thread shaft",
+                kind="thread",
+                fit_grade="free",
+                selector=CylinderSelector(
+                    origin_mm=(r6(self.screw_x), 0.0, r6(self.shaft_z_min)),
+                    axis=(0.0, 0.0, 1.0),
+                    radius_mm=r6(0.5 * self.thread_major_diameter),
+                    length_mm=r6(self.shaft_thread_length),
+                ),
+                constraints=thread_constraints,
+            ),
+            FeatureIntent(
+                id="c_frame_spine_zone",
+                label="C-clamp spine and inner jaw stress path",
+                kind="mating_plane",
+                fit_grade="nominal",
+                selector=BBoxSelector(
+                    min_mm=(0.0, r6(-0.5 * self.clamp_width), 0.0),
+                    max_mm=(
+                        r6(self.spine_thickness),
+                        r6(0.5 * self.clamp_width),
+                        r6(self.clamp_top_z),
+                    ),
+                ),
+                constraints=(
+                    FeatureConstraint(
+                        rule="extra_perimeters",
+                        strength="must",
+                        reason=(
+                            "Continuous XY perimeters through the C-frame spine carry sustained "
+                            "jaw clamping preload and cantilevered hook bending (ST1, ST6)."
+                        ),
+                    ),
+                ),
+            ),
+        ]
+
+        if self.hook_style == "cable_comb":
+            comb_t = max(8.0, min(10.0, self.upper_jaw_thickness))
+            features.append(
+                FeatureIntent(
+                    id="cable_comb_slots",
+                    label="Desk-edge multi-slot cable organizer comb",
+                    kind="mating_slot",
+                    fit_grade="free",
+                    selector=BBoxSelector(
+                        min_mm=(
+                            r6(self.spine_thickness),
+                            r6(-0.5 * self.clamp_width),
+                            r6(self.clamp_top_z - comb_t),
+                        ),
+                        max_mm=(
+                            r6(self.spine_thickness + self.hook_depth),
+                            r6(0.5 * self.clamp_width),
+                            r6(self.clamp_top_z),
+                        ),
+                    ),
+                    constraints=(
+                        FeatureConstraint(
+                            rule="precise_wall",
+                            strength="prefer",
+                            reason="Maintains 4.0 mm retaining throat width for 4-6 mm USB/power cables.",
+                        ),
+                    ),
+                )
+            )
+
+        return ManufacturingIntent(
+            part=PartIdentity(
+                name=f"desk_clamp_hook_{self.hook_style}",
+                title=f"Desk Clamp Hook ({self.hook_style}, {self.desk_thickness_mm:g} mm desk)",
+                summary=(
+                    f"Two-piece desk-edge C-clamp ({self.hook_style} attachment for "
+                    f"{self.desk_thickness_mm:g} mm desk) with 45-degree FDM trapezoidal thumb screw."
+                ),
+                tags=(
+                    "desk-clamp",
+                    "c-clamp",
+                    "hook",
+                    self.hook_style,
+                    "threaded",
+                ),
+                bodies=bodies,
+            ),
+            geometry_ref=GeometryRef(
+                bbox_min_mm=bb_min,
+                bbox_max_mm=bb_max,
+                body_count=2,
+            ),
+            tolerances=tolerance_contract_from_profile(
+                prof,
+                layer_height_mm=0.16,
+                elephant_foot_relief_modeled=False,
+            ),
+            environment=ServiceEnvironment(
+                service_temp_continuous_c=25.0,
+                service_temp_peak_c=40.0,
+                load_type="sustained_clamp",
+                uv_outdoor=False,
+                moisture_exposure="indoor_dry",
+                chemical_exposure=("none",),
+                flex_required=False,
+            ),
+            material=functional_material_intent(
+                recommended=(
+                    MaterialRecommendation(
+                        family="PETG",
+                        strength="prefer",
+                        reason=(
+                            "Open-frame friendly choice (HDT @ 1.8 MPa 60-68 C -> 45 C MC1 "
+                            "ceiling) that resists sustained C-clamp preload creep better "
+                            "than PLA and carries cantilevered hook loads without brittle fracture."
+                        ),
+                        rule_ref="material-selection:MAT1,MAT2,MAT3",
+                    ),
+                    MaterialRecommendation(
+                        family="ASA",
+                        strength="prefer",
+                        reason=(
+                            "Stiff, low-creep engineering option (HDT @ 1.8 MPa 80-90 C -> "
+                            "65 C MC1 ceiling) for heavy sustained desk-clamp loads "
+                            "(enclosure + fume ventilation required, MAT6)."
+                        ),
+                        rule_ref="material-selection:MAT1,MAT2,MAT3,MAT6",
+                    ),
+                ),
+                excluded=(
+                    MaterialExclusion(
+                        family="PLA",
+                        strength="avoid",
+                        reason="Standard PLA cold-flows and loses grip over time under sustained desk C-clamp preload (MAT2).",
+                        rule_ref="material-selection:MAT2",
+                    ),
+                ),
+                drying_recommended=True,
+            ),
+            orientation=OrientationIntent(
+                candidates=(
+                    OrientationCandidate(
+                        up_axis=(0.0, 0.0, 1.0),
+                        strength="avoid",
+                        reason=(
+                            "Assembled reference pose (Clamp Body + vertical Thumb Screw) "
+                            "cannot print support-free as a rigid unit; split bodies before "
+                            "slicing — lay Clamp Body flat on its -Y side face "
+                            "(clamp_print_solid(), up_axis=(0, 1, 0)) for continuous XY "
+                            "C-frame perimeters, and print Thumb Screw upright on its flat "
+                            "wheel bottom (screw_print_solid(), up_axis=(0, 0, 1)) for "
+                            "0.0 mm^2 overhangs."
+                        ),
+                        rule_ref="dfam-fdm:O1,O2,S1",
+                    ),
+                ),
+                allow_auto_reorient=True,
+                adhesion_hint="skirt",
+            ),
+            structural=StructuralIntent(
+                safety_factor=3.0,
+                min_wall_thickness_mm=2.25,
+                min_wall_loops=5,
+                min_top_bottom_thickness_mm=1.2,
+                min_infill_pct=35.0,
+                preferred_infill_patterns=("gyroid", "cubic"),
+                load_cases=(
+                    LoadCase(
+                        label="c_frame_desk_clamp_preload",
+                        kind="clamp_preload",
+                        axis=(0.0, 0.0, 1.0),
+                        duty="sustained_clamp",
+                        reason="Thumb screw exerts sustained vertical preload opening the C-clamp jaws and bending the spine.",
+                        rule_ref="structural-integrity:ST1,ST5",
+                    ),
+                    LoadCase(
+                        label="hanger_cantilever_bending",
+                        kind="bending",
+                        axis=(1.0, 0.0, 0.0),
+                        duty="static",
+                        reason=(
+                            f"Suspended weight on the {self.hook_style} attachment bends the "
+                            "outward hanger arm along its X longitudinal fibers (continuous "
+                            "XY perimeters in clamp_print_solid() side-print pose)."
+                        ),
+                        rule_ref="structural-integrity:ST1",
+                    ),
+                    LoadCase(
+                        label="thumb_screw_tightening_torque",
+                        kind="torsion",
+                        axis=(0.0, 0.0, 1.0),
+                        duty="cyclic",
+                        reason=(
+                            "Hand torque tightens the monolithic thumb screw coaxially "
+                            "around +Z through the lower jaw bore (accepted "
+                            "structural-integrity:ST12 trade-off because concentric threads "
+                            "print coaxially with +Z via screw_print_solid(), mitigated by "
+                            ">=5 wall loops and 50% infill)."
+                        ),
+                        rule_ref="structural-integrity:ST8,ST12",
+                    ),
+                ),
+                reinforced_regions=(
+                    ReinforcedRegion(
+                        label="c_frame_spine_and_jaws",
+                        selector=BodySelector("Clamp Body"),
+                        requirement=RegionRequirement(
+                            min_wall_loops=6,
+                            min_infill_pct=40.0,
+                        ),
+                        reason="Extra continuous XY perimeters around the C-frame spine resist sustained clamp preload and bending.",
+                        strength="must",
+                    ),
+                    ReinforcedRegion(
+                        label="thumb_screw_shaft_and_knob",
+                        selector=BodySelector("Thumb Screw"),
+                        requirement=RegionRequirement(
+                            min_wall_loops=5,
+                            min_infill_pct=50.0,
+                        ),
+                        reason="High wall count strengthens the threaded shaft against tightening torsion and axial load.",
+                        strength="must",
+                    ),
+                ),
+            ),
+            features=tuple(features),
+            slicing_hints=fdm_slicing_hints(
+                layer_height_mm=LayerHeightRange(min_mm=0.12, target_mm=0.16, max_mm=0.20),
+                include_supports=False,
+                seam_policy="aligned",
+                scarf_seam="forbid",
+                wall_order="inner_outer",
+                avoid_crossing_walls=True,
+                cooling_note=(
+                    "Split Clamp Body (lay flat on -Y via clamp_print_solid() for continuous "
+                    "XY C-frame perimeters and 0.0 mm^2 non-bore overhangs) and Thumb Screw "
+                    "(upright on Z=0 via screw_print_solid() for 0.0 mm^2 overhangs) before slicing."
+                ),
+            ),
+            provenance=Provenance(
+                generator="vibe-cading",
+                model_fqn="vibe_cading.mechanical.mounts.desk_clamp_hook.DeskClampHook",
+            ),
+        )
 
     @classmethod
     def demo(cls, **kwargs) -> list[AssemblyPiece]:

@@ -27,7 +27,32 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from vibe_cading._b123d_utils import require_build123d, rounded_box_b123d
+from vibe_cading.design.intent import (
+    BBoxSelector,
+    CylinderSelector,
+    FeatureConstraint,
+    FeatureIntent,
+    GeometryRef,
+    LayerHeightRange,
+    LoadCase,
+    ManufacturingIntent,
+    MaterialRecommendation,
+    OrientationCandidate,
+    OrientationIntent,
+    PartIdentity,
+    PlaneFaceSelector,
+    Provenance,
+    ServiceEnvironment,
+    StructuralIntent,
+)
 from vibe_cading.geometry import Solid
+from vibe_cading.mechanical._intent_helpers import (
+    bbox_tuple,
+    fdm_slicing_hints,
+    functional_material_intent,
+    r6,
+    tolerance_contract_from_profile,
+)
 from vibe_cading.print_settings import ProfileSpec, ToleranceProfile, resolve_profile
 from vibe_cading.protocols import AssemblyPiece
 
@@ -564,6 +589,242 @@ class GridfinityBin:
             f"GridfinityBin expected 1 solid, got {body.solid_count}"
         )
         return body
+
+    def manufacturing_intent(self) -> ManufacturingIntent:
+        """Return validated ``ManufacturingIntent`` v1.0 for this Gridfinity bin."""
+        prof = self.tolerance
+        bb = self.solid.bounding_box()
+        bb_min, bb_max = bbox_tuple(bb)
+
+        features: list[FeatureIntent] = [
+            FeatureIntent(
+                id="gridfinity_base_feet",
+                label="Stepped 45-degree Gridfinity 42 mm base feet",
+                kind="mating_plane",
+                fit_grade="free",
+                selector=BBoxSelector(
+                    min_mm=(r6(-self.outer_x / 2.0), r6(-self.outer_y / 2.0), 0.0),
+                    max_mm=(r6(self.outer_x / 2.0), r6(self.outer_y / 2.0), r6(_FOOT_TOTAL_H)),
+                ),
+                constraints=(
+                    FeatureConstraint(
+                        rule="no_supports",
+                        strength="must",
+                        reason="45-degree stepped Gridfinity base bevels print 100% support-free off Z=0.",
+                    ),
+                    FeatureConstraint(
+                        rule="precise_wall",
+                        strength="must",
+                        reason="Accurate 41.5 mm foot geometry ensures clean drop-in fit on standard 42 mm baseplates.",
+                    ),
+                    FeatureConstraint(
+                        rule="no_seam",
+                        strength="prefer",
+                        reason="Avoid Z-seam ridges on mating baseplate foot bevels.",
+                    ),
+                ),
+            ),
+        ]
+
+        if self.stacking_lip:
+            features.append(
+                FeatureIntent(
+                    id="gridfinity_stacking_lip",
+                    label="45-degree Gridfinity upper stacking lip",
+                    kind="mating_plane",
+                    fit_grade="free",
+                    selector=BBoxSelector(
+                        min_mm=(
+                            r6(-self.outer_x / 2.0),
+                            r6(-self.outer_y / 2.0),
+                            r6(self.body_height),
+                        ),
+                        max_mm=(
+                            r6(self.outer_x / 2.0),
+                            r6(self.outer_y / 2.0),
+                            r6(self.total_height),
+                        ),
+                    ),
+                    constraints=(
+                        FeatureConstraint(
+                            rule="no_supports",
+                            strength="must",
+                            reason="45-degree internal stacking lip bevels print support-free.",
+                        ),
+                        FeatureConstraint(
+                            rule="precise_wall",
+                            strength="must",
+                            reason="Profile-cleared lip profile nests stacked Gridfinity bins without binding.",
+                        ),
+                        FeatureConstraint(
+                            rule="no_seam",
+                            strength="prefer",
+                            reason="Avoid Z-seam blobs along the upper stacking seat.",
+                        ),
+                    ),
+                )
+            )
+
+        if self.magnet_holes:
+            r_mag = 3.0 + float(prof.slip.radial)
+            d_mag = 2.0 + float(prof.slip.axial)
+            for cell_idx, (cx, cy) in enumerate(self._cell_centers(), start=1):
+                m_idx = 0
+                for sx in (-1.0, 1.0):
+                    for sy in (-1.0, 1.0):
+                        m_idx += 1
+                        features.append(
+                            FeatureIntent(
+                                id=f"magnet_pocket_c{cell_idx}_{m_idx}",
+                                label=f"6x2 mm base magnet pocket (cell {cell_idx} #{m_idx})",
+                                kind="mating_bore",
+                                fit_grade="slip",
+                                selector=CylinderSelector(
+                                    origin_mm=(
+                                        r6(cx + sx * _MAGNET_HALF_PITCH),
+                                        r6(cy + sy * _MAGNET_HALF_PITCH),
+                                        0.0,
+                                    ),
+                                    axis=(0.0, 0.0, 1.0),
+                                    radius_mm=r6(r_mag),
+                                    length_mm=r6(d_mag),
+                                ),
+                                constraints=(
+                                    FeatureConstraint(
+                                        rule="no_supports",
+                                        strength="must",
+                                        reason="Small 6 mm circular magnet pocket roofs bridge cleanly without supports.",
+                                    ),
+                                    FeatureConstraint(
+                                        rule="precise_wall",
+                                        strength="must",
+                                        reason="Preserves slip-fit radial clearance for 6x2 mm disc magnets.",
+                                    ),
+                                ),
+                            )
+                        )
+
+        return ManufacturingIntent(
+            part=PartIdentity(
+                name=f"gridfinity_bin_{self.units_x}x{self.units_y}x{self.height_units}u",
+                title=f"Gridfinity Bin ({self.units_x}x{self.units_y}x{self.height_units}U)",
+                summary=(
+                    f"Monolithic {self.units_x}x{self.units_y}x{self.height_units}U "
+                    "Gridfinity 42 mm modular storage bin."
+                ),
+                tags=(
+                    "gridfinity",
+                    "storage",
+                    "bin",
+                    f"{self.units_x}x{self.units_y}u",
+                ),
+            ),
+            geometry_ref=GeometryRef(
+                bbox_min_mm=bb_min,
+                bbox_max_mm=bb_max,
+                body_count=1,
+            ),
+            tolerances=tolerance_contract_from_profile(
+                prof,
+                layer_height_mm=0.20,
+                # Stepped outer base feet have 45-deg mating bevels on Z=0, but
+                # 6x2 mm magnet pockets open sharply at Z=0 without entry relief.
+                elephant_foot_relief_modeled=(not self.magnet_holes),
+            ),
+            environment=ServiceEnvironment(
+                service_temp_continuous_c=25.0,
+                service_temp_peak_c=35.0,
+                load_type="static",
+                uv_outdoor=False,
+                moisture_exposure="indoor_dry",
+                chemical_exposure=("none",),
+                flex_required=False,
+            ),
+            material=functional_material_intent(
+                recommended=(
+                    MaterialRecommendation(
+                        family="PLA",
+                        strength="prefer",
+                        reason="Crisp dimensional accuracy on the 42 mm Gridfinity grid with minimal warping.",
+                        rule_ref="material-selection:MAT3",
+                    ),
+                    MaterialRecommendation(
+                        family="PLA+",
+                        strength="prefer",
+                        reason="Higher impact toughness for dropped tool/hardware bins.",
+                        rule_ref="material-selection:MAT3",
+                    ),
+                    MaterialRecommendation(
+                        family="PETG",
+                        strength="prefer",
+                        reason="Workshop durability and oil/grease chemical resistance.",
+                        rule_ref="material-selection:MAT3,MAT4",
+                    ),
+                ),
+                drying_recommended=False,
+            ),
+            orientation=OrientationIntent(
+                candidates=(
+                    OrientationCandidate(
+                        up_axis=(0.0, 0.0, 1.0),
+                        bed_face=PlaneFaceSelector(
+                            point_mm=(0.0, 0.0, 0.0),
+                            normal=(0.0, 0.0, -1.0),
+                            tolerance_mm=0.1,
+                        ),
+                        strength="must",
+                        reason=(
+                            "Print upright on Z=0 stepped 45-degree Gridfinity base feet so "
+                            "feet, stacking lip, label shelf, and magnet pockets print support-free."
+                        ),
+                        rule_ref="dfam-fdm:O1",
+                    ),
+                ),
+                allow_auto_reorient=False,
+                adhesion_hint="skirt",
+            ),
+            structural=StructuralIntent(
+                safety_factor=2.0,
+                min_wall_thickness_mm=1.35,
+                min_wall_loops=3,
+                min_top_bottom_thickness_mm=0.8,
+                min_infill_pct=15.0,
+                preferred_infill_patterns=("gyroid", "grid", "lightning"),
+                load_cases=(
+                    LoadCase(
+                        label="gridfinity_vertical_stacking",
+                        kind="compression",
+                        axis=(0.0, 0.0, 1.0),
+                        duty="static",
+                        reason="Supports stacked upper Gridfinity bins and stored hardware weight.",
+                        rule_ref="structural-integrity:ST1",
+                    ),
+                ),
+            ),
+            features=tuple(features),
+            slicing_hints=fdm_slicing_hints(
+                layer_height_mm=LayerHeightRange(min_mm=0.16, target_mm=0.20, max_mm=0.28),
+                support_reason=(
+                    "100% support-free upright on Z=0: 45-degree stepped base feet, "
+                    "45-degree stacking lip, 45-degree rear label shelf, and bridged 6x2 mm magnet pockets"
+                    + (
+                        " (multi-row Z=4.75 mm inter-foot valleys are narrow bridged "
+                        "channels that trigger dfam_check C2's conservative "
+                        "free_edge_blocks_strands heuristic, recorded as a known C2 "
+                        "exception because they print cleanly without supports)."
+                        if self.units_x > 1 and self.units_y > 1
+                        else "."
+                    )
+                ),
+                seam_policy="rear",
+                scarf_seam="forbid",
+                wall_order="inner_outer",
+            ),
+            provenance=Provenance(
+                generator="vibe-cading",
+                model_fqn="vibe_cading.mechanical.enclosures.gridfinity_bin.GridfinityBin",
+            ),
+        )
 
     @classmethod
     def demo(cls, **kwargs) -> list[AssemblyPiece]:

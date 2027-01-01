@@ -26,6 +26,30 @@ import warnings
 from typing import TYPE_CHECKING
 
 from vibe_cading._b123d_utils import require_build123d
+from vibe_cading.design.intent import (
+    CylinderSelector,
+    FeatureConstraint,
+    FeatureIntent,
+    GeometryRef,
+    LayerHeightRange,
+    LoadCase,
+    ManufacturingIntent,
+    MaterialRecommendation,
+    OrientationCandidate,
+    OrientationIntent,
+    PartIdentity,
+    PlaneFaceSelector,
+    Provenance,
+    ServiceEnvironment,
+    StructuralIntent,
+)
+from vibe_cading.mechanical._intent_helpers import (
+    bbox_tuple,
+    fdm_slicing_hints,
+    functional_material_intent,
+    r6,
+    tolerance_contract_from_profile,
+)
 from vibe_cading.print_settings import ProfileSpec, ToleranceProfile, resolve_profile
 
 from .base import (
@@ -522,6 +546,175 @@ class InternalRingGear:
             f"InternalRingGear._build: expected single solid, got {ring.solid_count}"
         )
         return ring
+
+    def manufacturing_intent(self) -> ManufacturingIntent:
+        """Return validated ``ManufacturingIntent`` v1.0 for this internal ring gear."""
+        prof = self.profile
+        bb = self.solid.bounding_box()
+        bb_min, bb_max = bbox_tuple(bb)
+
+        return ManufacturingIntent(
+            part=PartIdentity(
+                name="internal_ring_gear",
+                title=f"Internal Ring Gear (m={self.module:g}, {self.teeth}T)",
+                summary=(
+                    f"Monolithic internal involute ring gear (module={self.module:g} mm, "
+                    f"{self.teeth} teeth, face_width={self.face_width:g} mm)."
+                ),
+                tags=("gear", "ring-gear", "internal-gear", "involute"),
+            ),
+            geometry_ref=GeometryRef(
+                bbox_min_mm=bb_min,
+                bbox_max_mm=bb_max,
+                body_count=1,
+            ),
+            tolerances=tolerance_contract_from_profile(
+                prof,
+                layer_height_mm=0.16,
+                elephant_foot_relief_modeled=False,
+            ),
+            environment=ServiceEnvironment(
+                service_temp_continuous_c=25.0,
+                service_temp_peak_c=45.0,
+                load_type="cyclic",
+                uv_outdoor=False,
+                moisture_exposure="indoor_dry",
+                chemical_exposure=("none",),
+                flex_required=False,
+            ),
+            material=functional_material_intent(
+                recommended=(
+                    MaterialRecommendation(
+                        family="PETG",
+                        strength="prefer",
+                        reason=(
+                            "Open-frame friendly, tough, low-friction internal gear teeth "
+                            "(HDT @ 1.8 MPa 60-68 C -> 45 C MC1 ceiling)."
+                        ),
+                        rule_ref="material-selection:MAT1,MAT3",
+                    ),
+                    MaterialRecommendation(
+                        family="PA",
+                        strength="prefer",
+                        reason=(
+                            "High wear resistance and low friction for continuous-duty "
+                            "internal gears (dry PA6 HDT @ 1.8 MPa 60-80 C -> <=45 C MC1 "
+                            "ceiling; PA12 <=35 C; moisture conditioning lowers effective "
+                            "HDT; enclosure + pre-dry/dry-box feed + calibrated user "
+                            "ToleranceProfile key required, MAT1/MAT6/MAT7)."
+                        ),
+                        rule_ref="material-selection:MAT1,MAT3,MAT6,MAT7",
+                    ),
+                    MaterialRecommendation(
+                        family="ASA",
+                        strength="prefer",
+                        reason=(
+                            "Stiff, low-creep enclosed option for warm gear trains up to "
+                            "65 C (enclosure + fume ventilation required, MAT6)."
+                        ),
+                        rule_ref="material-selection:MAT1,MAT3,MAT6",
+                    ),
+                ),
+                drying_recommended=True,
+            ),
+            orientation=OrientationIntent(
+                candidates=(
+                    OrientationCandidate(
+                        up_axis=(0.0, 0.0, 1.0),
+                        bed_face=PlaneFaceSelector(
+                            point_mm=(0.0, 0.0, 0.0),
+                            normal=(0.0, 0.0, -1.0),
+                            tolerance_mm=0.1,
+                        ),
+                        strength="must",
+                        reason=(
+                            "Print flat on Z=0 so internal involute tooth flanks lie strictly in "
+                            "XY (O2) and print 100% support-free."
+                        ),
+                        rule_ref="dfam-fdm:O1,O2",
+                    ),
+                ),
+                allow_auto_reorient=False,
+                adhesion_hint="skirt",
+            ),
+            structural=StructuralIntent(
+                safety_factor=2.5,
+                min_wall_thickness_mm=1.8,
+                min_wall_loops=4,
+                min_top_bottom_thickness_mm=1.0,
+                min_infill_pct=35.0,
+                preferred_infill_patterns=("gyroid", "cubic", "concentric"),
+                load_cases=(
+                    LoadCase(
+                        label="internal_ring_gear_torsion",
+                        kind="torsion",
+                        axis=(0.0, 0.0, 1.0),
+                        duty="cyclic",
+                        reason=(
+                            "Internal involute teeth react meshing torque coaxially around +Z "
+                            "(accepted structural-integrity:ST12 trade-off because internal "
+                            "involute teeth must lie strictly in XY per O2, mitigated by >=4 "
+                            "wall loops and thick outer rim)."
+                        ),
+                        rule_ref="structural-integrity:ST8,ST12",
+                    ),
+                ),
+            ),
+            features=(
+                FeatureIntent(
+                    id="internal_gear_teeth",
+                    label="Internal involute gear teeth",
+                    kind="mating_bore",
+                    fit_grade="free",
+                    selector=CylinderSelector(
+                        origin_mm=(0.0, 0.0, 0.0),
+                        axis=(0.0, 0.0, 1.0),
+                        radius_mm=r6(self.root_radius),
+                        length_mm=r6(self.face_width),
+                    ),
+                    constraints=(
+                        FeatureConstraint(
+                            rule="precise_wall",
+                            strength="must",
+                            reason="Accurate XY perimeter placement preserves involute flank geometry and backlash.",
+                        ),
+                        FeatureConstraint(
+                            rule="no_seam",
+                            strength="must",
+                            reason="Z-seam bumps on internal tooth flanks cause planet binding and noise.",
+                        ),
+                        FeatureConstraint(
+                            rule="fine_layers",
+                            value=0.16,
+                            strength="prefer",
+                            reason="Finer layer height yields smoother tooth contact faces.",
+                        ),
+                        FeatureConstraint(
+                            rule="no_supports",
+                            strength="must",
+                            reason="Vertical extruded internal teeth print 100% support-free on Z=0.",
+                        ),
+                        FeatureConstraint(
+                            rule="slow_speed",
+                            strength="prefer",
+                            reason="Reduced outer-wall speed prevents ringing on fine internal tooth tips.",
+                        ),
+                    ),
+                ),
+            ),
+            slicing_hints=fdm_slicing_hints(
+                layer_height_mm=LayerHeightRange(min_mm=0.12, target_mm=0.16, max_mm=0.20),
+                support_reason="Flat-extruded internal ring gear prints 100% support-free on Z=0.",
+                seam_policy="aligned",
+                scarf_seam="forbid",
+                wall_order="inner_outer",
+                avoid_crossing_walls=True,
+            ),
+            provenance=Provenance(
+                generator="vibe-cading",
+                model_fqn="vibe_cading.mechanical.gears.ring.InternalRingGear",
+            ),
+        )
 
     @classmethod
     def demo(cls, **kwargs) -> list[AssemblyPiece]:

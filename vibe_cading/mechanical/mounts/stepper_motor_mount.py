@@ -38,6 +38,32 @@ import math
 from typing import TYPE_CHECKING, Literal
 
 from vibe_cading._b123d_utils import require_build123d, rounded_box_b123d
+from vibe_cading.design.intent import (
+    BBoxSelector,
+    CylinderSelector,
+    FeatureConstraint,
+    FeatureIntent,
+    GeometryRef,
+    LayerHeightRange,
+    LoadCase,
+    ManufacturingIntent,
+    MaterialExclusion,
+    MaterialRecommendation,
+    OrientationCandidate,
+    OrientationIntent,
+    PartIdentity,
+    PlaneFaceSelector,
+    Provenance,
+    ServiceEnvironment,
+    StructuralIntent,
+)
+from vibe_cading.mechanical._intent_helpers import (
+    bbox_tuple,
+    fdm_slicing_hints,
+    functional_material_intent,
+    r6,
+    tolerance_contract_from_profile,
+)
 from vibe_cading.mechanical.screws.constants import METRIC_SIZES
 from vibe_cading.print_settings import ProfileSpec, ToleranceProfile, resolve_profile
 
@@ -624,6 +650,551 @@ class StepperMotorMount:
             f"StepperMotorMount expected 1 solid, got {body.solid_count}"
         )
         return body
+
+    def manufacturing_intent(self) -> ManufacturingIntent:
+        """Return validated ``ManufacturingIntent`` v1.0 for this stepper motor mount."""
+        prof = self.tolerance
+        clr_xy = float(prof.free.radial)
+        bb = self.solid.bounding_box()
+        bb_min, bb_max = bbox_tuple(bb)
+
+        r_pilot = self.pilot_diameter / 2.0 + clr_xy
+        r_motor = self.motor_clearance_diameter / 2.0 + clr_xy
+        r_base = self.base_clearance_diameter / 2.0 + clr_xy
+        half_bs = self.bolt_spacing / 2.0
+
+        features: list[FeatureIntent] = []
+
+        if self.mount_style == "l_bracket":
+            features.append(
+                FeatureIntent(
+                    id="nema_pilot_bore",
+                    label=f"{self.motor_size} faceplate pilot boss opening",
+                    kind="mating_bore",
+                    fit_grade="free",
+                    selector=CylinderSelector(
+                        origin_mm=(0.0, 0.0, r6(self.motor_center_z)),
+                        axis=(1.0, 0.0, 0.0),
+                        radius_mm=r6(r_pilot),
+                        length_mm=r6(self.thickness),
+                    ),
+                    constraints=(
+                        FeatureConstraint(
+                            rule="precise_wall",
+                            strength="must",
+                            reason=f"Accurate {self.motor_size} pilot bore centers the stepper motor concentrically.",
+                        ),
+                        FeatureConstraint(
+                            rule="no_supports",
+                            strength="must",
+                            reason=(
+                                "Large horizontal circular pilot bore is an accepted OH3 "
+                                "overhang printed support-free under inner_outer wall order "
+                                "(lightly deburr top crown if needed rather than scarring "
+                                "the pilot rim with supports)."
+                            ),
+                        ),
+                        FeatureConstraint(
+                            rule="no_seam",
+                            strength="prefer",
+                            reason="Avoid Z-seam ridges along the motor pilot registration rim.",
+                        ),
+                    ),
+                )
+            )
+            idx = 0
+            for sy in (-1.0, 1.0):
+                for sz in (-1.0, 1.0):
+                    idx += 1
+                    features.append(
+                        FeatureIntent(
+                            id=f"nema_motor_bolt_{idx}",
+                            label=f"{self.motor_size} {self.motor_bolt_size} faceplate bolt hole #{idx}",
+                            kind="screw_hole",
+                            fit_grade="free",
+                            selector=CylinderSelector(
+                                origin_mm=(
+                                    0.0,
+                                    r6(sy * half_bs),
+                                    r6(self.motor_center_z + sz * half_bs),
+                                ),
+                                axis=(1.0, 0.0, 0.0),
+                                radius_mm=r6(r_motor),
+                                length_mm=r6(self.thickness),
+                            ),
+                            constraints=(
+                                FeatureConstraint(
+                                    rule="extra_perimeters",
+                                    strength="must",
+                                    reason=f"Reinforces {self.motor_bolt_size} motor mounting holes against cyclic belt load.",
+                                ),
+                                FeatureConstraint(
+                                    rule="no_supports",
+                                    strength="must",
+                                    reason="Small horizontal motor bolt bores print cleanly support-free.",
+                                ),
+                            ),
+                        )
+                    )
+            if self.slotted_mount:
+                x_mid = 0.5 * (self.base_hole_xs[0] + self.base_hole_xs[1])
+                half_sl = 0.5 * self.base_slot_length
+                for side_id, sy in (("neg_y", -1.0), ("pos_y", 1.0)):
+                    features.append(
+                        FeatureIntent(
+                            id=f"base_mount_slot_{side_id}",
+                            label=f"Base {self.base_bolt_size} belt-tension adjustment slot ({side_id})",
+                            kind="mating_slot",
+                            fit_grade="free",
+                            selector=BBoxSelector(
+                                min_mm=(
+                                    r6(x_mid - half_sl),
+                                    r6(sy * self.base_hole_y - r_base),
+                                    0.0,
+                                ),
+                                max_mm=(
+                                    r6(x_mid + half_sl),
+                                    r6(sy * self.base_hole_y + r_base),
+                                    r6(self.thickness),
+                                ),
+                            ),
+                            constraints=(
+                                FeatureConstraint(
+                                    rule="extra_perimeters",
+                                    strength="must",
+                                    reason="Extra walls around base slots sustain clamping washers and frame bolts.",
+                                ),
+                                FeatureConstraint(
+                                    rule="no_supports",
+                                    strength="must",
+                                    reason="Vertical Z=0 base slots print 100% support-free.",
+                                ),
+                            ),
+                        )
+                    )
+            else:
+                b_idx = 0
+                for bx in self.base_hole_xs:
+                    for sy in (-1.0, 1.0):
+                        b_idx += 1
+                        features.append(
+                            FeatureIntent(
+                                id=f"base_mount_hole_{b_idx}",
+                                label=f"Base {self.base_bolt_size} mounting hole #{b_idx}",
+                                kind="screw_hole",
+                                fit_grade="free",
+                                selector=CylinderSelector(
+                                    origin_mm=(r6(bx), r6(sy * self.base_hole_y), 0.0),
+                                    axis=(0.0, 0.0, 1.0),
+                                    radius_mm=r6(r_base),
+                                    length_mm=r6(self.thickness),
+                                ),
+                                constraints=(
+                                    FeatureConstraint(
+                                        rule="extra_perimeters",
+                                        strength="must",
+                                        reason="Extra walls around base holes resist clamp crush.",
+                                    ),
+                                    FeatureConstraint(
+                                        rule="no_supports",
+                                        strength="must",
+                                        reason="Vertical base holes print 100% support-free on Z=0.",
+                                    ),
+                                ),
+                            )
+                        )
+
+            can_side_print = (not self.gussets) and (not self.slotted_mount)
+            ori_candidates: list[OrientationCandidate] = [
+                OrientationCandidate(
+                    up_axis=(0.0, 0.0, 1.0),
+                    bed_face=PlaneFaceSelector(
+                        point_mm=(r6(0.5 * self.base_length), 0.0, 0.0),
+                        normal=(0.0, 0.0, -1.0),
+                        tolerance_mm=0.1,
+                    ),
+                    strength="prefer" if can_side_print else "must",
+                    reason=(
+                        "Prints upright on Z=0 base foot"
+                        + (" with upward-facing gusset ribs" if self.gussets else "")
+                        + " and zero planar overhangs (horizontal circular NEMA pilot "
+                        "bore crown is an accepted OH3 deviation printed under "
+                        "inner_outer wall order)."
+                    ),
+                    rule_ref="dfam-fdm:O1,OH3",
+                )
+            ]
+            if can_side_print:
+                ori_candidates.append(
+                    OrientationCandidate(
+                        up_axis=(0.0, 1.0, 0.0),
+                        bed_face=PlaneFaceSelector(
+                            point_mm=(
+                                r6(0.5 * self.thickness),
+                                r6(-0.5 * self.width),
+                                r6(0.5 * self.thickness),
+                            ),
+                            normal=(0.0, -1.0, 0.0),
+                            tolerance_mm=0.1,
+                        ),
+                        strength="prefer",
+                        reason=(
+                            "When gussets=False and slotted_mount=False, side-printing on "
+                            "Y=-width/2 puts continuous XY perimeters around the L-bend "
+                            "without long horizontal base-slot bridge ceilings."
+                        ),
+                        rule_ref="dfam-fdm:O1,S1",
+                    )
+                )
+            orientation = OrientationIntent(
+                candidates=tuple(ori_candidates),
+                allow_auto_reorient=False,
+                adhesion_hint="skirt",
+            )
+            torque_axis = (1.0, 0.0, 0.0)
+            support_reason = (
+                "Upright Z=0 L-bracket prints with zero planar overhangs; the horizontal "
+                "circular NEMA pilot bore crown is an accepted OH3 deviation printed "
+                "support-free under inner_outer wall order (lightly dress top crown if needed)."
+            )
+        else:
+            if self.slotted_mount:
+                half_ps = 0.5 * self.pilot_slot_length
+                features.append(
+                    FeatureIntent(
+                        id="nema_pilot_bore",
+                        label=f"{self.motor_size} slotted pilot boss opening",
+                        kind="mating_bore",
+                        fit_grade="free",
+                        selector=BBoxSelector(
+                            min_mm=(r6(-half_ps), r6(-r_pilot), 0.0),
+                            max_mm=(r6(half_ps), r6(r_pilot), r6(self.thickness)),
+                        ),
+                        constraints=(
+                            FeatureConstraint(
+                                rule="precise_wall",
+                                strength="must",
+                                reason="Slotted NEMA pilot opening guides linear belt-tensioning travel.",
+                            ),
+                            FeatureConstraint(
+                                rule="no_supports",
+                                strength="must",
+                                reason="Flat Z=0 faceplate prints 100% support-free.",
+                            ),
+                        ),
+                    )
+                )
+                half_ms = 0.5 * self.motor_slot_length
+                idx = 0
+                for sx in (-1.0, 1.0):
+                    for sy in (-1.0, 1.0):
+                        idx += 1
+                        features.append(
+                            FeatureIntent(
+                                id=f"nema_motor_slot_{idx}",
+                                label=f"{self.motor_size} {self.motor_bolt_size} tensioning slot #{idx}",
+                                kind="mating_slot",
+                                fit_grade="free",
+                                selector=BBoxSelector(
+                                    min_mm=(
+                                        r6(sx * half_bs - half_ms),
+                                        r6(sy * half_bs - r_motor),
+                                        0.0,
+                                    ),
+                                    max_mm=(
+                                        r6(sx * half_bs + half_ms),
+                                        r6(sy * half_bs + r_motor),
+                                        r6(self.thickness),
+                                    ),
+                                ),
+                                constraints=(
+                                    FeatureConstraint(
+                                        rule="extra_perimeters",
+                                        strength="must",
+                                        reason="Reinforces belt-tensioning motor slots against fastener clamp load.",
+                                    ),
+                                    FeatureConstraint(
+                                        rule="no_supports",
+                                        strength="must",
+                                        reason="Flat Z=0 faceplate prints 100% support-free.",
+                                    ),
+                                ),
+                            )
+                        )
+            else:
+                features.append(
+                    FeatureIntent(
+                        id="nema_pilot_bore",
+                        label=f"{self.motor_size} faceplate pilot boss opening",
+                        kind="mating_bore",
+                        fit_grade="free",
+                        selector=CylinderSelector(
+                            origin_mm=(0.0, 0.0, 0.0),
+                            axis=(0.0, 0.0, 1.0),
+                            radius_mm=r6(r_pilot),
+                            length_mm=r6(self.thickness),
+                        ),
+                        constraints=(
+                            FeatureConstraint(
+                                rule="precise_wall",
+                                strength="must",
+                                reason=f"Concentric XY {self.motor_size} pilot bore registers the stepper motor.",
+                            ),
+                            FeatureConstraint(
+                                rule="no_supports",
+                                strength="must",
+                                reason="Flat Z=0 faceplate prints 100% support-free.",
+                            ),
+                        ),
+                    )
+                )
+                idx = 0
+                for sx in (-1.0, 1.0):
+                    for sy in (-1.0, 1.0):
+                        idx += 1
+                        features.append(
+                            FeatureIntent(
+                                id=f"nema_motor_bolt_{idx}",
+                                label=f"{self.motor_size} {self.motor_bolt_size} bolt hole #{idx}",
+                                kind="screw_hole",
+                                fit_grade="free",
+                                selector=CylinderSelector(
+                                    origin_mm=(r6(sx * half_bs), r6(sy * half_bs), 0.0),
+                                    axis=(0.0, 0.0, 1.0),
+                                    radius_mm=r6(r_motor),
+                                    length_mm=r6(self.thickness),
+                                ),
+                                constraints=(
+                                    FeatureConstraint(
+                                        rule="extra_perimeters",
+                                        strength="must",
+                                        reason="Reinforces motor mounting bores against cyclic bolt preload.",
+                                    ),
+                                    FeatureConstraint(
+                                        rule="no_supports",
+                                        strength="must",
+                                        reason="Flat Z=0 faceplate prints 100% support-free.",
+                                    ),
+                                ),
+                            )
+                        )
+
+            f_idx = 0
+            for sx in (-1.0, 1.0):
+                for sy in (-1.0, 1.0):
+                    f_idx += 1
+                    features.append(
+                        FeatureIntent(
+                            id=f"frame_mount_hole_{f_idx}",
+                            label=f"Outer frame {self.base_bolt_size} mounting hole #{f_idx}",
+                            kind="screw_hole",
+                            fit_grade="free",
+                            selector=CylinderSelector(
+                                origin_mm=(
+                                    r6(sx * self.frame_hole_x),
+                                    r6(sy * self.frame_hole_y),
+                                    0.0,
+                                ),
+                                axis=(0.0, 0.0, 1.0),
+                                radius_mm=r6(r_base),
+                                length_mm=r6(self.thickness),
+                            ),
+                            constraints=(
+                                FeatureConstraint(
+                                    rule="extra_perimeters",
+                                    strength="must",
+                                    reason="Reinforces corner frame-mounting holes against clamping crush.",
+                                ),
+                                FeatureConstraint(
+                                    rule="no_supports",
+                                    strength="must",
+                                    reason="Flat Z=0 faceplate prints 100% support-free.",
+                                ),
+                            ),
+                        )
+                    )
+
+            orientation = OrientationIntent(
+                candidates=(
+                    OrientationCandidate(
+                        up_axis=(0.0, 0.0, 1.0),
+                        bed_face=PlaneFaceSelector(
+                            point_mm=(0.0, 0.0, 0.0),
+                            normal=(0.0, 0.0, -1.0),
+                            tolerance_mm=0.1,
+                        ),
+                        strength="must",
+                        reason=(
+                            "Print flat on Z=0 so NEMA pilot bore, motor slots/holes, and "
+                            "frame corner holes lie strictly in XY (O2) and print 100% support-free."
+                        ),
+                        rule_ref="dfam-fdm:O1,O2",
+                    ),
+                ),
+                allow_auto_reorient=False,
+                adhesion_hint="skirt",
+            )
+            torque_axis = (0.0, 0.0, 1.0)
+            support_reason = "Flat Z=0 faceplate prints 100% support-free with all bores in XY."
+
+        return ManufacturingIntent(
+            part=PartIdentity(
+                name=f"stepper_motor_mount_{self.motor_size.lower()}_{self.mount_style}",
+                title=f"{self.motor_size} Stepper Motor Mount ({self.mount_style})",
+                summary=(
+                    f"Monolithic {self.motor_size} stepper motor {self.mount_style} "
+                    f"(thickness={self.thickness:g} mm, slotted_mount={self.slotted_mount})."
+                ),
+                tags=(
+                    "stepper",
+                    self.motor_size.lower(),
+                    "mount",
+                    self.mount_style,
+                ),
+            ),
+            geometry_ref=GeometryRef(
+                bbox_min_mm=bb_min,
+                bbox_max_mm=bb_max,
+                body_count=1,
+            ),
+            tolerances=tolerance_contract_from_profile(
+                prof,
+                layer_height_mm=0.20,
+                elephant_foot_relief_modeled=False,
+            ),
+            environment=ServiceEnvironment(
+                service_temp_continuous_c=50.0,
+                service_temp_peak_c=65.0,
+                load_type="cyclic",
+                uv_outdoor=False,
+                moisture_exposure="indoor_dry",
+                chemical_exposure=("none",),
+                flex_required=False,
+            ),
+            material=functional_material_intent(
+                recommended=(
+                    MaterialRecommendation(
+                        family="ASA",
+                        strength="prefer",
+                        reason=(
+                            "NEMA stepper motors routinely run warm (50-65 C typical, up to "
+                            "70 C at high current); ASA (HDT @ 1.8 MPa 80-90 C -> 65 C MC1 "
+                            "ceiling) resists belt-load creep and meets the full 65 C peak "
+                            "thermal gate on a brass nozzle. Requires enclosure + fume "
+                            "ventilation (MAT6); start from 'abs_asa' with slicer XY scaling "
+                            "(MAT7). For hot high-current steppers >65 C (70+ C), upgrade to "
+                            "PA-GF (hardened nozzle + dry box + calibrated profile, MAT3/MAT6/MAT7); "
+                            "open-frame PETG (60-68 C @ 1.8 MPa -> 45 C MC1 ceiling) is viable "
+                            "only for cool/low-current motors verified <=45 C with metal washers."
+                        ),
+                        rule_ref="material-selection:MAT1,MAT2,MAT6",
+                    ),
+                    MaterialRecommendation(
+                        family="ABS",
+                        strength="prefer",
+                        reason=(
+                            "Indoor-only alternative (poor UV resistance, MAT4) with the same "
+                            "HDT @ 1.8 MPa (80-90 C -> 65 C MC1 ceiling) and low creep on a "
+                            "brass nozzle. Requires enclosure + fume ventilation (MAT6); "
+                            "start from 'abs_asa' with slicer XY shrinkage scaling (MAT7)."
+                        ),
+                        rule_ref="material-selection:MAT1,MAT2,MAT4,MAT6",
+                    ),
+                ),
+                excluded=(
+                    MaterialExclusion(
+                        family="PLA",
+                        strength="forbid",
+                        reason=(
+                            "Unannealed PLA is banned on motor mounts by MAT1/MAT2: HDT @ "
+                            "1.8 MPa is only 48-55 C (33 C MC1 ceiling) and PLA cold-flows "
+                            "under belt tension and motor-bolt clamping preload."
+                        ),
+                        rule_ref="material-selection:MAT1,MAT2",
+                    ),
+                ),
+                nozzle_hardness="brass",
+                enclosure_required=True,
+                ventilation_required=True,
+                drying_recommended=True,
+            ),
+            orientation=orientation,
+            structural=StructuralIntent(
+                safety_factor=3.0,
+                min_wall_thickness_mm=1.8,
+                min_wall_loops=4,
+                min_top_bottom_thickness_mm=1.2,
+                min_infill_pct=35.0,
+                preferred_infill_patterns=("gyroid", "cubic"),
+                load_cases=(
+                    (
+                        LoadCase(
+                            label="stepper_faceplate_bending",
+                            kind="bending",
+                            axis=(0.0, 0.0, 1.0),
+                            duty="cyclic",
+                            reason=(
+                                "Belt tension and cantilevered motor weight bend the vertical "
+                                "motor faceplate along its Z longitudinal fibers (accepted "
+                                "structural-integrity:ST12 trade-off in upright Z=0 print "
+                                "pose, mitigated by "
+                                + ("triangular side gussets and " if self.gussets else "")
+                                + ">=4 wall loops; when gussets=False and slotted_mount=False, "
+                                "side-printing on Y=-width/2 rotates faceplate fibers into XY "
+                                "for alpha=90 deg)."
+                            ),
+                            rule_ref="structural-integrity:ST1,ST12",
+                        )
+                        if self.mount_style == "l_bracket"
+                        else LoadCase(
+                            label="stepper_plate_bending",
+                            kind="bending",
+                            axis=(1.0, 0.0, 0.0),
+                            duty="cyclic",
+                            reason=(
+                                "Belt tension and motor overhang bend the flat Z=0 adapter "
+                                "faceplate along its continuous XY longitudinal fibers."
+                            ),
+                            rule_ref="structural-integrity:ST1",
+                        )
+                    ),
+                    LoadCase(
+                        label="stepper_reaction_torque",
+                        kind="torsion",
+                        axis=torque_axis,
+                        duty="cyclic",
+                        reason=(
+                            "Cyclic motor acceleration torque reacts through the four NEMA "
+                            "mounting bolts around the horizontal X shaft axis."
+                            if self.mount_style == "l_bracket"
+                            else (
+                                "Cyclic motor acceleration torque reacts coaxially around +Z "
+                                "through the four NEMA mounting bolts into the corner frame "
+                                "bolts (accepted structural-integrity:ST12; flat Z=0 print "
+                                "orientation keeps pilot and slots concentric in XY per O2)."
+                            )
+                        ),
+                        rule_ref=(
+                            "structural-integrity:ST8"
+                            if self.mount_style == "l_bracket"
+                            else "structural-integrity:ST8,ST12"
+                        ),
+                    ),
+                ),
+            ),
+            features=tuple(features),
+            slicing_hints=fdm_slicing_hints(
+                layer_height_mm=LayerHeightRange(min_mm=0.16, target_mm=0.20, max_mm=0.24),
+                support_reason=support_reason,
+                seam_policy="rear",
+                scarf_seam="forbid",
+                wall_order="inner_outer",
+            ),
+            provenance=Provenance(
+                generator="vibe-cading",
+                model_fqn="vibe_cading.mechanical.mounts.stepper_motor_mount.StepperMotorMount",
+            ),
+        )
 
     @classmethod
     def demo(cls, **kwargs) -> list[AssemblyPiece]:
