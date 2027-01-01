@@ -191,7 +191,7 @@ def test_all_servo_classes_satisfy_manufacturing_intent_protocol(factory):
     [
         ("SG90", (1.80, 3.20), 2.30, 2.60, (1.80, 4.20)),
         ("SPMSA370", (1.80, 3.20), 2.25, 2.60, (1.80, 4.20)),
-        ("INJS2065", (5.40, 6.80), 3.10, 3.20, (5.40, 7.40)),
+        ("INJS2065", (5.40, 6.80), 3.15, 3.20, (5.40, 7.40)),
     ],
 )
 def test_shaft_crown_intent_dynamic_bounds_and_fine_layers(

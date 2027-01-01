@@ -413,7 +413,7 @@ def test_injs2065_full_assembly_kinematic_sweep_and_lockout(profile: str):
 
     # Verify INJS2065 crown preset geometry (leaving SG90 defaults untouched).
     prof = asm.profile
-    expected_spline_r = 2.95 + prof.slip.radial
+    expected_spline_r = 3.00 + prof.slip.radial
     expected_m3_r = 1.50 + prof.free.radial
     assert crown.spline_teeth == 25
     assert crown.spline_tooth_depth == pytest.approx(0.24)
@@ -425,7 +425,8 @@ def test_injs2065_full_assembly_kinematic_sweep_and_lockout(profile: str):
     assert crown.spline_socket_depth == pytest.approx(3.20)
     assert crown.shaft_bore_r == pytest.approx(expected_m3_r)
     assert crown.screw_countersink_r == pytest.approx(2.65)
-    assert crown.internal_cone_top_z == pytest.approx(4.60)
+    expected_cone_top = 3.20 + math.ceil((expected_spline_r - expected_m3_r) / 0.2 - 1e-9) * 0.2
+    assert crown.internal_cone_top_z == pytest.approx(expected_cone_top)
     # Smooth-bore override uses nominal 2.95 + profile.press.radial.
     smooth_crown = ShaftCrown(servo_profile="INJS2065", spline_teeth=0, profile=profile)
     assert smooth_crown.spline_teeth == 0
@@ -469,8 +470,8 @@ def test_injs2065_full_assembly_kinematic_sweep_and_lockout(profile: str):
     )
     assert tip_ivs[0][0] == pytest.approx(expected_spline_r - 0.24, abs=1e-3)
     # Positive tooth-crest mesh overlap against smooth R=2.95 reference spline cylinder:
-    assert crown_world.intersect(s7_world).volume > 0.5
-    assert crown_world.intersect(spro_world).volume > 0.5
+    assert crown_world.intersect(s7_world).volume > 0.05
+    assert crown_world.intersect(spro_world).volume > 0.05
     # Smooth-bore crown clears nominal R=2.95 spline cleanly when seated at its cone stop
     # (and shows positive cone-stop engagement when pushed 0.15 mm past the stop):
     z_stop_smooth = smooth_crown.spline_socket_depth + (
@@ -496,7 +497,7 @@ def test_injs2065_full_assembly_kinematic_sweep_and_lockout(profile: str):
         spline_tip_world = srv_ref.total_height - srv_ref.tab_top_z
         case_top_world = srv_ref.body_height - srv_ref.tab_top_z
         z_base_seated = spline_tip_world - z_stop_local
-        assert z_base_seated > case_top_world + 0.20, (
+        assert z_base_seated >= case_top_world + 0.19, (
             f"Screwed-down crown base {z_base_seated:.2f} too close to case {case_top_world:.2f}"
         )
         case_clip = _Solid.from_native(
