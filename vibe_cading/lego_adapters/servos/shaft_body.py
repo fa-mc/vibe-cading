@@ -476,7 +476,6 @@ class ShaftBody:
             ),
             structural=StructuralIntent(
                 safety_factor=2.5,
-                min_wall_thickness_mm=1.6,
                 min_wall_loops=4,
                 min_top_bottom_thickness_mm=0.8,
                 min_infill_pct=100.0,

@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import pytest
 
+from tests._geom_probe import SolidProbe
 from vibe_cading.design.intent import (
     BBoxSelector,
     BodySelector,
@@ -234,6 +235,12 @@ def test_shaft_crown_intent_dynamic_bounds_and_fine_layers(
     assert _feature_by_id(custom_intent, "crown_3lobe_cam_ramps").selector.min_mm[2] == pytest.approx(2.20)
     assert _feature_by_id(custom_intent, "crown_3lobe_cam_ramps").selector.max_mm[2] == pytest.approx(3.60)
 
+    # Degenerate spline_socket_depth=0.0 omits spline selector cleanly instead of raising.
+    zero_sock = ShaftCrown(servo_profile=servo_profile, spline_socket_depth=0.0, profile="petg")
+    zero_sock_intent = zero_sock.manufacturing_intent()
+    assert all(f.id != "crown_servo_spline_bore" for f in zero_sock_intent.features)
+    assert _feature_by_id(zero_sock_intent, "crown_3lobe_cam_ramps") is not None
+
     # 1. Spline bore selector + constraints
     spline = _feature_by_id(intent, "crown_servo_spline_bore")
     assert isinstance(spline.selector, CylinderSelector)
@@ -433,6 +440,44 @@ def test_mount_base_clamp_and_assembly_dual_frame_intents(
     assert _constraints_by_rule(rail, "no_seam")[0].strength == "must"
     screw = _feature_by_id(cl_intent, "clamp_rear_m2_screw_bore")
     assert _constraints_by_rule(screw, "no_supports")[0].strength == "must"
+
+    # Direct geometric probe: verify bore selectors land on real open bores (void at axis midpoint)
+    # in BOTH upright (.solid) and flipped (.print_solid()) frames.
+    for solid_obj, intent_obj, bore_ids in (
+        (
+            base.solid,
+            up_intent,
+            (
+                "top_shaft_exit_bore",
+                "top_technic_pin_1",
+                "top_technic_axle_pos_y",
+                "base_front_m2_screw_bore",
+            ),
+        ),
+        (
+            base.print_solid(),
+            pr_intent,
+            (
+                "top_shaft_exit_bore",
+                "top_technic_pin_1",
+                "top_technic_axle_pos_y",
+                "base_front_m2_screw_bore",
+            ),
+        ),
+        (clamp.solid, cl_intent, ("clamp_rear_m2_screw_bore",)),
+    ):
+        probe = SolidProbe(solid_obj)
+        for bid in bore_ids:
+            sel = _feature_by_id(intent_obj, bid).selector
+            assert isinstance(sel, CylinderSelector)
+            ox, oy, oz = sel.origin_mm
+            ax, ay, az = sel.axis
+            mid = (
+                ox + 0.5 * sel.length_mm * ax,
+                oy + 0.5 * sel.length_mm * ay,
+                oz + 0.5 * sel.length_mm * az,
+            )
+            assert not probe.contains(mid), f"Bore selector {bid!r} midpoint {mid} landed in solid!"
 
     # Assembly: upright (reference pose) vs print_plate() (support-free bed pose)
     asm_up = asm.manufacturing_intent(print_oriented=False)

@@ -432,36 +432,40 @@ class ShaftCrown:
         )
         pilot_len = round(float(self.pilot_top_z - pilot_z_lo), 6)
 
-        features: list[FeatureIntent] = [
-            FeatureIntent(
-                id="crown_servo_spline_bore",
-                label="Press-fit servo spline socket",
-                kind="mating_bore",
-                fit_grade="press",
-                selector=CylinderSelector(
-                    origin_mm=(0.0, 0.0, 0.0),
-                    axis=(0.0, 0.0, 1.0),
-                    radius_mm=round(float(self.spline_bore_r), 6),
-                    length_mm=round(float(self.spline_socket_depth), 6),
-                ),
-                constraints=(
-                    FeatureConstraint(
-                        rule="precise_wall",
-                        strength="must",
-                        reason="Self-tapping press-fit servo spline bore requires accurate XY diameter.",
+        features: list[FeatureIntent] = []
+        if self.spline_socket_depth > 1e-6 and self.spline_bore_r > 1e-6:
+            features.append(
+                FeatureIntent(
+                    id="crown_servo_spline_bore",
+                    label="Press-fit servo spline socket",
+                    kind="mating_bore",
+                    fit_grade="press",
+                    selector=CylinderSelector(
+                        origin_mm=(0.0, 0.0, 0.0),
+                        axis=(0.0, 0.0, 1.0),
+                        radius_mm=round(float(self.spline_bore_r), 6),
+                        length_mm=round(float(self.spline_socket_depth), 6),
                     ),
-                    FeatureConstraint(
-                        rule="no_seam",
-                        strength="must",
-                        reason="Z-seam blobs inside the spline socket spoil concentric spline grip.",
+                    constraints=(
+                        FeatureConstraint(
+                            rule="precise_wall",
+                            strength="must",
+                            reason="Self-tapping press-fit servo spline bore requires accurate XY diameter.",
+                        ),
+                        FeatureConstraint(
+                            rule="no_seam",
+                            strength="must",
+                            reason="Z-seam blobs inside the spline socket spoil concentric spline grip.",
+                        ),
+                        FeatureConstraint(
+                            rule="solid_region",
+                            strength="must",
+                            reason="100% solid perimeters around the spline prevent stripping under peak servo torque.",
+                        ),
                     ),
-                    FeatureConstraint(
-                        rule="solid_region",
-                        strength="must",
-                        reason="100% solid perimeters around the spline prevent stripping under peak servo torque.",
-                    ),
-                ),
-            ),
+                )
+            )
+        features.append(
             FeatureIntent(
                 id="crown_3lobe_cam_ramps",
                 label="3-lobe 36 deg rounded-apex V-cam ramps",
@@ -485,8 +489,9 @@ class ShaftCrown:
                         value=0.10,
                         strength="must",
                         reason=(
-                            "0.10 mm layers cut stair-stepping across the 36 deg 3-lobe "
-                            "V-cam ramps in half for smooth break-away and recentering."
+                            "0.10 mm layers (0.12 mm ceiling only if printer lacks a 0.10 mm preset) "
+                            "cut stair-stepping across the 36 deg 3-lobe V-cam ramps in half for "
+                            "smooth break-away and recentering."
                         ),
                     ),
                     FeatureConstraint(
@@ -500,8 +505,8 @@ class ShaftCrown:
                         reason="Slower outer-wall speed keeps small-radius PETG cam crests clean.",
                     ),
                 ),
-            ),
-        ]
+            )
+        )
         if pilot_len > 1e-6:
             features.append(
                 FeatureIntent(
@@ -592,7 +597,6 @@ class ShaftCrown:
             ),
             structural=StructuralIntent(
                 safety_factor=2.5,
-                min_wall_thickness_mm=1.6,
                 min_wall_loops=4,
                 min_top_bottom_thickness_mm=0.8,
                 min_infill_pct=100.0,

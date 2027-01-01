@@ -478,8 +478,11 @@ def build_print_plate(
             ),
             "notes": (
                 "Print ShaftCrown, ShaftBody, and SpringSeatWasher(s) 100% solid "
-                "at 0.10 mm layers (0.12 mm fallback) for smooth 36 deg cam ramps "
-                "and 44 deg mating cones."
+                "at 0.10 mm layers (use 0.12 mm fallback only if printer lacks a "
+                "0.10 mm preset) for smooth 36 deg cam ramps and 44 deg mating cones. "
+                "Washer 1.4 mm gives full 1.40 mm travel (4.40 mm compressed gap for "
+                "Ls <= 4.05 mm springs); taller 2.0 / 2.6 mm shims increase preload "
+                "with reduced travel unless paired with shorter solid-height springs."
             ),
         }
     )
@@ -557,7 +560,6 @@ def build_print_plate(
         ),
         structural=StructuralIntent(
             safety_factor=2.5,
-            min_wall_thickness_mm=1.6,
             min_wall_loops=4,
             min_top_bottom_thickness_mm=0.8,
             min_infill_pct=30.0 if mount_body_names else 100.0,

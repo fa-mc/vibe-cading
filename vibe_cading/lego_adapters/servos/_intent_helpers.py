@@ -687,7 +687,6 @@ def build_mount_base_intent(
         orientation=orientation,
         structural=StructuralIntent(
             safety_factor=2.5,
-            min_wall_thickness_mm=1.6,
             min_wall_loops=4,
             min_top_bottom_thickness_mm=1.0,
             min_infill_pct=30.0,
@@ -868,7 +867,6 @@ def build_mount_clamp_intent(
         ),
         structural=StructuralIntent(
             safety_factor=2.5,
-            min_wall_thickness_mm=1.6,
             min_wall_loops=4,
             min_top_bottom_thickness_mm=1.0,
             min_infill_pct=30.0,
@@ -1055,7 +1053,6 @@ def build_mount_assembly_intent(
         orientation=orientation,
         structural=StructuralIntent(
             safety_factor=2.5,
-            min_wall_thickness_mm=1.6,
             min_wall_loops=4,
             min_top_bottom_thickness_mm=1.0,
             min_infill_pct=30.0,
