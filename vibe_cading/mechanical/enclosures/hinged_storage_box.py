@@ -34,6 +34,37 @@ import math
 from typing import TYPE_CHECKING, Literal
 
 from vibe_cading._b123d_utils import require_build123d, rounded_box_b123d
+from vibe_cading.design.intent import (
+    BBoxSelector,
+    BodySelector,
+    BodySpec,
+    CylinderSelector,
+    FeatureConstraint,
+    FeatureIntent,
+    GeometryRef,
+    LayerHeightRange,
+    LoadCase,
+    ManufacturingIntent,
+    MaterialRecommendation,
+    OrientationCandidate,
+    OrientationIntent,
+    PartIdentity,
+    PlaneFaceSelector,
+    Provenance,
+    RegionRequirement,
+    ReinforcedRegion,
+    ServiceEnvironment,
+    StructuralIntent,
+)
+from vibe_cading.mechanical._intent_helpers import (
+    bbox_tuple,
+    fdm_slicing_hints,
+    functional_material_intent,
+    r6,
+    rotate_point_about_x,
+    rotate_vec_about_x,
+    tolerance_contract_from_profile,
+)
 from vibe_cading.print_settings import ProfileSpec, ToleranceProfile, resolve_profile
 
 if TYPE_CHECKING:
@@ -1348,6 +1379,394 @@ class HingedStorageBox:
     def solid(self) -> Solid:
         """Multi-body compound combining ``Base`` and ``Lid`` without fusing them."""
         return self.to_assembly().solid
+
+    def manufacturing_intent(self) -> ManufacturingIntent:
+        """Return validated ``ManufacturingIntent`` v1.0 for this hinged box assembly."""
+        prof = self.tolerance
+        bb = self.solid.bounding_box()
+        bb_min, bb_max = bbox_tuple(bb)
+        is_print_flat = abs(self.open_angle - 180.0) <= 1e-3
+
+        bodies = (
+            BodySpec(id="base", name="Base", role="structural"),
+            BodySpec(id="lid", name="Lid", role="structural"),
+        )
+
+        if is_print_flat:
+            orientation = OrientationIntent(
+                candidates=(
+                    OrientationCandidate(
+                        up_axis=(0.0, 0.0, 1.0),
+                        bed_face=PlaneFaceSelector(
+                            point_mm=(0.0, 0.0, 0.0),
+                            normal=(0.0, 0.0, -1.0),
+                            tolerance_mm=0.1,
+                        ),
+                        strength="must",
+                        reason=(
+                            "Print-in-place flat pose (open_angle=180 deg): Base bottom "
+                            "and Lid outer top lie coplanar on Z=0 with support-free "
+                            "<=44.4 deg tangent hinge corbels and XY-plane snap clasp."
+                        ),
+                        rule_ref="dfam-fdm:O1,F2,S2",
+                    ),
+                ),
+                allow_auto_reorient=False,
+                adhesion_hint="skirt",
+            )
+        else:
+            orientation = OrientationIntent(
+                candidates=(
+                    OrientationCandidate(
+                        up_axis=(0.0, 0.0, 1.0),
+                        strength="avoid",
+                        reason=(
+                            f"Assembled preview pose (open_angle={self.open_angle:g} deg) "
+                            "cannot print support-free as exported; export with "
+                            "open_angle=180.0 so Base and Lid lie coplanar on Z=0 for "
+                            "support-free print-in-place FDM printing."
+                        ),
+                        rule_ref="dfam-fdm:O1,F2",
+                    ),
+                ),
+                allow_auto_reorient=True,
+                adhesion_hint="skirt",
+            )
+
+        r_k = self.knuckle_diameter / 2.0
+        features: list[FeatureIntent] = [
+            FeatureIntent(
+                id="pip_hinge_knuckles",
+                label="Print-in-place conical rear hinge knuckles",
+                kind="print_in_place_gap",
+                fit_grade="free",
+                selector=CylinderSelector(
+                    origin_mm=(
+                        r6(-0.5 * self.hinge_width),
+                        r6(self.y_pivot),
+                        r6(self.z_pivot),
+                    ),
+                    axis=(1.0, 0.0, 0.0),
+                    radius_mm=r6(r_k),
+                    length_mm=r6(self.hinge_width),
+                ),
+                constraints=(
+                    FeatureConstraint(
+                        rule="no_supports",
+                        strength="must",
+                        reason="Print-in-place conical hinge clearances must stay completely free of supports.",
+                    ),
+                    FeatureConstraint(
+                        rule="no_seam",
+                        strength="must",
+                        reason="Z-seam blobs inside conical hinge gaps fuse adjacent Base and Lid knuckles.",
+                    ),
+                    FeatureConstraint(
+                        rule="precise_wall",
+                        strength="must",
+                        reason="Preserves profile.free.radial knuckle clearances for crisp break-free hinging.",
+                    ),
+                    FeatureConstraint(
+                        rule="fine_layers",
+                        value=0.16,
+                        strength="prefer",
+                        reason="Finer layers produce smoother 45-degree conical print-in-place hinge pins.",
+                    ),
+                ),
+            ),
+        ]
+
+        load_cases: list[LoadCase] = [
+            LoadCase(
+                label="rear_pip_hinge_pivot",
+                kind="shear",
+                axis=(0.0, 1.0, 0.0),
+                duty="cyclic",
+                reason="Alternating conical print-in-place hinge knuckles carry repeated lid cycling.",
+                rule_ref="structural-integrity:ST1",
+            ),
+        ]
+        reinforced: list[ReinforcedRegion] = [
+            ReinforcedRegion(
+                label="base_shell_and_hinge",
+                selector=BodySelector("Base"),
+                requirement=RegionRequirement(min_wall_loops=3),
+                reason="Continuous perimeter walls strengthen Base hinge corbels and latch anchor.",
+                strength="prefer",
+            ),
+            ReinforcedRegion(
+                label="lid_shell_and_hinge",
+                selector=BodySelector("Lid"),
+                requirement=RegionRequirement(min_wall_loops=3),
+                reason="Continuous perimeter walls strengthen Lid hinge corbels and front latch.",
+                strength="prefer",
+            ),
+        ]
+
+        if self.latch_type == "snap":
+            load_cases.append(
+                LoadCase(
+                    label="front_snap_clasp_flex",
+                    kind="snap_flex",
+                    axis=(1.0, 0.0, 0.0),
+                    duty="cyclic",
+                    reason=(
+                        "XY-plane tapered cantilever clasp arms run longitudinally along X "
+                        "(deflecting in +Y during snap closure/release; sized within "
+                        "<=1.0% cyclic PLA strain with continuous XY fibers)."
+                    ),
+                    rule_ref="structural-integrity:ST3",
+                )
+            )
+            y_bar_outer = (
+                self.y_front
+                + self.snap_back_gap
+                + _SNAP_TONGUE_THICKNESS
+                + _SNAP_HOOK_DEPTH
+                + self.snap_clearance
+                + (
+                    _SNAP_SPRING_TIP_THICKNESS
+                    if self.snap_clasp_mode == "symmetric"
+                    else _SNAP_SINGLE_SPRING_THICKNESS
+                )
+            )
+            tip_h = (
+                _SNAP_SPRING_TIP_HEIGHT
+                if self.snap_clasp_mode == "symmetric"
+                else _SNAP_SINGLE_TIP_HEIGHT
+            )
+            z_clasp_lo = max(0.0, self.base_rim_z - tip_h)
+            half_cw = 0.5 * self.snap_clasp_width
+            features.append(
+                FeatureIntent(
+                    id="front_snap_clasp",
+                    label="Front XY-plane compliant snap clasp",
+                    kind="snap_fit",
+                    fit_grade="free",
+                    selector=BBoxSelector(
+                        min_mm=(r6(-half_cw), r6(self.y_front), r6(z_clasp_lo)),
+                        max_mm=(r6(half_cw), r6(y_bar_outer), r6(self.base_rim_z)),
+                    ),
+                    constraints=(
+                        FeatureConstraint(
+                            rule="no_supports",
+                            strength="must",
+                            reason="44.4-degree arched clasp underside and thumb tab print support-free.",
+                        ),
+                        FeatureConstraint(
+                            rule="no_seam",
+                            strength="must",
+                            reason="Avoid Z-seam stress risers on the flexing XY cantilever arms.",
+                        ),
+                        FeatureConstraint(
+                            rule="precise_wall",
+                            strength="must",
+                            reason="Controls 0.95-1.10 mm cantilever spring stiffness and snap retention force.",
+                        ),
+                    ),
+                )
+            )
+        else:
+            load_cases.append(
+                LoadCase(
+                    label="front_magnet_closure",
+                    kind="tension",
+                    axis=(0.0, 0.0, 1.0),
+                    duty="cyclic",
+                    reason=(
+                        "Opposing front 6x2 mm disc magnets pull along Z during lid opening "
+                        "(accepted structural-integrity:ST12 low-load Z-axis tension; ~2-4 N "
+                        "magnetic pull is well below FDM Z-layer bond strength when printed "
+                        "flat at open_angle=180 deg)."
+                    ),
+                    rule_ref="structural-integrity:ST1,ST12",
+                )
+            )
+            y_mag = self.y_front + self.magnet_pocket_radius
+            mag_r = self.magnet_pocket_radius
+            mag_d = self.magnet_pocket_depth
+            for idx, mx in enumerate(self.magnet_xs, start=1):
+                features.append(
+                    FeatureIntent(
+                        id=f"base_magnet_pocket_{idx}",
+                        label=f"Base front 6x2 mm magnet pocket #{idx}",
+                        kind="mating_bore",
+                        fit_grade="slip",
+                        selector=CylinderSelector(
+                            origin_mm=(
+                                r6(mx),
+                                r6(y_mag),
+                                r6(self.base_rim_z - mag_d),
+                            ),
+                            axis=(0.0, 0.0, 1.0),
+                            radius_mm=r6(mag_r),
+                            length_mm=r6(mag_d),
+                        ),
+                        constraints=(
+                            FeatureConstraint(
+                                rule="no_supports",
+                                strength="must",
+                                reason="Upward-opening Base magnet pocket prints support-free.",
+                            ),
+                            FeatureConstraint(
+                                rule="precise_wall",
+                                strength="must",
+                                reason="Preserves slip-fit clearance for 6x2 mm disc magnet.",
+                            ),
+                            FeatureConstraint(
+                                rule="no_seam",
+                                strength="prefer",
+                                reason="Avoid Z-seam burrs inside magnet pocket bore.",
+                            ),
+                        ),
+                    )
+                )
+                # Transform closed Lid magnet pocket into current open_angle pose.
+                lid_orig = rotate_point_about_x(
+                    (mx, y_mag, self.lid_rim_z),
+                    (self.y_pivot, self.z_pivot),
+                    self.open_angle,
+                )
+                lid_axis = rotate_vec_about_x((0.0, 0.0, 1.0), self.open_angle)
+                if abs(lid_axis[0]) < 1e-9 and abs(lid_axis[1]) < 1e-9 and lid_axis[2] < 0.0:
+                    lid_orig = (lid_orig[0], lid_orig[1], r6(lid_orig[2] - mag_d))
+                    lid_axis = (0.0, 0.0, 1.0)
+                lid_mag_constraints = [
+                    FeatureConstraint(
+                        rule="precise_wall",
+                        strength="must",
+                        reason="Preserves slip-fit clearance for 6x2 mm disc magnet.",
+                    ),
+                    FeatureConstraint(
+                        rule="no_seam",
+                        strength="prefer",
+                        reason="Avoid Z-seam burrs inside magnet pocket bore.",
+                    ),
+                ]
+                if is_print_flat:
+                    lid_mag_constraints.insert(
+                        0,
+                        FeatureConstraint(
+                            rule="no_supports",
+                            strength="must",
+                            reason="Lid magnet pocket opens upward at open_angle=180.0 and prints support-free.",
+                        ),
+                    )
+                features.append(
+                    FeatureIntent(
+                        id=f"lid_magnet_pocket_{idx}",
+                        label=f"Lid front 6x2 mm magnet pocket #{idx}",
+                        kind="mating_bore",
+                        fit_grade="slip",
+                        selector=CylinderSelector(
+                            origin_mm=lid_orig,
+                            axis=lid_axis,
+                            radius_mm=r6(mag_r),
+                            length_mm=r6(mag_d),
+                        ),
+                        constraints=tuple(lid_mag_constraints),
+                    )
+                )
+
+        return ManufacturingIntent(
+            part=PartIdentity(
+                name="hinged_storage_box",
+                title=f"Hinged Storage Box ({self.latch_type} latch, {self.length:g}x{self.width:g} mm)",
+                summary=(
+                    f"Two-body print-in-place hinged storage box ({self.length:g} x "
+                    f"{self.width:g} mm) with {self.latch_type} latch at "
+                    f"open_angle={self.open_angle:g} deg."
+                ),
+                tags=(
+                    "storage-box",
+                    "print-in-place",
+                    "hinge",
+                    f"latch-{self.latch_type}",
+                ),
+                bodies=bodies,
+            ),
+            geometry_ref=GeometryRef(
+                bbox_min_mm=bb_min,
+                bbox_max_mm=bb_max,
+                body_count=2,
+            ),
+            tolerances=tolerance_contract_from_profile(
+                prof,
+                layer_height_mm=0.20,
+                elephant_foot_relief_modeled=False,
+            ),
+            environment=ServiceEnvironment(
+                service_temp_continuous_c=25.0,
+                service_temp_peak_c=35.0,
+                load_type="cyclic",
+                uv_outdoor=False,
+                moisture_exposure="indoor_dry",
+                chemical_exposure=("none",),
+                flex_required=(self.latch_type == "snap"),
+            ),
+            material=functional_material_intent(
+                recommended=(
+                    MaterialRecommendation(
+                        family="PETG",
+                        strength="prefer",
+                        reason="High cyclic toughness for repeated snap-clasp flexing and durable hinge knuckles.",
+                        rule_ref="material-selection:MAT3",
+                    ),
+                    MaterialRecommendation(
+                        family="PLA+",
+                        strength="prefer",
+                        reason="Crisp print-in-place hinge clearance and stiff dividers (snap clasp sized for SF >= 2.0 in PLA).",
+                        rule_ref="material-selection:MAT3",
+                    ),
+                    MaterialRecommendation(
+                        family="PLA",
+                        strength="prefer",
+                        reason="Sharp print-in-place hinge separation for indoor organizers.",
+                        rule_ref="material-selection:MAT3",
+                    ),
+                ),
+                drying_recommended=True,
+            ),
+            orientation=orientation,
+            structural=StructuralIntent(
+                safety_factor=2.0,
+                min_wall_thickness_mm=1.35,
+                min_wall_loops=3,
+                min_top_bottom_thickness_mm=1.0,
+                min_infill_pct=20.0,
+                preferred_infill_patterns=("gyroid", "grid"),
+                load_cases=tuple(load_cases),
+                reinforced_regions=tuple(reinforced),
+            ),
+            features=tuple(features),
+            slicing_hints=fdm_slicing_hints(
+                layer_height_mm=LayerHeightRange(min_mm=0.12, target_mm=0.20, max_mm=0.20),
+                support_reason=(
+                    "100% support-free print-in-place flat on Z=0 at open_angle=180.0 "
+                    "with <=44.4 deg tangent hinge corbels; never generate supports in hinge gaps."
+                    if is_print_flat
+                    else None
+                ),
+                include_supports=is_print_flat,
+                seam_policy="aligned",
+                scarf_seam="forbid",
+                wall_order="inner_outer",
+                avoid_crossing_walls=True,
+                cooling_note=(
+                    None
+                    if is_print_flat
+                    else (
+                        "Export with open_angle=180.0 so Base and Lid lie coplanar on Z=0 "
+                        "for 100% support-free print-in-place printing; never generate "
+                        "supports inside PIP hinge gaps."
+                    )
+                ),
+            ),
+            provenance=Provenance(
+                generator="vibe-cading",
+                model_fqn="vibe_cading.mechanical.enclosures.hinged_storage_box.HingedStorageBox",
+            ),
+        )
 
     @classmethod
     def demo(cls, **kwargs) -> list[AssemblyPiece]:

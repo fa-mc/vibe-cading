@@ -26,7 +26,38 @@ import math
 from typing import TYPE_CHECKING, Literal
 
 from vibe_cading._b123d_utils import require_build123d, rounded_box_b123d
+from vibe_cading.design.intent import (
+    BBoxSelector,
+    BodySelector,
+    BodySpec,
+    CylinderSelector,
+    FeatureConstraint,
+    FeatureIntent,
+    GeometryRef,
+    LayerHeightRange,
+    LoadCase,
+    ManufacturingIntent,
+    MaterialExclusion,
+    MaterialRecommendation,
+    OrientationCandidate,
+    OrientationIntent,
+    PartIdentity,
+    PlaneFaceSelector,
+    PostProcessingStep,
+    Provenance,
+    RegionRequirement,
+    ReinforcedRegion,
+    ServiceEnvironment,
+    StructuralIntent,
+)
 from vibe_cading.geometry import Assembly, Solid
+from vibe_cading.mechanical._intent_helpers import (
+    bbox_tuple,
+    fdm_slicing_hints,
+    functional_material_intent,
+    r6,
+    tolerance_contract_from_profile,
+)
 from vibe_cading.print_settings import ProfileSpec, ToleranceProfile, resolve_profile
 from vibe_cading.protocols import AssemblyPiece
 
@@ -994,6 +1025,461 @@ class ElectronicsEnclosure:
     def solid(self) -> Solid:
         """Return the assembled two-body compound of base and lid."""
         return self.to_assembly().solid
+
+    def manufacturing_intent(self) -> ManufacturingIntent:
+        """Return validated ``ManufacturingIntent`` v1.0 for this enclosure assembly."""
+        prof = self.tolerance
+        clr_xy = float(prof.free.radial)
+        bb = self.solid.bounding_box()
+        bb_min, bb_max = bbox_tuple(bb)
+
+        bodies = (
+            BodySpec(id="box_base", name="Box Base", role="structural"),
+            BodySpec(id="lid", name="Lid", role="structural"),
+        )
+
+        # Assembled `.solid` places Box Base + Lid seated together as a single
+        # rigid 3MF <components> reference pose (floating Lid ceiling over the
+        # cavity). Follow the servo-mount assembly precedent: mark assembled +Z
+        # as 'avoid', allow reorient/split, and omit supports.policy="none".
+        if self.lid_style == "snap_fit":
+            lid_split_note = (
+                "invert Lid 180 deg onto its flat top face (Z=height -> Z_print=0, "
+                "matching lid_print_solid()) so the 45-degree retention cantilever "
+                "hooks print upward support-free"
+            )
+        else:
+            lid_split_note = (
+                "place Lid flat on its underside (Z=lid_z0 -> Z_print=0, matching "
+                "lid_print_solid()) so M3 counterbores or 45-degree sliding bevels "
+                "face upward with zero overhangs"
+            )
+        ori_candidates = (
+            OrientationCandidate(
+                up_axis=(0.0, 0.0, 1.0),
+                strength="avoid",
+                reason=(
+                    "Assembled reference pose (Box Base + Lid seated together) "
+                    "cannot print support-free as a rigid unit; split bodies "
+                    f"before slicing — print Box Base upright on Z=0 and {lid_split_note}."
+                ),
+                rule_ref="dfam-fdm:O1,O3",
+            ),
+        )
+
+        load_cases: list[LoadCase] = [
+            LoadCase(
+                label="enclosure_shell_handling",
+                kind="compression",
+                axis=(0.0, 0.0, 1.0),
+                duty="static",
+                reason="Protects enclosed PCB and electronics against handling and stacking loads.",
+                rule_ref="structural-integrity:ST1",
+            ),
+        ]
+        reinforced: list[ReinforcedRegion] = []
+        features: list[FeatureIntent] = []
+        post_steps: list[PostProcessingStep] = []
+
+        if self.lid_style == "screw_m3":
+            load_cases.append(
+                LoadCase(
+                    label="lid_m3_fastener_clamp",
+                    kind="clamp_preload",
+                    axis=(0.0, 0.0, 1.0),
+                    duty="sustained_clamp",
+                    reason="Four corner M3 screws clamp Lid down onto brass heat-set inserts in Box Base.",
+                    rule_ref="structural-integrity:ST5",
+                )
+            )
+            reinforced.append(
+                ReinforcedRegion(
+                    label="base_m3_insert_bosses",
+                    selector=BodySelector("Box Base"),
+                    requirement=RegionRequirement(min_wall_loops=4),
+                    reason="Use >=4 perimeters around M3 heat-set insert corner bosses for brass melt-in hoop strength.",
+                    strength="must",
+                )
+            )
+            insert_depth = min(5.5, max(2.0, self.base_top_z - self.floor_z))
+            cb_r = _M3_HEAD_DIAMETER / 2.0 + max(0.0, clr_xy)
+            idx = 0
+            for sx in (-1.0, 1.0):
+                for sy in (-1.0, 1.0):
+                    idx += 1
+                    bx = r6(sx * self._boss_x)
+                    by = r6(sy * self._boss_y)
+                    features.append(
+                        FeatureIntent(
+                            id=f"m3_heat_set_insert_{idx}",
+                            label=f"Corner M3 heat-set insert boss #{idx}",
+                            kind="heat_set_insert",
+                            fit_grade="press",
+                            selector=CylinderSelector(
+                                origin_mm=(bx, by, r6(self.base_top_z - insert_depth)),
+                                axis=(0.0, 0.0, 1.0),
+                                radius_mm=2.2,
+                                length_mm=r6(insert_depth),
+                                margin_mm=r6(_CORNER_BOSS_RADIUS - 2.2),
+                            ),
+                            constraints=(
+                                FeatureConstraint(
+                                    rule="extra_perimeters",
+                                    strength="must",
+                                    reason="Voron M3 brass heat-set insert requires thick radial thermoplastic boss wall (dfam-fdm:H1).",
+                                ),
+                                FeatureConstraint(
+                                    rule="no_supports",
+                                    strength="must",
+                                    reason="Vertical top-opening insert pocket prints cleanly support-free.",
+                                ),
+                                FeatureConstraint(
+                                    rule="precise_wall",
+                                    strength="prefer",
+                                    reason="Consistent pilot bore diameter controls heat-set insert pull-out strength.",
+                                ),
+                            ),
+                        )
+                    )
+                    features.append(
+                        FeatureIntent(
+                            id=f"lid_m3_screw_hole_{idx}",
+                            label=f"Lid M3 counterbored screw hole #{idx}",
+                            kind="screw_hole",
+                            fit_grade="free",
+                            selector=CylinderSelector(
+                                origin_mm=(bx, by, r6(self.lid_z0)),
+                                axis=(0.0, 0.0, 1.0),
+                                radius_mm=r6(cb_r),
+                                length_mm=r6(self.lid_thickness),
+                            ),
+                            constraints=(
+                                FeatureConstraint(
+                                    rule="extra_perimeters",
+                                    strength="prefer",
+                                    reason="Reinforces socket-head bearing seat against M3 screw clamp load.",
+                                ),
+                                FeatureConstraint(
+                                    rule="precise_wall",
+                                    strength="prefer",
+                                    reason="Maintains clean M3 screw clearance and counterbore seating.",
+                                ),
+                            ),
+                        )
+                    )
+            post_steps.append(
+                PostProcessingStep(
+                    kind="heat_set_insert",
+                    description=(
+                        "Press four M3 Voron brass heat-set inserts flush into "
+                        "the four Box Base corner bosses before fastening Lid."
+                    ),
+                    selector=BodySelector("Box Base"),
+                )
+            )
+        elif self.lid_style == "snap_fit":
+            load_cases.append(
+                LoadCase(
+                    label="lid_snap_cantilever_flex",
+                    kind="snap_flex",
+                    axis=(0.0, 0.0, 1.0),
+                    duty="cyclic",
+                    reason=(
+                        "Opposing +/-X cantilever snap beams extend longitudinally along Z "
+                        "(deflecting in X during lid engagement/release); accepted "
+                        "structural-integrity:ST12 Z-axis bending trade-off for support-free "
+                        "inverted Lid printing, compensated by capping strain at SF >= 2.0."
+                    ),
+                    rule_ref="structural-integrity:ST3,ST12",
+                )
+            )
+            reinforced.append(
+                ReinforcedRegion(
+                    label="lid_snap_cantilevers",
+                    selector=BodySelector("Lid"),
+                    requirement=RegionRequirement(min_wall_loops=4, solid=True),
+                    reason="Solid perimeter flow maximizes Z-layer toughness on Lid snap hooks.",
+                    strength="prefer",
+                )
+            )
+            x0 = self._snap_male_x0()
+            z_snap_lo = max(
+                self.floor_z,
+                self.lid_z0 - self._snap_length - self._snap_h_insertion,
+            )
+            half_sw = 0.5 * self._snap_width
+            for side_id, x_lo, x_hi in (
+                ("pos_x", x0, self.inner_hx),
+                ("neg_x", -self.inner_hx, -x0),
+            ):
+                features.append(
+                    FeatureIntent(
+                        id=f"snap_fit_{side_id}",
+                        label=f"Cantilever snap-fit hook & catch pocket ({side_id})",
+                        kind="snap_fit",
+                        fit_grade="free",
+                        selector=BBoxSelector(
+                            min_mm=(r6(x_lo), r6(-half_sw), r6(z_snap_lo)),
+                            max_mm=(r6(x_hi), r6(half_sw), r6(self.lid_z0)),
+                        ),
+                        constraints=(
+                            FeatureConstraint(
+                                rule="no_seam",
+                                strength="must",
+                                reason="Z-seam blobs on snap hooks or catches alter deflection force and risk layer cracking.",
+                            ),
+                            FeatureConstraint(
+                                rule="precise_wall",
+                                strength="must",
+                                reason="Exact beam thickness (1.35 mm) governs snap bending strain and retention force.",
+                            ),
+                        ),
+                    )
+                )
+        else:  # sliding
+            load_cases.append(
+                LoadCase(
+                    label="sliding_lid_rail_retention",
+                    kind="shear",
+                    axis=(0.0, 0.0, 1.0),
+                    duty="cyclic",
+                    reason=(
+                        "Three-wall 45-degree tongue-and-groove rails retain sliding Lid "
+                        "against +Z lift across XY layer planes (accepted "
+                        "structural-integrity:ST12 trade-off for lightly loaded enclosure "
+                        "covers printed upright on Z=0)."
+                    ),
+                    rule_ref="structural-integrity:ST10,ST12",
+                )
+            )
+            features.append(
+                FeatureIntent(
+                    id="sliding_lid_rail_groove",
+                    label="45-degree 3-wall sliding lid tongue-and-groove rail",
+                    kind="mating_slot",
+                    fit_grade="free",
+                    selector=BBoxSelector(
+                        min_mm=(
+                            r6(-self._x_groove_wide),
+                            r6(-self._y_groove_wide),
+                            r6(self._groove_floor_z),
+                        ),
+                        max_mm=(
+                            r6(self.length / 2.0),
+                            r6(self._y_groove_wide),
+                            r6(self.height),
+                        ),
+                    ),
+                    constraints=(
+                        FeatureConstraint(
+                            rule="no_seam",
+                            strength="must",
+                            reason="Z-seams on the 45-degree slide rails cause binding when sliding Lid along +X.",
+                        ),
+                        FeatureConstraint(
+                            rule="precise_wall",
+                            strength="must",
+                            reason="Preserves profile.free.radial clearance for smooth tool-free Lid sliding.",
+                        ),
+                    ),
+                )
+            )
+
+        if self.pcb_mount:
+            features.append(
+                FeatureIntent(
+                    id="pcb_standoff_mounting_plane",
+                    label="Coplanar internal PCB standoff top plane",
+                    kind="mating_plane",
+                    fit_grade="nominal",
+                    selector=PlaneFaceSelector(
+                        point_mm=(0.0, 0.0, r6(self.floor_z + self._standoff_h)),
+                        normal=(0.0, 0.0, 1.0),
+                        tolerance_mm=0.2,
+                    ),
+                    constraints=(
+                        FeatureConstraint(
+                            rule="no_supports",
+                            strength="must",
+                            reason="Upward-facing PCB standoffs print cleanly off the internal base floor.",
+                        ),
+                        FeatureConstraint(
+                            rule="precise_wall",
+                            strength="prefer",
+                            reason="Maintains coplanar standoff height and clean M2.5/M3 pilot bores for PCB screws.",
+                        ),
+                    ),
+                )
+            )
+
+        if self.ventilation != "none":
+            half_vx = 0.5 * self._vent_x_span
+            half_vh = 0.5 * self._vent_h
+            z_v_lo = self._vent_z_center - half_vh
+            z_v_hi = self._vent_z_center + half_vh
+            for side_id, y_lo, y_hi in (
+                ("pos_y", self.inner_hy, self.width / 2.0),
+                ("neg_y", -self.width / 2.0, -self.inner_hy),
+            ):
+                features.append(
+                    FeatureIntent(
+                        id=f"ventilation_grille_{side_id}",
+                        label=f"Side-wall {self.ventilation} ventilation grille ({side_id})",
+                        kind="fluid_or_air_channel",
+                        fit_grade="nominal",
+                        selector=BBoxSelector(
+                            min_mm=(r6(-half_vx), r6(y_lo), r6(z_v_lo)),
+                            max_mm=(r6(half_vx), r6(y_hi), r6(z_v_hi)),
+                        ),
+                        constraints=(
+                            FeatureConstraint(
+                                rule="no_supports",
+                                strength="must",
+                                reason=(
+                                    "Hexagonal roofs (<=30 deg) and flat-bridged 2.4 mm slots "
+                                    "are designed to print support-free without blocking airflow."
+                                ),
+                            ),
+                            FeatureConstraint(
+                                rule="bridging_flow",
+                                strength="prefer",
+                                reason="Clean short horizontal bridge caps on side-wall vent openings.",
+                            ),
+                        ),
+                    )
+                )
+
+        if self.keyhole_mounts:
+            head_r = _KEYHOLE_HEAD_DIA / 2.0 + max(0.0, clr_xy)
+            kh_half_y = head_r + _KEYHOLE_SLOT_LENGTH / 2.0
+            for side_id, sx in (("neg_x", -1.0), ("pos_x", 1.0)):
+                kx = sx * self._keyhole_x
+                features.append(
+                    FeatureIntent(
+                        id=f"keyhole_mount_{side_id}",
+                        label=f"Bottom wall-mount keyhole slot ({side_id})",
+                        kind="mating_slot",
+                        fit_grade="free",
+                        selector=BBoxSelector(
+                            min_mm=(r6(kx - head_r), r6(-kh_half_y), 0.0),
+                            max_mm=(r6(kx + head_r), r6(kh_half_y), r6(self.floor_z)),
+                        ),
+                        constraints=(
+                            FeatureConstraint(
+                                rule="no_supports",
+                                strength="must",
+                                reason="Through-floor keyhole slots sit flat on Z=0 and print support-free.",
+                            ),
+                        ),
+                    )
+                )
+
+        return ManufacturingIntent(
+            part=PartIdentity(
+                name="electronics_enclosure",
+                title=f"Electronics Enclosure ({self.lid_style}, {self.length:g}x{self.width:g}x{self.height:g} mm)",
+                summary=(
+                    f"Two-piece {self.length:g} x {self.width:g} x {self.height:g} mm "
+                    f"electronics enclosure with {self.lid_style} lid and "
+                    f"{self.ventilation} ventilation."
+                ),
+                tags=(
+                    "enclosure",
+                    "electronics",
+                    self.lid_style,
+                    f"vent-{self.ventilation}",
+                ),
+                bodies=bodies,
+            ),
+            geometry_ref=GeometryRef(
+                bbox_min_mm=bb_min,
+                bbox_max_mm=bb_max,
+                body_count=2,
+            ),
+            tolerances=tolerance_contract_from_profile(
+                prof,
+                layer_height_mm=0.20,
+                elephant_foot_relief_modeled=False,
+            ),
+            environment=ServiceEnvironment(
+                service_temp_continuous_c=35.0,
+                service_temp_peak_c=50.0,
+                load_type="cyclic" if self.lid_style == "snap_fit" else "static",
+                uv_outdoor=False,
+                moisture_exposure="indoor_dry",
+                chemical_exposure=("none",),
+                flex_required=(self.lid_style == "snap_fit"),
+            ),
+            material=functional_material_intent(
+                recommended=(
+                    MaterialRecommendation(
+                        family="PETG",
+                        strength="prefer",
+                        reason=(
+                            "Open-frame friendly choice with HDT @ 0.45 MPa 68-75 C "
+                            "(53 C MC1 ceiling for lightly loaded housings) and ductile "
+                            "toughness for snap-fit latches and M3 heat-set insert bosses."
+                        ),
+                        rule_ref="material-selection:MAT1,MAT3",
+                    ),
+                    MaterialRecommendation(
+                        family="ASA",
+                        strength="prefer",
+                        reason=(
+                            "High-temperature (HDT @ 0.45 MPa 90-100 C) and UV-stable "
+                            "option for warm power electronics or outdoor mounting "
+                            "(enclosure + fume ventilation required, MAT6)."
+                        ),
+                        rule_ref="material-selection:MAT1,MAT4,MAT6",
+                    ),
+                ),
+                excluded=(
+                    MaterialExclusion(
+                        family="PLA",
+                        strength="avoid",
+                        reason=(
+                            "Unannealed PLA (HDT @ 0.45 MPa 50-60 C -> 35 C MC1 ceiling) "
+                            "softens near warm enclosed electronics or power supplies (MAT1)."
+                        ),
+                        rule_ref="material-selection:MAT1",
+                    ),
+                ),
+                drying_recommended=True,
+            ),
+            orientation=OrientationIntent(
+                candidates=ori_candidates,
+                allow_auto_reorient=True,
+                adhesion_hint="skirt",
+            ),
+            structural=StructuralIntent(
+                safety_factor=2.0,
+                min_wall_thickness_mm=round(min(self.wall_thickness, 1.8), 3),
+                min_wall_loops=3,
+                min_top_bottom_thickness_mm=1.0,
+                min_infill_pct=20.0,
+                preferred_infill_patterns=("gyroid", "grid"),
+                load_cases=tuple(load_cases),
+                reinforced_regions=tuple(reinforced),
+            ),
+            features=tuple(features),
+            slicing_hints=fdm_slicing_hints(
+                layer_height_mm=LayerHeightRange(min_mm=0.12, target_mm=0.20, max_mm=0.24),
+                include_supports=False,
+                seam_policy="rear",
+                scarf_seam="forbid",
+                wall_order="inner_outer",
+                avoid_crossing_walls=True,
+                cooling_note=(
+                    f"Split Box Base (upright on Z=0) and Lid ({lid_split_note}) "
+                    "before slicing for 100% support-free printing."
+                ),
+            ),
+            post_processing=tuple(post_steps),
+            provenance=Provenance(
+                generator="vibe-cading",
+                model_fqn="vibe_cading.mechanical.enclosures.electronics_enclosure.ElectronicsEnclosure",
+            ),
+        )
 
     @classmethod
     def demo(cls, **kwargs) -> list[AssemblyPiece]:

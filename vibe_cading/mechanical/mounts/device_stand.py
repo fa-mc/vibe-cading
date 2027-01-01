@@ -42,6 +42,37 @@ import math
 from typing import TYPE_CHECKING
 
 from vibe_cading._b123d_utils import require_build123d
+from vibe_cading.design.intent import (
+    BBoxSelector,
+    BodySelector,
+    BodySpec,
+    CylinderSelector,
+    FeatureConstraint,
+    FeatureIntent,
+    GeometryRef,
+    LayerHeightRange,
+    LoadCase,
+    ManufacturingIntent,
+    MaterialRecommendation,
+    OrientationCandidate,
+    OrientationIntent,
+    PartIdentity,
+    PlaneFaceSelector,
+    Provenance,
+    RegionRequirement,
+    ReinforcedRegion,
+    ServiceEnvironment,
+    StructuralIntent,
+)
+from vibe_cading.mechanical._intent_helpers import (
+    bbox_tuple,
+    fdm_slicing_hints,
+    functional_material_intent,
+    r6,
+    rotate_point_about_x,
+    rotate_vec_about_x,
+    tolerance_contract_from_profile,
+)
 from vibe_cading.print_settings import ProfileSpec, ToleranceProfile, resolve_profile
 
 if TYPE_CHECKING:
@@ -297,6 +328,7 @@ class DeviceStand:
         self._mono_solid: Solid | None = None
         self._fold_flat_pieces: tuple[Solid, Solid] | None = None
         self._fold_deployed_pieces: tuple[Solid, Solid] | None = None
+        self._fold_deployed_z_shift: float = 0.0
 
     @property
     def tolerance(self) -> ToleranceProfile:
@@ -883,10 +915,10 @@ class DeviceStand:
         self._fold_flat_pieces = (front_frame, rear_kickstand)
         return self._fold_flat_pieces
 
-    def _pose_foldable(
+    def _pose_foldable_with_shift(
         self, *, open_angle_deg: float, upright: bool
-    ) -> tuple[Solid, Solid]:
-        """Pose the two foldable pieces at ``open_angle_deg`` (deployed or flat)."""
+    ) -> tuple[Solid, Solid, float]:
+        """Pose the two foldable pieces and return ``(front, kick, z_shift)``."""
         front_flat, kick_flat = self._build_foldable_flat_pieces()
         r_k = _FOLD_KNUCKLE_DIA / 2.0
 
@@ -895,22 +927,36 @@ class DeviceStand:
         if abs(open_angle_deg) > 1e-9:
             kick = kick.rotate("X", -open_angle_deg, origin=(0.0, 0.0, r_k))
 
+        z_shift = 0.0
         if upright:
             front = front.rotate("X", -self.tilt_angle_deg)
             kick = kick.rotate("X", -self.tilt_angle_deg)
             zmin = min(front.bounding_box().zmin, kick.bounding_box().zmin)
             if abs(zmin) > 1e-9:
-                front = front.translate((0.0, 0.0, -zmin))
-                kick = kick.translate((0.0, 0.0, -zmin))
+                z_shift = -zmin
+                front = front.translate((0.0, 0.0, z_shift))
+                kick = kick.translate((0.0, 0.0, z_shift))
 
+        return front, kick, z_shift
+
+    def _pose_foldable(
+        self, *, open_angle_deg: float, upright: bool
+    ) -> tuple[Solid, Solid]:
+        """Pose the two foldable pieces at ``open_angle_deg`` (deployed or flat)."""
+        front, kick, _z_shift = self._pose_foldable_with_shift(
+            open_angle_deg=open_angle_deg,
+            upright=upright,
+        )
         return front, kick
 
     def _get_foldable_deployed(self) -> tuple[Solid, Solid]:
         if self._fold_deployed_pieces is None:
-            self._fold_deployed_pieces = self._pose_foldable(
+            front, kick, z_shift = self._pose_foldable_with_shift(
                 open_angle_deg=self.fold_open_angle_deg,
                 upright=True,
             )
+            self._fold_deployed_z_shift = z_shift
+            self._fold_deployed_pieces = (front, kick)
         return self._fold_deployed_pieces
 
     def folded_assembly(self) -> Assembly:
@@ -1012,6 +1058,389 @@ class DeviceStand:
                 self._mono_solid = self._build_monolithic()
             return self._mono_solid
         return self.to_assembly().solid
+
+    def manufacturing_intent(self) -> ManufacturingIntent:
+        """Return validated ``ManufacturingIntent`` v1.0 for this desk stand."""
+        prof = self.tolerance
+        bb = self.solid.bounding_box()
+        bb_min, bb_max = bbox_tuple(bb)
+        theta = math.radians(self.tilt_angle_deg)
+        sin_t = math.sin(theta)
+        cos_t = math.cos(theta)
+
+        features: list[FeatureIntent] = []
+        backrest_angle_from_z = 90.0 - self.tilt_angle_deg
+        if self.foldable:
+            backrest_reason = (
+                "Phone/tablet weight bends the Front Frame backrest along its "
+                "longitudinal fiber axis (0, -cos(tilt), sin(tilt)); printing "
+                "flat in folded_assembly() aligns these fibers strictly in XY (alpha=90 deg)."
+            )
+            backrest_rule = "structural-integrity:ST1"
+        elif backrest_angle_from_z < 45.0:
+            backrest_reason = (
+                "Phone/tablet weight bends the tilted backrest along its longitudinal "
+                f"fiber axis (0, -cos(tilt), sin(tilt)), angled {backrest_angle_from_z:g} deg "
+                "from +Z (accepted structural-integrity:ST12 trade-off for support-free "
+                "upright printing of lightweight desk devices, reinforced by the rear A-frame strut)."
+            )
+            backrest_rule = "structural-integrity:ST1,ST12"
+        else:
+            backrest_reason = (
+                "Phone/tablet weight bends the tilted backrest along its longitudinal "
+                f"fiber axis (0, -cos(tilt), sin(tilt)), angled {backrest_angle_from_z:g} deg "
+                "from +Z (>=45 deg SC5 threshold)."
+            )
+            backrest_rule = "structural-integrity:ST1"
+
+        load_cases: list[LoadCase] = [
+            LoadCase(
+                label="device_backrest_bending",
+                kind="bending",
+                axis=(0.0, r6(-cos_t), r6(sin_t)),
+                duty="static",
+                reason=backrest_reason,
+                rule_ref=backrest_rule,
+            ),
+        ]
+        reinforced: list[ReinforcedRegion] = []
+
+        if not self.foldable:
+            bodies = (
+                BodySpec(id="device_stand", name="DeviceStand", role="structural"),
+            )
+            orientation = OrientationIntent(
+                candidates=(
+                    OrientationCandidate(
+                        up_axis=(0.0, 0.0, 1.0),
+                        bed_face=PlaneFaceSelector(
+                            point_mm=(
+                                0.0,
+                                r6(0.5 * (self.mono_y_rear_foot + self.mono_y_front_foot)),
+                                0.0,
+                            ),
+                            normal=(0.0, 0.0, -1.0),
+                            tolerance_mm=0.1,
+                        ),
+                        strength="must",
+                        reason=(
+                            "Monolithic A-frame desk stand prints upright on its flat Z=0 "
+                            "desk footprint with 0.0 mm^2 overhangs across 40-80 deg tilts "
+                            "and a self-supporting 44-deg arched cable tunnel."
+                        ),
+                        rule_ref="dfam-fdm:O1",
+                    ),
+                ),
+                allow_auto_reorient=False,
+                adhesion_hint="skirt",
+            )
+            features.append(
+                FeatureIntent(
+                    id="device_cradle_plane",
+                    label="Tilted device backrest and cradle plane",
+                    kind="mating_plane",
+                    fit_grade="free",
+                    selector=PlaneFaceSelector(
+                        point_mm=(0.0, 0.0, r6(self.cradle_elevation_z)),
+                        normal=(0.0, r6(sin_t), r6(cos_t)),
+                        tolerance_mm=0.25,
+                    ),
+                    constraints=(
+                        FeatureConstraint(
+                            rule="no_supports",
+                            strength="must",
+                            reason="Tilted backrest and 46.5+ deg front retaining lip print support-free.",
+                        ),
+                        FeatureConstraint(
+                            rule="no_seam",
+                            strength="prefer",
+                            reason="Keep Z-seams off the visible device-contact cradle face.",
+                        ),
+                    ),
+                )
+            )
+            if self.cable_slot:
+                hw = 0.5 * self.cable_slot_width
+                y_lo = max(bb.ymin, self.mono_y_rear_foot)
+                y_hi = min(bb.ymax, self.mono_y_front_foot)
+                features.append(
+                    FeatureIntent(
+                        id="charging_cable_slot",
+                        label="Bottom charging-cable pass-through slot & rear arched tunnel",
+                        kind="fluid_or_air_channel",
+                        fit_grade="free",
+                        selector=BBoxSelector(
+                            min_mm=(r6(-hw), r6(y_lo), 0.0),
+                            max_mm=(r6(hw), r6(y_hi), r6(min(bb.zmax, self.cradle_elevation_z))),
+                        ),
+                        constraints=(
+                            FeatureConstraint(
+                                rule="no_supports",
+                                strength="must",
+                                reason="44-degree arched under-base cable tunnel prints 100% support-free.",
+                            ),
+                        ),
+                    )
+                )
+            support_reason = (
+                "Monolithic A-frame desk stand prints upright on Z=0 with 0.0 mm^2 "
+                "overhangs (<=43.9 deg A-frame cutout and arched cable tunnel)."
+            )
+        else:
+            bodies = (
+                BodySpec(id="front_frame", name="Front Frame", role="structural"),
+                BodySpec(id="rear_kickstand", name="Rear Kickstand", role="structural"),
+            )
+            load_cases.append(
+                LoadCase(
+                    label="easel_hinge_tilt_stop",
+                    kind="compression",
+                    axis=(0.0, 0.0, 1.0),
+                    duty="cyclic",
+                    reason=(
+                        "Top print-in-place hinge and flanking rotary tilt-stop ledges carry "
+                        "deployed easel compression and repeated folding cycles."
+                    ),
+                    rule_ref="structural-integrity:ST1",
+                )
+            )
+            reinforced.extend(
+                [
+                    ReinforcedRegion(
+                        label="front_frame_structure",
+                        selector=BodySelector("Front Frame"),
+                        requirement=RegionRequirement(min_wall_loops=4),
+                        reason="Strengthens Front Frame cradle lip and print-in-place hinge knuckles.",
+                        strength="prefer",
+                    ),
+                    ReinforcedRegion(
+                        label="rear_kickstand_structure",
+                        selector=BodySelector("Rear Kickstand"),
+                        requirement=RegionRequirement(min_wall_loops=4),
+                        reason="Strengthens Rear Kickstand yoke, legs, and rotary tilt-stop heels.",
+                        strength="prefer",
+                    ),
+                ]
+            )
+            orientation = OrientationIntent(
+                candidates=(
+                    OrientationCandidate(
+                        up_axis=(0.0, 0.0, 1.0),
+                        strength="avoid",
+                        reason=(
+                            "Deployed standing preview pose is not print-flat and cannot "
+                            "print support-free as exported; export folded_assembly() / "
+                            "folded_solid() so Front Frame and Rear Kickstand lie coplanar "
+                            "on Z=0 for support-free print-in-place printing."
+                        ),
+                        rule_ref="dfam-fdm:O1,F2",
+                    ),
+                ),
+                allow_auto_reorient=True,
+                adhesion_hint="skirt",
+            )
+
+            # Exact deployed hinge pivot & backrest plane via recorded z_shift.
+            self._get_foldable_deployed()
+            r_k = _FOLD_KNUCKLE_DIA / 2.0
+            z_shift = self._fold_deployed_z_shift
+            piv_rot = rotate_point_about_x((0.0, 0.0, r_k), (0.0, 0.0), -self.tilt_angle_deg)
+            y_piv = piv_rot[1]
+            z_piv = r6(piv_rot[2] + z_shift)
+
+            cradle_pt_rot = rotate_point_about_x(
+                (0.0, 0.5 * self.fold_y_cradle_seat, self.fold_front_thickness),
+                (0.0, 0.0),
+                -self.tilt_angle_deg,
+            )
+            cradle_n = rotate_vec_about_x((0.0, 0.0, 1.0), -self.tilt_angle_deg)
+
+            features.append(
+                FeatureIntent(
+                    id="device_cradle_plane",
+                    label="Front Frame tilted device backrest and cradle plane",
+                    kind="mating_plane",
+                    fit_grade="free",
+                    selector=PlaneFaceSelector(
+                        point_mm=(0.0, cradle_pt_rot[1], r6(cradle_pt_rot[2] + z_shift)),
+                        normal=cradle_n,
+                        tolerance_mm=0.25,
+                    ),
+                    constraints=(
+                        FeatureConstraint(
+                            rule="no_seam",
+                            strength="prefer",
+                            reason="Keep Z-seams off the visible device-contact backrest surface.",
+                        ),
+                    ),
+                )
+            )
+            features.append(
+                FeatureIntent(
+                    id="easel_pip_hinge",
+                    label="Top print-in-place easel hinge knuckles",
+                    kind="print_in_place_gap",
+                    fit_grade="free",
+                    selector=CylinderSelector(
+                        origin_mm=(r6(-0.5 * self.fold_hinge_width), y_piv, z_piv),
+                        axis=(1.0, 0.0, 0.0),
+                        radius_mm=r6(r_k),
+                        length_mm=r6(self.fold_hinge_width),
+                    ),
+                    constraints=(
+                        FeatureConstraint(
+                            rule="no_supports",
+                            strength="must",
+                            reason="Print-in-place hinge clearances must stay completely free of slicer supports.",
+                        ),
+                        FeatureConstraint(
+                            rule="no_seam",
+                            strength="must",
+                            reason="Z-seams inside conical PIP hinge gaps fuse Front Frame and Rear Kickstand.",
+                        ),
+                        FeatureConstraint(
+                            rule="precise_wall",
+                            strength="must",
+                            reason="Preserves profile.free.radial hinge clearance for smooth break-free folding.",
+                        ),
+                    ),
+                )
+            )
+            if self.cable_slot:
+                hw = 0.5 * self.cable_slot_width
+                front_bb = self.front_frame_solid.bounding_box()
+                slot_corners = [
+                    rotate_point_about_x((0.0, y_c, z_c), (0.0, 0.0), -self.tilt_angle_deg)
+                    for y_c in (self.fold_y_cradle_seat, self.fold_frame_length)
+                    for z_c in (0.0, self.fold_front_thickness)
+                ]
+                ys = [pt[1] for pt in slot_corners]
+                zs = [pt[2] + z_shift for pt in slot_corners]
+                features.append(
+                    FeatureIntent(
+                        id="charging_cable_slot",
+                        label="Centered Front Frame charging-cable pass-through slot",
+                        kind="fluid_or_air_channel",
+                        fit_grade="free",
+                        selector=BBoxSelector(
+                            min_mm=(
+                                r6(-hw),
+                                r6(max(front_bb.ymin, min(ys))),
+                                r6(max(front_bb.zmin, min(zs))),
+                            ),
+                            max_mm=(
+                                r6(hw),
+                                r6(min(front_bb.ymax, max(ys))),
+                                r6(min(front_bb.zmax, max(zs))),
+                            ),
+                        ),
+                        constraints=(
+                            FeatureConstraint(
+                                rule="precise_wall",
+                                strength="prefer",
+                                reason="Preserves charging-cable pass-through slot width through the cradle lip.",
+                            ),
+                        ),
+                    )
+                )
+            support_reason = None
+
+        return ManufacturingIntent(
+            part=PartIdentity(
+                name="device_stand_foldable" if self.foldable else "device_stand",
+                title=(
+                    f"{'Foldable ' if self.foldable else ''}Device Stand "
+                    f"({self.tilt_angle_deg:g} deg, {self.stand_width:g} mm)"
+                ),
+                summary=(
+                    f"{'Two-piece print-in-place foldable' if self.foldable else 'Monolithic'} "
+                    f"ergonomic phone/tablet desk stand (tilt={self.tilt_angle_deg:g} deg, "
+                    f"device_thickness={self.device_thickness_mm:g} mm)."
+                ),
+                tags=(
+                    "device-stand",
+                    "desk-stand",
+                    "foldable" if self.foldable else "monolithic",
+                ),
+                bodies=bodies,
+            ),
+            geometry_ref=GeometryRef(
+                bbox_min_mm=bb_min,
+                bbox_max_mm=bb_max,
+                body_count=len(bodies),
+            ),
+            tolerances=tolerance_contract_from_profile(
+                prof,
+                layer_height_mm=0.20,
+                elephant_foot_relief_modeled=False,
+            ),
+            environment=ServiceEnvironment(
+                service_temp_continuous_c=25.0,
+                service_temp_peak_c=35.0,
+                load_type="cyclic" if self.foldable else "static",
+                uv_outdoor=False,
+                moisture_exposure="indoor_dry",
+                chemical_exposure=("none",),
+                flex_required=False,
+            ),
+            material=functional_material_intent(
+                recommended=(
+                    MaterialRecommendation(
+                        family="PLA+",
+                        strength="prefer",
+                        reason="Rigid desk stand with crisp cosmetic faces and clean print-in-place hinge clearances.",
+                        rule_ref="material-selection:MAT3",
+                    ),
+                    MaterialRecommendation(
+                        family="PETG",
+                        strength="prefer",
+                        reason="Tougher impact and hinge durability for travel foldable stands.",
+                        rule_ref="material-selection:MAT3",
+                    ),
+                    MaterialRecommendation(
+                        family="PLA",
+                        strength="prefer",
+                        reason="Clean surface finish for indoor desktop stands.",
+                        rule_ref="material-selection:MAT3",
+                    ),
+                ),
+                drying_recommended=False,
+            ),
+            orientation=orientation,
+            structural=StructuralIntent(
+                safety_factor=2.0,
+                min_wall_thickness_mm=1.35,
+                min_wall_loops=3,
+                min_top_bottom_thickness_mm=1.0,
+                min_infill_pct=20.0,
+                preferred_infill_patterns=("gyroid", "grid"),
+                load_cases=tuple(load_cases),
+                reinforced_regions=tuple(reinforced),
+            ),
+            features=tuple(features),
+            slicing_hints=fdm_slicing_hints(
+                layer_height_mm=LayerHeightRange(min_mm=0.12, target_mm=0.20, max_mm=0.24),
+                support_reason=support_reason,
+                include_supports=(not self.foldable),
+                seam_policy="rear",
+                scarf_seam="forbid",
+                wall_order="inner_outer",
+                avoid_crossing_walls=True if self.foldable else None,
+                cooling_note=(
+                    (
+                        "Export folded_assembly() / folded_solid() so Front Frame and Rear "
+                        "Kickstand lie coplanar on Z=0 for 100% support-free print-in-place "
+                        "printing; never place supports inside the top PIP hinge gaps."
+                    )
+                    if self.foldable
+                    else None
+                ),
+            ),
+            provenance=Provenance(
+                generator="vibe-cading",
+                model_fqn="vibe_cading.mechanical.mounts.device_stand.DeviceStand",
+            ),
+        )
 
     @classmethod
     def demo(cls, **kwargs) -> list[AssemblyPiece]:

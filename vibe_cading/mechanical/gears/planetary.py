@@ -44,6 +44,33 @@ import warnings
 from typing import TYPE_CHECKING
 
 from vibe_cading._b123d_utils import require_build123d
+from vibe_cading.design.intent import (
+    BodySelector,
+    BodySpec,
+    CylinderSelector,
+    FeatureConstraint,
+    FeatureIntent,
+    GeometryRef,
+    LayerHeightRange,
+    LoadCase,
+    ManufacturingIntent,
+    MaterialRecommendation,
+    OrientationCandidate,
+    OrientationIntent,
+    PartIdentity,
+    Provenance,
+    RegionRequirement,
+    ReinforcedRegion,
+    ServiceEnvironment,
+    StructuralIntent,
+)
+from vibe_cading.mechanical._intent_helpers import (
+    bbox_tuple,
+    fdm_slicing_hints,
+    functional_material_intent,
+    r6,
+    tolerance_contract_from_profile,
+)
 from vibe_cading.print_settings import ProfileSpec, ToleranceProfile, resolve_profile
 
 from .base import (
@@ -823,6 +850,305 @@ class PlanetaryGearbox:
     def solid(self) -> Solid:
         """Multi-body compound combining all gearbox pieces without fusing them."""
         return self.to_assembly().solid
+
+    def manufacturing_intent(self) -> ManufacturingIntent:
+        """Return validated ``ManufacturingIntent`` v1.0 for this planetary gearbox."""
+        prof = self.profile
+        bb = self.solid.bounding_box()
+        bb_min, bb_max = bbox_tuple(bb)
+
+        bodies_list: list[BodySpec] = [
+            BodySpec(id="sun_gear", name="Sun Gear", role="structural"),
+        ]
+        for k in range(1, self.num_planets + 1):
+            bodies_list.append(
+                BodySpec(id=f"planet_gear_{k}", name=f"Planet Gear {k}", role="structural")
+            )
+        bodies_list.append(BodySpec(id="ring_gear", name="Ring Gear", role="structural"))
+        bodies_list.append(
+            BodySpec(id="planet_carrier", name="Planet Carrier", role="structural")
+        )
+
+        z_plate_bot = -self.axial_clearance - self.carrier_plate_thickness
+
+        bore_constraints = (
+            FeatureConstraint(
+                rule="precise_wall",
+                strength="must",
+                reason="Preserves concentric running/slip bore clearance around shafts and carrier pins.",
+            ),
+            FeatureConstraint(
+                rule="no_seam",
+                strength="must",
+                reason="Z-seam ridges inside gear bores cause runout and eccentric binding.",
+            ),
+            FeatureConstraint(
+                rule="no_supports",
+                strength="must",
+                reason="Vertical coaxial bores print cleanly support-free when flat on Z=0.",
+            ),
+        )
+
+        features: list[FeatureIntent] = [
+            FeatureIntent(
+                id="sun_input_bore",
+                label="Sun Gear central input shaft bore",
+                kind="mating_bore",
+                fit_grade="slip",
+                selector=CylinderSelector(
+                    origin_mm=(0.0, 0.0, 0.0),
+                    axis=(0.0, 0.0, 1.0),
+                    radius_mm=r6(self._effective_bore_radius),
+                    length_mm=r6(self.face_width),
+                ),
+                constraints=bore_constraints,
+            ),
+            FeatureIntent(
+                id="carrier_output_bore",
+                label="Planet Carrier central output shaft bore",
+                kind="mating_bore",
+                fit_grade="slip",
+                selector=CylinderSelector(
+                    origin_mm=(0.0, 0.0, r6(z_plate_bot)),
+                    axis=(0.0, 0.0, 1.0),
+                    radius_mm=r6(self._effective_bore_radius),
+                    length_mm=r6(self.carrier_plate_thickness),
+                ),
+                constraints=bore_constraints,
+            ),
+        ]
+
+        for k in range(self.num_planets):
+            theta = 2.0 * math.pi * k / self.num_planets
+            px = self.carrier_radius * math.cos(theta)
+            py = self.carrier_radius * math.sin(theta)
+            features.append(
+                FeatureIntent(
+                    id=f"planet_gear_{k + 1}_hub_bore",
+                    label=f"Planet Gear {k + 1} running hub bore",
+                    kind="mating_bore",
+                    fit_grade="free",
+                    selector=CylinderSelector(
+                        origin_mm=(r6(px), r6(py), 0.0),
+                        axis=(0.0, 0.0, 1.0),
+                        radius_mm=r6(self.planet_bore_radius),
+                        length_mm=r6(self.face_width),
+                    ),
+                    constraints=bore_constraints,
+                )
+            )
+
+        features.append(
+            FeatureIntent(
+                id="gear_mesh_teeth_zone",
+                label="Sun-planet-ring involute meshing teeth zone",
+                kind="print_in_place_gap",
+                fit_grade="free",
+                selector=CylinderSelector(
+                    origin_mm=(0.0, 0.0, 0.0),
+                    axis=(0.0, 0.0, 1.0),
+                    radius_mm=r6(self._ring_gear.root_radius),
+                    length_mm=r6(self.face_width),
+                ),
+                constraints=(
+                    FeatureConstraint(
+                        rule="precise_wall",
+                        strength="must",
+                        reason="Involute tooth profiles require accurate XY outer wall placement for backlash.",
+                    ),
+                    FeatureConstraint(
+                        rule="no_seam",
+                        strength="must",
+                        reason="Z-seams on involute tooth flanks cause gear-mesh roughness and binding.",
+                    ),
+                    FeatureConstraint(
+                        rule="fine_layers",
+                        value=0.16,
+                        strength="prefer",
+                        reason="Finer layer height yields smoother involute tooth contact and pin chamfers.",
+                    ),
+                    FeatureConstraint(
+                        rule="no_supports",
+                        strength="must",
+                        reason="Vertical extruded involute teeth and chamfered carrier pins print 100% support-free.",
+                    ),
+                    FeatureConstraint(
+                        rule="slow_speed",
+                        strength="prefer",
+                        reason="Reduced outer-wall speed prevents corner ringing on fine involute tips.",
+                    ),
+                ),
+            )
+        )
+
+        return ManufacturingIntent(
+            part=PartIdentity(
+                name="planetary_gearbox",
+                title=(
+                    f"Planetary Gearbox ({self.sun_teeth}T/{self.planet_teeth}T/"
+                    f"{self.ring_teeth}T, {self.gear_ratio:.2f}:1)"
+                ),
+                summary=(
+                    f"Epicyclic {self.gear_ratio:.2f}:1 planetary gearbox assembly "
+                    f"(m={self.module:g} mm, {self.num_planets} planets, "
+                    f"{self.sun_teeth}/{self.planet_teeth}/{self.ring_teeth}T)."
+                ),
+                tags=("gearbox", "planetary", "gears", "involute", "assembly"),
+                bodies=tuple(bodies_list),
+            ),
+            geometry_ref=GeometryRef(
+                bbox_min_mm=bb_min,
+                bbox_max_mm=bb_max,
+                body_count=len(bodies_list),
+            ),
+            tolerances=tolerance_contract_from_profile(
+                prof,
+                layer_height_mm=0.16,
+                elephant_foot_relief_modeled=False,
+            ),
+            environment=ServiceEnvironment(
+                service_temp_continuous_c=25.0,
+                service_temp_peak_c=45.0,
+                load_type="cyclic",
+                uv_outdoor=False,
+                moisture_exposure="indoor_dry",
+                chemical_exposure=("none",),
+                flex_required=False,
+            ),
+            material=functional_material_intent(
+                recommended=(
+                    MaterialRecommendation(
+                        family="PETG",
+                        strength="prefer",
+                        reason=(
+                            "Open-frame friendly, tough, low-friction gear teeth "
+                            "(HDT @ 1.8 MPa 60-68 C -> 45 C MC1 ceiling)."
+                        ),
+                        rule_ref="material-selection:MAT1,MAT3",
+                    ),
+                    MaterialRecommendation(
+                        family="PA",
+                        strength="prefer",
+                        reason=(
+                            "Low-friction, high-wear engineering nylon for continuous-duty "
+                            "gearboxes (dry PA6 HDT @ 1.8 MPa 60-80 C -> <=45 C MC1 ceiling; "
+                            "PA12 <=35 C; moisture conditioning lowers effective HDT; "
+                            "enclosure + pre-dry/dry-box feed + calibrated user "
+                            "ToleranceProfile key required, MAT1/MAT6/MAT7)."
+                        ),
+                        rule_ref="material-selection:MAT1,MAT3,MAT6,MAT7",
+                    ),
+                    MaterialRecommendation(
+                        family="ASA",
+                        strength="prefer",
+                        reason=(
+                            "Stiff, low-creep enclosed option for warm drivetrains up to "
+                            "65 C (enclosure + fume ventilation required, MAT6)."
+                        ),
+                        rule_ref="material-selection:MAT1,MAT3,MAT6",
+                    ),
+                ),
+                drying_recommended=True,
+            ),
+            orientation=OrientationIntent(
+                candidates=(
+                    OrientationCandidate(
+                        up_axis=(0.0, 0.0, 1.0),
+                        strength="avoid",
+                        reason=(
+                            "Assembled coaxial reference pose cannot print support-free "
+                            "as a rigid unit (gears float at Z=0 above Planet Carrier at "
+                            "Z<0); split and lay Sun Gear, Planet Gears, Ring Gear, and "
+                            "Planet Carrier separately flat on Z=0 before slicing so "
+                            "involute teeth lie in XY (O2) and print 100% support-free."
+                        ),
+                        rule_ref="dfam-fdm:O1,O2,O3",
+                    ),
+                ),
+                allow_auto_reorient=True,
+                adhesion_hint="skirt",
+            ),
+            structural=StructuralIntent(
+                safety_factor=2.5,
+                min_wall_thickness_mm=1.8,
+                min_wall_loops=4,
+                min_top_bottom_thickness_mm=1.0,
+                min_infill_pct=40.0,
+                preferred_infill_patterns=("gyroid", "cubic", "concentric"),
+                load_cases=(
+                    LoadCase(
+                        label="planetary_output_torsion",
+                        kind="torsion",
+                        axis=(0.0, 0.0, 1.0),
+                        duty="cyclic",
+                        reason=(
+                            f"Transmits {self.gear_ratio:.2f}:1 torque reduction coaxially "
+                            f"around +Z from Sun Gear through {self.num_planets} planets to "
+                            "Planet Carrier against Ring Gear (accepted "
+                            "structural-integrity:ST12 trade-off because involute teeth must "
+                            "lie in XY per O2, mitigated by 100% solid Sun Gear and >=4-wall "
+                            "Planet Carrier)."
+                        ),
+                        rule_ref="structural-integrity:ST8,ST12",
+                    ),
+                    LoadCase(
+                        label="planet_axle_pin_shear",
+                        kind="shear",
+                        axis=(0.0, 0.0, 1.0),
+                        duty="cyclic",
+                        reason=(
+                            "Integral carrier axle pins react tangential gear-mesh shear "
+                            "across XY layer planes at the pin root (accepted "
+                            "structural-integrity:ST12 trade-off for flat Z=0 carrier "
+                            "printing, mitigated by root base fillets, >=5 wall loops, "
+                            "and 50% infill)."
+                        ),
+                        rule_ref="structural-integrity:ST1,ST12",
+                    ),
+                ),
+                reinforced_regions=(
+                    ReinforcedRegion(
+                        label="sun_gear_solid",
+                        selector=BodySelector("Sun Gear"),
+                        requirement=RegionRequirement(
+                            min_wall_loops=4,
+                            min_infill_pct=100.0,
+                            solid=True,
+                        ),
+                        reason="Solid fill maximizes tooth-root bending and shaft torque capacity on small sun gear.",
+                        strength="must",
+                    ),
+                    ReinforcedRegion(
+                        label="planet_carrier_pins",
+                        selector=BodySelector("Planet Carrier"),
+                        requirement=RegionRequirement(
+                            min_wall_loops=5,
+                            min_infill_pct=50.0,
+                        ),
+                        reason="Reinforces integral planet axle pins against shear and bending fatigue.",
+                        strength="must",
+                    ),
+                ),
+            ),
+            features=tuple(features),
+            slicing_hints=fdm_slicing_hints(
+                layer_height_mm=LayerHeightRange(min_mm=0.12, target_mm=0.16, max_mm=0.20),
+                include_supports=False,
+                seam_policy="aligned",
+                scarf_seam="forbid",
+                wall_order="inner_outer",
+                avoid_crossing_walls=True,
+                cooling_note=(
+                    "Split and lay Sun Gear, Planet Gears, Ring Gear, and Planet Carrier "
+                    "separately flat on Z=0 before slicing for 100% support-free involute "
+                    "gears and chamfered carrier pins."
+                ),
+            ),
+            provenance=Provenance(
+                generator="vibe-cading",
+                model_fqn="vibe_cading.mechanical.gears.planetary.PlanetaryGearbox",
+            ),
+        )
 
     @classmethod
     def demo(cls, **kwargs) -> list[AssemblyPiece]:

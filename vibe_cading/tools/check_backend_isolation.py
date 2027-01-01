@@ -41,6 +41,7 @@ _SINGLE_FILES: tuple[str, ...] = (
     "vibe_cading/print_settings.py",
     "vibe_cading/lego/constants.py",
     "vibe_cading/mechanical/protocols.py",
+    "vibe_cading/mechanical/_intent_helpers.py",
     "vibe_cading/mechanical/screws/__init__.py",
     "vibe_cading/mechanical/screws/constants.py",
     "vibe_cading/mechanical/screws/protocol.py",
@@ -81,6 +82,7 @@ _STRICT_ZERO_OCP_FILES: tuple[str, ...] = (
     "vibe_cading/mechanical/screws/constants.py",
     "vibe_cading/mechanical/belts/spec.py",
     "vibe_cading/mechanical/threads/spec.py",
+    "vibe_cading/mechanical/_intent_helpers.py",
     "vibe_cading/lego_adapters/servos/_intent_helpers.py",
 )
 
@@ -111,6 +113,7 @@ LAYER_B_MODULES: tuple[str, ...] = (
     "vibe_cading.print_settings",
     "vibe_cading.lego.constants",
     "vibe_cading.mechanical.protocols",
+    "vibe_cading.mechanical._intent_helpers",
     "vibe_cading.mechanical.screws.constants",
     "vibe_cading.mechanical.screws.protocol",
     "vibe_cading.mechanical.nuts.protocol",

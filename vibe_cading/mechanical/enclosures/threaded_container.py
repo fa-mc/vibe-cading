@@ -30,6 +30,33 @@ import math
 from typing import TYPE_CHECKING
 
 from vibe_cading._b123d_utils import require_build123d
+from vibe_cading.design.intent import (
+    BodySelector,
+    BodySpec,
+    CylinderSelector,
+    FeatureConstraint,
+    FeatureIntent,
+    GeometryRef,
+    LayerHeightRange,
+    LoadCase,
+    ManufacturingIntent,
+    MaterialRecommendation,
+    OrientationCandidate,
+    OrientationIntent,
+    PartIdentity,
+    Provenance,
+    RegionRequirement,
+    ReinforcedRegion,
+    ServiceEnvironment,
+    StructuralIntent,
+)
+from vibe_cading.mechanical._intent_helpers import (
+    bbox_tuple,
+    fdm_slicing_hints,
+    functional_material_intent,
+    r6,
+    tolerance_contract_from_profile,
+)
 from vibe_cading.mechanical.threads import (
     FDM_TRAPEZOIDAL_FLANK_DEG,
     ScrewThread,
@@ -479,6 +506,231 @@ class ThreadedContainer:
     def solid(self) -> Solid:
         """Multi-body compound combining ``Jar Body`` and ``Screw Lid`` without fusing them."""
         return self.to_assembly().solid
+
+    def manufacturing_intent(self) -> ManufacturingIntent:
+        """Return validated ``ManufacturingIntent`` v1.0 for this threaded container."""
+        prof = self.tolerance
+        bb = self.solid.bounding_box()
+        bb_min, bb_max = bbox_tuple(bb)
+
+        bodies = (
+            BodySpec(id="jar_body", name="Jar Body", role="structural"),
+            BodySpec(id="screw_lid", name="Screw Lid", role="structural"),
+        )
+
+        # Pair inner_outer wall order with precise_wall (never outer_walls_first)
+        # on 42-deg helical trapezoidal threads per dfam-fdm:SI1.
+        thread_constraints = (
+            FeatureConstraint(
+                rule="fine_layers",
+                value=0.16,
+                strength="prefer",
+                reason="0.12-0.16 mm layer height produces smooth, low-friction 42-degree trapezoidal thread flanks.",
+            ),
+            FeatureConstraint(
+                rule="no_seam",
+                strength="must",
+                reason="Z-seam bumps on mating thread flanks cause galling and gritty lid engagement.",
+            ),
+            FeatureConstraint(
+                rule="no_supports",
+                strength="must",
+                reason="Symmetric 42-degree FDM trapezoidal thread flanks print 100% support-free.",
+            ),
+            FeatureConstraint(
+                rule="precise_wall",
+                strength="must",
+                reason="Accurate outer-wall placement (under inner_outer order) preserves thread flank clearance.",
+            ),
+        )
+
+        features: list[FeatureIntent] = [
+            FeatureIntent(
+                id="jar_external_thread",
+                label="Jar neck external 45-degree FDM trapezoidal thread",
+                kind="thread",
+                fit_grade="free",
+                selector=CylinderSelector(
+                    origin_mm=(0.0, 0.0, r6(self.thread_z_min)),
+                    axis=(0.0, 0.0, 1.0),
+                    radius_mm=r6(0.5 * self.thread_major_diameter),
+                    length_mm=r6(self.thread_length),
+                ),
+                constraints=thread_constraints,
+            ),
+            FeatureIntent(
+                id="lid_internal_thread",
+                label="Screw Lid internal 45-degree FDM trapezoidal thread",
+                kind="thread",
+                fit_grade="free",
+                selector=CylinderSelector(
+                    origin_mm=(0.0, 0.0, r6(self.lid_z_min)),
+                    axis=(0.0, 0.0, 1.0),
+                    radius_mm=r6(0.5 * self.thread_dims.internal_major_diameter),
+                    length_mm=r6(self.lid_ceiling_z - self.lid_z_min),
+                ),
+                constraints=thread_constraints,
+            ),
+        ]
+
+        if self.knurled_lid:
+            features.append(
+                FeatureIntent(
+                    id="lid_knurl_grip",
+                    label="Screw Lid straight-knurl exterior grip flutes",
+                    kind="cosmetic_surface",
+                    fit_grade="nominal",
+                    selector=CylinderSelector(
+                        origin_mm=(0.0, 0.0, r6(self.lid_z_min)),
+                        axis=(0.0, 0.0, 1.0),
+                        radius_mm=r6(self.outer_radius),
+                        length_mm=r6(self.lid_height),
+                    ),
+                    constraints=(
+                        FeatureConstraint(
+                            rule="precise_wall",
+                            strength="prefer",
+                            reason="Keeps crisp tactile grip flutes around the lid circumference.",
+                        ),
+                    ),
+                )
+            )
+
+        return ManufacturingIntent(
+            part=PartIdentity(
+                name="threaded_container",
+                title=f"Threaded Container (OD={self.outer_diameter:g} mm, H={self.height:g} mm)",
+                summary=(
+                    f"Two-piece flush screw-top container (OD={self.outer_diameter:g} mm, "
+                    f"height={self.height:g} mm, pitch={self.thread_pitch:g} mm 45-deg FDM threads)."
+                ),
+                tags=(
+                    "container",
+                    "jar",
+                    "threaded",
+                    "knurled" if self.knurled_lid else "smooth-lid",
+                ),
+                bodies=bodies,
+            ),
+            geometry_ref=GeometryRef(
+                bbox_min_mm=bb_min,
+                bbox_max_mm=bb_max,
+                body_count=2,
+            ),
+            tolerances=tolerance_contract_from_profile(
+                prof,
+                layer_height_mm=0.16,
+                elephant_foot_relief_modeled=True,
+            ),
+            environment=ServiceEnvironment(
+                service_temp_continuous_c=25.0,
+                service_temp_peak_c=35.0,
+                load_type="cyclic",
+                uv_outdoor=False,
+                moisture_exposure="indoor_dry",
+                chemical_exposure=("none",),
+                flex_required=False,
+            ),
+            material=functional_material_intent(
+                recommended=(
+                    MaterialRecommendation(
+                        family="PETG",
+                        strength="prefer",
+                        reason="Smooth, low-friction sliding thread engagement with good impact durability.",
+                        rule_ref="material-selection:MAT3",
+                    ),
+                    MaterialRecommendation(
+                        family="PLA+",
+                        strength="prefer",
+                        reason="Crisp 42-degree trapezoidal threads and sharp exterior knurling for indoor storage.",
+                        rule_ref="material-selection:MAT3",
+                    ),
+                    MaterialRecommendation(
+                        family="PLA",
+                        strength="prefer",
+                        reason="Clean desktop cosmetics and easy support-free printing (<=35 C MC1 indoor storage).",
+                        rule_ref="material-selection:MAT1,MAT3",
+                    ),
+                ),
+                drying_recommended=True,
+            ),
+            orientation=OrientationIntent(
+                candidates=(
+                    OrientationCandidate(
+                        up_axis=(0.0, 0.0, 1.0),
+                        strength="avoid",
+                        reason=(
+                            "Assembled reference pose (Jar Body + Screw Lid threaded "
+                            "together) cannot print support-free as a rigid unit; split "
+                            "bodies before slicing — print Jar Body upright on its "
+                            "B1-chamfered flat base (Z=0) and invert Screw Lid 180 deg "
+                            "onto its flat top cap (matching lid_print_solid()) for "
+                            "0.0 mm^2 overhangs on both bodies."
+                        ),
+                        rule_ref="dfam-fdm:O1,O2,O3",
+                    ),
+                ),
+                allow_auto_reorient=True,
+                adhesion_hint="skirt",
+            ),
+            structural=StructuralIntent(
+                safety_factor=2.0,
+                min_wall_thickness_mm=round(min(self.wall_thickness, 1.8), 3),
+                min_wall_loops=3,
+                min_top_bottom_thickness_mm=1.0,
+                min_infill_pct=20.0,
+                preferred_infill_patterns=("gyroid", "grid"),
+                load_cases=(
+                    LoadCase(
+                        label="lid_thread_tightening_torque",
+                        kind="torsion",
+                        axis=(0.0, 0.0, 1.0),
+                        duty="cyclic",
+                        reason=(
+                            "Hand-tightening torque loads the coaxial 45-degree trapezoidal "
+                            "jar and lid threads around +Z (accepted structural-integrity:ST12 "
+                            "trade-off because helical threads must print coaxially with +Z "
+                            "per O2, mitigated by >=4 wall loops behind thread roots)."
+                        ),
+                        rule_ref="structural-integrity:ST8,ST12",
+                    ),
+                ),
+                reinforced_regions=(
+                    ReinforcedRegion(
+                        label="jar_threaded_neck",
+                        selector=BodySelector("Jar Body"),
+                        requirement=RegionRequirement(min_wall_loops=4),
+                        reason="Extra wall loops reinforce the stepped jar neck behind external thread roots.",
+                        strength="prefer",
+                    ),
+                    ReinforcedRegion(
+                        label="lid_threaded_skirt",
+                        selector=BodySelector("Screw Lid"),
+                        requirement=RegionRequirement(min_wall_loops=4),
+                        reason="Extra wall loops reinforce the screw lid wall behind internal thread roots.",
+                        strength="prefer",
+                    ),
+                ),
+            ),
+            features=tuple(features),
+            slicing_hints=fdm_slicing_hints(
+                layer_height_mm=LayerHeightRange(min_mm=0.12, target_mm=0.16, max_mm=0.20),
+                include_supports=False,
+                seam_policy="aligned",
+                scarf_seam="forbid",
+                wall_order="inner_outer",
+                avoid_crossing_walls=True,
+                cooling_note=(
+                    "Split Jar Body (upright on Z=0) and Screw Lid (inverted 180 deg "
+                    "onto flat top cap via lid_print_solid()) before slicing for "
+                    "0.0 mm^2 support-free printing of the 42-deg trapezoidal threads."
+                ),
+            ),
+            provenance=Provenance(
+                generator="vibe-cading",
+                model_fqn="vibe_cading.mechanical.enclosures.threaded_container.ThreadedContainer",
+            ),
+        )
 
     @classmethod
     def demo(cls, **kwargs) -> list[AssemblyPiece]:

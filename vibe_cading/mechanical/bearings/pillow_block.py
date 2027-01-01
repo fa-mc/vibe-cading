@@ -40,6 +40,36 @@ import math
 from typing import TYPE_CHECKING, Literal
 
 from vibe_cading._b123d_utils import require_build123d, rounded_box_b123d
+from vibe_cading.design.intent import (
+    BBoxSelector,
+    BodySelector,
+    BodySpec,
+    CylinderSelector,
+    FeatureConstraint,
+    FeatureIntent,
+    GeometryRef,
+    LayerHeightRange,
+    LoadCase,
+    ManufacturingIntent,
+    MaterialExclusion,
+    MaterialRecommendation,
+    OrientationCandidate,
+    OrientationIntent,
+    PartIdentity,
+    PostProcessingStep,
+    Provenance,
+    RegionRequirement,
+    ReinforcedRegion,
+    ServiceEnvironment,
+    StructuralIntent,
+)
+from vibe_cading.mechanical._intent_helpers import (
+    bbox_tuple,
+    fdm_slicing_hints,
+    functional_material_intent,
+    r6,
+    tolerance_contract_from_profile,
+)
 from vibe_cading.mechanical.screws.constants import METRIC_SIZES
 from vibe_cading.print_settings import ProfileSpec, ToleranceProfile, resolve_profile
 
@@ -658,6 +688,349 @@ class PillowBlockMount:
     def solid(self) -> Solid:
         """Multi-body compound combining ``Housing`` and ``Bearing`` without fusing them."""
         return self.to_assembly().solid
+
+    def manufacturing_intent(self) -> ManufacturingIntent:
+        """Return validated ``ManufacturingIntent`` v1.0 for this bearing mount."""
+        prof = self.tolerance
+        bb = self.solid.bounding_box()
+        bb_min, bb_max = bbox_tuple(bb)
+
+        # Bearing is a COTS hardware-clearance preview body (never 3D-printed).
+        bodies = (
+            BodySpec(id="housing", name="Housing", role="structural"),
+            BodySpec(id="bearing", name="Bearing", role="hardware_clearance"),
+        )
+
+        r_bolt = self.bolt_clearance_diameter / 2.0 + float(prof.free.radial)
+
+        if self.mount_style == "pillow":
+            y_stop = -0.5 * self.boss_depth + self.lip_thickness
+            bearing_seat_sel = CylinderSelector(
+                origin_mm=(0.0, r6(y_stop), r6(self.shaft_height)),
+                axis=(0.0, 1.0, 0.0),
+                radius_mm=r6(self.pocket_radius),
+                length_mm=r6(self.pocket_depth),
+            )
+            bearing_seat_constraints = (
+                FeatureConstraint(
+                    rule="no_seam",
+                    strength="must",
+                    reason="Z-seam bumps inside the press-fit bearing bore distort outer-race seating.",
+                ),
+                FeatureConstraint(
+                    rule="precise_wall",
+                    strength="must",
+                    reason=f"Accurate press-fit diameter secures the {self.bearing_code} outer race without cracking.",
+                ),
+                FeatureConstraint(
+                    rule="extra_perimeters",
+                    strength="must",
+                    reason="High hoop wall loop count resists press-fit radial expansion stress (ST7).",
+                ),
+            )
+            half_slot = 0.5 * self.slot_length
+            bolt_features = [
+                FeatureIntent(
+                    id=f"mount_bolt_{side_id}",
+                    label=f"Slotted {self.bolt_size} base mounting foot ({side_id})",
+                    kind="screw_hole",
+                    fit_grade="free",
+                    selector=BBoxSelector(
+                        min_mm=(
+                            r6(sign * self.bolt_x - half_slot),
+                            r6(-r_bolt),
+                            0.0,
+                        ),
+                        max_mm=(
+                            r6(sign * self.bolt_x + half_slot),
+                            r6(r_bolt),
+                            r6(self.base_thickness),
+                        ),
+                    ),
+                    constraints=(
+                        FeatureConstraint(
+                            rule="extra_perimeters",
+                            strength="must",
+                            reason=f"Reinforces {self.bolt_size} mounting foot slots against bolt clamping crush.",
+                        ),
+                        FeatureConstraint(
+                            rule="no_supports",
+                            strength="must",
+                            reason="Vertical Z-axis base slots print cleanly support-free on Z=0.",
+                        ),
+                        FeatureConstraint(
+                            rule="precise_wall",
+                            strength="prefer",
+                            reason="Maintains accurate alignment-slot width for shaft positioning.",
+                        ),
+                    ),
+                )
+                for side_id, sign in (("neg_x", -1.0), ("pos_x", 1.0))
+            ]
+            load_cases = (
+                LoadCase(
+                    label="bearing_radial_load",
+                    kind="compression",
+                    axis=(0.0, 0.0, 1.0),
+                    duty="cyclic",
+                    reason="Transfers radial rotating-shaft loads through the pillow pedestal into the Z=0 base.",
+                    rule_ref="structural-integrity:ST1",
+                ),
+                LoadCase(
+                    label="bearing_press_fit_hoop",
+                    kind="clamp_preload",
+                    axis=(1.0, 0.0, 0.0),
+                    duty="sustained_clamp",
+                    reason=f"Housing ring sustains continuous press-fit hoop tension around {self.bearing_code} outer race.",
+                    rule_ref="structural-integrity:ST7",
+                ),
+            )
+            ori_reason = (
+                "Assembled 2-body reference pose includes the non-printed 'Bearing' "
+                "hardware_clearance preview and cannot print as-exported; exclude "
+                "'Bearing' before slicing and print 'Housing' upright on its flat "
+                "Z=0 mounting base (tangent pedestal webs have zero planar ceilings; "
+                "the horizontal circular bearing bore is an accepted OH3 feature)."
+            )
+            cooling_note = (
+                "Exclude the non-printed 'Bearing' hardware_clearance preview body "
+                "before slicing; print 'Housing' upright on Z=0 with inner_outer wall "
+                "order (zero planar ceilings; horizontal circular bearing bore is an "
+                "accepted OH3 feature — lightly ream or add optional manual tree "
+                "support only on large bores if needed)."
+            )
+        else:
+            bearing_seat_sel = CylinderSelector(
+                origin_mm=(0.0, 0.0, r6(self.lip_thickness)),
+                axis=(0.0, 0.0, 1.0),
+                radius_mm=r6(self.pocket_radius),
+                length_mm=r6(self.pocket_depth),
+            )
+            bearing_seat_constraints = (
+                FeatureConstraint(
+                    rule="no_seam",
+                    strength="must",
+                    reason="Z-seam bumps inside the press-fit bearing bore distort outer-race seating.",
+                ),
+                FeatureConstraint(
+                    rule="precise_wall",
+                    strength="must",
+                    reason=f"Concentric XY wall placement secures {self.bearing_code} outer race with exact press fit.",
+                ),
+                FeatureConstraint(
+                    rule="extra_perimeters",
+                    strength="must",
+                    reason="High hoop wall loop count resists press-fit radial expansion stress (ST7).",
+                ),
+                FeatureConstraint(
+                    rule="no_supports",
+                    strength="must",
+                    reason="Upward-opening vertical bearing pocket prints 100% support-free on Z=0.",
+                ),
+            )
+            bolt_features = [
+                FeatureIntent(
+                    id=f"mount_bolt_{side_id}",
+                    label=f"Flange ear {self.bolt_size} mounting hole ({side_id})",
+                    kind="screw_hole",
+                    fit_grade="free",
+                    selector=CylinderSelector(
+                        origin_mm=(r6(sign * self.bolt_x), 0.0, 0.0),
+                        axis=(0.0, 0.0, 1.0),
+                        radius_mm=r6(r_bolt),
+                        length_mm=r6(self.base_thickness),
+                    ),
+                    constraints=(
+                        FeatureConstraint(
+                            rule="extra_perimeters",
+                            strength="must",
+                            reason=f"Reinforces {self.bolt_size} flange bolt ears against clamp preload.",
+                        ),
+                        FeatureConstraint(
+                            rule="no_supports",
+                            strength="must",
+                            reason="Vertical flange ear bores print 100% support-free on Z=0.",
+                        ),
+                        FeatureConstraint(
+                            rule="precise_wall",
+                            strength="prefer",
+                            reason="Maintains accurate drop-in flange bolt pitch.",
+                        ),
+                    ),
+                )
+                for side_id, sign in (("neg_x", -1.0), ("pos_x", 1.0))
+            ]
+            load_cases = (
+                LoadCase(
+                    label="bearing_radial_load",
+                    kind="shear",
+                    axis=(1.0, 0.0, 0.0),
+                    duty="cyclic",
+                    reason="Transfers radial rotating-shaft loads in XY into the two +/-X flange bolt ears.",
+                    rule_ref="structural-integrity:ST1",
+                ),
+                LoadCase(
+                    label="bearing_press_fit_hoop",
+                    kind="clamp_preload",
+                    axis=(1.0, 0.0, 0.0),
+                    duty="sustained_clamp",
+                    reason=f"Flange boss sustains continuous press-fit hoop tension around {self.bearing_code} outer race.",
+                    rule_ref="structural-integrity:ST7",
+                ),
+            )
+            ori_reason = (
+                "Assembled 2-body reference pose includes the non-printed 'Bearing' "
+                "hardware_clearance preview hovering at Z=lip_thickness and cannot "
+                "print as-exported; exclude 'Bearing' before slicing and print "
+                "'Housing' upright on its flat Z=0 flange face so the vertical +Z "
+                "press-fit bearing bore lies strictly in XY (O2) with 0.0 mm^2 overhangs."
+            )
+            cooling_note = (
+                "Exclude the non-printed 'Bearing' hardware_clearance preview body "
+                "before slicing; print 'Housing' upright on Z=0 for 100% support-free "
+                "printing (0.0 mm^2 overhangs on bearing pocket, lip bore, and flange ears)."
+            )
+
+        features: list[FeatureIntent] = [
+            FeatureIntent(
+                id="bearing_press_fit_seat",
+                label=f"{self.bearing_code} bearing press-fit housing seat",
+                kind="bearing_seat",
+                fit_grade="press",
+                selector=bearing_seat_sel,
+                constraints=bearing_seat_constraints,
+            ),
+            *bolt_features,
+        ]
+
+        return ManufacturingIntent(
+            part=PartIdentity(
+                name=f"pillow_block_mount_{self.bearing_code.lower()}_{self.mount_style}",
+                title=f"Bearing Mount ({self.bearing_code}, {self.mount_style}, {self.bolt_size})",
+                summary=(
+                    f"Two-body bearing housing assembly ({self.mount_style} style for "
+                    f"{self.bearing_code} radial bearing with {self.bolt_size} mounts; "
+                    "Bearing is a non-printed hardware clearance preview)."
+                ),
+                tags=(
+                    "bearing",
+                    "pillow-block",
+                    self.mount_style,
+                    self.bearing_code.lower(),
+                ),
+                bodies=bodies,
+            ),
+            geometry_ref=GeometryRef(
+                bbox_min_mm=bb_min,
+                bbox_max_mm=bb_max,
+                body_count=2,
+            ),
+            tolerances=tolerance_contract_from_profile(
+                prof,
+                layer_height_mm=0.20,
+                elephant_foot_relief_modeled=False,
+            ),
+            environment=ServiceEnvironment(
+                service_temp_continuous_c=25.0,
+                service_temp_peak_c=45.0,
+                load_type="cyclic",
+                uv_outdoor=False,
+                moisture_exposure="indoor_dry",
+                chemical_exposure=("none",),
+                flex_required=False,
+            ),
+            material=functional_material_intent(
+                recommended=(
+                    MaterialRecommendation(
+                        family="PETG",
+                        strength="prefer",
+                        reason=(
+                            "Open-frame friendly choice (HDT @ 1.8 MPa 60-68 C -> 45 C MC1 "
+                            "ceiling) that resists hoop-stress creep around press-fit steel "
+                            "bearings better than PLA and tolerates vibration."
+                        ),
+                        rule_ref="material-selection:MAT1,MAT2,MAT3",
+                    ),
+                    MaterialRecommendation(
+                        family="ASA",
+                        strength="prefer",
+                        reason=(
+                            "High-HDT (80-90 C @ 1.8 MPa -> 65 C MC1 ceiling), low-creep "
+                            "choice for warm drivetrains or outdoor bearing mounts "
+                            "(enclosure + fume ventilation required, MAT6)."
+                        ),
+                        rule_ref="material-selection:MAT1,MAT2,MAT6",
+                    ),
+                ),
+                excluded=(
+                    MaterialExclusion(
+                        family="PLA",
+                        strength="avoid",
+                        reason="Standard PLA gradually creeps and loses retention under sustained press-fit bearing hoop preload (MAT2).",
+                        rule_ref="material-selection:MAT2",
+                    ),
+                ),
+                drying_recommended=True,
+            ),
+            orientation=OrientationIntent(
+                candidates=(
+                    OrientationCandidate(
+                        up_axis=(0.0, 0.0, 1.0),
+                        strength="avoid",
+                        reason=ori_reason,
+                        rule_ref="dfam-fdm:O1,O2,O3",
+                    ),
+                ),
+                allow_auto_reorient=True,
+                adhesion_hint="skirt",
+            ),
+            structural=StructuralIntent(
+                safety_factor=2.5,
+                min_wall_thickness_mm=1.8,
+                min_wall_loops=4,
+                min_top_bottom_thickness_mm=1.2,
+                min_infill_pct=35.0,
+                preferred_infill_patterns=("gyroid", "cubic"),
+                load_cases=load_cases,
+                reinforced_regions=(
+                    ReinforcedRegion(
+                        label="printed_housing_structure",
+                        selector=BodySelector("Housing"),
+                        requirement=RegionRequirement(
+                            min_wall_loops=4,
+                            min_infill_pct=35.0,
+                        ),
+                        reason="Printed Housing carries bearing press-fit hoop stress and radial shaft loads.",
+                        strength="must",
+                    ),
+                ),
+            ),
+            features=tuple(features),
+            slicing_hints=fdm_slicing_hints(
+                layer_height_mm=LayerHeightRange(min_mm=0.12, target_mm=0.20, max_mm=0.20),
+                include_supports=False,
+                seam_policy="aligned",
+                scarf_seam="forbid",
+                wall_order="inner_outer",
+                avoid_crossing_walls=True,
+                cooling_note=cooling_note,
+            ),
+            post_processing=(
+                PostProcessingStep(
+                    kind="other",
+                    description=(
+                        f"Exclude the non-printed 'Bearing' hardware_clearance preview body "
+                        f"when slicing; press-fit a real {self.bearing_code} radial ball bearing "
+                        "into the printed Housing pocket until seated against the outer-race shoulder."
+                    ),
+                    selector=BodySelector("Housing"),
+                ),
+            ),
+            provenance=Provenance(
+                generator="vibe-cading",
+                model_fqn="vibe_cading.mechanical.bearings.pillow_block.PillowBlockMount",
+            ),
+        )
 
     @classmethod
     def demo(cls, **kwargs) -> list[AssemblyPiece]:
