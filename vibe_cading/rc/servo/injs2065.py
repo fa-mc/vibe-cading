@@ -43,7 +43,7 @@ Output spline stub (25T)
     Ø 5.9 mm OD (R = 2.95 mm) hardened stainless-steel 25T spline stub
     rising 4.2 mm above the 25.8 mm case/boss top to Z = 30.0 mm (29.8 mm PRO;
     10.50 / 10.25 mm above tab top), with a 0.3 mm × 45° outer tip chamfer and
-    a central M2 threaded bore (R = 0.80 mm, Ø 1.60 mm tap minor bore).
+    a central M3 threaded bore (R = 1.25 mm, Ø 2.50 mm tap minor bore).
 """
 
 from __future__ import annotations
@@ -163,10 +163,10 @@ class Injs2065Servo:
     SHAFT_R: float = 2.95          # 25T spline OD = 5.90 mm
     SHAFT_HEIGHT: float = 4.2      # spline above BODY_HEIGHT -> Z = 30.0 mm (PRO: 3.9 -> 29.8)
 
-    # Central threaded M2 shaft bore & tip geometry
-    _SHAFT_BORE_R: float = 0.80    # M2 tap minor bore radius (Ø 1.60 mm)
+    # Central threaded M3 shaft bore & tip geometry
+    _SHAFT_BORE_R: float = 1.25    # M3 tap minor bore radius (Ø 2.50 mm)
     _SHAFT_BORE_DEPTH: float = 5.0 # bore depth downward from spline tip
-    _SHAFT_BORE_CS_R: float = 1.00 # M2 mouth countersink radius
+    _SHAFT_BORE_CS_R: float = 1.45 # M3 mouth countersink radius
     _SHAFT_BORE_CS_DEPTH: float = 0.20
     _SHAFT_TIP_CHAMFER: float = 0.30
 
@@ -353,7 +353,7 @@ class Injs2065Servo:
         return part.union(Solid.from_native(shaft))
 
     def _cut_shaft_bore(self, part: Solid, bd) -> Solid:
-        """Central threaded M2 bore + small top mouth countersink at spline tip."""
+        """Central threaded M3 bore + small top mouth countersink at spline tip."""
         align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
         tip_z = self.total_height
         bore_z0 = tip_z - self._SHAFT_BORE_DEPTH

@@ -19,15 +19,15 @@ metric compression springs (music wire / 65Mn, closed & ground ends,
 
 Both springs work in the `5.80 mm` nominal assembled rest gap (`Z_seat = 14.40 mm` to
 mount ceiling `Z_ceil = 20.20 mm` on SG90; `Z_seat = 16.40 mm` to
-`Z_ceil = 22.20 mm` on INJS2065 when the press-fit crown is seated at nominal
-`Z = 6.70 mm`, or up to `~0.35–0.40 mm` wider gap if pressed flush onto the
-`6.30–6.35 mm` INJS2065 case top) with `4.40 mm` min compressed height at full
+`Z_ceil = 22.20 mm` on INJS2065 7 kg when the crown bottoms on the spline tip at
+nominal `Z = 6.90 mm`, or `~0.16–0.33 mm` wider on INJS2065 PRO where the crown
+seats at `Z = 6.57–6.74 mm`) with `4.40 mm` min compressed height at full
 `1.40 mm` cam lift (`+0.35 to +0.90 mm` anti-bind margin above `Ls`).
 
 | Module / Class | Role & Print Orientation |
 |---|---|
 | `cam_utils.py` | Shared spring & 3-lobe rounded-apex V-cam constants (`CAM_LOBES = 3`, `CAM_LIFT = 1.4 mm`, `alpha ~ 36.1°` at `r_m = 4.225 mm`), kinematic helpers, and exact zero-ripple ruled-BSpline V-cam cutters. |
-| `shaft_crown.py` / `ShaftCrown` | Press-fits onto the servo spline (`servo_profile="SG90"`, `"SPMSA370"`, or `"INJS2065"`). Prints spline-face down (`Z = 0`), 3-lobe cam UP, `R = 3.30 mm` centering pilot with 45° lead-in nose (`+0.60 mm` full-diameter engagement at max lift), 45° internal socket-to-screw cone, and `0.40 mm × 45°` B1 bed chamfers. For `"INJS2065"` (25T `Ø 5.9 mm` hardened steel spline), auto-selects `spline_bore_r = 2.85 mm`, `disc_height = 5.60 mm`, `inner_disk_height = 7.60 mm`, `spline_socket_depth = 3.80 mm`, and `shaft_bore_r = 1.20 mm` (`Ø 2.40 mm` M2 clearance) so unmodified `ShaftBody` and `SpringSeatWasher` drop right in. |
+| `shaft_crown.py` / `ShaftCrown` | Couples onto the servo spline (`servo_profile="SG90"` / `"SPMSA370"` press-fit, or `"INJS2065"` 25T fluted socket with M3 flathead screw retention). Prints spline-face down (`Z = 0`), 3-lobe cam UP, `R = 3.30 mm` centering pilot with 45° lead-in nose (`+0.60 mm` total engagement at max lift), 45° internal socket-to-screw cone, and `0.40 mm × 45°` B1 bed chamfers. For `"INJS2065"` (25T `Ø 5.90 mm` hardened steel spline + M3 center thread), auto-selects a 25-flute profile-cleared spline socket (`spline_teeth = 25`, `spline_tooth_depth = 0.24 mm`, `spline_bore_r = 2.95 + profile.slip.radial`, or smooth `2.95 + profile.press.radial` with `spline_teeth = 0`), `disc_height = 5.40 mm`, `inner_disk_height = 7.20 mm`, `pilot_nose_chamfer = 0.20 mm` (`pilot_top_z = 7.40 mm`), `spline_socket_depth = 3.20 mm` (so the 45° internal cone stops on the spline tip strictly above both 7 kg and PRO servo cases), profile-cleared M3 through-bore (`shaft_bore_r = 1.50 + profile.free.radial`), and `screw_countersink_r = 2.65 mm` (90° flathead seat for a DIN 7991 / ISO 7046 `M3 × 8` flathead retaining screw clearing `ShaftBody` across all profiles; do not use `M3 × 10`) so unmodified `ShaftBody` and `SpringSeatWasher` drop right in. |
 | `shaft_body.py` / `ShaftBody` | Driven 3-lobe cam + Lego Technic cross-axle output (`profile`-resolved pilot bore and `TechnicAxleHole`). `.solid` ships flipped 180° print-ready (axle face on bed, 44° self-supporting flare, cam UP); `.assembled_solid()` returns upright assembly orientation (`Z_world = 10.30 -> 20.90 mm`). |
 | `spring_seat_washer.py` / `SpringSeatWasher` | Converts `ShaftBody`'s 44° flare into a dead-flat horizontal spring seat at `Z_world = 14.40 mm`. Prints flat spring-seat face on bed (`Z = 0`, `1.40 mm` = 7 layers: `0.80 mm` base + `0.60 mm` 44° mating inner cone UP out to `R = 4.48 mm`; accepted M1 bevel-tip deviation: `0.47 mm > 1e` outer rim flat backed by the `1.05 mm` base ring). |
 | `shaft_with_saver.py` | Re-exports `ShaftCrown`, `ShaftBody`, `SpringSeatWasher` and exposes `assemble()` for 3D assembly / kinematic inspection plus `build_print_plate()` for bed-ready multi-body plate + composed `ManufacturingIntent` export. |

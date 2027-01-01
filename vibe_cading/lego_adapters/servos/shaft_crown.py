@@ -2,10 +2,10 @@
 
 """ShaftCrown — Part 1 of the FDM-optimized 3-lobe servo-saver assembly.
 
-Press-fits onto a micro-servo spline (Spektrum A370 ``SPMSA370``, generic
-``SG90``, or INJORA ``INJS2065`` / PRO 25T) and drives a symmetric 3-lobe
-(120 deg) rounded-apex V-cam with ``alpha ~ 36 deg`` ramp angle at mean radius
-``r_m = 4.225 mm``.
+Couples onto a micro-servo spline (Spektrum A370 ``SPMSA370`` / generic
+``SG90`` press-fit, or INJORA ``INJS2065`` / PRO 25T fluted socket with M3
+flathead screw retention) and drives a symmetric 3-lobe (120 deg) rounded-apex
+V-cam with ``alpha ~ 36 deg`` ramp angle at mean radius ``r_m = 4.225 mm``.
 
 Print orientation: spline-socket face (``Z = 0``) flat on the print bed,
 3-lobe cam facing UP (``+Z``). 100% support-free, zero OH5 horizontal
@@ -78,8 +78,8 @@ _API_RELATIONS = {
         ],
         "mating_plane": (
             "Z=0 spline-socket base (print bed; world Z=8.50 on SG90 collar top "
-            "or world Z=6.70 on INJS2065), cam troughs at Z=disc_height "
-            "(1.80 SG90 -> world Z=10.30; 5.60 INJS2065 -> world Z=12.30), "
+            "or nominal world Z=6.90 seated on INJS2065 spline tip), cam troughs at "
+            "Z=disc_height (1.80 SG90 -> world Z=10.30; 5.40 INJS2065 -> world Z=12.30), "
             "centering pilot top at Z=inner_disk_height"
         ),
     },
@@ -87,7 +87,7 @@ _API_RELATIONS = {
 
 
 class ShaftCrown:
-    """Part 1 — Crown: press-fits onto the servo spline and drives the 3-lobe cam.
+    """Part 1 — Crown: couples onto the servo spline and drives the 3-lobe cam.
 
     Axial layout (``Z = 0`` at servo collar top / print bed, ``+Z`` toward Lego axle):
 
@@ -107,16 +107,23 @@ class ShaftCrown:
     * Inside :class:`ServoMountBase` (``SG90`` / ``SPMSA370``): ``Z = 0`` rests
       on the servo collar top at world ``Z = 8.50 mm`` (cam troughs at world
       ``Z = 10.30 mm``).
-    * Inside :class:`Injs2065ServoMountBase` (``INJS2065``): ``Z = 0`` sits
-      nominally at world ``Z = 6.70 mm`` (``disc_height = 5.60``,
-      ``inner_disk_height = 7.60``, ``pilot_top_z = 8.00``,
-      ``spline_socket_depth = 3.80``, ``spline_bore_r = 2.85``,
-      ``shaft_bore_r = 1.20`` -> cam troughs at nominal world ``Z = 12.30 mm``).
-      Because no physical shoulder stops the press-fit crown at ``6.70 mm``
-      above the ``6.30–6.35 mm`` INJS2065 upper case, pressing it flush onto
-      the case seats the crown up to ~``0.35–0.40 mm`` lower (slightly
-      increasing the nominal ``5.80 mm`` rest spring gap while preserving
-      ``>= 4.40 mm`` compressed clearance).
+    * Inside :class:`Injs2065ServoMountBase` (``INJS2065``): ``Z = 0`` seats
+      axially when the internal 45 deg socket cone bottoms on the 25T steel
+      spline tip (nominal world ``Z = 6.90 mm``; screwed-down base clears the
+      stationary servo case by ``+0.52..+0.69 mm`` on 7 kg and ``+0.22..+0.39 mm``
+      on PRO across all shipped profiles). Stack: ``disc_height = 5.40``,
+      ``inner_disk_height = 7.20``, ``pilot_nose_chamfer = 0.20``,
+      ``pilot_top_z = 7.40``, ``spline_socket_depth = 3.20``,
+      ``spline_teeth = 25``, ``spline_tooth_depth = 0.24``,
+      ``spline_bore_r = 2.95 + profile.slip.radial`` (or ``2.95 + profile.press.radial``
+      when ``spline_teeth == 0``), ``shaft_bore_r = 1.50 + profile.free.radial``,
+      ``screw_countersink_r = 2.65`` -> cam troughs at nominal world
+      ``Z = 12.30 mm``. The profile-cleared M3 bore + 90 deg flathead
+      countersink seats a max-spec DIN 7991 / ISO 7046 ``M3 x 8`` flathead
+      retaining screw (``Ø 6.00 x 1.70 mm`` max head) with its head top at
+      ``Z = 7.95 mm`` (zero interference with ``ShaftBody`` across all shipped
+      profiles and ``>= +1.27 mm`` screw-tip clearance above the blind bore
+      floor). Do not use ``M3 x 10`` screws (too long for the 5.0 mm spline bore).
 
     Retaining-screw note: above the ``Z = 4.20 mm`` pilot nose top there is
     ``0.80 mm`` of axial clearance before ``ShaftBody``'s cross-axle ribs begin.
@@ -129,27 +136,47 @@ class ShaftCrown:
     ----------
     servo_profile
         Named servo spline bore & stack preset (``"SG90"`` -> R = 2.30 mm,
-        ``"SPMSA370"`` -> R = 2.25 mm, ``"INJS2065"`` -> R = 2.85 mm 25T
-        self-tapping bore with taller 5.60 mm base, 7.60 mm pilot, 3.80 mm
-        socket depth, and R = 1.20 mm M2 through-bore for
-        :class:`Injs2065ServoMountBase`). Individual explicit geometry
-        arguments override the preset values.
+        ``"SPMSA370"`` -> R = 2.25 mm, ``"INJS2065"`` -> nominal R = 2.95 mm
+        ``25T`` fluted spline cleared by ``profile.slip.radial`` (or smooth
+        ``2.95 + profile.press.radial`` when ``spline_teeth=0``), 5.40 mm base,
+        7.20 mm pilot, 0.20 mm nose chamfer, 3.20 mm socket depth, M3 bore
+        ``1.50 + profile.free.radial``, and R = 2.65 mm 90 deg M3 flathead
+        countersink for :class:`Injs2065ServoMountBase`). Individual explicit
+        geometry arguments override the preset values.
     spline_bore_r
-        Explicit press-fit spline bore radius (mm). Overrides *servo_profile*.
+        Explicit outer spline socket radius (mm; tooth valley radius when
+        ``spline_teeth > 0``). Overrides *servo_profile*.
+    spline_teeth
+        Number of internal spline flutes cut around the socket wall (``0`` for a
+        smooth cylindrical press-fit bore). Defaults to the *servo_profile*
+        preset (``0`` for SG90/SPMSA370; ``25`` for INJS2065).
+    spline_tooth_depth
+        Radial depth of each internal spline flute inward from ``spline_bore_r``
+        (mm) when ``spline_teeth > 0`` (ignored when ``spline_teeth == 0``).
+        Defaults to the *servo_profile* preset (``0.0`` for SG90/SPMSA370;
+        ``0.24`` for INJS2065).
     disc_r
         Outer radius of the crown base and cam (mm). Default 4.95.
     inner_disk_height
         Top Z of the full-diameter cylindrical centering pilot (mm). Defaults
-        to the *servo_profile* preset (3.80 for SG90/SPMSA370; 7.60 for INJS2065).
+        to the *servo_profile* preset (3.80 for SG90/SPMSA370; 7.20 for INJS2065).
     disc_height
         Z of the cam trough = top of solid base (mm). Defaults to the
-        *servo_profile* preset (1.80 for SG90/SPMSA370; 5.60 for INJS2065).
+        *servo_profile* preset (1.80 for SG90/SPMSA370; 5.40 for INJS2065).
     spline_socket_depth
-        Depth of the cylindrical spline socket from Z = 0 (mm). Defaults to the
-        *servo_profile* preset (2.60 for SG90/SPMSA370; 3.80 for INJS2065).
+        Depth of the spline socket from Z = 0 before the 45 deg internal cone
+        begins (mm). Defaults to the *servo_profile* preset (2.60 for
+        SG90/SPMSA370; 3.20 for INJS2065 so the cone bottoms on the spline tip
+        strictly above both 7 kg and PRO servo cases).
     shaft_bore_r
         Central screw clearance through-bore radius (mm). Defaults to the
-        *servo_profile* preset (1.50 for SG90/SPMSA370; 1.20 for INJS2065).
+        *servo_profile* preset (1.50 for SG90/SPMSA370; ``1.50 + profile.free.radial``
+        M3 clearance for INJS2065).
+    screw_countersink_r
+        Top mouth radius of an optional 90 deg (45 deg half-angle) flathead
+        retaining-screw countersink cut down from ``pilot_top_z`` (mm).
+        ``0.0`` disables the countersink. Defaults to the *servo_profile*
+        preset (0.0 for SG90/SPMSA370; 2.65 for INJS2065 M3 flathead).
     cam_lift
         Peak-to-trough cam lift height (mm). Default 1.40 (7 x 0.2 mm layers).
     cam_r_inner
@@ -162,9 +189,10 @@ class ShaftCrown:
         Outer radius of the centering pilot cylinder (mm). Default 3.30.
     pilot_nose_chamfer
         45 deg nose chamfer height added atop the cylindrical pilot (mm) so the
-        M2 screw roof above the 45 deg internal socket cone is >= 0.80 mm (4h)
+        screw roof above the 45 deg internal socket cone is >= 0.80 mm (4h)
         while nesting cleanly inside ``ShaftBody``'s 45 deg internal cone.
-        Default 0.40.
+        Defaults to the *servo_profile* preset (0.40 for SG90/SPMSA370; 0.20
+        for INJS2065 so the M3 flathead countersink keeps a >= 0.45 mm rim).
     bed_chamfer
         B1 elephant's-foot chamfer (45 deg) on bottom outer & spline-mouth edges
         (mm). Default 0.40.
@@ -181,6 +209,9 @@ class ShaftCrown:
     SPLINE_SOCKET_DEPTH: float   = 2.6           # clears 2.50 mm metal spline (+0.10 mm)
     DEFAULT_SPLINE_BORE_R: float = 2.3           # Ø 4.6 mm SG90 self-tapping bore
     SHAFT_BORE_R: float          = 1.5           # central M2 screw clearance bore
+    SCREW_COUNTERSINK_R: float   = 0.0           # optional 90 deg flathead countersink mouth radius
+    SPLINE_TEETH: int            = 0             # 0 = smooth press-fit bore; >0 = fluted internal spline
+    SPLINE_TOOTH_DEPTH: float    = 0.0           # radial tooth depth inward from spline_bore_r (mm)
     PILOT_R: float               = 3.3           # centering pilot OD radius
     PILOT_NOSE_CHAMFER: float    = 0.4           # 45 deg nose -> Z_top = 4.20 mm (0.80 mm roof over 3.40 cone)
     BED_CHAMFER: float           = 0.4           # B1 0.40 x 45 deg elephant's-foot relief
@@ -193,16 +224,21 @@ class ShaftCrown:
     SERVO_PROFILES = {
         "SG90": 2.3,       # Generic 9g micro servo (21T, ~4.8 mm OD) -> Ø 4.6 mm self-tapping bore
         "SPMSA370": 2.25,  # Spektrum A370 (9g metal-gear digital) calibrated to Ø 4.5 mm bore
-        "INJS2065": 2.85,  # INJORA INJS2065 / PRO (25T, Ø 5.9 mm SS) -> Ø 5.7 mm self-tapping bore
+        "INJS2065": 2.95,  # INJORA INJS2065 / PRO nominal 25T Ø 5.90 mm SS spline (+ profile clearance)
     }
 
-    # Per-servo axial stack defaults (disc_height, inner_disk_height, spline_socket_depth, shaft_bore_r)
-    _SERVO_PROFILE_STACKS: dict[str, dict[str, float]] = {
+    # Per-servo axial stack defaults
+    _SERVO_PROFILE_STACKS: dict[str, dict[str, float | int | bool]] = {
         "INJS2065": {
-            "disc_height": 5.6,          # world Z = 6.70 + 5.60 = 12.30 mm (+2.00 mm over SG90)
-            "inner_disk_height": 7.6,    # +2.00 mm above trough -> +0.40 nose = 8.00 mm
-            "spline_socket_depth": 3.8,  # world Z = 6.70 -> 10.50 mm (clears 7 kg & PRO splines)
-            "shaft_bore_r": 1.2,         # Ø 2.40 mm M2 clearance; 45 deg cone finishes at Z = 5.60
+            "disc_height": 5.4,            # world Z = 6.90 + 5.40 = 12.30 mm (+2.00 mm over SG90)
+            "inner_disk_height": 7.2,      # +1.80 mm above trough -> +0.20 nose = 7.40 mm
+            "pilot_nose_chamfer": 0.2,     # keeps 0.45 mm top rim & seats DIN 7991 M3x8 <= 7.95 mm
+            "spline_socket_depth": 3.2,    # 45 deg cone bottoms on spline tip above 7 kg & PRO cases
+            "spline_profile_scaled": True, # add profile.slip.radial (toothed) or press.radial (smooth)
+            "spline_teeth": 25,            # 25T internal spline flutes clearing Ø 5.90 mm steel spline
+            "spline_tooth_depth": 0.24,    # radial tooth depth inward from valley radius
+            "shaft_bore_nominal_r": 1.50,  # nominal M3 radius (+ profile.free.radial)
+            "screw_countersink_r": 2.65,   # 90 deg M3 flathead seat clearing ShaftBody in all profiles
         },
     }
 
@@ -220,10 +256,14 @@ class ShaftCrown:
         cam_r_outer: float                = CAM_R_OUTER,
         cam_steps: int                    = CAM_STEPS,
         pilot_r: float                    = PILOT_R,
-        pilot_nose_chamfer: float         = PILOT_NOSE_CHAMFER,
+        pilot_nose_chamfer: float | None  = None,
         bed_chamfer: float                = BED_CHAMFER,
         cam_lobes: int                    = CAM_LOBES,
         profile: ProfileSpec              = None,
+        *,
+        screw_countersink_r: float | None = None,
+        spline_teeth: int | None          = None,
+        spline_tooth_depth: float | None  = None,
     ) -> None:
         self.profile: ToleranceProfile = resolve_profile(profile)
         self._servo_profile: str | None = servo_profile
@@ -236,34 +276,123 @@ class ShaftCrown:
             )
         stack = self._SERVO_PROFILE_STACKS.get(servo_profile or "", {})
         self.disc_r              = disc_r
-        self.inner_disk_height   = (
+        self.inner_disk_height   = float(
             self.INNER_DISK_HEIGHT if inner_disk_height is None and "inner_disk_height" not in stack
             else (stack["inner_disk_height"] if inner_disk_height is None else inner_disk_height)
         )
-        self.disc_height         = (
+        self.disc_height         = float(
             self.DISC_HEIGHT if disc_height is None and "disc_height" not in stack
             else (stack["disc_height"] if disc_height is None else disc_height)
         )
-        self.spline_socket_depth = (
+        self.spline_socket_depth = float(
             self.SPLINE_SOCKET_DEPTH if spline_socket_depth is None and "spline_socket_depth" not in stack
             else (stack["spline_socket_depth"] if spline_socket_depth is None else spline_socket_depth)
         )
 
+        self.spline_teeth = int(
+            self.SPLINE_TEETH if spline_teeth is None and "spline_teeth" not in stack
+            else (stack["spline_teeth"] if spline_teeth is None else spline_teeth)
+        )
+        if self.spline_teeth < 0 or (0 < self.spline_teeth < 3):
+            raise ValueError(
+                f"spline_teeth must be 0 (smooth) or >= 3, got {self.spline_teeth}"
+            )
+        default_tooth_depth = (
+            float(stack["spline_tooth_depth"])
+            if "spline_tooth_depth" in stack and self.spline_teeth > 0
+            else self.SPLINE_TOOTH_DEPTH
+        )
+        self.spline_tooth_depth = (
+            default_tooth_depth if spline_tooth_depth is None else float(spline_tooth_depth)
+        )
+        if self.spline_tooth_depth < 0.0:
+            raise ValueError(
+                f"spline_tooth_depth must be >= 0, got {self.spline_tooth_depth}"
+            )
+        if self.spline_teeth > 0 and self.spline_tooth_depth <= 0.0:
+            raise ValueError(
+                f"spline_tooth_depth must be > 0 when spline_teeth={self.spline_teeth}"
+            )
+
+        self._spline_profile_scaled: bool = bool(
+            spline_bore_r is None
+            and servo_profile
+            and servo_profile in self.SERVO_PROFILES
+            and stack.get("spline_profile_scaled")
+        )
         if spline_bore_r is not None:
-            self.spline_bore_r = spline_bore_r
+            self.spline_bore_r = float(spline_bore_r)
         elif servo_profile and servo_profile in self.SERVO_PROFILES:
-            self.spline_bore_r = self.SERVO_PROFILES[servo_profile]
+            nom_r = self.SERVO_PROFILES[servo_profile]
+            if stack.get("spline_profile_scaled"):
+                if self.spline_teeth > 0 and self.profile.slip.radial >= self.spline_tooth_depth - 1e-6:
+                    raise ValueError(
+                        f"profile slip.radial ({self.profile.slip.radial:.3f}) must be < "
+                        f"spline_tooth_depth ({self.spline_tooth_depth:.3f}) to maintain "
+                        f"positive {self.spline_teeth}T spline tooth engagement"
+                    )
+                offset = (
+                    self.profile.slip.radial
+                    if self.spline_teeth > 0
+                    else self.profile.press.radial
+                )
+                self.spline_bore_r = nom_r + offset
+            else:
+                self.spline_bore_r = nom_r
         else:
             self.spline_bore_r = self.DEFAULT_SPLINE_BORE_R
 
-        self.shaft_bore_r       = (
-            self.SHAFT_BORE_R if shaft_bore_r is None and "shaft_bore_r" not in stack
-            else (stack["shaft_bore_r"] if shaft_bore_r is None else shaft_bore_r)
+        if shaft_bore_r is not None:
+            self.shaft_bore_r = float(shaft_bore_r)
+        elif "shaft_bore_nominal_r" in stack:
+            self.shaft_bore_r = float(stack["shaft_bore_nominal_r"]) + self.profile.free.radial
+        elif "shaft_bore_r" in stack:
+            self.shaft_bore_r = float(stack["shaft_bore_r"])
+        else:
+            self.shaft_bore_r = self.SHAFT_BORE_R
+
+        if self.spline_teeth > 0:
+            r_tip = self.spline_bore_r - self.spline_tooth_depth
+            if r_tip <= self.shaft_bore_r + 1e-6:
+                raise ValueError(
+                    f"spline tooth tip radius ({r_tip:.3f}) must exceed "
+                    f"shaft_bore_r ({self.shaft_bore_r:.3f})"
+                )
+
+        self.screw_countersink_r = float(
+            self.SCREW_COUNTERSINK_R
+            if screw_countersink_r is None and "screw_countersink_r" not in stack
+            else (stack["screw_countersink_r"] if screw_countersink_r is None else screw_countersink_r)
         )
+        if self.screw_countersink_r < 0.0:
+            raise ValueError(
+                f"screw_countersink_r must be >= 0, got {self.screw_countersink_r}"
+            )
         self.pilot_r            = pilot_r
-        if pilot_nose_chamfer < 0.0:
-            raise ValueError(f"pilot_nose_chamfer must be >= 0, got {pilot_nose_chamfer}")
-        self.pilot_nose_chamfer = pilot_nose_chamfer
+        resolved_nose = float(
+            self.PILOT_NOSE_CHAMFER
+            if pilot_nose_chamfer is None and "pilot_nose_chamfer" not in stack
+            else (stack["pilot_nose_chamfer"] if pilot_nose_chamfer is None else pilot_nose_chamfer)
+        )
+        if resolved_nose < 0.0:
+            raise ValueError(f"pilot_nose_chamfer must be >= 0, got {resolved_nose}")
+        self.pilot_nose_chamfer = resolved_nose
+        if self._has_screw_countersink:
+            csk_h = self.screw_countersink_r - self.shaft_bore_r
+            z_csk_bot = self.pilot_top_z - csk_h
+            pilot_top_outer_r = (
+                self.pilot_r - self.pilot_nose_chamfer if self._has_pilot_nose else self.pilot_r
+            )
+            if self.screw_countersink_r >= pilot_top_outer_r - 1e-6:
+                raise ValueError(
+                    f"screw_countersink_r ({self.screw_countersink_r}) must be < "
+                    f"pilot top outer radius ({pilot_top_outer_r:.2f})"
+                )
+            if z_csk_bot <= self.internal_cone_top_z + 1e-6:
+                raise ValueError(
+                    f"screw countersink bottom Z ({z_csk_bot:.2f}) must lie above "
+                    f"internal spline cone top Z ({self.internal_cone_top_z:.2f})"
+                )
         self.bed_chamfer        = bed_chamfer
         self.cam_lobes          = cam_lobes
         self.cam_lift           = cam_lift
@@ -274,6 +403,10 @@ class ShaftCrown:
         self._solid: Solid = self._build()
 
     # ── derived geometry ──────────────────────────────────────────────────────
+
+    @property
+    def _has_screw_countersink(self) -> bool:
+        return self.screw_countersink_r > self.shaft_bore_r + 1e-6
 
     @property
     def _has_pilot_nose(self) -> bool:
@@ -373,14 +506,15 @@ class ShaftCrown:
         return part.union(pilot)
 
     def _cut_internal_bores(self, part: Solid) -> Solid:
-        """Cut spline socket (with B1 mouth lead-in), 45 deg internal cone, and screw bore."""
+        """Cut spline socket (smooth or fluted + B1 mouth lead-in), 45 deg cone & screw bore."""
         bd = require_build123d("ShaftCrown")
         z_top_overcut = max(self.disc_height + self.cam_lift, self.pilot_top_z) + 0.5
         ch = min(self.bed_chamfer, self.spline_socket_depth * 0.5)
         cone_top = min(self.internal_cone_top_z, self.pilot_top_z - 0.2)
+        has_flutes = self.spline_teeth > 0 and self.spline_socket_depth > 1e-6
 
         pts = [(0.0, -0.2)]
-        if ch > 1e-6:
+        if ch > 1e-6 and not has_flutes:
             pts.extend([
                 (self.spline_bore_r + ch + 0.2, -0.2),
                 (self.spline_bore_r, ch),
@@ -393,12 +527,70 @@ class ShaftCrown:
             pts.append((self.shaft_bore_r, cone_top))
         else:
             pts.append((self.shaft_bore_r, self.spline_socket_depth))
-        pts.extend([
-            (self.shaft_bore_r, z_top_overcut),
-            (0.0, z_top_overcut),
-        ])
+        if self._has_screw_countersink:
+            csk_h = self.screw_countersink_r - self.shaft_bore_r
+            z_csk_bot = self.pilot_top_z - csk_h
+            r_csk_top = self.screw_countersink_r + (z_top_overcut - self.pilot_top_z)
+            pts.extend([
+                (self.shaft_bore_r, z_csk_bot),
+                (r_csk_top, z_top_overcut),
+                (0.0, z_top_overcut),
+            ])
+        else:
+            pts.extend([
+                (self.shaft_bore_r, z_top_overcut),
+                (0.0, z_top_overcut),
+            ])
         wire = bd.Wire.make_polygon([(r, 0.0, z) for r, z in pts], close=True)
         cutter = Solid.from_native(bd.revolve(bd.Face(wire), axis=bd.Axis.Z))
+
+        if has_flutes:
+            # Intersect the revolved cone envelope with a vertical fluted star prism so
+            # every tooth valley terminates in an exact 45 deg support-free conical bevel.
+            r_valley = self.spline_bore_r
+            r_tip = r_valley - self.spline_tooth_depth
+            star_pts = [
+                (
+                    (r_valley if k % 2 == 0 else r_tip) * math.cos(math.pi * k / self.spline_teeth),
+                    (r_valley if k % 2 == 0 else r_tip) * math.sin(math.pi * k / self.spline_teeth),
+                    -0.2,
+                )
+                for k in range(2 * self.spline_teeth)
+            ]
+            star_prism = Solid.from_native(
+                bd.extrude(
+                    bd.Face(bd.Wire.make_polygon(star_pts, close=True)),
+                    amount=(cone_top + 0.5) - (-0.2),
+                    dir=(0.0, 0.0, 1.0),
+                )
+            )
+            upper_cap = Solid.from_native(
+                bd.Pos(0.0, 0.0, cone_top - 0.1)
+                * bd.Cylinder(
+                    radius=self.disc_r,
+                    height=z_top_overcut - (cone_top - 0.1) + 0.5,
+                    align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN),
+                )
+            )
+            cutter = cutter.intersect(star_prism.union(upper_cap))
+
+            if ch > 1e-6:
+                # 45 deg B1 lead-in funnel transitioning cleanly into the 25T flutes.
+                mouth_z = min(ch + self.spline_tooth_depth, self.spline_socket_depth)
+                mouth_pts = [
+                    (0.0, -0.2),
+                    (r_valley + ch + 0.2, -0.2),
+                    (r_tip, mouth_z),
+                    (0.0, mouth_z),
+                ]
+                mouth = Solid.from_native(
+                    bd.revolve(
+                        bd.Face(bd.Wire.make_polygon([(r, 0.0, z) for r, z in mouth_pts], close=True)),
+                        axis=bd.Axis.Z,
+                    )
+                )
+                cutter = cutter.union(mouth)
+
         return part.cut(cutter)
 
     # ── public API ────────────────────────────────────────────────────────────
@@ -434,12 +626,29 @@ class ShaftCrown:
 
         features: list[FeatureIntent] = []
         if self.spline_socket_depth > 1e-6 and self.spline_bore_r > 1e-6:
+            is_fluted = self.spline_teeth > 0
+            spline_fit = (
+                "slip"
+                if (is_fluted and self._spline_profile_scaled)
+                else "press"
+            )
+            spline_label = (
+                f"{self.spline_teeth}T fluted servo spline socket"
+                if is_fluted
+                else "Press-fit servo spline socket"
+            )
+            spline_precise_reason = (
+                f"{self.spline_teeth}T fluted servo spline socket (valley R={self.spline_bore_r:.2f} mm, "
+                f"tooth depth {self.spline_tooth_depth:.2f} mm) requires accurate XY wall placement."
+                if is_fluted
+                else "Self-tapping press-fit servo spline bore requires accurate XY diameter."
+            )
             features.append(
                 FeatureIntent(
                     id="crown_servo_spline_bore",
-                    label="Press-fit servo spline socket",
+                    label=spline_label,
                     kind="mating_bore",
-                    fit_grade="press",
+                    fit_grade=spline_fit,
                     selector=CylinderSelector(
                         origin_mm=(0.0, 0.0, 0.0),
                         axis=(0.0, 0.0, 1.0),
@@ -450,12 +659,12 @@ class ShaftCrown:
                         FeatureConstraint(
                             rule="precise_wall",
                             strength="must",
-                            reason="Self-tapping press-fit servo spline bore requires accurate XY diameter.",
+                            reason=spline_precise_reason,
                         ),
                         FeatureConstraint(
                             rule="no_seam",
                             strength="must",
-                            reason="Z-seam blobs inside the spline socket spoil concentric spline grip.",
+                            reason="Z-seam blobs inside the spline socket spoil concentric spline engagement.",
                         ),
                         FeatureConstraint(
                             rule="solid_region",
@@ -463,6 +672,51 @@ class ShaftCrown:
                             reason="100% solid perimeters around the spline prevent stripping under peak servo torque.",
                         ),
                     ),
+                )
+            )
+        screw_z_lo = round(float(min(self.internal_cone_top_z, self.pilot_top_z)), 6)
+        screw_len = round(float(self.pilot_top_z - screw_z_lo), 6)
+        if self.shaft_bore_r > 1e-6 and screw_len > 1e-6:
+            screw_r = (
+                self.screw_countersink_r
+                if self._has_screw_countersink
+                else self.shaft_bore_r
+            )
+            screw_label = (
+                "Retaining-screw clearance bore & 90 deg flathead countersink"
+                if self._has_screw_countersink
+                else "Retaining-screw clearance bore"
+            )
+            screw_constraints = [
+                FeatureConstraint(
+                    rule="no_supports",
+                    strength="must",
+                    reason=(
+                        "Upward-opening 90 deg flathead countersink and internal 45 deg spline cone "
+                        "print 100% support-free on Z=0."
+                        if self._has_screw_countersink
+                        else "Internal 45 deg spline-to-screw transition cone prints support-free on Z=0."
+                    ),
+                ),
+                FeatureConstraint(
+                    rule="precise_wall",
+                    strength="prefer",
+                    reason="Maintains screw-shank clearance and concentric retaining-screw seating.",
+                ),
+            ]
+            features.append(
+                FeatureIntent(
+                    id="crown_retaining_screw_bore",
+                    label=screw_label,
+                    kind="screw_hole",
+                    fit_grade="free",
+                    selector=CylinderSelector(
+                        origin_mm=(0.0, 0.0, screw_z_lo),
+                        axis=(0.0, 0.0, 1.0),
+                        radius_mm=round(float(screw_r), 6),
+                        length_mm=screw_len,
+                    ),
+                    constraints=tuple(screw_constraints),
                 )
             )
         features.append(
@@ -550,8 +804,16 @@ class ShaftCrown:
                     else "Servo-Saver ShaftCrown"
                 ),
                 summary=(
-                    "Driving 3-lobe V-cam crown that press-fits onto the micro-servo "
-                    "spline and prints spline-face down on Z=0."
+                    f"Driving 3-lobe V-cam crown with {self.spline_teeth}T fluted spline socket "
+                    "and M3 flathead retention; prints spline-face down on Z=0."
+                    if self.spline_teeth > 0 and self._has_screw_countersink
+                    else (
+                        f"Driving 3-lobe V-cam crown with {self.spline_teeth}T fluted spline socket "
+                        "printing spline-face down on Z=0."
+                        if self.spline_teeth > 0
+                        else "Driving 3-lobe V-cam crown that press-fits onto the micro-servo "
+                        "spline and prints spline-face down on Z=0."
+                    )
                 ),
                 tags=(
                     "servo",
@@ -573,7 +835,11 @@ class ShaftCrown:
             ),
             environment=servo_environment(load_type="impact"),
             material=servo_petg_material(
-                role_note="3-lobe cam ramps and press-fit servo spline under impact torque"
+                role_note=(
+                    f"3-lobe cam ramps and {self.spline_teeth}T fluted spline hub under impact torque"
+                    if self.spline_teeth > 0
+                    else "3-lobe cam ramps and press-fit servo spline under impact torque"
+                )
             ),
             orientation=OrientationIntent(
                 candidates=(
@@ -607,7 +873,11 @@ class ShaftCrown:
                         kind="torsion",
                         axis=(0.0, 0.0, 1.0),
                         duty="impact",
-                        reason="Transfers servo torque from the press-fit spline to the 3-lobe cam ramps.",
+                        reason=(
+                            f"Transfers servo torque from the {self.spline_teeth}T fluted spline socket to the 3-lobe cam ramps."
+                            if self.spline_teeth > 0
+                            else "Transfers servo torque from the press-fit spline to the 3-lobe cam ramps."
+                        ),
                         rule_ref="structural-integrity:ST1",
                     ),
                     LoadCase(
