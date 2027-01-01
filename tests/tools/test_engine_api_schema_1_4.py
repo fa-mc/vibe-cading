@@ -68,6 +68,7 @@ def test_all_six_assemblies_detected_with_solid_accessor(artifact):
         "PlanetaryGearbox",
         "FoldableFoosball",
         "PillowBlockMount",
+        "DeviceStand",
         "ThreadedContainer",
         "DeskClampHook",
     }
@@ -93,6 +94,7 @@ def test_non_assemblies_do_not_carry_assembly_capability(by_name):
         "TimingPulley",
         "TechnicDiffTimingPulley",
         "GridfinityBin",
+        "ShaftCoupler",
     ):
         rec = by_name[cls_name]
         assert "assembly" not in rec["capabilities"], cls_name
@@ -136,6 +138,7 @@ def test_assembly_members_for_all_six_assemblies(by_name):
     ]
     assert by_name["PrintInPlaceHinge"]["assembly_members"] == []
     assert by_name["HingedStorageBox"]["assembly_members"] == []
+    assert by_name["DeviceStand"]["assembly_members"] == []
     assert by_name["PlanetaryGearbox"]["assembly_members"] == [
         "vibe_cading.mechanical.gears.ring.InternalRingGear",
     ]
@@ -267,6 +270,21 @@ def test_seeded_kits_relations_and_mating_planes(by_name):
     assert "Z=0" in by_name["StepperMotorMount"]["mating_plane"]
     assert "vibe_cading.mechanical.mounts.mounting_bracket.MountingBracket" in (
         by_name["StepperMotorMount"]["related_classes"]
+    )
+
+    # ShaftCoupler & DeviceStand
+    assert by_name["ShaftCoupler"]["mating_plane"] is not None
+    assert "Z=0" in by_name["ShaftCoupler"]["mating_plane"]
+    assert "vibe_cading.mechanical.holes.CaptiveNutPocket" in (
+        by_name["ShaftCoupler"]["related_classes"]
+    )
+    assert "vibe_cading.mechanical.holes.ClearanceHole" in (
+        by_name["ShaftCoupler"]["related_classes"]
+    )
+    assert by_name["DeviceStand"]["mating_plane"] is not None
+    assert "Z=0" in by_name["DeviceStand"]["mating_plane"]
+    assert "vibe_cading.mechanical.hinge.PrintInPlaceHinge" in (
+        by_name["DeviceStand"]["related_classes"]
     )
 
     # ThreadedContainer & DeskClampHook

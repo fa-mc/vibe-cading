@@ -5546,6 +5546,123 @@
       "mating_plane": null
     },
     {
+      "module": "vibe_cading.mechanical.couplers",
+      "name": "ShaftCoupler",
+      "fqn": "vibe_cading.mechanical.couplers.ShaftCoupler",
+      "doc": "Parametric rigid or flexible shaft coupler with M3 captive-nut clamping.\n\nConnects two coaxial shafts (lower ``bore_a_mm`` and upper ``bore_b_mm``)\nwith independently selectable ``\"round\"``, ``\"d_shaft\"``, or ``\"hex\"`` bore\nprofiles sized via :func:`~vibe_cading.print_settings.resolve_profile`.\nBoth clamping hubs compose :class:`~vibe_cading.mechanical.holes.CaptiveNutPocket`\nand :class:`~vibe_cading.mechanical.holes.ClearanceHole` for durable M3\nset-screw retention in 3D-printed parts.\n\nParameters\n----------\nbore_a_mm:\n    Lower shaft bore nominal diameter (or hex across-flats) in mm,\n    spanning ``Z \u2208 [0, length / 2]`` (default ``5.0``).\nbore_b_mm:\n    Upper shaft bore nominal diameter (or hex across-flats) in mm,\n    spanning ``Z \u2208 [length / 2, length]`` (default ``8.0``).\nbore_a_shape:\n    Lower bore cross-section: ``\"round\"``, ``\"d_shaft\"``, or ``\"hex\"``\n    (default ``\"d_shaft\"``).\nbore_b_shape:\n    Upper bore cross-section: ``\"round\"``, ``\"d_shaft\"``, or ``\"hex\"``\n    (default ``\"round\"``).\nouter_diameter:\n    Coupler body outer diameter in mm (default ``20.0``).\nlength:\n    Total axial length along ``+Z`` in mm (default ``28.0``).\nflexible:\n    When ``True``, carves a 44\u00b0-beveled square relief waist and two\n    90\u00b0-alternating transverse bridge-slit flexure slots between the two\n    clamping hubs for genuine angular and axial shaft-misalignment\n    compliance without overhangs or fragile helical sweeps. Default\n    ``False``.\nprofile:\n    Tolerance profile (``ToleranceProfile | str | None``). ``None`` resolves\n    via :func:`~vibe_cading.print_settings.resolve_profile`.",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "bore_a_mm",
+              "type": "float",
+              "required": false,
+              "default": "5.0",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "bore_b_mm",
+              "type": "float",
+              "required": false,
+              "default": "8.0",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "bore_a_shape",
+              "type": "str",
+              "required": false,
+              "default": "'d_shaft'",
+              "units": null,
+              "allowed_values": [
+                "round",
+                "d_shaft",
+                "hex"
+              ],
+              "value_doc": {
+                "round": "Circular lower shaft bore with profile.slip.radial clearance",
+                "d_shaft": "D-profile lower shaft bore with flat perpendicular to +Y facing the radial M3 set screw (default)",
+                "hex": "Regular hexagonal lower shaft bore sized by across-flats with a flat perpendicular to +Y facing the radial M3 set screw"
+              }
+            },
+            {
+              "name": "bore_b_shape",
+              "type": "str",
+              "required": false,
+              "default": "'round'",
+              "units": null,
+              "allowed_values": [
+                "round",
+                "d_shaft",
+                "hex"
+              ],
+              "value_doc": {
+                "round": "Circular upper shaft bore with profile.slip.radial clearance (default)",
+                "d_shaft": "D-profile upper shaft bore with flat perpendicular to +Y facing the radial M3 set screw",
+                "hex": "Regular hexagonal upper shaft bore sized by across-flats with a flat perpendicular to +Y facing the radial M3 set screw"
+              }
+            },
+            {
+              "name": "outer_diameter",
+              "type": "float",
+              "required": false,
+              "default": "20.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "length",
+              "type": "float",
+              "required": false,
+              "default": "28.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "flexible",
+              "type": "bool",
+              "required": false,
+              "default": "False",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ],
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.mechanical.gears.bore.DBore",
+        "vibe_cading.mechanical.gears.bore.HexBore",
+        "vibe_cading.mechanical.gears.bore.RoundBore",
+        "vibe_cading.mechanical.holes.CaptiveNutPocket",
+        "vibe_cading.mechanical.holes.ClearanceHole"
+      ],
+      "mating_plane": "Shaft axis along +Z through (0, 0, 0); flat print-bed bottom at Z=0; bore_a spans Z in [0, length/2], bore_b spans Z in [length/2, length]; radial M3 set-screw axes enter from +Y toward -Y"
+    },
+    {
       "module": "vibe_cading.mechanical.enclosures.cable_clip",
       "name": "CableClip",
       "fqn": "vibe_cading.mechanical.enclosures.cable_clip.CableClip",
@@ -6612,7 +6729,9 @@
       "capabilities": [],
       "design": null,
       "assembly_members": [],
-      "related_classes": [],
+      "related_classes": [
+        "vibe_cading.mechanical.couplers.ShaftCoupler"
+      ],
       "mating_plane": null
     },
     {
@@ -6641,7 +6760,9 @@
       "capabilities": [],
       "design": null,
       "assembly_members": [],
-      "related_classes": [],
+      "related_classes": [
+        "vibe_cading.mechanical.couplers.ShaftCoupler"
+      ],
       "mating_plane": null
     },
     {
@@ -6715,7 +6836,9 @@
       "capabilities": [],
       "design": null,
       "assembly_members": [],
-      "related_classes": [],
+      "related_classes": [
+        "vibe_cading.mechanical.couplers.ShaftCoupler"
+      ],
       "mating_plane": null
     },
     {
@@ -7287,7 +7410,8 @@
       "design": null,
       "assembly_members": [],
       "related_classes": [
-        "vibe_cading.mechanical.enclosures.hinged_storage_box.HingedStorageBox"
+        "vibe_cading.mechanical.enclosures.hinged_storage_box.HingedStorageBox",
+        "vibe_cading.mechanical.mounts.device_stand.DeviceStand"
       ],
       "mating_plane": "Pivot axis along Y through (0, 0, 0); Leaf A along +X, Leaf B along -X; flat print-bed bottom at Z=-knuckle_diameter/2"
     },
@@ -7337,7 +7461,9 @@
       ],
       "design": null,
       "assembly_members": [],
-      "related_classes": [],
+      "related_classes": [
+        "vibe_cading.mechanical.couplers.ShaftCoupler"
+      ],
       "mating_plane": null
     },
     {
@@ -7388,6 +7514,7 @@
       "assembly_members": [],
       "related_classes": [
         "vibe_cading.mechanical.bearings.pillow_block.PillowBlockMount",
+        "vibe_cading.mechanical.couplers.ShaftCoupler",
         "vibe_cading.mechanical.mounts.stepper_motor_mount.StepperMotorMount"
       ],
       "mating_plane": null
@@ -8219,6 +8346,87 @@
       "mating_plane": "Symmetric about Y=0; Clamp Body lower jaw bottom on Z=0 and inner desk-edge spine on X=0 (jaws in -X, hook in +X); Thumb Screw threads vertically along +Z through the lower jaw bore"
     },
     {
+      "module": "vibe_cading.mechanical.mounts.device_stand",
+      "name": "DeviceStand",
+      "fqn": "vibe_cading.mechanical.mounts.device_stand.DeviceStand",
+      "doc": "Parametric ergonomic desk stand for phones and tablets.\n\nSupports both a monolithic A-frame desk stand (``foldable=False``) and a\n2-piece print-in-place hinged easel (``foldable=True``) composing\n:class:`~vibe_cading.mechanical.hinge.PrintInPlaceHinge`.\n\nParameters\n----------\ntilt_angle_deg:\n    Viewing tilt angle of the backrest from horizontal in degrees within\n    ``[40.0, 80.0]`` (default ``65.0``).\ndevice_thickness_mm:\n    Nominal device + case thickness in mm within ``[4.0, 35.0]`` (default\n    ``12.0``). The cradle pocket automatically adds ``2 * profile.free.radial``\n    clearance so cased phones and tablets slide in smoothly.\nstand_width:\n    Overall stand width along ``X`` in mm within ``[40.0, 300.0]``\n    (default ``75.0``).\ncable_slot:\n    When ``True``, cuts a centered bottom charging-cable pass-through slot\n    in the cradle ledge and a matching rear/under-base cable routing channel\n    so USB-C / Lightning plugs enter straight without sharp bends. Default\n    ``True``.\nfoldable:\n    When ``False`` (default), builds a single monolithic ergonomic stand\n    (``solid_count == 1``). When ``True``, builds a 2-piece print-in-place\n    hinged stand (``\"Front Frame\"`` + ``\"Rear Kickstand\"``) with a\n    mechanical tilt-stop ledge engaging at ``tilt_angle_deg``.\nprofile:\n    Tolerance profile (``ToleranceProfile | str | None``). ``None`` resolves\n    via :func:`~vibe_cading.print_settings.resolve_profile`.",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "tilt_angle_deg",
+              "type": "float",
+              "required": false,
+              "default": "65.0",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "device_thickness_mm",
+              "type": "float",
+              "required": false,
+              "default": "12.0",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "stand_width",
+              "type": "float",
+              "required": false,
+              "default": "75.0",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "cable_slot",
+              "type": "bool",
+              "required": false,
+              "default": "True",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "foldable",
+              "type": "bool",
+              "required": false,
+              "default": "False",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid",
+        "assembly"
+      ],
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.mechanical.hinge.PrintInPlaceHinge",
+        "vibe_cading.mechanical.mounts.mounting_bracket.MountingBracket"
+      ],
+      "mating_plane": "Symmetric about X=0, device screen faces +Y at tilt_angle_deg from horizontal, flat desk footprint on Z=0; foldable=True exposes folded_assembly() lying coplanar on Z=0 for print-in-place FDM"
+    },
+    {
       "module": "vibe_cading.mechanical.mounts.mounting_bracket",
       "name": "MountingBracket",
       "fqn": "vibe_cading.mechanical.mounts.mounting_bracket.MountingBracket",
@@ -8346,6 +8554,7 @@
       "assembly_members": [],
       "related_classes": [
         "vibe_cading.mechanical.mounts.desk_clamp_hook.DeskClampHook",
+        "vibe_cading.mechanical.mounts.device_stand.DeviceStand",
         "vibe_cading.mechanical.mounts.stepper_motor_mount.StepperMotorMount"
       ],
       "mating_plane": "Outer L-corner at (0, 0, 0), symmetric in Y; Leg A outer face at Z=0 (+X), Leg B outer face at X=0 (+Z)"
