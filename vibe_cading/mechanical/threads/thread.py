@@ -26,10 +26,16 @@ import math
 from typing import TYPE_CHECKING, Any, Literal
 
 from vibe_cading._b123d_utils import require_build123d
-from vibe_cading.print_settings import ProfileSpec, resolve_profile
+from vibe_cading.print_settings import ProfileSpec
 from vibe_cading.protocols import AssemblyPiece
 
-from .spec import ThreadSpec, _require_finite_float
+from .spec import (
+    FDM_TRAPEZOIDAL_FLANK_DEG,
+    MIN_TRAPEZOIDAL_FLAT_WIDTH,
+    ThreadClearance,
+    ThreadSpec,
+    _require_finite_float,
+)
 
 if TYPE_CHECKING:
     from vibe_cading.geometry import Solid
@@ -128,18 +134,22 @@ def _make_chamfer_envelope(
     z_far: float,
     *,
     is_top: bool,
+    cone_angle_deg: float = 45.0,
 ) -> Solid:
-    """Build a revolved 45° lead-in/lead-out chamfer clipping envelope.
+    """Build a revolved conical lead-in/lead-out chamfer clipping envelope.
 
+    ``cone_angle_deg`` is measured from horizontal (45.0 deg by default; steeper
+    on FDM profiles such as 48.0 deg -> 42.0 deg overhang from vertical).
     Overcuts past *z_end* by ``z_pad`` on the chamfered end and extends well
     past *z_far* on the non-chamfered end so tile intersections have zero
     coplanar faces.
     """
     from vibe_cading.geometry import Solid
 
-    z_pad = min(0.5, 0.5 * r_end)
-    r_pad = r_end - z_pad
-    cone_h = r_out - r_end
+    tan_c = math.tan(math.radians(cone_angle_deg))
+    z_pad = min(0.5, 0.5 * r_end * tan_c)
+    r_pad = r_end - z_pad / tan_c
+    cone_h = (r_out - r_end) * tan_c
     if not is_top:
         z_knee = z_end + cone_h
         z_lim = max(z_far, z_knee + 0.5)
@@ -208,26 +218,20 @@ def _sew_faces_to_solid(faces: list[Any], *, tol: float) -> Solid:
     return result
 
 
-def _build_thread_solid(
+def _build_helical_core_and_ribbon(
+    bd: Any,
     spec: ThreadSpec,
-    length: float,
     *,
     r_root: float,
     r_crest: float,
-    chamfer_bot: bool,
-    chamfer_top: bool,
-    flat_sides: float,
+    z_start: float,
+    span: float,
 ) -> Solid:
-    """Build an exact 3D helical thread solid spanning ``Z ∈ [0, length]``."""
-    from OCP.BRepCheck import BRepCheck_Analyzer
+    """Build a solid cylindrical core fused with ``spec.starts`` continuous helical ribbons."""
     from OCP.BRepFill import BRepFill
-    from OCP.TopAbs import TopAbs_FACE
-    from OCP.TopExp import TopExp_Explorer
-    from OCP.TopoDS import TopoDS
 
-    from vibe_cading.geometry import GeometryError, Solid
+    from vibe_cading.geometry import Solid
 
-    bd = require_build123d("ScrewThread")
     depth = r_crest - r_root
     pitch = spec.pitch
     lead = spec.lead
@@ -252,11 +256,6 @@ def _build_thread_solid(
     z1 = dz_lo
     z2 = dz_lo + dz_crest
     z3 = w_root + extra_hi
-
-    # 3-lead span [-lead, 2*lead] ensures both ribbon end-caps lie strictly
-    # outside [0, lead] for every start k in 0..starts-1.
-    span = 3.0 * lead
-    z_start = -lead
 
     e0 = bd.Edge.make_helix(
         pitch=lead, height=span, radius=r_in,
@@ -293,16 +292,159 @@ def _build_thread_solid(
     ribbon_solid = _sew_faces_to_solid([f0, f1, f2, f3, cap_bot, cap_top], tol=1e-6)
 
     align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
-    # Overcut core cylinder by 0.5 mm at both ends so the 1-lead clip at [0, lead]
-    # never encounters coplanar cap faces.
-    core_3 = Solid.from_native(
+    core = Solid.from_native(
         bd.Pos(0.0, 0.0, z_start - 0.5)
         * bd.Cylinder(radius=r_root, height=span + 1.0, align=align_min)
     )
-    combined = core_3
+    combined = core
     for k in range(spec.starts):
         r_k = ribbon_solid if k == 0 else ribbon_solid.rotate("Z", 360.0 * k / spec.starts)
         combined = combined.union(r_k)
+    return combined
+
+
+def _build_thread_solid(
+    spec: ThreadSpec,
+    length: float,
+    *,
+    r_root: float,
+    r_crest: float,
+    chamfer_bot: bool,
+    chamfer_top: bool,
+    flat_sides: float,
+    phase_offset_z: float = 0.0,
+    continuous: bool = False,
+) -> Solid:
+    """Build an exact 3D helical thread solid spanning ``Z ∈ [0, length]``."""
+    from OCP.BRepCheck import BRepCheck_Analyzer
+    from OCP.TopAbs import TopAbs_FACE
+    from OCP.TopExp import TopExp_Explorer
+    from OCP.TopoDS import TopoDS
+
+    from vibe_cading.geometry import GeometryError, Solid
+
+    bd = require_build123d("ScrewThread")
+    depth = r_crest - r_root
+    lead = spec.lead
+    align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
+
+    # Lead-in/out chamfer geometry (at least 45 deg from horizontal, matching
+    # steeper FDM flank angles so downward cones stay strictly <= 45 deg
+    # overhang). Small radial setback inside r_root avoids core-seam tangency.
+    bot_cone_deg = max(45.0, spec.lower_flank_deg)
+    top_cone_deg = max(45.0, spec.upper_flank_deg)
+    tan_bot_c = math.tan(math.radians(bot_cone_deg))
+    tan_top_c = math.tan(math.radians(top_cone_deg))
+    if chamfer_bot and chamfer_top:
+        c = min(depth, 0.4 * length / max(tan_bot_c, tan_top_c))
+    elif chamfer_bot:
+        c = min(depth, 0.8 * length / tan_bot_c)
+    elif chamfer_top:
+        c = min(depth, 0.8 * length / tan_top_c)
+    else:
+        c = 0.0
+    r_end = max(0.05, r_crest - c - min(0.02 * depth, 0.02))
+    r_out = r_crest + 1.0
+
+    phase_mod = phase_offset_z % lead
+
+    if continuous:
+        # Build one continuous seam-free helical ribbon spanning strictly past
+        # [0, length] with zero internal Z-seams (eliminates tile-seam BRepMesh
+        # artifacts and keeps downstream jar/clamp booleans compact and fast).
+        k_bot = math.floor((0.0 - phase_mod) / lead) - 1
+        z_start = k_bot * lead + phase_mod
+        n_turns = math.ceil((length - z_start) / lead) + 1
+        span = n_turns * lead
+
+        combined = _build_helical_core_and_ribbon(
+            bd,
+            spec,
+            r_root=r_root,
+            r_crest=r_crest,
+            z_start=z_start,
+            span=span,
+        )
+
+        cone_h_bot = (r_out - r_end) * tan_bot_c if chamfer_bot else 0.0
+        cone_h_top = (r_out - r_end) * tan_top_c if chamfer_top else 0.0
+        if (not chamfer_bot) and (not chamfer_top):
+            env = Solid.from_native(
+                bd.Cylinder(radius=r_out, height=length, align=align_min)
+            )
+            res = combined.intersect(env)
+        elif cone_h_bot + cone_h_top < length - 0.05:
+            env_pts: list[tuple[float, float]] = []
+            if chamfer_bot:
+                env_pts.extend([(0.0, 0.0), (r_end, 0.0), (r_out, cone_h_bot)])
+            else:
+                env_pts.extend([(0.0, 0.0), (r_out, 0.0)])
+            if chamfer_top:
+                env_pts.extend(
+                    [(r_out, length - cone_h_top), (r_end, length), (0.0, length)]
+                )
+            else:
+                env_pts.extend([(r_out, length), (0.0, length)])
+            env_wire = bd.Wire.make_polygon(
+                [(r, 0.0, z) for (r, z) in env_pts], close=True
+            )
+            env = Solid.from_native(bd.revolve(bd.Face(env_wire), axis=bd.Axis.Z))
+            res = combined.intersect(env)
+        else:
+            clip = Solid.from_native(
+                bd.Cylinder(radius=r_out, height=length, align=align_min)
+            )
+            res = combined.intersect(clip)
+            if chamfer_bot:
+                res = res.intersect(
+                    _make_chamfer_envelope(
+                        bd, r_end, r_out, 0.0, length + 1.0,
+                        is_top=False, cone_angle_deg=bot_cone_deg,
+                    )
+                )
+            if chamfer_top:
+                res = res.intersect(
+                    _make_chamfer_envelope(
+                        bd, r_end, r_out, length, -1.0,
+                        is_top=True, cone_angle_deg=top_cone_deg,
+                    )
+                )
+
+        if flat_sides > 0.0:
+            y_half = r_crest * (1.0 - flat_sides)
+            flat_box = Solid.from_native(
+                bd.Pos(0.0, 0.0, -0.5)
+                * bd.Box(
+                    2.0 * (r_crest + 1.0), 2.0 * y_half, length + 1.0, align=align_min
+                )
+            )
+            res = res.intersect(flat_box)
+
+        if res.solid_count != 1:
+            raise GeometryError(
+                f"Thread solid expected solid_count == 1, got {res.solid_count}"
+            )
+        if not BRepCheck_Analyzer(res.to_ocp()).IsValid():
+            raise GeometryError("Thread solid failed OCCT BRepCheck_Analyzer validation")
+        return res
+
+    # Tiled mode: anchor 3-lead (or 4-lead if phased) ribbon strictly outside
+    # [0, lead], clip to a 1-lead tile, duplicate, and boundary-sew.
+    if phase_mod == 0.0:
+        span = 3.0 * lead
+        z_start = -lead
+    else:
+        span = 4.0 * lead
+        z_start = -2.0 * lead + phase_mod
+
+    combined = _build_helical_core_and_ribbon(
+        bd,
+        spec,
+        r_root=r_root,
+        r_crest=r_crest,
+        z_start=z_start,
+        span=span,
+    )
 
     clip_tile = Solid.from_native(
         bd.Cylinder(radius=r_crest + 1.0, height=lead, align=align_min)
@@ -330,17 +472,8 @@ def _build_thread_solid(
         n_full += 1
         rem = 0.0
 
-    # Tile-local 45 deg chamfer geometry (small radial setback inside r_root
-    # avoids tangency/coincidence with the core cylinder seam at Z=0 / Z=length).
-    if chamfer_bot and chamfer_top:
-        c = min(depth, 0.4 * length)
-    elif chamfer_bot or chamfer_top:
-        c = min(depth, 0.8 * length)
-    else:
-        c = 0.0
-    r_end = max(0.05, r_crest - c - min(0.02 * depth, 0.02))
-    chamfer_span = r_crest - r_end
-    r_out = r_crest + 1.0
+    chamfer_span_bot = (r_crest - r_end) * tan_bot_c
+    chamfer_span_top = (r_crest - r_end) * tan_top_c
 
     segments: list[tuple[Solid, float, float]] = []
     for i in range(n_full):
@@ -364,14 +497,16 @@ def _build_thread_solid(
     # Intersect ONLY tiles overlapping the bottom/top chamfer zones BEFORE sewing.
     chamfered_segments: list[tuple[Solid, float, float]] = []
     for seg, z_a, z_b in segments:
-        if chamfer_bot and z_a < chamfer_span + 1e-5:
+        if chamfer_bot and z_a < chamfer_span_bot + 1e-5:
             env_bot = _make_chamfer_envelope(
-                bd, r_end, r_out, 0.0, z_b + 1.0, is_top=False
+                bd, r_end, r_out, 0.0, z_b + 1.0, is_top=False,
+                cone_angle_deg=bot_cone_deg,
             )
             seg = seg.intersect(env_bot)
-        if chamfer_top and z_b > length - chamfer_span - 1e-5:
+        if chamfer_top and z_b > length - chamfer_span_top - 1e-5:
             env_top = _make_chamfer_envelope(
-                bd, r_end, r_out, length, z_a - 1.0, is_top=True
+                bd, r_end, r_out, length, z_a - 1.0, is_top=True,
+                cone_angle_deg=top_cone_deg,
             )
             seg = seg.intersect(env_top)
         chamfered_segments.append((seg, z_a, z_b))
@@ -437,6 +572,17 @@ class ScrewThread:
         Optional radial shrink applied to the external thread (mm, ``>= 0``).
         Default ``0.0`` (nominal external thread; internal clearance is carried
         by :meth:`to_cutter` via the active :class:`ToleranceProfile`).
+    phase_offset_z:
+        Optional axial phase offset (mm; default ``0.0``) anchoring helical
+        phase 0 at ``Z = phase_offset_z`` (modulo ``spec.lead``) so mating
+        threads placed at arbitrary world Z elevations register identically.
+    continuous:
+        When ``True``, build one continuous seam-free helical ribbon across the
+        full length instead of tiling 1-lead segments. Eliminates internal
+        horizontal Z-seams (preventing B-Rep mesh artifacts on large-diameter
+        FDM jars/lids and accelerating downstream OCCT booleans on short-to-
+        medium threads); defaults to ``False`` to preserve O(1)-boolean tiling
+        speed on long multi-dozen-turn bolts.
     """
 
     def __init__(
@@ -449,6 +595,8 @@ class ScrewThread:
         chamfer_ends: bool | tuple[bool, bool] = True,
         flat_sides: float = 0.0,
         external_clearance: float = 0.0,
+        phase_offset_z: float = 0.0,
+        continuous: bool = False,
     ) -> None:
         if not isinstance(spec, ThreadSpec):
             raise TypeError(f"spec must be a ThreadSpec, got {type(spec).__name__}")
@@ -468,6 +616,9 @@ class ScrewThread:
                 f"external_clearance must be >= 0 and leave root radius > 0.1 mm "
                 f"(minor_diameter={spec.minor_diameter:.3f} mm), got {ext_clr!r}"
             )
+        phase_z = _require_finite_float("phase_offset_z", phase_offset_z)
+        if not isinstance(continuous, bool):
+            raise ValueError(f"continuous must be a bool, got {continuous!r}")
 
         self.spec: ThreadSpec = spec
         self.length: float = length_f
@@ -476,6 +627,8 @@ class ScrewThread:
         self.chamfer_ends: tuple[bool, bool] = chamfers
         self.flat_sides: float = flat_f
         self.external_clearance: float = ext_clr
+        self.phase_offset_z: float = phase_z
+        self.continuous: bool = continuous
         self._solid_cache: Solid | None = None
 
     @classmethod
@@ -492,6 +645,8 @@ class ScrewThread:
         chamfer_ends: bool | tuple[bool, bool] = True,
         flat_sides: float = 0.0,
         external_clearance: float = 0.0,
+        phase_offset_z: float = 0.0,
+        continuous: bool = False,
     ) -> ScrewThread:
         """Create a :class:`ScrewThread` from an ISO 68-1 metric designation (e.g. ``"M10"``)."""
         spec = ThreadSpec.iso_metric(
@@ -505,6 +660,8 @@ class ScrewThread:
             chamfer_ends=chamfer_ends,
             flat_sides=flat_sides,
             external_clearance=external_clearance,
+            phase_offset_z=phase_offset_z,
+            continuous=continuous,
         )
 
     @classmethod
@@ -520,6 +677,8 @@ class ScrewThread:
         chamfer_ends: bool | tuple[bool, bool] = True,
         flat_sides: float = 0.0,
         external_clearance: float = 0.0,
+        phase_offset_z: float = 0.0,
+        continuous: bool = False,
     ) -> ScrewThread:
         """Create a :class:`ScrewThread` from a UNC designation (e.g. ``"3/8-16"``)."""
         spec = ThreadSpec.uts(size, starts=starts, lefthand=lefthand)
@@ -531,6 +690,8 @@ class ScrewThread:
             chamfer_ends=chamfer_ends,
             flat_sides=flat_sides,
             external_clearance=external_clearance,
+            phase_offset_z=phase_offset_z,
+            continuous=continuous,
         )
 
     @classmethod
@@ -548,6 +709,8 @@ class ScrewThread:
         chamfer_ends: bool | tuple[bool, bool] = True,
         flat_sides: float = 0.0,
         external_clearance: float = 0.0,
+        phase_offset_z: float = 0.0,
+        continuous: bool = False,
     ) -> ScrewThread:
         """Create a support-free FDM 95° coarse :class:`ScrewThread`."""
         spec = ThreadSpec.fdm(
@@ -565,6 +728,69 @@ class ScrewThread:
             chamfer_ends=chamfer_ends,
             flat_sides=flat_sides,
             external_clearance=external_clearance,
+            phase_offset_z=phase_offset_z,
+            continuous=continuous,
+        )
+
+    @classmethod
+    def from_fdm_trapezoidal(
+        cls,
+        major_diameter: float,
+        length: float,
+        *,
+        pitch: float = 3.0,
+        flank_deg: float = FDM_TRAPEZOIDAL_FLANK_DEG,
+        min_flat_width: float = MIN_TRAPEZOIDAL_FLAT_WIDTH,
+        starts: int = 1,
+        lefthand: bool = False,
+        profile: ProfileSpec = None,
+        fit: Literal["free", "slip"] = "free",
+        chamfer_ends: bool | tuple[bool, bool] = True,
+        flat_sides: float = 0.0,
+        external_clearance: float = 0.0,
+        phase_offset_z: float = 0.0,
+        continuous: bool = True,
+    ) -> ScrewThread:
+        """Create a support-free blunt-crest FDM trapezoidal :class:`ScrewThread`.
+
+        Defaults to ``continuous=True`` (seam-free helical ribbon) so printed
+        jars, caps, and clamp thumb screws avoid tile-seam mesh artifacts and
+        keep downstream OCCT booleans fast and compact.
+        """
+        spec = ThreadSpec.fdm_trapezoidal(
+            major_diameter,
+            pitch=pitch,
+            flank_deg=flank_deg,
+            min_flat_width=min_flat_width,
+            starts=starts,
+            lefthand=lefthand,
+        )
+        return cls(
+            spec,
+            length,
+            profile=profile,
+            fit=fit,
+            chamfer_ends=chamfer_ends,
+            flat_sides=flat_sides,
+            external_clearance=external_clearance,
+            phase_offset_z=phase_offset_z,
+            continuous=continuous,
+        )
+
+    def clearance(
+        self,
+        profile: ProfileSpec = None,
+        *,
+        fit: Literal["free", "slip"] | None = None,
+        include_axial: bool = False,
+    ) -> ThreadClearance:
+        """Resolve mating internal-thread clearance summary via two-tier profile precedence."""
+        effective_fit = self.fit if fit is None else fit
+        resolved_profile = self._profile if profile is None else profile
+        return self.spec.clearance(
+            resolved_profile,
+            fit=effective_fit,
+            include_axial=include_axial,
         )
 
     @property
@@ -581,20 +807,28 @@ class ScrewThread:
                 chamfer_bot=self.chamfer_ends[0],
                 chamfer_top=self.chamfer_ends[1],
                 flat_sides=self.flat_sides,
+                phase_offset_z=self.phase_offset_z,
+                continuous=self.continuous,
             )
         return self._solid_cache
 
-    def male(self, overlap: float = 1.0) -> Solid:
+    def male(self, overlap: float = 1.0, *, chamfer_bottom: bool = False) -> Solid:
         """Return the external thread prepared for boolean union onto a host at ``Z = 0``.
 
         When ``overlap > 0``, extends a root-radius cylindrical attachment stub
         into ``Z ∈ [-overlap, 0]`` (clipped by ``flat_sides`` if active so a
-        flat-printed bolt face remains flush) and suppresses the bottom chamfer
-        at ``Z = 0`` while preserving the top tip chamfer at ``Z = length``.
+        flat-printed bolt face remains flush). By default (``chamfer_bottom=False``)
+        suppresses the bottom chamfer at ``Z = 0`` while preserving the top tip
+        chamfer at ``Z = length``; pass ``chamfer_bottom=True`` to keep a smooth
+        conical lead-in bevel at ``Z = 0`` above an exposed smooth neck collar.
         """
         ov = _require_finite_float("overlap", overlap)
         if ov < 0.0:
             raise ValueError(f"overlap must be >= 0, got {ov!r}")
+        if not isinstance(chamfer_bottom, bool):
+            raise ValueError(
+                f"chamfer_bottom must be a bool, got {chamfer_bottom!r}"
+            )
         if ov == 0.0:
             return self.solid
 
@@ -611,9 +845,11 @@ class ScrewThread:
             self.length,
             r_root=r_root,
             r_crest=r_crest,
-            chamfer_bot=False,
+            chamfer_bot=chamfer_bottom,
             chamfer_top=self.chamfer_ends[1],
             flat_sides=self.flat_sides,
+            phase_offset_z=self.phase_offset_z,
+            continuous=self.continuous,
         )
 
         # Positive interior overlap into +Z avoids coplanar cap contact at Z=0.
@@ -651,53 +887,62 @@ class ScrewThread:
         *,
         fit: Literal["free", "slip"] | None = None,
         through: bool = True,
+        include_axial: bool = False,
+        chamfer_ends: bool | tuple[bool, bool] = False,
+        phase_offset_z: float | None = None,
+        entry_overcut: float | None = None,
+        exit_overcut: float | None = None,
     ) -> Solid:
         """Return a phase-registered internal thread bore cutter.
 
         Resolves clearance via two-tier precedence (call-time ``profile`` >
         constructor ``profile`` > active global ``PRINT_PROFILE`` /
-        ``"fdm_standard"``) and inflates the nominal profile radially by
-        ``spec.radial_shift_for_normal_clearance(grade.radial)`` so every flank
-        clears normally by at least ``grade.radial``.
+        ``"fdm_standard"``) via :meth:`clearance`. When ``include_axial=True``,
+        also enforces ``grade.axial`` total axial flank play.
 
         Raises :class:`ValueError` if ``delta_r >= 0.75 * spec.thread_depth``
         (clearance too large relative to pitch for meaningful thread engagement).
 
         When ``through=True`` (default), the cutter spans
-        ``Z ∈ [-lead, length + lead]``; when ``through=False`` (blind threaded
-        hole entering from ``Z = 0``), it spans ``Z ∈ [-lead, length]``. Both
-        shift by an exact ``-lead`` so helical phase at ``Z = 0`` matches
-        :attr:`solid` identically. Always round and unchamfered.
+        ``Z ∈ [-entry_overcut, length + exit_overcut]`` (defaulting both
+        overcuts to ``spec.lead``); when ``through=False`` (blind threaded hole
+        entering from ``Z = 0``), it spans ``Z ∈ [-entry_overcut, length]``.
+        Helical phase at ``Z = 0`` (or ``Z = phase_offset_z`` when supplied)
+        matches :attr:`solid` identically regardless of overcut depth.
+        Pass ``chamfer_ends=True`` or ``(bottom, top)`` to add conical lead-in
+        countersinks at open bore mouth(s) that trim feather-edge helical starts.
         """
-        effective_fit = self.fit if fit is None else fit
-        if effective_fit not in _VALID_FITS:
-            raise ValueError(
-                f"fit must be one of {_VALID_FITS}, got {effective_fit!r}"
-            )
         if not isinstance(through, bool):
             raise ValueError(f"through must be a bool, got {through!r}")
-
-        prof = resolve_profile(self._profile if profile is None else profile)
-        grade = prof.free if effective_fit == "free" else prof.slip
-        if grade.radial < 0.0:
-            raise ValueError(
-                f"Profile {prof.name!r} {effective_fit}.radial must be >= 0 for "
-                f"internal thread cutters, got {grade.radial!r}"
-            )
-
-        delta_r = self.spec.radial_shift_for_normal_clearance(grade.radial)
-        max_delta_r = 0.75 * self.spec.thread_depth
-        if delta_r >= max_delta_r:
-            raise ValueError(
-                f"Profile {prof.name!r} ({effective_fit} radial={grade.radial:.3f} mm) "
-                f"yields radial shift delta_r={delta_r:.3f} mm >= 75% of thread depth "
-                f"({self.spec.thread_depth:.3f} mm) for pitch={self.spec.pitch:.3f} mm. "
-                f"Use a coarser pitch, fit='slip', or a finer profile such as "
-                f"'resin_precise' or 'cnc'."
-            )
+        c_bot, c_top = _normalize_chamfer_ends(chamfer_ends)
+        eff_phase = (
+            self.phase_offset_z
+            if phase_offset_z is None
+            else _require_finite_float("phase_offset_z", phase_offset_z)
+        )
 
         lead = self.spec.lead
-        cutter_len = self.length + (2.0 * lead if through else lead)
+        e_ov = (
+            lead
+            if entry_overcut is None
+            else _require_finite_float("entry_overcut", entry_overcut)
+        )
+        x_ov = (
+            lead
+            if exit_overcut is None
+            else _require_finite_float("exit_overcut", exit_overcut)
+        )
+        if e_ov < 0.0:
+            raise ValueError(f"entry_overcut must be >= 0, got {e_ov!r}")
+        if x_ov < 0.0:
+            raise ValueError(f"exit_overcut must be >= 0, got {x_ov!r}")
+
+        clr = self.clearance(profile, fit=fit, include_axial=include_axial)
+        delta_r = clr.radial_clearance
+
+        z_lo = -e_ov
+        z_hi = self.length + (x_ov if through else 0.0)
+        cutter_len = z_hi - z_lo
         r_crest = 0.5 * self.spec.major_diameter + delta_r
         r_root = 0.5 * self.spec.minor_diameter + delta_r
 
@@ -709,9 +954,85 @@ class ScrewThread:
             chamfer_bot=False,
             chamfer_top=False,
             flat_sides=0.0,
+            phase_offset_z=eff_phase - z_lo,
+            continuous=self.continuous,
         )
-        # Shift by exact -lead (integer multiple of lead) to preserve phase at Z=0.
-        return raw.translate((0.0, 0.0, -lead))
+        # Translate back to [z_lo, z_hi]; phase_offset_z was pre-shifted by -z_lo
+        # so world phase 0 lands identically at Z = eff_phase (mod lead).
+        cutter = raw.translate((0.0, 0.0, z_lo)) if z_lo != 0.0 else raw
+
+        if c_bot or (through and c_top):
+            from OCP.BRepCheck import BRepCheck_Analyzer
+
+            from vibe_cading.geometry import GeometryError, Solid
+
+            bd = require_build123d("ScrewThread.to_cutter")
+            min_flank = min(self.spec.lower_flank_deg, self.spec.upper_flank_deg)
+            # Steeper >= 52 deg cone (<= 38 deg overhang from vertical) keeps
+            # the cone-to-helicoid intersection safely below 45 deg when meshed.
+            tan_cone = math.tan(math.radians(max(min_flank + 4.0, 52.0)))
+            r_flare = r_crest + min(0.30, 0.35 * self.spec.thread_depth)
+            cone_h = min((r_flare - r_root) * tan_cone, 0.35 * self.length)
+            r_cone_inner = max(0.05, r_flare - cone_h / tan_cone)
+
+            if c_bot and cone_h > 0.05:
+                if z_lo < -1e-6:
+                    pts_bot = [
+                        (0.0, z_lo),
+                        (r_flare, z_lo),
+                        (r_flare, 0.0),
+                        (r_cone_inner, cone_h),
+                        (0.0, cone_h),
+                    ]
+                else:
+                    pts_bot = [
+                        (0.0, 0.0),
+                        (r_flare, 0.0),
+                        (r_cone_inner, cone_h),
+                        (0.0, cone_h),
+                    ]
+                wire_bot = bd.Wire.make_polygon(
+                    [(r, 0.0, z) for (r, z) in pts_bot], close=True
+                )
+                cone_bot = Solid.from_native(
+                    bd.revolve(bd.Face(wire_bot), axis=bd.Axis.Z)
+                )
+                cutter = cutter.union(cone_bot)
+
+            if through and c_top and cone_h > 0.05:
+                if z_hi > self.length + 1e-6:
+                    pts_top = [
+                        (0.0, self.length - cone_h),
+                        (r_cone_inner, self.length - cone_h),
+                        (r_flare, self.length),
+                        (r_flare, z_hi),
+                        (0.0, z_hi),
+                    ]
+                else:
+                    pts_top = [
+                        (0.0, self.length - cone_h),
+                        (r_cone_inner, self.length - cone_h),
+                        (r_flare, self.length),
+                        (0.0, self.length),
+                    ]
+                wire_top = bd.Wire.make_polygon(
+                    [(r, 0.0, z) for (r, z) in pts_top], close=True
+                )
+                cone_top = Solid.from_native(
+                    bd.revolve(bd.Face(wire_top), axis=bd.Axis.Z)
+                )
+                cutter = cutter.union(cone_top)
+
+            if cutter.solid_count != 1:
+                raise GeometryError(
+                    f"ScrewThread.to_cutter expected solid_count == 1, got {cutter.solid_count}"
+                )
+            if not BRepCheck_Analyzer(cutter.to_ocp()).IsValid():
+                raise GeometryError(
+                    "ScrewThread.to_cutter failed OCCT BRepCheck_Analyzer"
+                )
+
+        return cutter
 
     @classmethod
     def demo(cls, **kwargs: Any) -> list[AssemblyPiece]:

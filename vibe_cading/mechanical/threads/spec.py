@@ -14,6 +14,24 @@ from __future__ import annotations
 import math
 import re
 from dataclasses import dataclass
+from typing import TYPE_CHECKING, Literal
+
+if TYPE_CHECKING:
+    from vibe_cading.print_settings import ProfileSpec
+
+# Default FDM trapezoidal flank half-angle measured from horizontal
+# (48.0 deg -> 42.0 deg overhang from vertical, strictly <= 45 deg).
+FDM_TRAPEZOIDAL_FLANK_DEG: float = 48.0
+# Minimum blunt crest & root flat axial width (mm; >= 1 extrusion width).
+MIN_TRAPEZOIDAL_FLAT_WIDTH: float = 0.45
+
+_VALID_FITS: tuple[str, ...] = ("free", "slip")
+
+_API_RELATIONS = {
+    "ThreadSpec": {
+        "related_classes": ["ThreadClearance"],
+    },
+}
 
 # Coarse ISO 68-1 metric threads: designation -> (major_diameter_mm, pitch_mm).
 ISO_METRIC_THREADS: dict[str, tuple[float, float]] = {
@@ -188,6 +206,16 @@ class ThreadSpec:
         return 0.5 * (self.major_diameter + self.minor_diameter)
 
     @property
+    def crest_width(self) -> float:
+        """Crest flat axial width ``crest_flat_ratio * pitch`` (mm)."""
+        return self.crest_flat_ratio * self.pitch
+
+    @property
+    def root_width(self) -> float:
+        """Inter-ridge root flat axial width ``root_flat_ratio * pitch`` (mm)."""
+        return self.root_flat_ratio * self.pitch
+
+    @property
     def lead_angle_deg(self) -> float:
         """Helix lead angle at the pitch cylinder (deg)."""
         return math.degrees(math.atan(self.lead / (math.pi * self.pitch_diameter)))
@@ -212,6 +240,97 @@ class ThreadSpec:
             raise ValueError(f"normal_clearance must be >= 0, got {c!r}")
         min_flank_rad = math.radians(min(self.lower_flank_deg, self.upper_flank_deg))
         return c / math.sin(min_flank_rad)
+
+    def radial_shift_for_clearance(
+        self,
+        radial_clearance: float,
+        axial_clearance: float = 0.0,
+    ) -> float:
+        """Convert flank-normal radial clearance and optional axial play into a radial shift (mm).
+
+        Guarantees simultaneously:
+        * radial crest/root clearance ``>= radial_clearance``
+        * perpendicular flank-normal clearance ``>= radial_clearance`` on both flanks
+        * total axial flank play ``delta_r * (tan(lower) + tan(upper)) >= axial_clearance``
+        """
+        r_shift = self.radial_shift_for_normal_clearance(radial_clearance)
+        c_ax = _require_finite_float("axial_clearance", axial_clearance)
+        if c_ax < 0.0:
+            raise ValueError(f"axial_clearance must be >= 0, got {c_ax!r}")
+        if c_ax == 0.0:
+            return r_shift
+        tan_sum = (
+            math.tan(math.radians(self.lower_flank_deg))
+            + math.tan(math.radians(self.upper_flank_deg))
+        )
+        return max(r_shift, c_ax / tan_sum)
+
+    def clearance(
+        self,
+        profile: ProfileSpec = None,
+        *,
+        fit: Literal["free", "slip"] = "free",
+        include_axial: bool = False,
+    ) -> ThreadClearance:
+        """Resolve mating internal-thread clearance summary for *profile* and *fit*.
+
+        Resolves *profile* via :func:`~vibe_cading.print_settings.resolve_profile`
+        and validates the printability guard (``delta_r < 0.75 * thread_depth``).
+        When ``include_axial=True``, enforces both ``grade.radial`` (normal and
+        radial flank clearance) and ``grade.axial`` (total axial play).
+        """
+        if fit not in _VALID_FITS:
+            raise ValueError(f"fit must be one of {_VALID_FITS}, got {fit!r}")
+        if not isinstance(include_axial, bool):
+            raise ValueError(
+                f"include_axial must be a bool, got {include_axial!r}"
+            )
+
+        from vibe_cading.print_settings import resolve_profile
+
+        prof = resolve_profile(profile)
+        grade = prof.free if fit == "free" else prof.slip
+        c_rad = float(grade.radial)
+        c_ax = float(grade.axial) if include_axial else 0.0
+        if c_rad < 0.0:
+            raise ValueError(
+                f"Profile {prof.name!r} {fit}.radial must be >= 0 for "
+                f"internal thread cutters, got {grade.radial!r}"
+            )
+        if include_axial and c_ax < 0.0:
+            raise ValueError(
+                f"Profile {prof.name!r} {fit}.axial must be >= 0 for "
+                f"internal thread cutters, got {grade.axial!r}"
+            )
+
+        delta_r = self.radial_shift_for_clearance(c_rad, c_ax)
+        max_delta_r = 0.75 * self.thread_depth
+        if delta_r >= max_delta_r:
+            axial_msg = f", axial={c_ax:.3f} mm" if include_axial else ""
+            raise ValueError(
+                f"Profile {prof.name!r} ({fit} radial={c_rad:.3f} mm{axial_msg}) "
+                f"yields radial shift delta_r={delta_r:.3f} mm >= 75% of thread depth "
+                f"({self.thread_depth:.3f} mm) for pitch={self.pitch:.3f} mm. "
+                f"Use a coarser pitch, fit='slip', or a finer profile such as "
+                f"'resin_precise' or 'cnc'."
+            )
+
+        min_flank_rad = math.radians(min(self.lower_flank_deg, self.upper_flank_deg))
+        tan_sum = (
+            math.tan(math.radians(self.lower_flank_deg))
+            + math.tan(math.radians(self.upper_flank_deg))
+        )
+        return ThreadClearance(
+            spec=self,
+            profile_name=prof.name,
+            fit=fit,
+            radial_clearance=delta_r,
+            flank_normal_clearance=delta_r * math.sin(min_flank_rad),
+            axial_clearance=delta_r * tan_sum,
+            radial_engagement=self.thread_depth - delta_r,
+            internal_major_diameter=self.major_diameter + 2.0 * delta_r,
+            internal_minor_diameter=self.minor_diameter + 2.0 * delta_r,
+        )
 
     @classmethod
     def iso_metric(
@@ -343,6 +462,70 @@ class ThreadSpec:
         )
 
     @classmethod
+    def fdm_trapezoidal(
+        cls,
+        major_diameter: float,
+        pitch: float = 3.0,
+        *,
+        flank_deg: float = FDM_TRAPEZOIDAL_FLANK_DEG,
+        min_flat_width: float = MIN_TRAPEZOIDAL_FLAT_WIDTH,
+        starts: int = 1,
+        lefthand: bool = False,
+    ) -> ThreadSpec:
+        """Create a support-free FDM blunt-crest symmetric trapezoidal thread spec.
+
+        Default ``flank_deg=48.0`` sets both flanks to ``48.0°`` from horizontal
+        (``42.0°`` overhang from vertical — strictly ``<= 45°`` even after
+        helical lead tilt and tessellation) with symmetric blunt crest and root
+        flats of width ``max(min_flat_width, 0.18 * pitch)`` (``>= 0.45 mm`` by
+        default, never knife-edge slivers). Ideal for printed jars, caps, and
+        clamp thumb screws.
+        """
+        maj = _require_finite_float("major_diameter", major_diameter)
+        p = _require_finite_float("pitch", pitch)
+        ang = _require_finite_float("flank_deg", flank_deg)
+        min_flat = _require_finite_float("min_flat_width", min_flat_width)
+
+        if maj <= 0.0:
+            raise ValueError(f"major_diameter must be > 0, got {maj!r}")
+        if p <= 0.0:
+            raise ValueError(f"pitch must be > 0, got {p!r}")
+        if not (45.0 <= ang <= 60.0):
+            raise ValueError(
+                f"flank_deg must be in [45.0, 60.0] for support-free <=45 deg FDM "
+                f"overhang, got {ang!r}"
+            )
+        if min_flat <= 0.0:
+            raise ValueError(f"min_flat_width must be > 0, got {min_flat!r}")
+
+        flat_w = max(min_flat, 0.18 * p)
+        flank_z_sum = p - 2.0 * flat_w
+        if flank_z_sum <= 0.35:
+            raise ValueError(
+                f"pitch={p:.3f} mm is too fine for blunt >= {min_flat:.2f} mm "
+                f"crest/root flats (need pitch > {2.0 * min_flat + 0.35:.2f} mm; "
+                "coarser pitches >= 2.0 mm are required for standard FDM clearances)"
+            )
+
+        flat_ratio = flat_w / p
+        spec = cls(
+            major_diameter=maj,
+            pitch=p,
+            lower_flank_deg=ang,
+            upper_flank_deg=ang,
+            crest_flat_ratio=flat_ratio,
+            root_flat_ratio=flat_ratio,
+            starts=starts,
+            lefthand=lefthand,
+        )
+        if spec.minor_diameter <= 2.0:
+            raise ValueError(
+                f"major_diameter={maj:.2f} mm is too small for pitch={p:.2f} mm "
+                f"(derived minor_diameter={spec.minor_diameter:.2f} mm <= 2.0 mm)"
+            )
+        return spec
+
+    @classmethod
     def trapezoidal(
         cls,
         major_diameter: float,
@@ -421,8 +604,61 @@ class ThreadSpec:
         )
 
 
+@dataclass(frozen=True)
+class ThreadClearance:
+    """Pure-math resolved internal mating clearance summary for a :class:`ThreadSpec`."""
+
+    spec: ThreadSpec
+    profile_name: str
+    fit: str
+    radial_clearance: float
+    flank_normal_clearance: float
+    axial_clearance: float
+    radial_engagement: float
+    internal_major_diameter: float
+    internal_minor_diameter: float
+
+    @property
+    def major_diameter(self) -> float:
+        """Nominal external crest diameter (mm)."""
+        return self.spec.major_diameter
+
+    @property
+    def minor_diameter(self) -> float:
+        """Nominal external root diameter (mm)."""
+        return self.spec.minor_diameter
+
+    @property
+    def pitch_diameter(self) -> float:
+        """Nominal pitch diameter (mm)."""
+        return self.spec.pitch_diameter
+
+    @property
+    def pitch(self) -> float:
+        """Axial pitch (mm)."""
+        return self.spec.pitch
+
+    @property
+    def thread_depth(self) -> float:
+        """Nominal radial thread height (mm)."""
+        return self.spec.thread_depth
+
+    @property
+    def crest_width(self) -> float:
+        """Crest flat axial width (mm)."""
+        return self.spec.crest_width
+
+    @property
+    def root_width(self) -> float:
+        """Root flat axial width (mm)."""
+        return self.spec.root_width
+
+
 __all__ = [
+    "FDM_TRAPEZOIDAL_FLANK_DEG",
     "ISO_METRIC_THREADS",
-    "UTS_THREADS",
+    "MIN_TRAPEZOIDAL_FLAT_WIDTH",
+    "ThreadClearance",
     "ThreadSpec",
+    "UTS_THREADS",
 ]

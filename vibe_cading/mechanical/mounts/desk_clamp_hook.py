@@ -44,12 +44,11 @@ import math
 from typing import TYPE_CHECKING, Literal
 
 from vibe_cading._b123d_utils import require_build123d
-from vibe_cading.mechanical._threads import (
+from vibe_cading.mechanical.threads import (
     FDM_TRAPEZOIDAL_FLANK_DEG,
-    _TrapezoidalThreadDims,
-    build_external_thread,
-    build_internal_thread_cutter,
-    compute_trapezoidal_thread,
+    ScrewThread,
+    ThreadClearance,
+    ThreadSpec,
 )
 from vibe_cading.print_settings import ProfileSpec, ToleranceProfile, resolve_profile
 
@@ -88,6 +87,7 @@ _API_RELATIONS = {
             "vibe_cading.mechanical.mounts.mounting_bracket.MountingBracket",
             "vibe_cading.mechanical.enclosures.cable_clip.CableClip",
             "vibe_cading.mechanical.enclosures.knob.RibbedKnob",
+            "vibe_cading.mechanical.threads.spec.ThreadSpec",
             "vibe_cading.mechanical.threads.thread.ScrewThread",
         ],
         "mating_plane": (
@@ -177,11 +177,8 @@ class DeskClampHook:
         # solid side wall on both ±Y cheeks of the lower jaw bore.
         thread_pitch = 3.0 if width >= 22.0 else 2.5
         thread_major_d = min(16.0, max(10.0, round(0.50 * width, 1)))
-        thread_dims = compute_trapezoidal_thread(
-            thread_major_d,
-            thread_pitch,
-            profile=prof,
-        )
+        thread_spec = ThreadSpec.fdm_trapezoidal(thread_major_d, thread_pitch)
+        thread_dims = thread_spec.clearance(prof, include_axial=True)
         r_int_major = 0.5 * thread_dims.internal_major_diameter
         side_wall = 0.5 * width - r_int_major
         if side_wall < 2.2:
@@ -250,10 +247,11 @@ class DeskClampHook:
         self._profile: ToleranceProfile = prof
 
         # Pure-math derived dimensions.
-        self.thread_dims: _TrapezoidalThreadDims = thread_dims
-        self.thread_major_diameter: float = thread_dims.major_diameter
-        self.thread_minor_diameter: float = thread_dims.minor_diameter
-        self.thread_pitch: float = thread_dims.pitch
+        self.thread_spec: ThreadSpec = thread_spec
+        self.thread_dims: ThreadClearance = thread_dims
+        self.thread_major_diameter: float = thread_spec.major_diameter
+        self.thread_minor_diameter: float = thread_spec.minor_diameter
+        self.thread_pitch: float = thread_spec.pitch
         self.spine_thickness: float = spine_t
         self.upper_jaw_thickness: float = upper_jaw_t
         self.lower_jaw_thickness: float = lower_jaw_t
@@ -640,18 +638,23 @@ class DeskClampHook:
 
         # Cut vertical phase-registered 45-degree FDM trapezoidal internal
         # threaded bore straight through the lower jaw at (screw_x, 0).
-        bore_cutter = build_internal_thread_cutter(
-            major_diameter=self.thread_major_diameter,
-            pitch=self.thread_pitch,
-            length=self.lower_jaw_thickness,
-            profile=self._profile,
-            chamfer_bottom=True,
-            chamfer_top=True,
-            entry_overcut=0.6,
-            exit_overcut=0.6,
-            through=True,
-            phase_offset_z=self.shaft_z_min,
-        ).translate((self.screw_x, 0.0, 0.0))
+        bore_cutter = (
+            ScrewThread(
+                self.thread_spec,
+                self.lower_jaw_thickness,
+                profile=self._profile,
+                continuous=True,
+            )
+            .to_cutter(
+                through=True,
+                include_axial=True,
+                chamfer_ends=(True, True),
+                phase_offset_z=self.shaft_z_min,
+                entry_overcut=0.6,
+                exit_overcut=0.6,
+            )
+            .translate((self.screw_x, 0.0, 0.0))
+        )
 
         body = body.cut(bore_cutter)
         assert body.solid_count == 1, (
@@ -691,15 +694,16 @@ class DeskClampHook:
         # 2. External 45-degree FDM trapezoidal threaded shaft with root stub
         #    embedded deeply into the solid thumb wheel core.
         stub_depth = 0.65 * wh
-        shaft = build_external_thread(
-            major_diameter=self.thread_major_diameter,
-            pitch=self.thread_pitch,
-            length=self.shaft_thread_length,
-            inner_diameter=0.0,
-            chamfer_bottom=False,
-            chamfer_top=True,
-            bottom_stub=stub_depth,
-        ).translate((0.0, 0.0, self.shaft_z_min))
+        shaft = (
+            ScrewThread(
+                self.thread_spec,
+                self.shaft_thread_length,
+                chamfer_ends=(False, True),
+                continuous=True,
+            )
+            .male(overlap=stub_depth)
+            .translate((0.0, 0.0, self.shaft_z_min))
+        )
 
         # 3. Flat non-marring top clamping pad (diameter <= thread minor so the
         #    monolithic screw threads cleanly up through the lower jaw bore).

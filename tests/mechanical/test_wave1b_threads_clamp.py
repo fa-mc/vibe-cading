@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 
-"""Comprehensive tests for Wave 1B-3: ``mechanical/_threads.py``,
+"""Comprehensive tests for FDM trapezoidal threads via ``mechanical/threads/``,
 ``ThreadedContainer``, and ``DeskClampHook``.
 """
 
@@ -19,15 +19,14 @@ from OCP.gp import gp_Pnt
 
 from tests._geom_probe import SolidProbe, box_solid, is_valid_solid
 from vibe_cading.geometry import Assembly, Solid
-from vibe_cading.mechanical._threads import (
-    FDM_TRAPEZOIDAL_FLANK_DEG,
-    MIN_TRAPEZOIDAL_CREST_WIDTH,
-    build_external_thread,
-    build_internal_thread_cutter,
-    compute_trapezoidal_thread,
-)
 from vibe_cading.mechanical.enclosures import ThreadedContainer
 from vibe_cading.mechanical.mounts import DeskClampHook
+from vibe_cading.mechanical.threads import (
+    FDM_TRAPEZOIDAL_FLANK_DEG,
+    MIN_TRAPEZOIDAL_FLAT_WIDTH,
+    ScrewThread,
+    ThreadSpec,
+)
 from vibe_cading.print_settings import FitGrade, ToleranceProfile, track_profile_reads
 from vibe_cading.protocols import AssemblyProtocol, PartProtocol
 from vibe_cading.tools.dfam_check import check_bridges, check_overhangs
@@ -45,17 +44,20 @@ def _vol(s: Solid) -> float:
 
 
 def test_lazy_imports_and_init_load_zero_cad_kernels() -> None:
-    """Importing _threads, ThreadedContainer, and DeskClampHook loads zero CAD kernels."""
+    """Importing threads, ThreadedContainer, and DeskClampHook loads zero CAD kernels."""
     probe = (
         "import sys; "
         "import vibe_cading.mechanical; "
-        "from vibe_cading.mechanical._threads import compute_trapezoidal_thread; "
+        "from vibe_cading.mechanical.threads import ThreadSpec, ScrewThread; "
         "from vibe_cading.mechanical.enclosures import ThreadedContainer; "
         "from vibe_cading.mechanical.mounts import DeskClampHook; "
         "assert not hasattr(vibe_cading.mechanical, 'ThreadedContainer'); "
         "assert not hasattr(vibe_cading.mechanical, 'DeskClampHook'); "
-        "d = compute_trapezoidal_thread(30.0, 3.0, profile='fdm_standard'); "
+        "spec = ThreadSpec.fdm_trapezoidal(30.0, 3.0); "
+        "d = spec.clearance(profile='fdm_standard', include_axial=True); "
         "assert d.crest_width >= 0.45; "
+        "th = ScrewThread(spec, 12.0); "
+        "assert th.length == 12.0; "
         "tc = ThreadedContainer(); "
         "dc = DeskClampHook(); "
         "assert tc.outer_diameter == 55.0; "
@@ -78,22 +80,26 @@ def test_lazy_imports_and_init_load_zero_cad_kernels() -> None:
 
 
 # ---------------------------------------------------------------------------
-# 2. Shared 45-degree FDM trapezoidal thread helper (_threads.py)
+# 2. Unified 45-degree FDM trapezoidal thread engine (mechanical/threads/)
 # ---------------------------------------------------------------------------
 
 
 def test_trapezoidal_thread_pure_math_and_profile_clearances() -> None:
-    """Pure-math helper enforces >= 0.45 mm crests, <= 45 deg overhang, and profile scaling."""
-    d_cnc = compute_trapezoidal_thread(30.0, 3.0, profile="cnc")
-    d_resin = compute_trapezoidal_thread(30.0, 3.0, profile="resin_precise")
-    d_fdm = compute_trapezoidal_thread(30.0, 3.0, profile="fdm_standard")
-    d_petg = compute_trapezoidal_thread(30.0, 3.0, profile="petg")
+    """ThreadSpec.fdm_trapezoidal enforces >= 0.45 mm crests, <= 45 deg overhang, and profile scaling."""
+    spec = ThreadSpec.fdm_trapezoidal(30.0, 3.0)
+    d_cnc = spec.clearance(profile="cnc", include_axial=True)
+    d_resin = spec.clearance(profile="resin_precise", include_axial=True)
+    d_fdm = spec.clearance(profile="fdm_standard", include_axial=True)
+    d_petg = spec.clearance(profile="petg", include_axial=True)
+
+    assert spec.lower_flank_deg == pytest.approx(FDM_TRAPEZOIDAL_FLANK_DEG)
+    assert spec.upper_flank_deg == pytest.approx(FDM_TRAPEZOIDAL_FLANK_DEG)
+    assert 90.0 - spec.lower_flank_deg <= 45.0
 
     for dims in (d_cnc, d_resin, d_fdm, d_petg):
-        assert dims.crest_width >= MIN_TRAPEZOIDAL_CREST_WIDTH
-        assert dims.root_width >= MIN_TRAPEZOIDAL_CREST_WIDTH
-        assert 90.0 - dims.flank_deg <= 45.0
-        assert dims.radial_engagement > 0.30 * dims.thread_depth
+        assert dims.crest_width >= MIN_TRAPEZOIDAL_FLAT_WIDTH
+        assert dims.root_width >= MIN_TRAPEZOIDAL_FLAT_WIDTH
+        assert dims.radial_engagement > 0.25 * dims.thread_depth
         assert dims.internal_major_diameter > dims.major_diameter
         assert dims.internal_minor_diameter > dims.minor_diameter
 
@@ -107,23 +113,28 @@ def test_trapezoidal_thread_pure_math_and_profile_clearances() -> None:
         slip=FitGrade(radial=0.03, axial=0.20),
         press=FitGrade(radial=0.02, axial=0.10),
     )
-    d_ax = compute_trapezoidal_thread(30.0, 3.0, profile=axial_heavy)
+    d_ax = spec.clearance(profile=axial_heavy, include_axial=True)
     assert d_ax.axial_clearance >= 0.50 - 1e-9
     assert d_ax.radial_clearance > d_resin.radial_clearance
+    # Without include_axial, only radial clearance is applied.
+    d_rad_only = spec.clearance(profile=axial_heavy, include_axial=False)
+    assert d_rad_only.radial_clearance == pytest.approx(d_resin.radial_clearance, rel=1e-12)
 
 
 def test_trapezoidal_thread_validation() -> None:
     with pytest.raises(ValueError, match="major_diameter"):
-        compute_trapezoidal_thread(-5.0, 3.0)
+        ThreadSpec.fdm_trapezoidal(-5.0, 3.0)
     with pytest.raises(ValueError, match="pitch"):
-        compute_trapezoidal_thread(20.0, 0.0)
+        ThreadSpec.fdm_trapezoidal(20.0, 0.0)
     with pytest.raises(ValueError, match="too fine"):
-        compute_trapezoidal_thread(20.0, 1.0)
+        ThreadSpec.fdm_trapezoidal(20.0, 1.0)
     with pytest.raises(ValueError, match="flank_deg"):
-        compute_trapezoidal_thread(20.0, 3.0, flank_deg=30.0)
+        ThreadSpec.fdm_trapezoidal(20.0, 3.0, flank_deg=30.0)
+    with pytest.raises(ValueError, match="min_flat_width"):
+        ThreadSpec.fdm_trapezoidal(20.0, 3.0, min_flat_width=0.0)
     with pytest.raises(ValueError, match="minor_diameter"):
-        compute_trapezoidal_thread(3.0, 3.0)
-    with pytest.raises(ValueError, match="70%"):
+        ThreadSpec.fdm_trapezoidal(3.0, 3.0)
+    with pytest.raises(ValueError, match="75%"):
         loose = ToleranceProfile(
             name="ultra_loose",
             process="fdm",
@@ -131,13 +142,29 @@ def test_trapezoidal_thread_validation() -> None:
             slip=FitGrade(radial=0.20, axial=0.20),
             press=FitGrade(radial=0.10, axial=0.10),
         )
-        compute_trapezoidal_thread(20.0, 2.5, profile=loose)
+        ThreadSpec.fdm_trapezoidal(20.0, 2.5).clearance(profile=loose, include_axial=True)
     with pytest.raises(ValueError, match="length"):
-        build_external_thread(20.0, 3.0, 0.0)
-    with pytest.raises(ValueError, match="inner_diameter"):
-        build_external_thread(16.0, 3.0, 10.0, inner_diameter=14.0)
+        ScrewThread.from_fdm_trapezoidal(20.0, 0.0, pitch=3.0)
     with pytest.raises(ValueError, match="through"):
-        build_internal_thread_cutter(20.0, 3.0, 10.0, through="yes")  # type: ignore[arg-type]
+        ScrewThread.from_fdm_trapezoidal(20.0, 10.0, pitch=3.0).to_cutter(
+            through="yes"  # type: ignore[arg-type]
+        )
+    with pytest.raises(ValueError, match="chamfer_bottom"):
+        ScrewThread.from_fdm_trapezoidal(20.0, 10.0, pitch=3.0).male(
+            overlap=1.0, chamfer_bottom="yes"  # type: ignore[arg-type]
+        )
+    with pytest.raises(ValueError, match="continuous"):
+        ScrewThread.from_fdm_trapezoidal(
+            20.0, 10.0, pitch=3.0, continuous="yes"  # type: ignore[arg-type]
+        )
+    with pytest.raises(ValueError, match="entry_overcut"):
+        ScrewThread.from_fdm_trapezoidal(20.0, 10.0, pitch=3.0).to_cutter(
+            entry_overcut=-0.5
+        )
+    with pytest.raises(ValueError, match="exit_overcut"):
+        ScrewThread.from_fdm_trapezoidal(20.0, 10.0, pitch=3.0).to_cutter(
+            exit_overcut=-0.5
+        )
 
 
 def test_trapezoidal_thread_mating_positive_controls_and_dfam() -> None:
@@ -145,14 +172,20 @@ def test_trapezoidal_thread_mating_positive_controls_and_dfam() -> None:
     major_d = 24.0
     pitch = 3.0
     length = 12.0
-    dims = compute_trapezoidal_thread(major_d, pitch, profile="fdm_standard")
+    thread = ScrewThread.from_fdm_trapezoidal(
+        major_d, length, pitch=pitch, chamfer_ends=(True, True)
+    )
+    dims = thread.clearance(profile="fdm_standard", include_axial=True)
 
     t0 = time.perf_counter()
-    ext = build_external_thread(
-        major_d, pitch, length, chamfer_bottom=True, chamfer_top=True
-    )
-    cutter = build_internal_thread_cutter(
-        major_d, pitch, length, profile="fdm_standard", through=True
+    ext = thread.solid
+    cutter = thread.to_cutter(
+        profile="fdm_standard",
+        through=True,
+        include_axial=True,
+        chamfer_ends=(True, True),
+        entry_overcut=0.5,
+        exit_overcut=0.5,
     )
     nut = box_solid(34.0, 34.0, length).cut(cutter)
     elapsed = time.perf_counter() - t0
@@ -208,18 +241,18 @@ def test_trapezoidal_thread_blind_and_phase_offset() -> None:
     pitch = 3.0
     z_ext = 2.35  # Non-integer multiple of pitch
     # External thread spans Z in [2.35, 11.35], strictly inside the 12.0 mm blind bore.
-    ext = build_external_thread(major_d, pitch, 9.0).translate((0.0, 0.0, z_ext))
+    ext = ScrewThread.from_fdm_trapezoidal(major_d, 9.0, pitch=pitch).solid.translate(
+        (0.0, 0.0, z_ext)
+    )
 
     # Blind cavity starting at Z = 0, stopping at Z = 12.0 inside a 15 mm block.
-    cutter = build_internal_thread_cutter(
-        major_d,
-        pitch,
-        12.0,
+    cutter = ScrewThread.from_fdm_trapezoidal(major_d, 12.0, pitch=pitch).to_cutter(
         profile="fdm_standard",
         through=False,
-        chamfer_bottom=True,
-        chamfer_top=False,
+        include_axial=True,
+        chamfer_ends=(True, False),
         phase_offset_z=z_ext,
+        entry_overcut=0.5,
     )
     block = box_solid(32.0, 32.0, 15.0).cut(cutter)
     assert block.solid_count == 1 and is_valid_solid(block)
@@ -234,23 +267,17 @@ def test_trapezoidal_thread_blind_and_phase_offset() -> None:
     assert _vol(ext.translate((0.0, 0.0, 0.5 * pitch)).intersect(block)) > 30.0
 
 
-def test_external_thread_hollow_and_stubs() -> None:
-    """Hollow external thread with bottom/top stubs stays single valid solid."""
-    hollow = build_external_thread(
-        36.0,
-        3.0,
-        9.0,
-        inner_diameter=26.0,
-        bottom_stub=2.0,
-        top_stub=1.0,
+def test_external_thread_male_chamfer_bottom_and_stubs() -> None:
+    """male(overlap, chamfer_bottom=True) stays single valid solid with 0 C1 overhang."""
+    neck = ScrewThread.from_fdm_trapezoidal(36.0, 9.0, pitch=3.0).male(
+        overlap=2.0, chamfer_bottom=True
     )
-    assert hollow.solid_count == 1 and is_valid_solid(hollow)
-    bb = hollow.bounding_box()
+    assert neck.solid_count == 1 and is_valid_solid(neck)
+    bb = neck.bounding_box()
     assert bb.zmin == pytest.approx(-2.0, abs=1e-4)
-    assert bb.zmax == pytest.approx(10.0, abs=1e-4)
-    # Centerline is completely open.
-    probe = SolidProbe(hollow)
-    assert probe.ray_intervals((0.0, 0.0, -5.0), (0.0, 0.0, 1.0), 0.0, 20.0) == []
+    assert bb.zmax == pytest.approx(9.0, abs=1e-4)
+    c1 = check_overhangs(neck.translate((0.0, 0.0, 2.0)))
+    assert c1["ok"] is True and c1["non_bridge_area_mm2"] == 0.0
 
 
 # ---------------------------------------------------------------------------
