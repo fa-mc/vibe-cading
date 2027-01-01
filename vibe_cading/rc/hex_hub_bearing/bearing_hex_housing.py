@@ -112,7 +112,7 @@ class BearingHexHousing:
 
         # ── 2. Bearing pocket, configurable fit-grade clearance, through-cut
         # Bearing.outer_pocket() extrudes one-sided from Z = 0 to
-        # Z = thickness + grade.axial (bearings.py:110-116).  Applied
+        # Z = thickness + grade.axial (bearings/bearing.py).  Applied
         # directly to a housing also built from Z = 0, the cutter's
         # *bottom* face would be exactly coincident with the housing's
         # bottom face -- the "coincident planar face" pitfall (see project

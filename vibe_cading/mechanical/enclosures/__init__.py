@@ -18,6 +18,7 @@ if TYPE_CHECKING:
     from .hinged_storage_box import HingedStorageBox
     from .knob import RibbedKnob
     from .pcb_standoff import PcbStandoffs
+    from .threaded_container import ThreadedContainer
     from .ventilation import HexVentilationGrille, SlottedVentilationGrille
     from .zip_tie import ZipTieAnchor
 
@@ -28,6 +29,7 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     "HingedStorageBox": (".hinged_storage_box", "HingedStorageBox"),
     "RibbedKnob": (".knob", "RibbedKnob"),
     "PcbStandoffs": (".pcb_standoff", "PcbStandoffs"),
+    "ThreadedContainer": (".threaded_container", "ThreadedContainer"),
     "HexVentilationGrille": (".ventilation", "HexVentilationGrille"),
     "SlottedVentilationGrille": (".ventilation", "SlottedVentilationGrille"),
     "ZipTieAnchor": (".zip_tie", "ZipTieAnchor"),
@@ -40,6 +42,7 @@ __all__ = [
     "HingedStorageBox",
     "RibbedKnob",
     "PcbStandoffs",
+    "ThreadedContainer",
     "HexVentilationGrille",
     "SlottedVentilationGrille",
     "ZipTieAnchor",

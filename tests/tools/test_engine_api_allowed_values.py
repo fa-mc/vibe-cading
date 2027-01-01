@@ -243,15 +243,37 @@ _GROUP_L: dict[tuple[str, str, str], list[str]] = {
     ("MetricSquareNut", "from_size", "thread_fit"): _NUT_THREAD_FITS,
 }
 
-# Group M — FoldableFoosball print layout enum option (closed Literal set)
+# Group M — FoldableFoosball print layout & printer_mode enum options (closed Literal sets)
 _GROUP_M: dict[tuple[str, str, str], list[str]] = {
     ("FoldableFoosball", "__init__", "layout"): ["single_half", "pair"],
+    ("FoldableFoosball", "__init__", "printer_mode"): ["single_head", "multi_head"],
+}
+
+# Group N — PillowBlockMount & StepperMotorMount enum options (closed Literal sets)
+_GROUP_N: dict[tuple[str, str, str], list[str]] = {
+    ("PillowBlockMount", "__init__", "bearing_code"): ["608", "625", "MR85", "6000"],
+    ("PillowBlockMount", "__init__", "mount_style"): ["pillow", "flange"],
+    ("PillowBlockMount", "__init__", "bolt_size"): ["M3", "M4", "M5"],
+    ("StepperMotorMount", "__init__", "motor_size"): ["NEMA14", "NEMA17", "NEMA23"],
+    ("StepperMotorMount", "__init__", "mount_style"): ["l_bracket", "faceplate"],
+}
+
+# Group O — ShaftCoupler bore shape options (closed Literal set)
+_COUPLER_BORE_SHAPES = ["round", "d_shaft", "hex"]
+_GROUP_O: dict[tuple[str, str, str], list[str]] = {
+    ("ShaftCoupler", "__init__", "bore_a_shape"): _COUPLER_BORE_SHAPES,
+    ("ShaftCoupler", "__init__", "bore_b_shape"): _COUPLER_BORE_SHAPES,
+}
+
+# Group P — DeskClampHook enum options (closed Literal sets)
+_GROUP_P: dict[tuple[str, str, str], list[str]] = {
+    ("DeskClampHook", "__init__", "hook_style"): ["headphone", "hook", "cable_comb"],
 }
 
 _ALL_EMITTED = {
     **_GROUP_A, **_GROUP_B, **_GROUP_C, **_GROUP_D, **_GROUP_E,
     **_GROUP_F, **_GROUP_G, **_GROUP_H, **_GROUP_I, **_GROUP_J, **_GROUP_K,
-    **_GROUP_L, **_GROUP_M,
+    **_GROUP_L, **_GROUP_M, **_GROUP_N, **_GROUP_O, **_GROUP_P,
 }
 
 
@@ -665,6 +687,65 @@ def test_drift_group_l_nut_thread_fit_equality(site, artifact):
     )
 
 
+# --- Group N: PillowBlockMount & StepperMotorMount runtime authority → EQUALITY ---
+
+
+def test_drift_group_n_pillow_block_and_stepper_mount_equality(artifact):
+    """Group N: declared PillowBlockMount / StepperMotorMount Literals match runtime sets."""
+    from vibe_cading.mechanical.bearings.pillow_block import (
+        _VALID_BEARING_CODES,
+        _VALID_BOLT_SIZES,
+        _VALID_MOUNT_STYLES as _PB_MOUNT_STYLES,
+    )
+    from vibe_cading.mechanical.mounts.stepper_motor_mount import (
+        _VALID_MOTOR_SIZES,
+        _VALID_MOUNT_STYLES as _ST_MOUNT_STYLES,
+    )
+
+    params = _emitted_params(artifact)
+    assert set(params[("PillowBlockMount", "__init__", "bearing_code")]["allowed_values"]) == set(
+        _VALID_BEARING_CODES
+    )
+    assert set(params[("PillowBlockMount", "__init__", "mount_style")]["allowed_values"]) == set(
+        _PB_MOUNT_STYLES
+    )
+    assert set(params[("PillowBlockMount", "__init__", "bolt_size")]["allowed_values"]) == set(
+        _VALID_BOLT_SIZES
+    )
+    assert set(params[("StepperMotorMount", "__init__", "motor_size")]["allowed_values"]) == set(
+        _VALID_MOTOR_SIZES
+    )
+    assert set(params[("StepperMotorMount", "__init__", "mount_style")]["allowed_values"]) == set(
+        _ST_MOUNT_STYLES
+    )
+
+
+# --- Group O: ShaftCoupler bore shape runtime authority → EQUALITY ---
+
+
+@pytest.mark.parametrize("site", sorted(_GROUP_O))
+def test_drift_group_o_shaft_coupler_equality(site, artifact):
+    """Group O: declared ShaftCoupler bore shape Literal == _VALID_BORE_SHAPES."""
+    from vibe_cading.mechanical.couplers import _VALID_BORE_SHAPES
+    declared = set(_emitted_params(artifact)[site]["allowed_values"])
+    assert declared == set(_VALID_BORE_SHAPES), (
+        f"{site}: Literal {sorted(declared)} != authority {sorted(_VALID_BORE_SHAPES)}"
+    )
+
+
+# --- Group P: DeskClampHook runtime authority → EQUALITY ---
+
+
+def test_drift_group_p_desk_clamp_hook_equality(artifact):
+    """Group P: declared DeskClampHook.hook_style Literal matches _VALID_HOOK_STYLES."""
+    from vibe_cading.mechanical.mounts.desk_clamp_hook import _VALID_HOOK_STYLES
+
+    params = _emitted_params(artifact)
+    assert set(params[("DeskClampHook", "__init__", "hook_style")]["allowed_values"]) == set(
+        _VALID_HOOK_STYLES
+    )
+
+
 # --- Cross-check: the declared Literal AST matches the emitted artifact ---
 
 
@@ -684,7 +765,7 @@ def test_artifact_matches_source_literal(site, artifact):
 def test_emitted_site_count(artifact):
     """The artifact emits exactly the Coverage-list emitted-site set.
 
-    68 emitted sites = Coverage Groups A(15)+B(7)+C(9)+D(2)+E(9)+F(8)+G(1)+H(2)+I(3)+J(2)+K(3)+L(6)+M(1);
+    77 emitted sites = Coverage Groups A(15)+B(7)+C(9)+D(2)+E(9)+F(8)+G(1)+H(2)+I(3)+J(2)+K(3)+L(6)+M(2)+N(5)+O(2)+P(1);
     the keyword-only TechnicPinHole.standard.fit is NOT emitted.
     """
     emitted = {
@@ -696,7 +777,7 @@ def test_emitted_site_count(artifact):
         f"missing: {set(_ALL_EMITTED) - emitted}; "
         f"extra: {emitted - set(_ALL_EMITTED)}"
     )
-    assert len(emitted) == 68
+    assert len(emitted) == 77
 
 
 def test_standard_fit_kwonly_not_emitted(artifact):

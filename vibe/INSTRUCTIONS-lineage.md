@@ -498,6 +498,34 @@ newly shipped single-underscore material-class starting-point keys in
 (`local/print_profiles_user.json`) rather than fabricated engine defaults, and
 bulk ABS/ASA large-span shrinkage belongs in slicer XY scaling.
 
+## Default `manufacturing_intent()` on New Printable Models
+
+*Changed 2026-12-31 (user directive).* Updated [`vibe/INSTRUCTIONS.md`](INSTRUCTIONS.md)
+§5 (`Component API & Tolerances`), [`vibe/workflows/design-part.md`](workflows/design-part.md)
+Stages 1–2, [`vibe/commands/export.md`](commands/export.md), and
+[`docs/manufacturing-intent.md`](../docs/manufacturing-intent.md) so every new
+printable model class declares `manufacturing_intent(self) -> ManufacturingIntent`
+(`vibe_cading.design.protocol.ManufacturingIntentProtocol`) by default.
+`export.py` and `design_build.py` embed the hook automatically for the exported
+class; multi-part kit classes declare their own kit-level hook aggregating
+component hooks via `get_manufacturing_intent(instance)` (transforming spatial
+selectors, axes, and load vectors by each part's placement, or using
+`BodySelector`), while custom Python export scripts pass `intent=` directly.
+Agents derive engineering/slicer rules silently and, unless the user asked to
+build right away, ask the user in Stage 1 (within the 1–3 question budget) only
+when unclear service facts (load duty, heat/outdoor exposure, or mating
+expectations) would materially change the part or material (falling back to
+conservative defaults in non-interactive runs).
+
+*Triggering incident:* When adding the INJORA INJS2065 servo mount and 3-lobe
+servo saver (`#180`), the standalone `ShaftCrown` and `ShaftBody` `.3mf` exports
+and initial combined plate omitted the `0.10 mm` `fine_layers` constraint
+because none of the servo classes declared `manufacturing_intent()`. Declaring
+`manufacturing_intent()` on new printable model classes by default ensures
+single-class CLI exports embed accurate feature and layer-height constraints
+automatically and gives multi-part kits/plates a single source of truth to
+compose from.
+
 ## Lens-Based Pre-PR Verification (Retiring `vibe/agents/reviewer.md` Persona & Seat Framing)
 
 *Changed 2026-12-31 (maintainer direction; human sign-off before merge).* Retired

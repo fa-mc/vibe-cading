@@ -17,6 +17,8 @@ python3 vibe_cading/tools/export.py $ARGUMENTS
 
 ## Python 3MF Exports (`export_3mf()` / `Assembly.export_3mf()`)
 
+New printable model classes declare `manufacturing_intent(self) -> ManufacturingIntent` (`ManufacturingIntentProtocol`; see `parts/foldable_foosball/foosball.py`) by default so `export.py` and `design_build.py` embed it automatically. Because `export.py` and `design_build.py` read only the top-level exported class's hook, multi-part kit classes must declare their own `manufacturing_intent()` that reads each component's hook via `get_manufacturing_intent(instance)` and merges/scopes it per body (transforming spatial selectors, axes, and load vectors by each part's placement, or using `BodySelector`).
+
 Unlike `export.py` and `design_build.py`, direct Python `export_3mf()`, `Solid.export_3mf()`, and `Assembly.export_3mf()` calls default to `intent=None` and do **not** auto-embed `ManufacturingIntent` (nor read a model's `manufacturing_intent()` hook — read any class-declared hook first with `vibe_cading.design.protocol.get_manufacturing_intent(instance)`). Always synthesize `intent=` via `synthesize_intent()`, encode any part- or body-specific slicing, structural, orientation, or tolerance guidance in `declared=ManufacturingIntent(...)` (rather than chat prose alone), and verify `extract_intent_from_3mf()` returns the embedded intent:
 
 ```python

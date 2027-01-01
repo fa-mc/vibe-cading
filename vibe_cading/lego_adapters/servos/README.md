@@ -19,18 +19,18 @@ metric compression springs (music wire / 65Mn, closed & ground ends,
 
 Both springs work in the `5.80 mm` nominal assembled rest gap (`Z_seat = 14.40 mm` to
 mount ceiling `Z_ceil = 20.20 mm` on SG90; `Z_seat = 16.40 mm` to
-`Z_ceil = 22.20 mm` on INJS2065 when the press-fit crown is seated at nominal
-`Z = 6.70 mm`, or up to `~0.35–0.40 mm` wider gap if pressed flush onto the
-`6.30–6.35 mm` INJS2065 case top) with `4.40 mm` min compressed height at full
+`Z_ceil = 22.20 mm` on INJS2065 7 kg when the crown bottoms on the spline tip at
+nominal `Z = 6.90 mm`, or `~0.16–0.33 mm` wider on INJS2065 PRO where the crown
+seats at `Z = 6.57–6.74 mm`) with `4.40 mm` min compressed height at full
 `1.40 mm` cam lift (`+0.35 to +0.90 mm` anti-bind margin above `Ls`).
 
 | Module / Class | Role & Print Orientation |
 |---|---|
 | `cam_utils.py` | Shared spring & 3-lobe rounded-apex V-cam constants (`CAM_LOBES = 3`, `CAM_LIFT = 1.4 mm`, `alpha ~ 36.1°` at `r_m = 4.225 mm`), kinematic helpers, and exact zero-ripple ruled-BSpline V-cam cutters. |
-| `shaft_crown.py` / `ShaftCrown` | Press-fits onto the servo spline (`servo_profile="SG90"`, `"SPMSA370"`, or `"INJS2065"`). Prints spline-face down (`Z = 0`), 3-lobe cam UP, `R = 3.30 mm` centering pilot with 45° lead-in nose (`+0.60 mm` full-diameter engagement at max lift), 45° internal socket-to-screw cone, and `0.40 mm × 45°` B1 bed chamfers. For `"INJS2065"` (25T `Ø 5.9 mm` hardened steel spline), auto-selects `spline_bore_r = 2.85 mm`, `disc_height = 5.60 mm`, `inner_disk_height = 7.60 mm`, `spline_socket_depth = 3.80 mm`, and `shaft_bore_r = 1.20 mm` (`Ø 2.40 mm` M2 clearance) so unmodified `ShaftBody` and `SpringSeatWasher` drop right in. |
+| `shaft_crown.py` / `ShaftCrown` | Couples onto the servo spline (`servo_profile="SG90"` / `"SPMSA370"` press-fit, or `"INJS2065"` 25T fluted socket with M3 flathead screw retention). Prints spline-face down (`Z = 0`), 3-lobe cam UP, `R = 3.30 mm` centering pilot with 45° lead-in nose (`+0.60 mm` total engagement at max lift), 45° internal socket-to-screw cone, and `0.40 mm × 45°` B1 bed chamfers. For `"INJS2065"` (25T `Ø 5.90 mm` hardened steel spline + M3 center thread), auto-selects a 25-flute profile-cleared spline socket (`spline_teeth = 25`, `spline_tooth_depth = 0.24 mm`, `spline_bore_r = 2.95 + profile.slip.radial`, or smooth `2.95 + profile.press.radial` with `spline_teeth = 0`), `disc_height = 5.40 mm`, `inner_disk_height = 7.20 mm`, `pilot_nose_chamfer = 0.20 mm` (`pilot_top_z = 7.40 mm`), `spline_socket_depth = 3.20 mm` (so the 45° internal cone stops on the spline tip strictly above both 7 kg and PRO servo cases), profile-cleared M3 through-bore (`shaft_bore_r = 1.50 + profile.free.radial`), and `screw_countersink_r = 2.65 mm` (90° flathead seat for a DIN 7991 / ISO 7046 `M3 × 8` flathead retaining screw clearing `ShaftBody` across all profiles; do not use `M3 × 10`) so unmodified `ShaftBody` and `SpringSeatWasher` drop right in. |
 | `shaft_body.py` / `ShaftBody` | Driven 3-lobe cam + Lego Technic cross-axle output (`profile`-resolved pilot bore and `TechnicAxleHole`). `.solid` ships flipped 180° print-ready (axle face on bed, 44° self-supporting flare, cam UP); `.assembled_solid()` returns upright assembly orientation (`Z_world = 10.30 -> 20.90 mm`). |
 | `spring_seat_washer.py` / `SpringSeatWasher` | Converts `ShaftBody`'s 44° flare into a dead-flat horizontal spring seat at `Z_world = 14.40 mm`. Prints flat spring-seat face on bed (`Z = 0`, `1.40 mm` = 7 layers: `0.80 mm` base + `0.60 mm` 44° mating inner cone UP out to `R = 4.48 mm`; accepted M1 bevel-tip deviation: `0.47 mm > 1e` outer rim flat backed by the `1.05 mm` base ring). |
-| `shaft_with_saver.py` | Re-exports `ShaftCrown`, `ShaftBody`, `SpringSeatWasher` and exposes `assemble()` for 3D assembly / kinematic inspection. |
+| `shaft_with_saver.py` | Re-exports `ShaftCrown`, `ShaftBody`, `SpringSeatWasher` and exposes `assemble()` for 3D assembly / kinematic inspection plus `build_print_plate()` for bed-ready multi-body plate + composed `ManufacturingIntent` export. |
 
 Preview the assembled servo saver:
 
@@ -69,3 +69,25 @@ python3 vibe_cading/tools/render_3d.py --assembly vibe_cading.lego_adapters.serv
 | `injs2065/servo_mount.py` / `Injs2065ServoMountBase`, `Injs2065ServoMountClamp`, `Injs2065ServoMountAssembly` | **2-piece, support-free, glue-free** INJORA INJS2065 (7 kg & PRO 9 kg) housing (`24 × 24 × 23.2 mm`, `+2.0 mm` taller than SG90 while preserving the exact `12.0 mm` = 1.5-stud side-to-top LEGO grid and all 12 Technic holes: 4 top corner dual-CB `counterbore_chamfer="far"` pin holes + 4 top axle holes at `Z = 15.2 -> 23.2 mm`, 4 horizontal side pin holes at `Z = 11.2 mm`). Features a `13.7 × 6.60 mm` open-bottom servo cavity clearing both 7 kg (`6.30 mm`) and PRO (`6.35 mm`) upper cases, `Z = 22.20 mm` spring ceiling (`1.00 mm` roof, `R = 3.75 mm` shaft exit bore), outboard-shifted 45° horizontal Y-dovetails (`X_in = 8.05`, `X_neck = 9.45`, `X_wide = 10.65`, `5.8 mm` tall rails with `>= 1.90 mm` solid roof below side pin counterbores) + tactile snap-detents, straight `6.6 mm` lower rear skirt + `<= 43.5°` corner bevel, `R = 9.5 mm` curved rear tail (`Y_max = 17.4 mm`) enclosing both 7 kg and PRO rear mounting ears, and exact `27.0 mm` pitch `Ø 1.60 mm` M2 self-tapping pilot bores (`Y = -13.4` blind in Base, `Y = +13.6` through in Clamp; `0.95 / 1.00 mm` cavity walls passing C3). Pairs directly with `ShaftCrown(servo_profile="INJS2065")` and unmodified `ShaftBody` + `SpringSeatWasher` (`shaft_with_saver.assemble(servo_profile="INJS2065", include_mount=True, include_servo=True)`). |
 
 `ServoMountBase` keeps the `21.2 mm` total height, side-wall (`Y = 2.4, -13.6`, `Z = 9.2`, 1 stud deep with outer counterbore only) and top-face 8 mm LEGO Technic pin/axle holes (top holes `Z = 13.2 -> 21.2 mm`), and the updated internal shaft pocket (`Z = 20.20 mm` spring ceiling -> `1.00 mm` / 5-layer roof, `R = 3.75 mm` top exit bore clearing the `R = 3.60 mm` `ShaftBody` barrel). It also opens the rear secondary-gearbox zone (`Z = 4.5 -> 8.7 mm`) into a hollow `8.4 × 10.8 mm` corridor (`X ∈ [-4.2, +4.2]`, `Y ∈ [-5.6, +5.2]`) so 9g metal-gear servos (Spektrum A370, MG90S, etc.) seat freely without trimming while retaining full `7.8 mm` side LEGO pin sleeves and a solid `1.2 mm` rear wall.
+
+## Manufacturing Intent & Bed-Ready Print Plate Export
+
+Every servo-saver and servo-mount class (`ShaftCrown`, `ShaftBody`, `SpringSeatWasher`, `ServoMountBase`/`Clamp`/`Assembly`, and `Injs2065ServoMountBase`/`Clamp`/`Assembly`) implements `ManufacturingIntentProtocol` (`manufacturing_intent()`), so `vibe_cading/tools/export.py --format 3mf --embed-step` automatically embeds validated PETG slicing metadata, dynamic feature selectors, and orientation rules into `Metadata/manufacturing_intent.json`:
+
+- **Servo saver (`ShaftCrown`, `ShaftBody`, `SpringSeatWasher`):** declares `0.10 mm` target layer height (`0.12 mm` max), `4`-wall / `100%` infill floors, `allow_auto_reorient=False`, `fine_layers=0.10` (`strength="must"`) on the 3-lobe cam ramps/valleys and 44° cones, dynamic Z bounds matching `servo_profile` and washer `height`, and PETG / `x-petg-slicing` hints (`scarf_seam="forbid"`, `wall_generator="arachne"`, `wall_order="inner_outer"`, `avoid_crossing_walls=True`).
+- **Servo mounts (`sg90/` & `injs2065/`):** clamps declare bed-ready `0.20 mm` (`0.10–0.20 mm`) slicing hints; bases support `manufacturing_intent(print_oriented=False)` (default matching upright `.solid`, instructing slicers via `up_axis=(0, 0, -1)` to flip the flat top LEGO face onto the bed) and `manufacturing_intent(print_oriented=True)` (matching `.print_solid()` with `up_axis=(0, 0, 1)`, `allow_auto_reorient=False`); assemblies declare an upright reference pose (`up_axis=(0, 0, 1)`, `strength="avoid"`, omitting `supports.policy="none"` so unsplit upright exports never falsely claim support-free printing) when `print_oriented=False`, and bed-ready support-free `print_plate()` metadata (`up_axis=(0, 0, 1)`, `strength="must"`, `allow_auto_reorient=False`, `supports.policy="none"`) when `print_oriented=True`.
+
+Use `shaft_with_saver.build_print_plate()` to build a zero-overlap bed-ready kit `Assembly` paired with a composed `ManufacturingIntent` (translated component selectors, propagated `elephant_foot_relief_modeled` with per-body detail, `BodySelector` 100%-solid `ReinforcedRegion`s on every fine-layer body, and `x-plate-plan` splitting Plate 1 mount at `0.20 mm` and Plate 2 saver + washers at `0.10 mm` / `0.12 mm` fallback). The default `washer_heights=(1.4, 2.0, 2.6)` includes the nominal `1.4 mm` full-travel washer (`4.40 mm` compressed gap at `1.40 mm` lift for `Ls <= 4.05 mm` springs) plus taller `2.0 mm` (`3.80 mm` gap) and `2.6 mm` (`3.20 mm` gap) preload-tuning shims for stiffer break-away / reduced travel or shorter solid-height springs:
+
+```python
+from vibe_cading.lego_adapters.servos.shaft_with_saver import build_print_plate
+
+asm, intent = build_print_plate(
+    servo_profile="INJS2065",  # or "SG90" / "SPMSA370"
+    profile="petg",
+    washer_heights=(1.4, 2.0, 2.6),
+    include_lockout=False,
+    include_mount=True,
+)
+asm.export_3mf("tmp/exports/injs2065_kit.3mf", embed_step=True, intent=intent)
+```

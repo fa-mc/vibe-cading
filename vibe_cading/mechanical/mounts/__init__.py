@@ -12,14 +12,23 @@ import importlib
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from .desk_clamp_hook import DeskClampHook
+    from .device_stand import DeviceStand
     from .mounting_bracket import MountingBracket
+    from .stepper_motor_mount import StepperMotorMount
 
 _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
+    "DeskClampHook": (".desk_clamp_hook", "DeskClampHook"),
+    "DeviceStand": (".device_stand", "DeviceStand"),
     "MountingBracket": (".mounting_bracket", "MountingBracket"),
+    "StepperMotorMount": (".stepper_motor_mount", "StepperMotorMount"),
 }
 
 __all__ = [
+    "DeskClampHook",
+    "DeviceStand",
     "MountingBracket",
+    "StepperMotorMount",
 ]
 
 
