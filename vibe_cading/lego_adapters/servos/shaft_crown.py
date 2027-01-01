@@ -23,7 +23,32 @@ import math
 import warnings
 
 from vibe_cading._b123d_utils import require_build123d
+from vibe_cading.design.intent import (
+    BBoxSelector,
+    CylinderSelector,
+    FeatureConstraint,
+    FeatureIntent,
+    GeometryRef,
+    LoadCase,
+    ManufacturingIntent,
+    OrientationCandidate,
+    OrientationIntent,
+    PartIdentity,
+    PlaneFaceSelector,
+    Provenance,
+    StructuralIntent,
+    slugify_part_name,
+)
 from vibe_cading.geometry import Solid
+from vibe_cading.lego_adapters.servos._intent_helpers import (
+    FINE_LAYER_HEIGHT_RANGE,
+    PETG_FINE_COOLING_NOTE,
+    petg_slicing_extension,
+    petg_slicing_hints,
+    servo_environment,
+    servo_petg_material,
+    servo_tolerance_contract,
+)
 from vibe_cading.lego_adapters.servos.cam_utils import (  # noqa: F401 — re-exported
     CAM_LIFT,
     CAM_LOBES,
@@ -201,6 +226,7 @@ class ShaftCrown:
         profile: ProfileSpec              = None,
     ) -> None:
         self.profile: ToleranceProfile = resolve_profile(profile)
+        self._servo_profile: str | None = servo_profile
         if servo_profile is not None and servo_profile not in self.SERVO_PROFILES:
             warnings.warn(
                 f"Unknown servo_profile {servo_profile!r}; falling back to SG90 defaults. "
@@ -385,6 +411,230 @@ class ShaftCrown:
     def assembled_solid(self) -> Solid:
         """Return solid in assembled orientation (identical to :attr:`solid`)."""
         return self._solid
+
+    def manufacturing_intent(self) -> ManufacturingIntent:
+        """Return validated ``ManufacturingIntent`` v1.0 for this crown instance."""
+        bb = self._solid.bounding_box()
+        profile_tag = (
+            self._servo_profile
+            if self._servo_profile in self.SERVO_PROFILES
+            else None
+        )
+        part_slug = (
+            slugify_part_name(f"shaft_crown_{profile_tag}")
+            if profile_tag is not None
+            else "shaft_crown"
+        )
+        cam_z_lo = round(float(self.disc_height), 6)
+        cam_z_hi = round(float(self.disc_height + self.cam_lift), 6)
+        pilot_z_lo = (
+            cam_z_lo if self.pilot_top_z > self.disc_height + 1e-6 else 0.0
+        )
+        pilot_len = round(float(self.pilot_top_z - pilot_z_lo), 6)
+
+        features: list[FeatureIntent] = []
+        if self.spline_socket_depth > 1e-6 and self.spline_bore_r > 1e-6:
+            features.append(
+                FeatureIntent(
+                    id="crown_servo_spline_bore",
+                    label="Press-fit servo spline socket",
+                    kind="mating_bore",
+                    fit_grade="press",
+                    selector=CylinderSelector(
+                        origin_mm=(0.0, 0.0, 0.0),
+                        axis=(0.0, 0.0, 1.0),
+                        radius_mm=round(float(self.spline_bore_r), 6),
+                        length_mm=round(float(self.spline_socket_depth), 6),
+                    ),
+                    constraints=(
+                        FeatureConstraint(
+                            rule="precise_wall",
+                            strength="must",
+                            reason="Self-tapping press-fit servo spline bore requires accurate XY diameter.",
+                        ),
+                        FeatureConstraint(
+                            rule="no_seam",
+                            strength="must",
+                            reason="Z-seam blobs inside the spline socket spoil concentric spline grip.",
+                        ),
+                        FeatureConstraint(
+                            rule="solid_region",
+                            strength="must",
+                            reason="100% solid perimeters around the spline prevent stripping under peak servo torque.",
+                        ),
+                    ),
+                )
+            )
+        features.append(
+            FeatureIntent(
+                id="crown_3lobe_cam_ramps",
+                label="3-lobe 36 deg rounded-apex V-cam ramps",
+                kind="mating_plane",
+                fit_grade="slip",
+                selector=BBoxSelector(
+                    min_mm=(
+                        round(-float(self.cam_r_outer), 6),
+                        round(-float(self.cam_r_outer), 6),
+                        cam_z_lo,
+                    ),
+                    max_mm=(
+                        round(float(self.cam_r_outer), 6),
+                        round(float(self.cam_r_outer), 6),
+                        cam_z_hi,
+                    ),
+                ),
+                constraints=(
+                    FeatureConstraint(
+                        rule="fine_layers",
+                        value=0.10,
+                        strength="must",
+                        reason=(
+                            "0.10 mm layers (0.12 mm ceiling only if printer lacks a 0.10 mm preset) "
+                            "cut stair-stepping across the 36 deg 3-lobe V-cam ramps in half for "
+                            "smooth break-away and recentering."
+                        ),
+                    ),
+                    FeatureConstraint(
+                        rule="no_seam",
+                        strength="must",
+                        reason="Z-seam ridges on cam ramps cause uneven break-away torque and snagging.",
+                    ),
+                    FeatureConstraint(
+                        rule="slow_speed",
+                        strength="prefer",
+                        reason="Slower outer-wall speed keeps small-radius PETG cam crests clean.",
+                    ),
+                ),
+            )
+        )
+        if pilot_len > 1e-6:
+            features.append(
+                FeatureIntent(
+                    id="crown_centering_pilot",
+                    label="Centering pilot cylinder & 45 deg lead-in nose",
+                    kind="mating_shaft",
+                    fit_grade="free",
+                    selector=CylinderSelector(
+                        origin_mm=(0.0, 0.0, pilot_z_lo),
+                        axis=(0.0, 0.0, 1.0),
+                        radius_mm=round(float(self.pilot_r), 6),
+                        length_mm=pilot_len,
+                    ),
+                    constraints=(
+                        FeatureConstraint(
+                            rule="fine_layers",
+                            value=0.10,
+                            strength="prefer",
+                            reason="0.10 mm layers keep the 45 deg pilot lead-in nose smooth during cam lift.",
+                        ),
+                        FeatureConstraint(
+                            rule="no_seam",
+                            strength="must",
+                            reason="Seam blobs on the pilot OD bind inside ShaftBody's pilot bore.",
+                        ),
+                        FeatureConstraint(
+                            rule="precise_wall",
+                            strength="prefer",
+                            reason="Maintains concentric running clearance inside ShaftBody's pilot bore.",
+                        ),
+                    ),
+                )
+            )
+
+        return ManufacturingIntent(
+            part=PartIdentity(
+                name=part_slug,
+                title=(
+                    f"Servo-Saver ShaftCrown ({profile_tag})"
+                    if profile_tag is not None
+                    else "Servo-Saver ShaftCrown"
+                ),
+                summary=(
+                    "Driving 3-lobe V-cam crown that press-fits onto the micro-servo "
+                    "spline and prints spline-face down on Z=0."
+                ),
+                tags=(
+                    "servo",
+                    "servo-saver",
+                    "crown",
+                    "cam",
+                    "lego-technic",
+                ),
+            ),
+            geometry_ref=GeometryRef(
+                bbox_min_mm=(bb.xmin, bb.ymin, bb.zmin),
+                bbox_max_mm=(bb.xmax, bb.ymax, bb.zmax),
+                body_count=1,
+            ),
+            tolerances=servo_tolerance_contract(
+                self.profile,
+                layer_height_mm=0.10,
+                elephant_foot_relief_modeled=(self.bed_chamfer > 0.0),
+            ),
+            environment=servo_environment(load_type="impact"),
+            material=servo_petg_material(
+                role_note="3-lobe cam ramps and press-fit servo spline under impact torque"
+            ),
+            orientation=OrientationIntent(
+                candidates=(
+                    OrientationCandidate(
+                        up_axis=(0.0, 0.0, 1.0),
+                        bed_face=PlaneFaceSelector(
+                            point_mm=(0.0, 0.0, 0.0),
+                            normal=(0.0, 0.0, -1.0),
+                            tolerance_mm=0.1,
+                        ),
+                        strength="must",
+                        reason=(
+                            "Spline-socket face on Z=0 keeps 3-lobe cam ramps facing +Z, "
+                            "spline bore circular in XY, and 45 deg internal cone support-free."
+                        ),
+                        rule_ref="dfam-fdm:O1,O2",
+                    ),
+                ),
+                allow_auto_reorient=False,
+                adhesion_hint="brim_outer",
+            ),
+            structural=StructuralIntent(
+                safety_factor=2.5,
+                min_wall_loops=4,
+                min_top_bottom_thickness_mm=0.8,
+                min_infill_pct=100.0,
+                preferred_infill_patterns=("concentric", "rectilinear"),
+                load_cases=(
+                    LoadCase(
+                        label="servo_spline_torsion",
+                        kind="torsion",
+                        axis=(0.0, 0.0, 1.0),
+                        duty="impact",
+                        reason="Transfers servo torque from the press-fit spline to the 3-lobe cam ramps.",
+                        rule_ref="structural-integrity:ST1",
+                    ),
+                    LoadCase(
+                        label="spring_axial_preload",
+                        kind="compression",
+                        axis=(0.0, 0.0, 1.0),
+                        duty="sustained_clamp",
+                        reason="Sustains continuous compression-spring axial preload across the cam interface.",
+                        rule_ref="structural-integrity:ST1",
+                    ),
+                ),
+            ),
+            features=tuple(features),
+            slicing_hints=petg_slicing_hints(
+                layer_height_mm=FINE_LAYER_HEIGHT_RANGE,
+                support_reason=(
+                    "100% support-free on Z=0: 36 deg cam ramps, 45 deg internal "
+                    "socket-to-screw cone, and 45 deg pilot lead-in nose."
+                ),
+                cooling_note=PETG_FINE_COOLING_NOTE,
+            ),
+            provenance=Provenance(
+                generator="vibe-cading",
+                model_fqn="vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown",
+            ),
+            extensions=(petg_slicing_extension(cooling_note=PETG_FINE_COOLING_NOTE),),
+        )
 
     @classmethod
     def demo(cls, **kwargs) -> list[AssemblyPiece]:
