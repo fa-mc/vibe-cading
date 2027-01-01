@@ -521,9 +521,12 @@ four triggerable verification lenses — keeping the `# Agent: Independent Revie
 persona wrapper and "seat" phrasing added role-play framing without adding
 rigor. Splitting the shared fresh-context protocol from modular lens files lets
 a review load only the exact verification criteria triggered by the diff (still
-defaulting to 1 fresh-context pass composing applicable lenses, with optional
-parallel per-lens fan-out on high-risk or cross-cutting PRs), while preserving
-every invariant: `strong`-tier routing, primary-sources-only isolation, read-only
-empirical verification, fresh-on-retry after `BLOCK`, and unchanged
-[`vibe/workflows/design-part.md`](workflows/design-part.md) and
+defaulting to 1 fresh-context pass composing applicable lenses on small/medium
+diffs, while favoring parallel per-lens fan-out on large or multi-domain PRs —
+validated by pre-merge shadow runs on PR #178 and PR #180 where isolated
+`cad-and-mechanisms` fan-out cut wall time roughly in half and surfaced deeper
+`structural_check.py` / mechanism findings that a single composed pass skipped),
+while preserving every invariant: `strong`-tier routing, primary-sources-only
+isolation, read-only empirical verification, fresh-on-retry after `BLOCK`, and
+unchanged [`vibe/workflows/design-part.md`](workflows/design-part.md) and
 [`vibe/skills/`](skills/).

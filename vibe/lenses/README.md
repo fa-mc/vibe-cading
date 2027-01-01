@@ -6,7 +6,7 @@ Composable, provider-neutral verification lenses for pre-PR review ([docs/agenti
 
 - **Skip** on trivial, self-contained fixes where CI + self-check suffice (typos, link fixes, minor formatting, small self-contained bug fixes).
 - **Default — 1 fresh-context pass composing applicable lenses:** on non-trivial code, public API/contract changes, complex CAD mechanisms, or instruction-graph edits, load this protocol plus every triggered lens below against local `git diff main` *before* opening the PR (no separate post-PR review pass).
-- **High-risk / cross-cutting PRs — optional per-lens fan-out:** when a diff spans multiple high-risk domains (e.g., new shared contracts *and* complex CAD mechanisms *and* instruction changes), you may run each triggered lens in its own parallel fresh-context pass. Every pass issues its own verdict; any single `BLOCK` blocks the PR.
+- **Large or multi-domain PRs — parallel per-lens fan-out:** when a diff is large or spans multiple high-risk domains (e.g., new CAD mechanisms *and* public API/contract changes, or cross-cutting instruction changes), prefer running each triggered lens in its own parallel fresh-context pass so heavy checks (like `structural_check.py`) are not crowded out and wall time stays bounded. Every pass issues its own verdict; any single `BLOCK` blocks the PR.
 
 ## Lens Index & Triggers
 
