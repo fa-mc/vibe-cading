@@ -30,9 +30,13 @@ Coordinate system (assembled upright frame)
   height ``6.60 mm`` (clearing both 7 kg 6.30 mm and PRO 6.35 mm upper cases),
   stepping cleanly into the circular ``R = 5.15 mm`` spring pocket up to
   ``Z = 22.2 mm`` (1.00 mm = 5-layer ceiling, ``R = 3.75 mm`` shaft exit bore).
-* M2 self-tapping screw pilot bores at exact ``27.0 mm`` pitch:
-  front blind bore at ``(0.0, -13.4, Z = 0 -> 9.0)`` in Base, rear through-bore
-  at ``(0.0, +13.6, Z = 0 -> 6.6)`` in Clamp.
+* Profile-compensated M2 self-tapping pilot bores (``ClearanceHole`` on
+  nominal ``Ø 1.60 mm`` M2 tap + ``profile.free.radial``, giving ``Ø 1.90 mm``
+  in ``fdm_standard`` / ``bambu_p1s__petg`` and ``Ø 2.00 mm`` in ``petg``),
+  shifted ``0.20 mm`` outward along the servo's open-ended U-slots
+  (``27.4 mm`` pitch) to preserve ``>= 0.95 mm`` cavity walls across all FDM
+  profiles: front blind bore at ``(0.0, -13.6, Z = 0 -> 9.0)`` in Base, rear
+  through-bore at ``(0.0, +13.8, Z = 0 -> 6.6)`` in Clamp.
 """
 
 from __future__ import annotations
@@ -55,6 +59,7 @@ from vibe_cading.lego_adapters.servos._intent_helpers import (
     build_mount_clamp_intent,
 )
 from vibe_cading.lego_adapters.servos.cam_utils import SPRING_OD
+from vibe_cading.mechanical.holes import ClearanceHole
 from vibe_cading.mechanical.screws.constants import METRIC_SIZES
 from vibe_cading.print_settings import (
     ProfileSpec,
@@ -65,35 +70,41 @@ from vibe_cading.protocols import AssemblyPiece
 from vibe_cading.rc.servo.injs2065 import Injs2065Servo
 
 
-def _build_m2_pilot_cutter(
-    bd,
-    bore_r: float,
+def _build_m2_tap_cutter(
+    bore_diameter: float,
     bore_depth: float,
     center: tuple[float, float, float],
     *,
-    entry_chamfer: float = 0.0,
+    profile: ToleranceProfile,
+    blind: bool = False,
 ) -> Solid:
-    """Build a +Z-oriented M2 self-tapping pilot bore cutter at *center*.
+    """Build a +Z-oriented profile-compensated M2 tap bore cutter at *center*.
 
-    Extends from ``center.z - 0.1`` (entry waste overcut) to exactly
-    ``center.z + bore_depth`` (preserving blind-floor precision). Optional
-    45 deg *entry_chamfer* flares the mouth at ``Z = center.z`` from *bore_r*
-    to ``bore_r + entry_chamfer``.
+    Delegates radial tolerance sizing to :class:`ClearanceHole` (adding
+    ``profile.free.radial`` to *bore_diameter* / 2). When *blind* is ``True``,
+    clips the through-hole cutter cleanly to ``[center.z - 0.1, center.z + bore_depth]``
+    so the blind floor sits at exact *bore_depth* without piercing upper features.
     """
     cx, cy, cz = center
-    pts: list[tuple[float, float]] = [(0.0, -0.1)]
-    if entry_chamfer > 1e-6:
-        pts.extend([
-            (bore_r + entry_chamfer + 0.1, -0.1),
-            (bore_r, entry_chamfer),
-        ])
-    else:
-        pts.append((bore_r, -0.1))
-    pts.extend([(bore_r, bore_depth), (0.0, bore_depth)])
-    wire = bd.Wire.make_polygon([(r, 0.0, z) for r, z in pts], close=True)
-    return Solid.from_native(
-        bd.revolve(bd.Face(wire), axis=bd.Axis.Z)
-    ).translate((cx, cy, cz))
+    cutter = ClearanceHole(
+        diameter=bore_diameter,
+        depth=bore_depth,
+        profile=profile,
+    ).to_cutter().translate((cx, cy, cz + bore_depth))
+    if not blind:
+        return cutter
+
+    box_side = (bore_diameter + 2.0 * max(0.0, profile.free.radial)) * 4.0
+    z_lo = cz - 0.1
+    z_hi = cz + bore_depth
+    bound = rounded_box_b123d(
+        box_side,
+        box_side,
+        z_hi - z_lo,
+        0.0,
+        center=(cx, cy, z_lo),
+    )
+    return cutter.intersect(bound)
 
 
 def _frustum_x_b123d(
@@ -282,10 +293,12 @@ class Injs2065ServoMountBase:
     DETENT_RECESS_Z_MAX: float = 5.2
     DETENT_RECESS_DEPTH: float = 0.25             # >= 0.95 mm outer wall in PETG
 
-    # Front M2 self-tapping pilot bore (exact 27.0 mm pitch with Clamp rear M2 at Y=+13.6)
-    BOTTOM_SCREW_Y: float = -13.4
-    BOTTOM_SCREW_R: float = float(METRIC_SIZES["M2"]["tap"]) / 2.0  # 0.80 mm (Ø 1.60 mm M2 tap)
-    BOTTOM_SCREW_ENTRY_CHAMFER: float = 0.0       # top of print_solid() -> zero bed squish; keeps 0.95 mm wall to cavity
+    # Front M2 self-tapping pilot bore shifted 0.20 mm outward into the open-ended
+    # front U-slot (27.4 mm pitch with Clamp rear M2 at Y=+13.8) so profile-scaled
+    # ClearanceHole(M2 tap) keeps >= 0.95 mm cavity wall across fdm_standard & petg.
+    BOTTOM_SCREW_Y: float = -13.6
+    BOTTOM_SCREW_R: float = float(METRIC_SIZES["M2"]["tap"]) / 2.0  # 0.80 mm nominal M2 tap (+ free.radial)
+    BOTTOM_SCREW_ENTRY_CHAMFER: float = 0.0       # top of print_solid() -> zero bed squish
     BOTTOM_SCREW_DEPTH: float = 9.0               # 6.20 mm solid below front top axle hole (Z=15.2)
 
     TOP_PLATE_Z: float = 15.2                     # 8.0 mm top LEGO Technic plate (Z=15.2..23.2)
@@ -394,6 +407,11 @@ class Injs2065ServoMountBase:
         if self.profile.process == "fdm":
             return round(math.ceil(raw / 0.2 - 1e-9) * 0.2, 4)
         return round(raw, 4)
+
+    @property
+    def bottom_screw_r(self) -> float:
+        """Profile-compensated front M2 blind tap bore radius (mm)."""
+        return self.BOTTOM_SCREW_R + self.profile.free.radial
 
     # ── build pipeline ───────────────────────────────────────────────────────
 
@@ -548,14 +566,13 @@ class Injs2065ServoMountBase:
     # ── 5. Front M2 blind pilot bore ─────────────────────────────────────────
 
     def _cut_bottom_screw(self, part: Solid) -> Solid:
-        """Blind Ø 1.60 mm M2 self-tapping pilot bore at (0.0, -13.4, Z = 0 -> 9.0)."""
-        bd = require_build123d("Injs2065ServoMountBase")
-        cutter = _build_m2_pilot_cutter(
-            bd,
-            bore_r=self.BOTTOM_SCREW_R,
+        """Blind profile-compensated M2 tap bore at (0.0, -13.6, Z = 0 -> 9.0)."""
+        cutter = _build_m2_tap_cutter(
+            bore_diameter=2.0 * self.BOTTOM_SCREW_R,
             bore_depth=self.BOTTOM_SCREW_DEPTH,
             center=(0.0, self.BOTTOM_SCREW_Y, 0.0),
-            entry_chamfer=self.BOTTOM_SCREW_ENTRY_CHAMFER,
+            profile=self.profile,
+            blind=True,
         )
         return part.cut(cutter)
 
@@ -719,8 +736,9 @@ class Injs2065ServoMountBase:
             dovetail_slot_y_end=self.DOVETAIL_SLOT_Y_END,
             dovetail_slot_top_z=self.dovetail_slot_top_z,
             bottom_screw_y=self.BOTTOM_SCREW_Y,
-            bottom_screw_outer_r=self.BOTTOM_SCREW_R + self.BOTTOM_SCREW_ENTRY_CHAMFER,
+            bottom_screw_outer_r=self.bottom_screw_r + self.BOTTOM_SCREW_ENTRY_CHAMFER,
             bottom_screw_depth=self.BOTTOM_SCREW_DEPTH,
+            bottom_screw_fit_grade="free",
             print_oriented=print_oriented,
         )
 
@@ -748,10 +766,10 @@ class Injs2065ServoMountClamp:
     thrust (``±Z``) without glue, clicks into place via dual compliant tactile
     snap-detent bumps, mates flush across a flat front face at
     ``Y = 6.40 + slip.radial`` against Base's straight ``6.6 mm`` lower rear
-    skirt, and captures the rear INJS2065 mounting tab via an M2 self-tapping
-    through-bore at ``(0.0, +13.6, Z = 0 -> 6.6)`` inside a broad ``R = 9.5 mm``
-    curved rear tail (enclosing both 7 kg and PRO rear tab corners with
-    ``>= 1.25 mm`` margin).
+    skirt, and captures the rear INJS2065 mounting tab via a profile-compensated
+    M2 self-tapping through-bore at ``(0.0, +13.8, Z = 0 -> 6.6)`` inside a
+    broad ``R = 9.5 mm`` curved rear tail (enclosing both 7 kg and PRO rear tab
+    corners with ``>= 1.25 mm`` margin).
 
     Print orientation
     -----------------
@@ -783,8 +801,8 @@ class Injs2065ServoMountClamp:
     REAR_Y_MAX: float = 17.4
     CLAMP_HEIGHT: float = Injs2065ServoMountBase.REAR_SKIRT_HEIGHT  # 6.6
     # Clears INJS2065 rear face (Y = +11.60 mm) by +0.20 mm (matching SG90's
-    # rear cutout clearance) while preserving a full 1.00 mm >= 2e C3 wall to
-    # the M2 pilot bore at Y = +13.60 mm (R = 0.80 mm).
+    # rear cutout clearance) while preserving a full >= 1.00 mm C3 wall to
+    # the profile-compensated M2 pilot bore at Y = +13.80 mm.
     INNER_CUTOUT_Y: float = 11.8
     BASE_REAR_Y: float = (
         Injs2065ServoMountBase.SERVO_CENTER_Y + Injs2065ServoMountBase.OUTER_SIZE / 2.0
@@ -799,9 +817,10 @@ class Injs2065ServoMountClamp:
     DETENT_BUMP_Z_MAX: float = 5.0
     DETENT_BUMP_DEPTH: float = 0.20
 
-    # Rear M2 self-tapping screw through-bore (27.0 mm pitch from Base front M2 at Y=-13.4)
-    REAR_SCREW_Y: float = 13.6
-    REAR_SCREW_R: float = float(METRIC_SIZES["M2"]["tap"]) / 2.0  # 0.80 mm (Ø 1.60 mm M2 tap)
+    # Rear M2 self-tapping screw through-bore shifted +0.20 mm outward into the
+    # open-ended rear U-slot (27.4 mm pitch from Base front M2 at Y=-13.6).
+    REAR_SCREW_Y: float = 13.8
+    REAR_SCREW_R: float = float(METRIC_SIZES["M2"]["tap"]) / 2.0  # 0.80 mm nominal M2 tap (+ free.radial)
     REAR_SCREW_ENTRY_CHAMFER: float = 0.0  # preserves >= 1.00 mm C3 wall to INNER_CUTOUT_Y = 11.8
 
     def __init__(
@@ -992,18 +1011,23 @@ class Injs2065ServoMountClamp:
         clamp = clamp.union(rail_right)
         clamp = clamp.union(rail_left)
 
-        # Through-bore for M2 self-tapping rear mounting screw at (0.0, +13.6).
-        tab_cutter = _build_m2_pilot_cutter(
-            bd,
-            bore_r=self.REAR_SCREW_R,
-            bore_depth=self.CLAMP_HEIGHT + 0.2,
+        # Through-bore for profile-compensated M2 self-tapping rear mounting screw at (0.0, +13.8).
+        tab_cutter = _build_m2_tap_cutter(
+            bore_diameter=2.0 * self.REAR_SCREW_R,
+            bore_depth=self.CLAMP_HEIGHT,
             center=(0.0, self.REAR_SCREW_Y, 0.0),
-            entry_chamfer=self.REAR_SCREW_ENTRY_CHAMFER,
+            profile=self.profile,
+            blind=False,
         )
         clamp = clamp.cut(tab_cutter)
 
         assert clamp.solid_count == 1, f"Expected single solid, got {clamp.solid_count}"
         return clamp
+
+    @property
+    def rear_screw_r(self) -> float:
+        """Profile-compensated rear M2 through tap bore radius (mm)."""
+        return self.REAR_SCREW_R + self.profile.free.radial
 
     @property
     def solid(self) -> Solid:
@@ -1043,7 +1067,8 @@ class Injs2065ServoMountClamp:
             dovetail_rail_height=Injs2065ServoMountBase.DOVETAIL_RAIL_HEIGHT,
             dovetail_b1_chamfer=self.DOVETAIL_B1_CHAMFER,
             rear_screw_y=self.REAR_SCREW_Y,
-            rear_screw_outer_r=self.REAR_SCREW_R + self.REAR_SCREW_ENTRY_CHAMFER,
+            rear_screw_outer_r=self.rear_screw_r + self.REAR_SCREW_ENTRY_CHAMFER,
+            rear_screw_fit_grade="free",
         )
 
 

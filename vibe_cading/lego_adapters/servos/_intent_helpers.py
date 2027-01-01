@@ -393,6 +393,7 @@ def build_mount_base_intent(
     bottom_screw_y: float,
     bottom_screw_outer_r: float,
     bottom_screw_depth: float,
+    bottom_screw_fit_grade: Literal["free", "slip", "press", "nominal"] = "nominal",
     print_oriented: bool = False,
 ) -> ManufacturingIntent:
     """Build ``ManufacturingIntent`` for a 2-piece LEGO Technic servo mount base.
@@ -589,7 +590,7 @@ def build_mount_base_intent(
             id="base_front_m2_screw_bore",
             label="Front M2 servo-tab blind screw pilot bore",
             kind="screw_hole",
-            fit_grade="nominal",
+            fit_grade=bottom_screw_fit_grade,
             selector=CylinderSelector(
                 origin_mm=(0.0, _r6(bottom_screw_y), 0.0),
                 axis=(0.0, 0.0, 1.0),
@@ -756,6 +757,7 @@ def build_mount_clamp_intent(
     dovetail_b1_chamfer: float,
     rear_screw_y: float,
     rear_screw_outer_r: float,
+    rear_screw_fit_grade: Literal["free", "slip", "press", "nominal"] = "nominal",
 ) -> ManufacturingIntent:
     """Build ``ManufacturingIntent`` for a 2-piece LEGO Technic servo mount clamp."""
     x_in = dovetail_x_in
@@ -801,7 +803,7 @@ def build_mount_clamp_intent(
             id="clamp_rear_m2_screw_bore",
             label="Rear M2 servo-tab screw bore",
             kind="screw_hole",
-            fit_grade="nominal",
+            fit_grade=rear_screw_fit_grade,
             selector=CylinderSelector(
                 origin_mm=(0.0, _r6(rear_screw_y), 0.0),
                 axis=(0.0, 0.0, 1.0),
