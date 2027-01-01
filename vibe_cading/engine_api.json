@@ -73,7 +73,7 @@
       "module": "parts.foldable_foosball.foosball",
       "name": "FoldableFoosball",
       "fqn": "parts.foldable_foosball.foosball.FoldableFoosball",
-      "doc": "2D-printed curved-face foldable foosball (truncated icosahedron half-net).\n\nPrints completely flat on ``Z = 0`` as a symmetric 16-face half-net\n(6 pentagons + 10 hexagons) with analytical ``+Z`` spherical caps,\nself-supporting radial bevels, and recessed top living-hinge bridges.\nPrint two identical halves (or set ``layout=\"pair\"``) and fold them into a\nbalanced, true-sphere 32-face foosball.\n\nCoordinate frame:\n    ``(0, 0, 0)`` is the center of the central polar pentagon's flat inner\n    base on the print bed (``Z = 0``), with ``+Z`` as the build direction.",
+      "doc": "2D-printed curved-face foldable foosball with keyed seam alignment fixers.\n\nPrints completely flat on ``Z = 0`` as either a single 32-face clamshell\nnet (``layout=\"one_piece\"``, default), a symmetric 16-face half-net\n(``layout=\"single_half\"``), or two side-by-side identical halves\n(``layout=\"pair\"``) with analytical ``+Z`` spherical caps, self-supporting\nradial bevels, recessed top living-hinge bridges, and bed-printed tapered\nalignment tongues and funneled sockets across all 40 intra-half open seams\nplus all axial ``H2 -> P2`` equator seams.\n\nCoordinate frame:\n    ``Z = 0`` is the flat inner bed face of all tiles, with ``+Z`` as the\n    build direction, centered around ``(0, 0)`` in XY.",
       "constructors": [
         {
           "kind": "init",
@@ -93,7 +93,7 @@
               "name": "wall_thickness",
               "type": "float",
               "required": false,
-              "default": "5.0",
+              "default": "3.2",
               "units": "mm",
               "allowed_values": null,
               "value_doc": null
@@ -102,9 +102,10 @@
               "name": "layout",
               "type": "str",
               "required": false,
-              "default": "'single_half'",
+              "default": "'one_piece'",
               "units": null,
               "allowed_values": [
+                "one_piece",
                 "single_half",
                 "pair"
               ],
@@ -150,12 +151,15 @@
               "value_doc": null
             },
             {
-              "name": "equator_pins",
-              "type": "bool",
+              "name": "seam_fixers",
+              "type": "str",
               "required": false,
-              "default": "True",
+              "default": "'keyed'",
               "units": null,
-              "allowed_values": null,
+              "allowed_values": [
+                "keyed",
+                "none"
+              ],
               "value_doc": null
             }
           ]
@@ -170,8 +174,8 @@
         "meta": {
           "slug": "foldable-foosball",
           "name": "2D-Printed Curved-Face Foldable Foosball",
-          "version": "1.0.0",
-          "summary": "Balanced 32-face soccer-ball foosball printed flat in 2D with true spherical caps in +Z and top living hinges that fold into a smooth, weight-balanced ball.",
+          "version": "2.0.0",
+          "summary": "Balanced 32-face soccer-ball foosball printed flat in 2D as one piece (or two halves) with true +Z spherical caps, top living hinges, and keyed tapered alignment seam fixers.",
           "backend": "build123d",
           "visibility": "open",
           "source_license": "Apache-2.0",
@@ -203,7 +207,7 @@
           {
             "name": "wall_thickness",
             "type": "float",
-            "default": 5.0,
+            "default": 3.2,
             "label": "Shell Wall Thickness",
             "unit": "mm",
             "min": 3.0,
@@ -214,29 +218,31 @@
             "max_length": null,
             "group": "Ball Size",
             "advanced": false,
-            "description": "Radial wall thickness from the flat inner base to the hinge chord plane; thicker walls increase mass and impact stiffness."
+            "description": "Radial wall thickness from the flat inner base to the hinge chord plane (3.0-3.4 mm gives nimble folding and roomy all-seam fixers; thicker walls add mass)."
           },
           {
             "name": "layout",
             "type": "enum",
-            "default": "single_half",
+            "default": "one_piece",
             "label": "Print Bed Layout",
             "unit": null,
             "min": null,
             "max": null,
             "step": null,
             "choices": [
+              "one_piece",
               "single_half",
               "pair"
             ],
             "choice_labels": {
+              "one_piece": "Single 1-piece 32-face clamshell net (31 hinges)",
               "single_half": "One 16-face half-net (print twice)",
-              "pair": "Two identical half-nets side-by-side (complete ball)"
+              "pair": "Two 16-face half-nets side-by-side"
             },
             "max_length": null,
             "group": "Print Layout",
             "advanced": false,
-            "description": "Export a single 16-face half-net (print 2x for exact mass balance) or both identical halves side-by-side."
+            "description": "Print the complete 32-face ball as one connected flat sheet, as one repeatable 16-face half-net, or as two side-by-side halves."
           },
           {
             "name": "printer_mode",
@@ -252,29 +258,35 @@
               "multi_head"
             ],
             "choice_labels": {
-              "single_head": "Single-head (monolithic solid per half)",
+              "single_head": "Single-head (monolithic fused solid)",
               "multi_head": "Multi-head / AMS (3 zero-overlap bodies + dovetail hinges)"
             },
             "max_length": null,
             "group": "Print Layout",
             "advanced": false,
-            "description": "Single-head exports one fused solid per half; multi-head splits Pentagons, Hexagons, and dovetail-anchored Living Hinges into separate zero-overlap bodies for multi-color or rigid+TPU printing."
+            "description": "Single-head exports a monolithic fused solid; multi-head splits Pentagons, Hexagons, and dovetail-anchored Living Hinges into 3 zero-overlap bodies for multi-color or rigid+TPU printing."
           },
           {
-            "name": "equator_pins",
-            "type": "bool",
-            "default": true,
-            "label": "Equator Alignment Pins",
+            "name": "seam_fixers",
+            "type": "enum",
+            "default": "keyed",
+            "label": "Plate Seam Fixers",
             "unit": null,
             "min": null,
             "max": null,
             "step": null,
-            "choices": null,
-            "choice_labels": null,
+            "choices": [
+              "keyed",
+              "none"
+            ],
+            "choice_labels": {
+              "keyed": "Keyed tapered alignment tongues & funneled slots (recommended)",
+              "none": "Plain beveled seams (glue only)"
+            },
             "max_length": null,
             "group": "Hinges & Seams",
             "advanced": false,
-            "description": "Add 5 bed-anchored alignment lugs and 5 self-supporting sockets per half (10 interlocking points when the two halves meet)."
+            "description": "Add bed-printed 0.80 mm tapered alignment tongues and <=42 deg funneled gabled mortise slots across all 40 intra-half open seams and all axial H2->P2 equator seams (leaving oblique H2-H2 equator bevels smooth for jam-free press or clamshell closing)."
           },
           {
             "name": "hinge_thickness",
@@ -312,35 +324,35 @@
         "presets": [
           {
             "id": "tournament_35mm",
-            "label": "Tournament Standard (35 mm)",
+            "label": "Tournament Standard (35 mm, 1-Piece)",
             "values": {
               "ball_diameter": 35.0,
-              "wall_thickness": 5.0,
-              "layout": "single_half"
+              "wall_thickness": 3.2,
+              "layout": "one_piece"
             },
-            "description": "Standard 35 mm tournament foosball (~19.9 g in PETG).",
+            "description": "Standard 35 mm 1-piece foldable foosball (~15.1 g in PETG).",
             "recommended_profile": "petg"
           },
           {
             "id": "mini_table_32mm",
-            "label": "Small Table (32 mm)",
+            "label": "Small Table (32 mm, 1-Piece)",
             "values": {
               "ball_diameter": 32.0,
-              "wall_thickness": 4.8,
-              "layout": "single_half"
+              "wall_thickness": 3.0,
+              "layout": "one_piece"
             },
-            "description": "Compact 32 mm foosball for smaller home tables (~15.5 g in PETG).",
+            "description": "Compact 32 mm 1-piece foosball for smaller tables (~11.6 g in PETG).",
             "recommended_profile": "petg"
           },
           {
             "id": "home_table_36mm",
-            "label": "Large Home Table (36 mm)",
+            "label": "Large Home Table (36 mm, 1-Piece)",
             "values": {
               "ball_diameter": 36.0,
-              "wall_thickness": 5.6,
-              "layout": "single_half"
+              "wall_thickness": 3.4,
+              "layout": "one_piece"
             },
-            "description": "Heavier 36 mm foosball (~22.7 g in PETG).",
+            "description": "Larger 36 mm 1-piece foosball (~16.8 g in PETG).",
             "recommended_profile": "petg"
           }
         ]
