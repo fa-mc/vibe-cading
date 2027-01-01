@@ -335,9 +335,13 @@ class ThreadedContainer:
         r_out = self.outer_radius
         lid_h = self.lid_height
         tan_a = math.tan(math.radians(FDM_TRAPEZOIDAL_FLANK_DEG))
+        r_int_major = 0.5 * self.thread_dims.internal_major_diameter
+        r_flare = r_int_major + min(0.30, 0.35 * self.thread_dims.thread_depth)
+        rim_radial_margin = r_out - r_flare
         bevel_r = min(
             1.1,
             (self.rib_depth + 0.45) if self.knurled_lid else 0.75,
+            max(0.20, rim_radial_margin - 0.90),
             0.30 * lid_h / tan_a,
         )
         bevel_z = bevel_r * tan_a

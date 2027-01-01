@@ -173,7 +173,7 @@ class DeskClampHook:
 
         prof = resolve_profile(profile)
 
-        # Thread sizing scaled cleanly to clamp_width while guaranteeing >= 2.5 mm
+        # Thread sizing scaled cleanly to clamp_width while guaranteeing >= 2.2 mm
         # solid side wall on both ±Y cheeks of the lower jaw bore.
         thread_pitch = 3.0 if width >= 22.0 else 2.5
         thread_major_d = min(16.0, max(10.0, round(0.50 * width, 1)))

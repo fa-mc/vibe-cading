@@ -334,7 +334,9 @@ def build_external_thread(
     chamfer_bottom, chamfer_top:
         When ``True``, apply clean ``flank_deg`` conical lead-in/lead-out
         bevels at ``Z = 0`` and/or ``Z = length`` so mating engages smoothly
-        without sharp helical exit slivers.
+        without sharp helical exit slivers. Skipped automatically if
+        ``length`` is shorter than the lead-in cone height (standard usage
+        always has ``length >= 2 * pitch``).
     bottom_stub, top_stub:
         Optional root-radius cylindrical extensions into ``Z ∈ [-bottom_stub, 0]``
         and/or ``Z ∈ [length, length + top_stub]`` for non-coplanar boolean

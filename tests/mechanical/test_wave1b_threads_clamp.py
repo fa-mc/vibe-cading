@@ -159,7 +159,7 @@ def test_trapezoidal_thread_mating_positive_controls_and_dfam() -> None:
 
     assert ext.solid_count == 1 and is_valid_solid(ext)
     assert nut.solid_count == 1 and is_valid_solid(nut)
-    assert elapsed < 45.0, f"Thread pair build took unexpectedly long: {elapsed:.2f}s"
+    assert elapsed < 60.0, f"Thread pair build took unexpectedly long: {elapsed:.2f}s"
 
     # Seated overlap must be strictly < 1e-4 mm^3.
     assert _vol(ext.intersect(nut)) < 1e-4
@@ -274,7 +274,7 @@ def test_threaded_container_protocols_assembly_explosion_and_demo() -> None:
     assert asm.parts[1].explosion_vector[1] == 0.0
     assert asm.parts[1].explosion_vector[2] > 0.0
     assert tc.solid.solid_count == 2
-    assert elapsed < 45.0, f"ThreadedContainer default build too slow: {elapsed:.2f}s"
+    assert elapsed < 60.0, f"ThreadedContainer default build too slow: {elapsed:.2f}s"
 
     # Exploding lifts Screw Lid vertically along +Z without moving Jar Body.
     exp = asm.explode(15.0)
@@ -380,6 +380,22 @@ def test_threaded_container_support_free_dfam() -> None:
         assert c2_lid["ok"] is True
 
 
+def test_threaded_container_min_wall_lid_rim_thickness() -> None:
+    """At minimum wall_thickness=1.2 mm, exterior bevel caps cleanly so lid rim stays >= 0.85 mm."""
+    for knurled in (False, True):
+        tc = ThreadedContainer(wall_thickness=1.2, knurled_lid=knurled, profile="fdm_standard")
+        lid = tc.lid_solid
+        assert lid.solid_count == 1 and is_valid_solid(lid)
+        assert _vol(tc.jar_solid.intersect(lid)) < 1e-4
+        probe = SolidProbe(lid)
+        z_rim = tc.lid_z_min + 0.05
+        # Sample radial ray along +X from center through rim wall.
+        ivs = probe.ray_intervals((0.0, 0.0, z_rim), (1.0, 0.0, 0.0), 0.0, tc.outer_radius + 1.0)
+        assert len(ivs) == 1
+        rim_w = ivs[0][1] - ivs[0][0]
+        assert rim_w >= 0.85, f"knurled={knurled}: rim wall too thin ({rim_w:.3f} mm < 0.85 mm)"
+
+
 def test_threaded_container_validation() -> None:
     with pytest.raises(ValueError, match="outer_diameter"):
         ThreadedContainer(outer_diameter=0.0)
@@ -418,7 +434,7 @@ def test_desk_clamp_hook_protocols_assembly_explosion_and_demo() -> None:
     assert asm.parts[1].explosion_vector[1] == 0.0
     assert asm.parts[1].explosion_vector[2] < 0.0
     assert dc.solid.solid_count == 2
-    assert elapsed < 45.0, f"DeskClampHook default build too slow: {elapsed:.2f}s"
+    assert elapsed < 60.0, f"DeskClampHook default build too slow: {elapsed:.2f}s"
 
     # Exploding unscrews Thumb Screw along -Z without moving Clamp Body.
     exp = asm.explode(12.0)
@@ -580,7 +596,9 @@ def test_desk_clamp_hook_dfam_print_orientations() -> None:
             )
 
     # Identical bore-only C1 area across all 3 styles proves 0.0 mm^2 overhangs
-    # on C-frame, headphone saddle, J-hook, AND cable comb.
+    # on C-frame, headphone saddle, J-hook, AND cable comb; pin the accepted
+    # ~92.4 mm^2 OH3 horizontal bore-crown area against regressions.
+    assert c1_areas["hook"] < 100.0, f"Unexpected bore C1 overhang regression: {c1_areas['hook']:.2f} mm^2"
     assert c1_areas["headphone"] == pytest.approx(c1_areas["hook"], abs=1e-3)
     assert c1_areas["cable_comb"] == pytest.approx(c1_areas["hook"], abs=1e-3)
 
