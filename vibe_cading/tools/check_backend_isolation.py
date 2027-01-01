@@ -61,6 +61,7 @@ _SINGLE_FILES: tuple[str, ...] = (
     "vibe_cading/rc/wheels/__init__.py",
     "vibe_cading/rc/wheels/faces/__init__.py",
     "vibe_cading/rc/wheels/faces/protocol.py",
+    "vibe_cading/lego_adapters/servos/_intent_helpers.py",
     "vibe_cading/lego_adapters/servos/injs2065/__init__.py",
 )
 
@@ -80,6 +81,7 @@ _STRICT_ZERO_OCP_FILES: tuple[str, ...] = (
     "vibe_cading/mechanical/screws/constants.py",
     "vibe_cading/mechanical/belts/spec.py",
     "vibe_cading/mechanical/threads/spec.py",
+    "vibe_cading/lego_adapters/servos/_intent_helpers.py",
 )
 
 _STRICT_ZERO_OCP_DIRS: tuple[str, ...] = (
@@ -234,6 +236,7 @@ LAYER_B_MODULES: tuple[str, ...] = (
     "vibe_cading.lego_adapters.poweredup_hub.cover",
     "vibe_cading.lego_adapters.poweredup_hub.housing",
     "vibe_cading.lego_adapters.poweredup_hub.latch_geometry",
+    "vibe_cading.lego_adapters.servos._intent_helpers",
     "vibe_cading.lego_adapters.servos.cam_utils",
     "vibe_cading.lego_adapters.servos.injs2065",
     "vibe_cading.lego_adapters.servos.injs2065.servo_mount",

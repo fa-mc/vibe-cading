@@ -28,8 +28,33 @@ Preview via::
 from __future__ import annotations
 
 from vibe_cading._b123d_utils import require_build123d
+from vibe_cading.design.intent import (
+    BBoxSelector,
+    CylinderSelector,
+    FeatureConstraint,
+    FeatureIntent,
+    GeometryRef,
+    LoadCase,
+    ManufacturingIntent,
+    OrientationCandidate,
+    OrientationIntent,
+    PartIdentity,
+    PlaneFaceSelector,
+    Provenance,
+    StructuralIntent,
+)
 from vibe_cading.geometry import Solid
+from vibe_cading.lego.constants import AXLE_HOLE_TIP_TO_TIP
 from vibe_cading.lego.cutters.technic_axle_hole import TechnicAxleHole
+from vibe_cading.lego_adapters.servos._intent_helpers import (
+    FINE_LAYER_HEIGHT_RANGE,
+    PETG_FINE_COOLING_NOTE,
+    petg_slicing_extension,
+    petg_slicing_hints,
+    servo_environment,
+    servo_petg_material,
+    servo_tolerance_contract,
+)
 from vibe_cading.lego_adapters.servos.cam_utils import (
     CAM_LIFT,
     CAM_LOBES,
@@ -295,6 +320,201 @@ class ShaftBody:
     def assembled_solid(self) -> Solid:
         """Assembled-orientation solid (cam tooth tips at ``Z = 0``, axle UP at ``total_height``)."""
         return self._assembled_solid
+
+    def manufacturing_intent(self) -> ManufacturingIntent:
+        """Return validated ``ManufacturingIntent`` v1.0 in print orientation (``.solid``)."""
+        bb = self._solid.bounding_box()
+        # Print-frame Z coordinates (flipped 180 deg about X from assembled frame):
+        #   0 -> total_height - cone_top_z : cross-axle socket
+        #   shaft_height -> shaft_height + flare_height : 44 deg conical flare
+        #   total_height - cam_lift -> total_height : 3-lobe cam valleys
+        axle_len = round(float(self.total_height - self.cone_top_z), 6)
+        axle_r = round(
+            float(min(self.shaft_r, AXLE_HOLE_TIP_TO_TIP / 2.0 + self.profile.slip.radial)),
+            6,
+        )
+        flare_z_lo = round(float(self.shaft_height), 6)
+        flare_z_hi = round(float(self.shaft_height + self.flare_height), 6)
+        cam_z_lo = round(float(self.total_height - self.cam_lift), 6)
+        cam_z_hi = round(float(self.total_height), 6)
+        r_cam = round(float(self.cam_r_outer), 6)
+
+        features: list[FeatureIntent] = []
+        if axle_len > 1e-6:
+            features.append(
+                FeatureIntent(
+                    id="shaft_body_cross_axle_socket",
+                    label="LEGO Technic cross-axle output socket",
+                    kind="mating_slot",
+                    fit_grade="slip",
+                    selector=CylinderSelector(
+                        origin_mm=(0.0, 0.0, 0.0),
+                        axis=(0.0, 0.0, 1.0),
+                        radius_mm=axle_r,
+                        length_mm=axle_len,
+                    ),
+                    constraints=(
+                        FeatureConstraint(
+                            rule="precise_wall",
+                            strength="must",
+                            reason="LEGO Technic cross-axle socket requires accurate XY spline profile for backlash-free output.",
+                        ),
+                        FeatureConstraint(
+                            rule="no_seam",
+                            strength="must",
+                            reason="Z-seams inside the cross-axle ribs prevent smooth axle insertion.",
+                        ),
+                    ),
+                )
+            )
+        if flare_z_hi > flare_z_lo + 1e-6:
+            features.append(
+                FeatureIntent(
+                    id="shaft_body_44deg_flare",
+                    label="44 deg conical spring-washer seating flare",
+                    kind="mating_plane",
+                    fit_grade="slip",
+                    selector=BBoxSelector(
+                        min_mm=(-r_cam, -r_cam, flare_z_lo),
+                        max_mm=(r_cam, r_cam, flare_z_hi),
+                    ),
+                    constraints=(
+                        FeatureConstraint(
+                            rule="fine_layers",
+                            value=0.10,
+                            strength="must",
+                            reason="0.10 mm layers produce a smooth 44 deg conical seat for SpringSeatWasher with minimal stair-stepping.",
+                        ),
+                        FeatureConstraint(
+                            rule="no_seam",
+                            strength="prefer",
+                            reason="Avoid Z-seam ridges on the conical bearing surface seating SpringSeatWasher.",
+                        ),
+                    ),
+                )
+            )
+        features.append(
+            FeatureIntent(
+                id="shaft_body_3lobe_cam_valleys",
+                label="3-lobe 36 deg driven cam valleys",
+                kind="mating_plane",
+                fit_grade="slip",
+                selector=BBoxSelector(
+                    min_mm=(-r_cam, -r_cam, cam_z_lo),
+                    max_mm=(r_cam, r_cam, cam_z_hi),
+                ),
+                constraints=(
+                    FeatureConstraint(
+                        rule="fine_layers",
+                        value=0.10,
+                        strength="must",
+                        reason="0.10 mm layers halve stair-stepping on the driven 3-lobe cam valleys for smooth slip and recentering.",
+                    ),
+                    FeatureConstraint(
+                        rule="no_seam",
+                        strength="must",
+                        reason="Z-seams on the mating cam valleys create uneven break-away torque.",
+                    ),
+                    FeatureConstraint(
+                        rule="slow_speed",
+                        strength="prefer",
+                        reason="Slower outer-wall speed keeps small-radius PETG cam tips sharp and free of ringing.",
+                    ),
+                ),
+            )
+        )
+
+        return ManufacturingIntent(
+            part=PartIdentity(
+                name="shaft_body",
+                title="Servo-Saver ShaftBody",
+                summary=(
+                    "Driven 3-lobe cam body with 44 deg flare and LEGO Technic "
+                    "cross-axle socket; prints axle-face down on Z=0 with cam UP."
+                ),
+                tags=(
+                    "servo",
+                    "servo-saver",
+                    "shaft-body",
+                    "cam",
+                    "lego-technic",
+                ),
+            ),
+            geometry_ref=GeometryRef(
+                bbox_min_mm=(bb.xmin, bb.ymin, bb.zmin),
+                bbox_max_mm=(bb.xmax, bb.ymax, bb.zmax),
+                body_count=1,
+            ),
+            tolerances=servo_tolerance_contract(
+                self.profile,
+                layer_height_mm=0.10,
+                elephant_foot_relief_modeled=(self.bed_chamfer > 0.0),
+            ),
+            environment=servo_environment(load_type="impact"),
+            material=servo_petg_material(
+                role_note="driven 3-lobe cam, 44 deg flare, and LEGO Technic cross-axle output"
+            ),
+            orientation=OrientationIntent(
+                candidates=(
+                    OrientationCandidate(
+                        up_axis=(0.0, 0.0, 1.0),
+                        bed_face=PlaneFaceSelector(
+                            point_mm=(0.0, 0.0, 0.0),
+                            normal=(0.0, 0.0, -1.0),
+                            tolerance_mm=0.1,
+                        ),
+                        strength="must",
+                        reason=(
+                            "Axle-output face on Z=0 prints the 44 deg flare, <=45 deg "
+                            "internal pilot cone, and 3-lobe cam valleys 100% support-free."
+                        ),
+                        rule_ref="dfam-fdm:O1,O2",
+                    ),
+                ),
+                allow_auto_reorient=False,
+                adhesion_hint="brim_outer",
+            ),
+            structural=StructuralIntent(
+                safety_factor=2.5,
+                min_wall_thickness_mm=1.6,
+                min_wall_loops=4,
+                min_top_bottom_thickness_mm=0.8,
+                min_infill_pct=100.0,
+                preferred_infill_patterns=("concentric", "rectilinear"),
+                load_cases=(
+                    LoadCase(
+                        label="cam_to_axle_torsion",
+                        kind="torsion",
+                        axis=(0.0, 0.0, 1.0),
+                        duty="impact",
+                        reason="Transfers 3-lobe cam torque through the R=3.60 mm barrel to the LEGO Technic cross axle.",
+                        rule_ref="structural-integrity:ST1",
+                    ),
+                    LoadCase(
+                        label="flare_spring_preload",
+                        kind="compression",
+                        axis=(0.0, 0.0, 1.0),
+                        duty="sustained_clamp",
+                        reason="44 deg conical flare transfers axial compression-spring preload from SpringSeatWasher.",
+                        rule_ref="structural-integrity:ST1",
+                    ),
+                ),
+            ),
+            features=tuple(features),
+            slicing_hints=petg_slicing_hints(
+                layer_height_mm=FINE_LAYER_HEIGHT_RANGE,
+                support_reason=(
+                    "100% support-free on Z=0: 44 deg outer flare, <=45 deg "
+                    "internal transition cone, and upward-facing 3-lobe cam valleys."
+                ),
+                cooling_note=PETG_FINE_COOLING_NOTE,
+            ),
+            provenance=Provenance(
+                generator="vibe-cading",
+                model_fqn="vibe_cading.lego_adapters.servos.shaft_body.ShaftBody",
+            ),
+            extensions=(petg_slicing_extension(cooling_note=PETG_FINE_COOLING_NOTE),),
+        )
 
     @classmethod
     def demo(cls, **kwargs) -> list[AssemblyPiece]:

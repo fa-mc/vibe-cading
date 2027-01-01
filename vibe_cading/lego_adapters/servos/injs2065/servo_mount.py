@@ -40,14 +40,20 @@ from __future__ import annotations
 import math
 
 from vibe_cading._b123d_utils import require_build123d, rounded_box_b123d
+from vibe_cading.design.intent import ManufacturingIntent
 from vibe_cading.geometry import Assembly, Solid
-from vibe_cading.lego.constants import STUD_PITCH
+from vibe_cading.lego.constants import AXLE_HOLE_TIP_TO_TIP, STUD_PITCH
 from vibe_cading.lego.cutters.technic_axle_hole import TechnicAxleHole
 from vibe_cading.lego.cutters.technic_pin_hole import (
     TECHNIC_PIN_CB_DIAMETER,
     TechnicPinHole,
 )
 from vibe_cading.lego_adapters._wall_helpers import orient_to_neg_x, orient_to_pos_x
+from vibe_cading.lego_adapters.servos._intent_helpers import (
+    build_mount_assembly_intent,
+    build_mount_base_intent,
+    build_mount_clamp_intent,
+)
 from vibe_cading.lego_adapters.servos.cam_utils import SPRING_OD
 from vibe_cading.mechanical.screws.constants import METRIC_SIZES
 from vibe_cading.print_settings import (
@@ -657,6 +663,64 @@ class Injs2065ServoMountBase:
         """Bed-ready upside-down print solid (flat top LEGO face on ``Z = 0``)."""
         return self._solid.rotate("X", 180.0).translate((0.0, 0.0, self.total_height))
 
+    def manufacturing_intent(
+        self, *, print_oriented: bool = False
+    ) -> ManufacturingIntent:
+        """Return validated ``ManufacturingIntent`` v1.0 for this INJS2065 mount base.
+
+        Parameters
+        ----------
+        print_oriented : bool
+            When ``False`` (default, matching :attr:`solid`), selector
+            coordinates lie in the assembled upright frame and
+            ``OrientationCandidate(up_axis=(0, 0, -1))`` instructs slicers to
+            flip the flat top LEGO Technic face onto the build plate. When
+            ``True`` (matching :meth:`print_solid`), selector coordinates lie
+            in the bed-ready upside-down frame with ``up_axis=(0, 0, 1)`` and
+            ``allow_auto_reorient=False``.
+        """
+        target_solid = self.print_solid() if print_oriented else self._solid
+        bb = target_solid.bounding_box()
+        return build_mount_base_intent(
+            part_name="injs2065_servo_mount_base",
+            title="INJORA INJS2065 LEGO Technic Servo Mount Base",
+            summary=(
+                "24 x 24 x 23.2 mm 2-piece support-free, glue-free INJORA INJS2065 "
+                "(7 kg & PRO) LEGO Technic servo mount base with 45 deg horizontal Y-dovetails."
+            ),
+            tags=(
+                "servo",
+                "servo-mount",
+                "injs2065",
+                "injora",
+                "lego-technic",
+            ),
+            model_fqn=(
+                "vibe_cading.lego_adapters.servos.injs2065.servo_mount."
+                "Injs2065ServoMountBase"
+            ),
+            profile=self.profile,
+            bbox_mm=((bb.xmin, bb.ymin, bb.zmin), (bb.xmax, bb.ymax, bb.zmax)),
+            total_height=self.total_height,
+            outer_size=self.outer_size,
+            servo_center_y=self.servo_center_y,
+            spring_ceiling_z=self.SPRING_CEILING_Z,
+            shaft_exit_r=self.SHAFT_EXIT_R,
+            top_plate_z=self.top_plate_z,
+            top_pin_positions=self.top_pin_positions,
+            axle_tip_r=AXLE_HOLE_TIP_TO_TIP / 2.0,
+            pin_cb_r=TECHNIC_PIN_CB_DIAMETER / 2.0,
+            stud_pitch=STUD_PITCH,
+            pin_hole_ys=self.pin_hole_ys,
+            pin_hole_z=self.pin_hole_z,
+            dovetail_x_in=self.DOVETAIL_X_IN,
+            dovetail_x_wide=self.DOVETAIL_X_WIDE,
+            detent_recess_depth=self.DETENT_RECESS_DEPTH,
+            dovetail_slot_y_end=self.DOVETAIL_SLOT_Y_END,
+            dovetail_slot_top_z=self.dovetail_slot_top_z,
+            print_oriented=print_oriented,
+        )
+
     @classmethod
     def demo(cls, **kwargs) -> list[AssemblyPiece]:
         """Show a default Injs2065ServoMountBase + matched Injs2065ServoMountClamp."""
@@ -943,6 +1007,42 @@ class Injs2065ServoMountClamp:
         """Print-ready & assembled clamp solid (bottom face flat on ``Z = 0.0``)."""
         return self._solid
 
+    def manufacturing_intent(self) -> ManufacturingIntent:
+        """Return validated ``ManufacturingIntent`` v1.0 for this INJS2065 mount clamp."""
+        bb = self._solid.bounding_box()
+        return build_mount_clamp_intent(
+            part_name="injs2065_servo_mount_clamp",
+            title="INJORA INJS2065 LEGO Technic Servo Mount Clamp",
+            summary=(
+                "Support-free, glue-free locking dovetail clamp arm for "
+                "Injs2065ServoMountBase; prints flat on Z=0."
+            ),
+            tags=(
+                "servo",
+                "servo-mount",
+                "clamp",
+                "injs2065",
+                "injora",
+                "lego-technic",
+            ),
+            model_fqn=(
+                "vibe_cading.lego_adapters.servos.injs2065.servo_mount."
+                "Injs2065ServoMountClamp"
+            ),
+            profile=self.profile,
+            bbox_mm=((bb.xmin, bb.ymin, bb.zmin), (bb.xmax, bb.ymax, bb.zmax)),
+            clamp_height=self.CLAMP_HEIGHT,
+            dovetail_x_in=Injs2065ServoMountBase.DOVETAIL_X_IN,
+            dovetail_x_wide=Injs2065ServoMountBase.DOVETAIL_X_WIDE,
+            detent_bump_depth=self.DETENT_BUMP_DEPTH,
+            dovetail_rail_y_end=Injs2065ServoMountBase.DOVETAIL_RAIL_Y_END,
+            front_mating_y=self.base_rear_y + self.profile.slip.radial,
+            dovetail_rail_height=Injs2065ServoMountBase.DOVETAIL_RAIL_HEIGHT,
+            dovetail_b1_chamfer=self.DOVETAIL_B1_CHAMFER,
+            rear_screw_y=self.REAR_SCREW_Y,
+            rear_screw_outer_r=self.REAR_SCREW_R + self.REAR_SCREW_ENTRY_CHAMFER,
+        )
+
 
 class Injs2065ServoMountAssembly:
     """Assembled 2-piece support-free, glue-free INJORA INJS2065 servo mount.
@@ -1012,3 +1112,68 @@ class Injs2065ServoMountAssembly:
         bb_clamp = clamp_print.bounding_box()
         dy = (bb_base.ymax + gap) - bb_clamp.ymin
         return Solid.compound((base_print, clamp_print.translate((0.0, dy, 0.0))))
+
+    def manufacturing_intent(
+        self, *, print_oriented: bool = False, plate_gap: float = 6.0
+    ) -> ManufacturingIntent:
+        """Return validated ``ManufacturingIntent`` v1.0 composing Base and Clamp.
+
+        When *print_oriented* is ``False`` (default), selectors match the
+        upright assembled :attr:`solid` / :meth:`to_assembly` coordinates.
+        When *print_oriented* is ``True``, selectors match
+        :meth:`print_plate` with spacing *plate_gap*.
+        """
+        if print_oriented:
+            if plate_gap <= 0.0:
+                raise ValueError(f"plate_gap must be > 0, got {plate_gap}")
+            base_print = self.base.print_solid()
+            clamp_print = self.clamp.solid
+            bb_base = base_print.bounding_box()
+            bb_clamp = clamp_print.bounding_box()
+            dy = (bb_base.ymax + plate_gap) - bb_clamp.ymin
+            bbox_mm = (
+                (
+                    min(bb_base.xmin, bb_clamp.xmin),
+                    min(bb_base.ymin, bb_clamp.ymin + dy),
+                    min(bb_base.zmin, bb_clamp.zmin),
+                ),
+                (
+                    max(bb_base.xmax, bb_clamp.xmax),
+                    max(bb_base.ymax, bb_clamp.ymax + dy),
+                    max(bb_base.zmax, bb_clamp.zmax),
+                ),
+            )
+            clamp_offset = (0.0, dy, 0.0)
+        else:
+            bb = self._solid.bounding_box()
+            bbox_mm = ((bb.xmin, bb.ymin, bb.zmin), (bb.xmax, bb.ymax, bb.zmax))
+            clamp_offset = (0.0, 0.0, 0.0)
+
+        return build_mount_assembly_intent(
+            part_name="injs2065_servo_mount_assembly",
+            title="INJORA INJS2065 LEGO Technic 2-Piece Servo Mount Assembly",
+            summary=(
+                "2-piece support-free, glue-free INJORA INJS2065 (7 kg & PRO) LEGO "
+                "Technic servo mount combining Injs2065ServoMountBase and "
+                "Injs2065ServoMountClamp."
+            ),
+            tags=(
+                "servo",
+                "servo-mount",
+                "assembly",
+                "injs2065",
+                "injora",
+                "lego-technic",
+            ),
+            model_fqn=(
+                "vibe_cading.lego_adapters.servos.injs2065.servo_mount."
+                "Injs2065ServoMountAssembly"
+            ),
+            profile=self.profile,
+            bodies=self.to_assembly().to_body_specs(),
+            bbox_mm=bbox_mm,
+            base_intent=self.base.manufacturing_intent(print_oriented=print_oriented),
+            clamp_intent=self.clamp.manufacturing_intent(),
+            clamp_offset=clamp_offset,
+            print_oriented=print_oriented,
+        )

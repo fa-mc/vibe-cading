@@ -33,7 +33,31 @@ Preview via::
 from __future__ import annotations
 
 from vibe_cading._b123d_utils import require_build123d
+from vibe_cading.design.intent import (
+    BBoxSelector,
+    FeatureConstraint,
+    FeatureIntent,
+    GeometryRef,
+    LoadCase,
+    ManufacturingIntent,
+    OrientationCandidate,
+    OrientationIntent,
+    PartIdentity,
+    PlaneFaceSelector,
+    Provenance,
+    StructuralIntent,
+    slugify_part_name,
+)
 from vibe_cading.geometry import Solid
+from vibe_cading.lego_adapters.servos._intent_helpers import (
+    FINE_LAYER_HEIGHT_RANGE,
+    PETG_FINE_COOLING_NOTE,
+    petg_slicing_extension,
+    petg_slicing_hints,
+    servo_environment,
+    servo_petg_material,
+    servo_tolerance_contract,
+)
 from vibe_cading.lego_adapters.servos.cam_utils import CAM_R_OUTER
 from vibe_cading.print_settings import ProfileSpec, ToleranceProfile, resolve_profile
 from vibe_cading.protocols import AssemblyPiece
@@ -169,6 +193,132 @@ class SpringSeatWasher:
     def assembled_solid(self) -> Solid:
         """Assembled-orientation solid (inner cone facing ``-Z``, flat spring seat at ``Z = height``)."""
         return self._assembled_solid
+
+    def manufacturing_intent(self) -> ManufacturingIntent:
+        """Return validated ``ManufacturingIntent`` v1.0 in print orientation (``.solid``)."""
+        bb = self._solid.bounding_box()
+        r_out = round(float(self.outer_r), 6)
+        h = round(float(self.height), 6)
+        part_slug = slugify_part_name(f"spring_seat_washer_{self.height:g}mm")
+
+        return ManufacturingIntent(
+            part=PartIdentity(
+                name=part_slug,
+                title=f"Servo-Saver SpringSeatWasher ({self.height:g} mm)",
+                summary=(
+                    f"{self.height:g} mm tall conical-seat spring washer converting "
+                    "ShaftBody's 44 deg flare into a flat compression-spring seat "
+                    "(prints flat seat on Z=0, 44 deg inner cone UP)."
+                ),
+                tags=(
+                    "servo",
+                    "servo-saver",
+                    "washer",
+                    "spring-seat",
+                    "lego-technic",
+                ),
+            ),
+            geometry_ref=GeometryRef(
+                bbox_min_mm=(bb.xmin, bb.ymin, bb.zmin),
+                bbox_max_mm=(bb.xmax, bb.ymax, bb.zmax),
+                body_count=1,
+            ),
+            tolerances=servo_tolerance_contract(
+                self.profile,
+                layer_height_mm=0.10,
+                elephant_foot_relief_modeled=False,
+            ),
+            environment=servo_environment(load_type="sustained_clamp"),
+            material=servo_petg_material(
+                role_note="conical spring seat under sustained compression-spring preload"
+            ),
+            orientation=OrientationIntent(
+                candidates=(
+                    OrientationCandidate(
+                        up_axis=(0.0, 0.0, 1.0),
+                        bed_face=PlaneFaceSelector(
+                            point_mm=(0.0, 0.0, 0.0),
+                            normal=(0.0, 0.0, -1.0),
+                            tolerance_mm=0.1,
+                        ),
+                        strength="must",
+                        reason=(
+                            "Flat spring-seat face on Z=0 keeps the 44 deg inner mating "
+                            "cone facing +Z with zero overhangs and clean concentric rings."
+                        ),
+                        rule_ref="dfam-fdm:O1,O2",
+                    ),
+                ),
+                allow_auto_reorient=False,
+                adhesion_hint="skirt",
+            ),
+            structural=StructuralIntent(
+                safety_factor=2.5,
+                min_wall_thickness_mm=1.0,
+                min_wall_loops=4,
+                min_top_bottom_thickness_mm=0.8,
+                min_infill_pct=100.0,
+                preferred_infill_patterns=("concentric",),
+                load_cases=(
+                    LoadCase(
+                        label="spring_seat_compression",
+                        kind="compression",
+                        axis=(0.0, 0.0, 1.0),
+                        duty="sustained_clamp",
+                        reason=(
+                            "Sustains continuous compression-spring preload without "
+                            "cupping across the 44 deg mating cone."
+                        ),
+                        rule_ref="structural-integrity:ST1",
+                    ),
+                ),
+            ),
+            features=(
+                FeatureIntent(
+                    id="spring_seat_washer_cone",
+                    label=f"Conical spring-seat ring & 44 deg inner cone (H={self.height:g} mm)",
+                    kind="mating_plane",
+                    fit_grade="slip",
+                    selector=BBoxSelector(
+                        min_mm=(-r_out, -r_out, 0.0),
+                        max_mm=(r_out, r_out, h),
+                    ),
+                    constraints=(
+                        FeatureConstraint(
+                            rule="solid_region",
+                            strength="must",
+                            reason="100% solid ring resists PETG cupping under continuous spring preload.",
+                        ),
+                        FeatureConstraint(
+                            rule="precise_wall",
+                            strength="must",
+                            reason="Outer R=4.95 mm clears R=5.15 mm pocket and inner bore clears ShaftBody barrel.",
+                        ),
+                        FeatureConstraint(
+                            rule="fine_layers",
+                            value=0.10,
+                            strength="must",
+                            reason="0.10 mm layers refine the 0.60 mm tall 44 deg inner cone into 6 smooth steps for flush bearing contact.",
+                        ),
+                        FeatureConstraint(
+                            rule="no_seam",
+                            strength="prefer",
+                            reason="Avoid Z-seam bumps on the inner bore and outer pocket clearance wall.",
+                        ),
+                    ),
+                ),
+            ),
+            slicing_hints=petg_slicing_hints(
+                layer_height_mm=FINE_LAYER_HEIGHT_RANGE,
+                support_reason="100% support-free flat on Z=0 with upward-facing 44 deg inner cone.",
+                cooling_note=PETG_FINE_COOLING_NOTE,
+            ),
+            provenance=Provenance(
+                generator="vibe-cading",
+                model_fqn="vibe_cading.lego_adapters.servos.spring_seat_washer.SpringSeatWasher",
+            ),
+            extensions=(petg_slicing_extension(cooling_note=PETG_FINE_COOLING_NOTE),),
+        )
 
     @classmethod
     def demo(cls, **kwargs) -> list[AssemblyPiece]:
