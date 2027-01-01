@@ -191,7 +191,7 @@ def test_all_servo_classes_satisfy_manufacturing_intent_protocol(factory):
     [
         ("SG90", (1.80, 3.20), 2.30, 2.60, (1.80, 4.20)),
         ("SPMSA370", (1.80, 3.20), 2.25, 2.60, (1.80, 4.20)),
-        ("INJS2065", (5.60, 7.00), 2.85, 3.80, (5.60, 8.00)),
+        ("INJS2065", (5.40, 6.80), 3.10, 3.20, (5.40, 7.40)),
     ],
 )
 def test_shaft_crown_intent_dynamic_bounds_and_fine_layers(
@@ -246,6 +246,18 @@ def test_shaft_crown_intent_dynamic_bounds_and_fine_layers(
     assert isinstance(spline.selector, CylinderSelector)
     assert spline.selector.radius_mm == pytest.approx(expected_spline_r)
     assert spline.selector.length_mm == pytest.approx(expected_socket_depth)
+    if servo_profile == "INJS2065":
+        assert spline.fit_grade == "slip"
+        assert "25T fluted" in spline.label
+        screw_feat = _feature_by_id(intent, "crown_retaining_screw_bore")
+        assert screw_feat.kind == "screw_hole"
+        assert "countersink" in screw_feat.label.lower()
+        assert screw_feat.selector.radius_mm == pytest.approx(2.65)
+    else:
+        assert spline.fit_grade == "press"
+        screw_feat = _feature_by_id(intent, "crown_retaining_screw_bore")
+        assert screw_feat.kind == "screw_hole"
+        assert screw_feat.selector.radius_mm == pytest.approx(1.50)
     assert _constraints_by_rule(spline, "precise_wall")[0].strength == "must"
     assert _constraints_by_rule(spline, "no_seam")[0].strength == "must"
     assert _constraints_by_rule(spline, "solid_region")[0].strength == "must"
@@ -560,8 +572,8 @@ def test_export_cli_3mf_roundtrip_preserves_servo_intent(tmp_path):
 
     cam = _feature_by_id(extracted, "crown_3lobe_cam_ramps")
     assert isinstance(cam.selector, BBoxSelector)
-    assert cam.selector.min_mm[2] == pytest.approx(5.60)
-    assert cam.selector.max_mm[2] == pytest.approx(7.00)
+    assert cam.selector.min_mm[2] == pytest.approx(5.40)
+    assert cam.selector.max_mm[2] == pytest.approx(6.80)
     fine = _constraints_by_rule(cam, "fine_layers")[0]
     assert fine.value == pytest.approx(0.10)
     assert fine.strength == "must"

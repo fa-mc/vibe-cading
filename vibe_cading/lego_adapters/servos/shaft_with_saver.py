@@ -97,12 +97,13 @@ LOCKOUT_WASHER_HEIGHT: float = 7.1
 SERVO_COLLAR_TOP_Z: float = 8.5
 
 # Nominal world Z of the ShaftCrown base inside Injs2065ServoMountBase:
-# clears both INJS2065 7 kg (6.30 mm) & PRO (6.35 mm) upper cases and the
-# 6.60 mm cavity roof -> cam troughs sit at nominal 6.70 + 5.60 = 12.30 mm
-# (+2.00 mm above SG90's 10.30 mm, giving a nominal 5.80 mm rest spring gap
-# to Z=22.20; pressing the crown flush onto the 6.30-6.35 mm case increases
-# the rest gap by ~0.35-0.40 mm while keeping full spline engagement).
-INJS2065_CROWN_BASE_Z: float = 6.7
+# When retained with an M3 x 8 flathead screw, the crown's 45 deg internal cone
+# (spline_socket_depth=3.20 mm) bottoms directly on the 25T steel spline tip
+# strictly above both 7 kg (6.30 mm) and PRO (6.35 mm) upper cases (screwed-down
+# base Z ≈ 6.85-6.99 mm on 7 kg, 6.60-6.74 mm on PRO). Nominal Z = 6.90 mm
+# puts cam troughs at 6.90 + 5.40 = 12.30 mm (+2.00 mm over SG90's 10.30 mm),
+# preserving the exact 5.80 mm nominal rest spring gap to Z = 22.20 mm.
+INJS2065_CROWN_BASE_Z: float = 6.9
 
 
 def assemble(
@@ -116,7 +117,7 @@ def assemble(
     """Assemble the 3-piece servo saver in world coordinates (optionally inside mount + servo).
 
     At ``deflection_deg == 0.0``, the saver sits in its centered rest position:
-    ``ShaftCrown`` at ``Z = 0.0`` (or ``8.50 mm`` for SG90/SPMSA370, ``6.70 mm``
+    ``ShaftCrown`` at ``Z = 0.0`` (or ``8.50 mm`` for SG90/SPMSA370, ``6.90 mm``
     for ``INJS2065`` when *include_mount* / *include_servo* is True),
     ``ShaftBody`` seated on ``ShaftCrown``'s troughs at ``+crown.disc_height``,
     and ``SpringSeatWasher`` seated on ``ShaftBody``'s 44 deg flare (``+2.70 mm``

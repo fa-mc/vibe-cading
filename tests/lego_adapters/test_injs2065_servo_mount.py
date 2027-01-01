@@ -34,6 +34,8 @@ Covers:
 
 from __future__ import annotations
 
+import math
+
 import pytest
 
 from tests._geom_probe import SolidProbe, is_valid_solid
@@ -107,10 +109,10 @@ def test_injs2065_servo_7kg_and_pro_geometry_and_cutter():
     for sx in (-1.0, 1.0):
         assert probe.contains((sx * 4.0, -7.8, 18.25))
         assert probe.contains((sx * 4.0, 19.2, 18.25))
-    # Ø 5.9 mm (R=2.95) 25T spline stub with M2 center bore (R=0.80)
+    # Ø 5.9 mm (R=2.95) 25T spline stub with M3 center bore (R=1.25)
     spline_ivs = probe.ray_intervals((0.0, 0.0, 28.0), (1.0, 0.0, 0.0), 0.0, 5.0)
     assert len(spline_ivs) == 1
-    assert spline_ivs[0][0] == pytest.approx(0.80, abs=1e-3)
+    assert spline_ivs[0][0] == pytest.approx(1.25, abs=1e-3)
     assert spline_ivs[0][1] == pytest.approx(2.95, abs=1e-3)
 
     # Cutter dimensions cover both 7 kg and PRO upper cases cleanly.
@@ -410,16 +412,31 @@ def test_injs2065_full_assembly_kinematic_sweep_and_lockout(profile: str):
     washer = SpringSeatWasher(profile=profile)
 
     # Verify INJS2065 crown preset geometry (leaving SG90 defaults untouched).
-    assert crown.spline_bore_r == pytest.approx(2.85)
-    assert crown.disc_height == pytest.approx(5.60)
-    assert crown.inner_disk_height == pytest.approx(7.60)
-    assert crown.pilot_top_z == pytest.approx(8.00)
-    assert crown.spline_socket_depth == pytest.approx(3.80)
-    assert crown.shaft_bore_r == pytest.approx(1.20)
-    assert crown.internal_cone_top_z == pytest.approx(5.60)
+    prof = asm.profile
+    expected_spline_r = 2.95 + prof.slip.radial
+    expected_m3_r = 1.50 + prof.free.radial
+    assert crown.spline_teeth == 25
+    assert crown.spline_tooth_depth == pytest.approx(0.24)
+    assert crown.spline_bore_r == pytest.approx(expected_spline_r)
+    assert crown.disc_height == pytest.approx(5.40)
+    assert crown.inner_disk_height == pytest.approx(7.20)
+    assert crown.pilot_nose_chamfer == pytest.approx(0.20)
+    assert crown.pilot_top_z == pytest.approx(7.40)
+    assert crown.spline_socket_depth == pytest.approx(3.20)
+    assert crown.shaft_bore_r == pytest.approx(expected_m3_r)
+    assert crown.screw_countersink_r == pytest.approx(2.65)
+    assert crown.internal_cone_top_z == pytest.approx(4.60)
+    # Smooth-bore override uses nominal 2.95 + profile.press.radial.
+    smooth_crown = ShaftCrown(servo_profile="INJS2065", spline_teeth=0, profile=profile)
+    assert smooth_crown.spline_teeth == 0
+    assert smooth_crown.spline_bore_r == pytest.approx(2.95 + prof.press.radial)
+    assert smooth_crown.solid.solid_count == 1
     sg90_crown = ShaftCrown(servo_profile="SG90", profile=profile)
     assert sg90_crown.disc_height == pytest.approx(1.80)
     assert sg90_crown.spline_bore_r == pytest.approx(2.30)
+    assert sg90_crown.spline_teeth == 0
+    assert sg90_crown.screw_countersink_r == pytest.approx(0.0)
+    assert sg90_crown.pilot_top_z == pytest.approx(4.20)
 
     cy = asm.base.servo_center_y
     s7_world = srv_7kg.solid.translate((0.0, cy, -srv_7kg.tab_top_z))
@@ -439,15 +456,94 @@ def test_injs2065_full_assembly_kinematic_sweep_and_lockout(profile: str):
         base.intersect(washer_asm.translate((0.0, cy, asm.base.SPRING_CEILING_Z - 0.2))).volume
         > 5.0
     )
-    # Self-tapping 25T press-fit control: Ø 5.70 mm crown socket intentionally bites
-    # radially into Ø 5.90 mm hardened stainless-steel 25T spline crests (Z=6.70..10.50)
-    # while sitting strictly above the servo upper case (Z_max=6.35 < 6.70).
-    assert crown_world.bounding_box().zmin == pytest.approx(6.70, abs=1e-4)
-    assert crown_world.intersect(s7_world).volume > 1.0
-    assert crown_world.intersect(spro_world).volume > 1.0
-    assert (INJS2065_CROWN_BASE_Z + crown.spline_socket_depth) >= (
-        srv_7kg.total_height - srv_7kg.tab_top_z
-    ) - 1e-6
+    # Profile-cleared 25T spline socket: outer valleys (R = 2.95 + slip.radial) clear
+    # nominal Ø 5.90 mm (R = 2.95) steel tips while 25 inner tooth crests
+    # (R_tip = R_valley - 0.24 < 2.95) mesh positively into the spline grooves.
+    assert crown_world.bounding_box().zmin == pytest.approx(6.90, abs=1e-4)
+    c_probe = SolidProbe(crown.solid)
+    valley_ivs = c_probe.ray_intervals((0.0, 0.0, 2.0), (1.0, 0.0, 0.0), 0.0, 6.0)
+    assert valley_ivs[0][0] == pytest.approx(expected_spline_r, abs=1e-3)
+    tip_ang = math.pi / 25.0
+    tip_ivs = c_probe.ray_intervals(
+        (0.0, 0.0, 2.0), (math.cos(tip_ang), math.sin(tip_ang), 0.0), 0.0, 6.0
+    )
+    assert tip_ivs[0][0] == pytest.approx(expected_spline_r - 0.24, abs=1e-3)
+    # Positive tooth-crest mesh overlap against smooth R=2.95 reference spline cylinder:
+    assert crown_world.intersect(s7_world).volume > 0.5
+    assert crown_world.intersect(spro_world).volume > 0.5
+    # Smooth-bore crown clears nominal R=2.95 spline cleanly when seated at its cone stop
+    # (and shows positive cone-stop engagement when pushed 0.15 mm past the stop):
+    z_stop_smooth = smooth_crown.spline_socket_depth + (
+        smooth_crown.spline_bore_r - (srv_7kg.shaft_r - srv_7kg._SHAFT_TIP_CHAMFER)
+    )
+    z_base_smooth = (srv_7kg.total_height - srv_7kg.tab_top_z) - z_stop_smooth
+    smooth_world = smooth_crown.assembled_solid().translate((0.0, cy, z_base_smooth))
+    assert smooth_world.intersect(s7_world).volume == pytest.approx(0.0, abs=1e-4)
+    assert smooth_world.translate((0.0, 0.0, -0.15)).intersect(s7_world).volume > 0.1
+
+    # Screwed-down seating check for BOTH 7 kg and PRO servos: when an M3 x 8 flathead
+    # screw pulls the crown down until its 45 deg internal cone meets the 0.30 mm 45 deg
+    # spline tip chamfer, the crown base stays strictly above the stationary servo case
+    # (zero case binding) and the screw tip clears the blind M3 bore bottom.
+    from vibe_cading._b123d_utils import require_build123d
+    from vibe_cading.geometry import Solid as _Solid
+
+    _bd = require_build123d("test_injs2065_m3_csk")
+    z_stop_local = crown.spline_socket_depth + (
+        crown.spline_bore_r - (srv_7kg.shaft_r - srv_7kg._SHAFT_TIP_CHAMFER)
+    )
+    for srv_ref in (srv_7kg, srv_pro):
+        spline_tip_world = srv_ref.total_height - srv_ref.tab_top_z
+        case_top_world = srv_ref.body_height - srv_ref.tab_top_z
+        z_base_seated = spline_tip_world - z_stop_local
+        assert z_base_seated > case_top_world + 0.20, (
+            f"Screwed-down crown base {z_base_seated:.2f} too close to case {case_top_world:.2f}"
+        )
+        case_clip = _Solid.from_native(
+            _bd.Pos(0.0, cy, -srv_ref.tab_top_z)
+            * _bd.Box(
+                40.0,
+                40.0,
+                srv_ref.body_height,
+                align=(_bd.Align.CENTER, _bd.Align.CENTER, _bd.Align.MIN),
+            )
+        )
+        srv_case = srv_ref.solid.translate((0.0, cy, -srv_ref.tab_top_z)).intersect(case_clip)
+        crown_seated = crown.assembled_solid().translate((0.0, cy, z_base_seated))
+        assert crown_seated.intersect(srv_case).volume == pytest.approx(0.0, abs=1e-4)
+
+    # Max-spec DIN 7991 M3 x 8 flathead screw (Ø 6.00 x 1.70 mm head with 0.20 mm
+    # cylindrical outer land + 8.00 mm overall length) seats cleanly into the crown
+    # with zero clash against ShaftBody and positive tip clearance above the bore floor.
+    z_csk_bot = crown.pilot_top_z - (crown.screw_countersink_r - crown.shaft_bore_r)
+    z_head_top = z_csk_bot + (3.00 - crown.shaft_bore_r) + 0.20
+    z_screw_tip = z_head_top - 8.00
+    _screw_pts = [
+        (0.0, z_screw_tip),
+        (1.50, z_screw_tip),
+        (1.50, z_head_top - 1.70),
+        (3.00, z_head_top - 0.20),
+        (3.00, z_head_top),
+        (0.0, z_head_top),
+    ]
+    _m3x8_local = _Solid.from_native(
+        _bd.revolve(
+            _bd.Face(_bd.Wire.make_polygon([(r, 0.0, z) for r, z in _screw_pts], close=True)),
+            axis=_bd.Axis.Z,
+        )
+    )
+    _m3x8_world = _m3x8_local.translate((0.0, cy, INJS2065_CROWN_BASE_Z))
+    assert body_asm.translate((0.0, cy, z_body_rest)).intersect(_m3x8_world).volume < 1e-4
+    # Positive control: a 1.5 mm taller pan-head screw clashes with ShaftBody.
+    assert body_asm.translate((0.0, cy, z_body_rest)).intersect(
+        _m3x8_world.translate((0.0, 0.0, 1.5))
+    ).volume > 1.0
+    # Screw tip stays >= +1.0 mm above the blind M3 bore bottom on both 7 kg & PRO.
+    for srv_ref in (srv_7kg, srv_pro):
+        spline_tip_world = srv_ref.total_height - srv_ref.tab_top_z
+        z_base_seated = spline_tip_world - z_stop_local
+        bore_floor_world = spline_tip_world - srv_ref._SHAFT_BORE_DEPTH
+        assert (z_base_seated + z_screw_tip) > bore_floor_world + 1.0
 
     # Static seated clearances:
     for sw in (s7_world, spro_world):
@@ -468,9 +564,11 @@ def test_injs2065_full_assembly_kinematic_sweep_and_lockout(profile: str):
         assert base.intersect(w_w).volume < 1e-4, f"Base-Washer clash at theta={theta_deg}"
         assert clamp.intersect(w_w).volume < 1e-4, f"Clamp-Washer clash at theta={theta_deg}"
 
-        # Centering pilot engagement >= +0.60 mm at max lift; spring gap 5.80 rest / 4.40 max.
+        # Centering pilot engagement >= +0.40 mm cylindrical (+0.60 mm incl. nose) at max lift;
+        # spring gap 5.80 rest / 4.40 max.
         pilot_overlap = (INJS2065_CROWN_BASE_Z + crown.inner_disk_height) - (z_body_rest + lift)
-        assert pilot_overlap >= 0.60 - 1e-6
+        assert pilot_overlap >= 0.40 - 1e-6
+        assert (INJS2065_CROWN_BASE_Z + crown.pilot_top_z) - (z_body_rest + lift) >= 0.60 - 1e-6
         spring_gap = asm.base.SPRING_CEILING_Z - (z_washer_bot_rest + washer.height + lift)
         if theta_deg == 0:
             assert spring_gap == pytest.approx(5.80, abs=1e-4)
@@ -512,10 +610,32 @@ def test_shaft_with_saver_assemble_injs2065_and_demo():
     assert washer_s.intersect(mount_s).volume < 1e-4
 
     # Explicit overrides on ShaftCrown(servo_profile='INJS2065', ...) take precedence.
-    custom = ShaftCrown(servo_profile="INJS2065", spline_bore_r=2.80, disc_height=5.8)
-    assert custom.spline_bore_r == pytest.approx(2.80)
+    custom = ShaftCrown(servo_profile="INJS2065", spline_bore_r=3.05, disc_height=5.8)
+    assert custom.spline_bore_r == pytest.approx(3.05)
     assert custom.disc_height == pytest.approx(5.80)
     assert custom.solid.solid_count == 1 and is_valid_solid(custom.solid)
+
+    with pytest.raises(ValueError, match="screw_countersink_r"):
+        ShaftCrown(servo_profile="INJS2065", screw_countersink_r=-0.1)
+    with pytest.raises(ValueError, match="pilot top outer radius"):
+        ShaftCrown(servo_profile="INJS2065", screw_countersink_r=3.15)
+    with pytest.raises(ValueError, match="internal spline cone"):
+        ShaftCrown(servo_profile="SG90", screw_countersink_r=2.50)
+    with pytest.raises(ValueError, match="spline_teeth"):
+        ShaftCrown(servo_profile="INJS2065", spline_teeth=2)
+    with pytest.raises(ValueError, match="spline_tooth_depth"):
+        ShaftCrown(servo_profile="INJS2065", spline_teeth=25, spline_tooth_depth=0.0)
+    from vibe_cading.print_settings import FitGrade, ToleranceProfile
+
+    loose_prof = ToleranceProfile(
+        name="too_loose",
+        process="fdm",
+        free=FitGrade(radial=0.30, axial=0.20),
+        slip=FitGrade(radial=0.25, axial=0.20),
+        press=FitGrade(radial=0.05, axial=0.20),
+    )
+    with pytest.raises(ValueError, match="spline_tooth_depth"):
+        ShaftCrown(servo_profile="INJS2065", profile=loose_prof)
 
     # Demo smoke check
     demo_pieces = Injs2065ServoMountBase.demo(profile="petg")
