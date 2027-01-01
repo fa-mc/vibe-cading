@@ -14,7 +14,7 @@ Canonical, provider-neutral instruction set for AI coding agents working in `vib
 | Reference drawings, `preview.py` orthographics, or STEP/STL reverse-engineering | [vibe/references/step-and-validation.md](references/step-and-validation.md) |
 | On-demand 3D/PNG previews, `demo()`, or `assemble()` modules | [vibe/references/viewer-and-demos.md](references/viewer-and-demos.md) |
 | Worktrees, remote writes, force-push, branch deletion, PR merge, wrap-up | [vibe/references/git-and-pr-policy.md](references/git-and-pr-policy.md) |
-| Pre-PR fresh-context independent review | [vibe/agents/reviewer.md](agents/reviewer.md) |
+| Pre-PR fresh-context lens review | [vibe/lenses/README.md](lenses/README.md) |
 | Domain specs, CLI tooling & rule provenance | [docs/lego-technic.md](../docs/lego-technic.md), [docs/print-tolerances.md](../docs/print-tolerances.md), [docs/screws.md](../docs/screws.md), [docs/mcp.md](../docs/mcp.md), [docs/viewer.md](../docs/viewer.md), [vibe/INSTRUCTIONS-lineage.md](INSTRUCTIONS-lineage.md) |
 
 ---
@@ -40,7 +40,7 @@ Full clauses: [vibe/references/git-and-pr-policy.md](references/git-and-pr-polic
 - **Commits & PRs:** For authorized tasks, commit cleanly with explicit paths (`git add <file>`, never `git add .` / `-A` / `commit -a`), open the PR, and merge once CI is green without pausing to ask (pause only for publishing releases, policy/licensing changes, public `build.toml` presets, or destructive git actions).
 - **Hard Destructive Bans:** Never force-push or delete `main`. Never force-push an active PR or delete an unmerged branch without explicit confirmation (autonomous deletion of a merged branch requires `git merge-tree --write-tree main <branch> == git rev-parse main^{tree}`). Never run doubled-force `git clean` (`-ff` / `clean.requireForce=false`) — it wipes `.worktrees/`.
 - **`TODO.md` Carve-Out:** Commits touching only [TODO.md](../TODO.md) push directly to `origin/main` via a short-lived worktree.
-- **Pre-PR Review & Autonomous Merge:** Before spawning the reviewer on public-surface PRs, verify `[project].version` matches the final SemVer bump tier (`0.x` patch vs. minor in [docs/releasing.md](../docs/releasing.md), especially if scope shifted mid-branch) and `CHANGELOG.md` `## [Unreleased]` is updated. For non-trivial code, public API/contract changes, complex CAD mechanisms, or instruction-graph edits, run **1 fresh-context pre-PR review** ([vibe/agents/reviewer.md](agents/reviewer.md)) against local `git diff main` and resolve findings before pushing (skip on trivial fixes; no second post-PR review pass). Once the PR's required CI checks are green, squash-merge autonomously (`gh pr merge <num> --squash --admin`) and verify `MERGED` — **except** policy changes (autonomy, review gates, licensing), releases, public `build.toml` presets, and destructive git actions, which require explicit human sign-off.
+- **Pre-PR Review & Autonomous Merge:** Before running pre-PR review on public-surface PRs, verify `[project].version` matches the final SemVer bump tier (`0.x` patch vs. minor in [docs/releasing.md](../docs/releasing.md), especially if scope shifted mid-branch) and `CHANGELOG.md` `## [Unreleased]` is updated. For non-trivial code, public API/contract changes, complex CAD mechanisms, or instruction-graph edits, run a **fresh-context pre-PR lens review** ([vibe/lenses/README.md](lenses/README.md)) against local `git diff main` — 1 pass composing applicable lenses by default, with optional per-lens fan-out on high-risk PRs — and resolve findings before pushing (skip on trivial fixes; no second post-PR review pass). Once the PR's required CI checks are green, squash-merge autonomously (`gh pr merge <num> --squash --admin`) and verify `MERGED` — **except** policy changes (autonomy, review gates, licensing), releases, public `build.toml` presets, and destructive git actions, which require explicit human sign-off.
 
 ---
 
@@ -54,15 +54,15 @@ Full clauses: [vibe/references/git-and-pr-policy.md](references/git-and-pr-polic
 
 ---
 
-## 4. Workflow & Subagents
+## 4. Workflow & Review Lenses
 
 Overview: [docs/agentic-workflow.md](../docs/agentic-workflow.md).
 
 - **Designing Parts for Users:** Follow [vibe/workflows/design-part.md](workflows/design-part.md) — gauge task ambiguity first (skip straight to 3D when tightly specified; confirm plain-language intent and an annotated 2D SVG layout before 3D modeling on open-ended or non-obvious designs, treating partial corrections as Stage 1 updates), then build autonomously without mid-build engineering checkpoints.
-- **Repo Work:** The Main Agent (`strong`) handles design, code, and validation end-to-end without persona walls or mandatory design briefs (write a plan under `docs/design_plans/` only when requested or when planning a multi-PR architecture change; keep optional plans to high-level intent, datums, and trade-offs rather than mirroring exact constants, file lists, or review-round counts).
-- **Ad-Hoc Subagents:** Optionally delegate noisy scans (`cheap`), mechanical multi-file edits / STEP digests (`mid`), or isolated heavy tasks (`strong`) — always name the tier explicitly.
-- **Pre-PR Fresh-Context Review ([vibe/agents/reviewer.md](agents/reviewer.md), `strong`):** Load the reviewer persona cold with **only** the local diff/file paths under review (never author hypotheses or prior findings). On `BLOCK`, fix locally and spawn a fresh reviewer.
-- **Instruction-Graph Edits (`AGENTS.md`, `vibe/`, `docs/agentic-workflow.md`):** Run 1 pre-PR fresh-context review for new rules, new files, or structural reshapes (wording/link fixes need none). Keep ≤ 1 line of *why* inline and log full provenance in [vibe/INSTRUCTIONS-lineage.md](INSTRUCTIONS-lineage.md). Policy changes require human sign-off.
+- **Repo Work:** The main session (`strong`) handles design, code, and validation end-to-end without persona/role walls or mandatory design briefs (write a plan under `docs/design_plans/` only when requested or when planning a multi-PR architecture change; keep optional plans to high-level intent, datums, and trade-offs rather than mirroring exact constants, file lists, or review-round counts).
+- **Ad-Hoc Delegation:** Optionally delegate noisy scans (`cheap`), mechanical multi-file edits / STEP digests (`mid`), or isolated heavy tasks (`strong`) — always name the tier explicitly.
+- **Pre-PR Fresh-Context Lens Review ([vibe/lenses/README.md](lenses/README.md), `strong`):** Run 1 fresh-context pass loading the protocol and triggered lenses (`correctness` always; `contracts-and-architecture`, `cad-and-mechanisms`, `instruction-graph` when applicable) with **only** the local diff/file paths under review — never author hypotheses or prior findings (optionally fan out separate parallel passes per lens on high-risk PRs). On `BLOCK`, fix locally and re-run fresh.
+- **Instruction-Graph Edits (`AGENTS.md`, `vibe/`, `docs/agentic-workflow.md`):** Run a pre-PR fresh-context lens review (`instruction-graph` + `correctness`) for new rules, new files, or structural reshapes (wording/link fixes need none). Keep ≤ 1 line of *why* inline and log full provenance in [vibe/INSTRUCTIONS-lineage.md](INSTRUCTIONS-lineage.md). Policy changes require human sign-off.
 
 ---
 

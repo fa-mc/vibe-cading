@@ -12,7 +12,9 @@ authoring rule is *Instruction-Graph Changes* in `vibe/INSTRUCTIONS.md` §5.
 
 ## Functional 2-Seat + Ad-Hoc Workers Workflow (Retiring `admin` / `designer` / `tl` / `developer`)
 
-*Added 2026-12-15.* Replaced the original four shipped role personas
+*Added 2026-12-15; reviewer persona & seat framing superseded 2026-12-31 — see
+[Lens-Based Pre-PR Verification](#lens-based-pre-pr-verification-retiring-vibeagentsreviewermd-persona--seat-framing)
+below.* Replaced the original four shipped role personas
 (`vibe/agents/{admin,designer,tl,developer}.md`, plus the retired `core-agents`
 "Golden Set" upstream baseline sync) with a functional 2-seat + ad-hoc workers
 architecture: the **Main Agent** (`strong`, operating across phase gates without
@@ -529,15 +531,17 @@ compose from.
 *Added 2026-12-31 (user directive).* Added the primary-source COTS verification
 invariant to [`vibe/INSTRUCTIONS.md`](INSTRUCTIONS.md) §3,
 [`vibe/workflows/design-part.md`](workflows/design-part.md) Stage 1, and
-[`vibe/agents/reviewer.md`](agents/reviewer.md) Lens 3: for third-party
-hardware interfaces, the mating identity (which fastener thread/head, bearing,
-or spline a device uses) and any non-standard mating dimension (spline OD,
-shaft/boss OD, hole pitch) must cite a primary source (user calipers or
-explicit specification, official drawing/STEP, or scaled photo measurement) —
-never an unverified web-search summary or a self-authored reference solid
-(once established, standard designations take nominal dimensions from published
-standards or library tables). Any unverified mating interface must be flagged
-explicitly rather than frozen into a brief, 2D schematic, or reference solid.
+`vibe/agents/reviewer.md` Lens 3 (now
+[`vibe/lenses/cad-and-mechanisms.md`](lenses/cad-and-mechanisms.md)): for
+third-party hardware interfaces, the mating identity (which fastener
+thread/head, bearing, or spline a device uses) and any non-standard mating
+dimension (spline OD, shaft/boss OD, hole pitch) must cite a primary source
+(user calipers or explicit specification, official drawing/STEP, or scaled
+photo measurement) — never an unverified web-search summary or a self-authored
+reference solid (once established, standard designations take nominal
+dimensions from published standards or library tables). Any unverified mating
+interface must be flagged explicitly rather than frozen into a brief, 2D
+schematic, or reference solid.
 
 *Triggering incident:* During physical fit testing of the `#180` INJORA
 `INJS2065` servo mount and 3-lobe servo saver (geometry fix tracked separately
@@ -558,8 +562,9 @@ screw is M3 (`Ø 3.00 mm` thread).
 [`build123d.md`](skills/dfam-fdm/references/stacks/build123d.md),
 [`cadquery.md`](skills/dfam-fdm/references/stacks/cadquery.md),
 [`vibe/workflows/design-part.md`](workflows/design-part.md) Stage 2, and
-[`vibe/agents/reviewer.md`](agents/reviewer.md) Lens 3): fastener clearance
-bores must come from standard size tables + `resolve_profile(profile)`
+`vibe/agents/reviewer.md` Lens 3 — now
+[`vibe/lenses/cad-and-mechanisms.md`](lenses/cad-and-mechanisms.md)): fastener
+clearance bores must come from standard size tables + `resolve_profile(profile)`
 (`METRIC_SIZES` / `IMPERIAL_SIZES` or standard screw/hole primitives, never
 bare magic floats), and new metal-to-plastic press-fit or
 self-tapping/self-broaching bores must either be sized from primary-source or
@@ -578,3 +583,36 @@ caliper-measured hardened stainless-steel spline (`Ø 5.70 mm` CAD /
 `R = 2.85 mm`) without user-calibrated profile sizing or a fit-test coupon.
 Under PETG small-hole shrinkage, the printed bore came out undersized and could
 not be pressed onto the steel spline.
+
+## Lens-Based Pre-PR Verification (Retiring `vibe/agents/reviewer.md` Persona & Seat Framing)
+
+*Changed 2026-12-31 (maintainer direction; human sign-off before merge).* Retired
+the sole remaining shipped persona (`vibe/agents/reviewer.md` and `vibe/agents/`)
+and residual "seat" / persona terminology across [`AGENTS.md`](../AGENTS.md),
+[`vibe/INSTRUCTIONS.md`](INSTRUCTIONS.md),
+[`docs/agentic-workflow.md`](../docs/agentic-workflow.md),
+[`CONTRIBUTING.md`](../CONTRIBUTING.md),
+[`vibe/references/git-and-pr-policy.md`](references/git-and-pr-policy.md), and
+[`docs/releasing.md`](../docs/releasing.md), replacing them with a modular
+[`vibe/lenses/`](lenses/) directory: a shared fresh-context review protocol
+([`vibe/lenses/README.md`](lenses/README.md)) plus four composable verification
+lenses ([`correctness.md`](lenses/correctness.md),
+[`contracts-and-architecture.md`](lenses/contracts-and-architecture.md),
+[`cad-and-mechanisms.md`](lenses/cad-and-mechanisms.md), and
+[`instruction-graph.md`](lenses/instruction-graph.md)).
+
+*Why lenses instead of a reviewer persona:* After retiring the 4-role split on
+2026-12-15, `vibe/agents/reviewer.md` was already organized internally around
+four triggerable verification lenses — keeping the `# Agent: Independent Reviewer`
+persona wrapper and "seat" phrasing added role-play framing without adding
+rigor. Splitting the shared fresh-context protocol from modular lens files lets
+a review load only the exact verification criteria triggered by the diff (still
+defaulting to 1 fresh-context pass composing applicable lenses on small/medium
+diffs, while favoring parallel per-lens fan-out on large or multi-domain PRs —
+validated by pre-merge shadow runs on PR #178 and PR #180 where isolated
+`cad-and-mechanisms` fan-out cut wall time roughly in half and surfaced deeper
+`structural_check.py` / mechanism findings that a single composed pass skipped),
+while preserving every invariant: `strong`-tier routing, primary-sources-only
+isolation, read-only empirical verification, fresh-on-retry after `BLOCK`, and
+unchanged [`vibe/workflows/design-part.md`](workflows/design-part.md) and
+[`vibe/skills/`](skills/).

@@ -68,7 +68,7 @@ drift out of band.
 2. A PR with no public-surface change leaves the version untouched.
 3. `[project].version` is the **single source of truth**; `vibe_cading/__init__.py`
    re-exports it as `__version__` (no duplicated literal).
-4. The reviewer treats an absent-but-required bump (or a bump in the wrong tier) as a
+4. Pre-PR review ([contracts-and-architecture](../vibe/lenses/contracts-and-architecture.md)) treats an absent-but-required bump (or a bump in the wrong tier) as a
    blocking review finding.
 
 ## Changelog

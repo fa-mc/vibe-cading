@@ -2,11 +2,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """Validate relative file links in the project's tracked Markdown docs.
 
-The instruction graph (``vibe/INSTRUCTIONS.md``, the workflow / reviewer /
+The instruction graph (``vibe/INSTRUCTIONS.md``, the workflow / lens /
 reference / command files, ``README.md``, ``CONTRIBUTING.md``, the ``docs/``
 tree, …) is dense with relative cross-references —
 ``[docs/lego-technic.md](../docs/lego-technic.md)``,
-``[the reviewer persona](vibe/agents/reviewer.md)``.  When a file is renamed or
+``[the review lenses protocol](vibe/lenses/README.md)``.  When a file is renamed or
 moved these silently rot; a reader following the link hits a 404.  This check
 regenerates no artifacts — it simply asserts that the *file* every relative
 inline link points at still exists on disk, and fails CI if any does not.
@@ -29,7 +29,7 @@ in v1: the ``#anchor`` fragment itself.  Verifying that a heading-anchor resolve
 requires a Markdown-aware slugifier (GitHub's algorithm differs subtly from
 CommonMark's), and an anchor drift is far lower-stakes than a missing file — so
 v1 strips the fragment and checks only the file's existence.  An existing
-*directory* target (e.g. ``[the agents dir](vibe/agents/)``) is accepted.
+*directory* target (e.g. ``[the lenses dir](vibe/lenses/)``) is accepted.
 
 **Why links inside code are skipped.**  Fenced code blocks (``` ``` ``` /
 ``~~~``) and inline code spans (`` `…` ``) are stripped before link extraction,
