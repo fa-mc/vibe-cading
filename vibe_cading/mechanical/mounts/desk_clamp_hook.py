@@ -375,8 +375,8 @@ class DeskClampHook:
         z_dip = min(3.8, 0.085 * hd)
         lip_rise = min(14.0, max(9.0, 0.30 * hd))
 
-        # Keep saddle low point high enough above Z = 0 so arm thickness stays
-        # >= arm_t everywhere along the cantilever span.
+        # Keep saddle low point well above Z = 0 for a sturdy cantilevered
+        # cross-section across the full cradle span.
         z_saddle_low = max(arm_t + 1.5, min(self.lower_jaw_thickness + 2.0, 0.35 * self.clamp_top_z))
         z_saddle_base = z_saddle_low + z_dip
         z_lip_top = z_saddle_base + lip_rise

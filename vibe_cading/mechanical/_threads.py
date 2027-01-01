@@ -9,6 +9,17 @@ Kept free of public classes (so ``engine_api.json`` stays unaffected) and free
 of top-level CAD kernel imports (``build123d`` / ``OCP`` load lazily inside
 geometry builders via :func:`~vibe_cading._b123d_utils.require_build123d`).
 
+Why this exists alongside :class:`~vibe_cading.mechanical.threads.ScrewThread`
+-----------------------------------------------------------------------------
+:meth:`~vibe_cading.mechanical.threads.ThreadSpec.fdm` uses a ``0.125 * pitch``
+crest flat (``0.375 mm`` at ``3 mm`` pitch) and 1-lead tiling for general-purpose
+long fasteners. Container jars and clamp thumb screws instead need symmetric
+blunt crests and roots (``>= 0.45 mm``), continuous seam-free helical ribbons
+with arbitrary ``phase_offset_z`` registration, conical entry/exit internal
+lead-in countersinks, and radial shifts honoring both ``profile.free.radial``
+and ``profile.free.axial``. Boundary sewing reuses
+:func:`vibe_cading.mechanical.threads.thread._sew_faces_to_solid`.
+
 Geometry & DfAM invariants
 --------------------------
 * **Support-free symmetric flanks:** default flank half-angle is ``48.0°`` from
@@ -80,19 +91,27 @@ class _TrapezoidalThreadDims:
     profile_name: str
 
 
-def compute_trapezoidal_thread(
+@dataclass(frozen=True)
+class _NominalTrapezoidalDims:
+    """Profile-free nominal geometry for a 45-degree FDM trapezoidal thread."""
+
+    major_diameter: float
+    minor_diameter: float
+    pitch: float
+    flank_deg: float
+    crest_width: float
+    thread_depth: float
+    embed_depth: float
+
+
+def _compute_nominal_trapezoidal(
     major_diameter: float,
     pitch: float,
     *,
-    profile: ProfileSpec = None,
     flank_deg: float = FDM_TRAPEZOIDAL_FLANK_DEG,
     embed_depth: float = DEFAULT_ROOT_EMBED,
-) -> _TrapezoidalThreadDims:
-    """Compute validated pure-math 45-degree FDM trapezoidal thread dimensions.
-
-    Imports zero CAD kernels so model constructors can validate geometry and
-    derive dependent radii before any B-Rep is built.
-    """
+) -> _NominalTrapezoidalDims:
+    """Validate and compute nominal external thread geometry without reading any profile."""
     maj = _require_finite_float("major_diameter", major_diameter)
     p = _require_finite_float("pitch", pitch)
     ang = _require_finite_float("flank_deg", flank_deg)
@@ -120,7 +139,6 @@ def compute_trapezoidal_thread(
         )
 
     tan_a = math.tan(math.radians(ang))
-    sin_a = math.sin(math.radians(ang))
     depth = 0.5 * flank_z_sum / tan_a
     minor_d = maj - 2.0 * depth
     if minor_d <= 2.0:
@@ -128,6 +146,44 @@ def compute_trapezoidal_thread(
             f"major_diameter={maj:.2f} mm is too small for pitch={p:.2f} mm "
             f"(derived minor_diameter={minor_d:.2f} mm <= 2.0 mm)"
         )
+
+    # Clamp root embed so embedded flank extensions never touch adjacent turns.
+    w_root = flat_w + flank_z_sum
+    max_embed_pitch = (0.94 * p - w_root) / (2.0 * tan_a)
+    eff_embed = min(emb, 0.25 * (0.5 * minor_d), max(0.05, max_embed_pitch))
+
+    return _NominalTrapezoidalDims(
+        major_diameter=maj,
+        minor_diameter=minor_d,
+        pitch=p,
+        flank_deg=ang,
+        crest_width=flat_w,
+        thread_depth=depth,
+        embed_depth=eff_embed,
+    )
+
+
+def compute_trapezoidal_thread(
+    major_diameter: float,
+    pitch: float,
+    *,
+    profile: ProfileSpec = None,
+    flank_deg: float = FDM_TRAPEZOIDAL_FLANK_DEG,
+    embed_depth: float = DEFAULT_ROOT_EMBED,
+) -> _TrapezoidalThreadDims:
+    """Compute validated pure-math 45-degree FDM trapezoidal thread dimensions.
+
+    Imports zero CAD kernels so model constructors can validate geometry and
+    derive dependent radii before any B-Rep is built.
+    """
+    nom = _compute_nominal_trapezoidal(
+        major_diameter,
+        pitch,
+        flank_deg=flank_deg,
+        embed_depth=embed_depth,
+    )
+    tan_a = math.tan(math.radians(nom.flank_deg))
+    sin_a = math.sin(math.radians(nom.flank_deg))
 
     prof: ToleranceProfile = resolve_profile(profile)
     c_rad = float(prof.free.radial)
@@ -147,80 +203,32 @@ def compute_trapezoidal_thread(
         c_rad / sin_a,
         0.5 * c_ax / tan_a,
     )
-    if delta_r >= 0.70 * depth:
+    if delta_r >= 0.70 * nom.thread_depth:
         raise ValueError(
             f"Profile {prof.name!r} clearance (radial={c_rad:.3f}, axial={c_ax:.3f} mm) "
             f"yields radial shift {delta_r:.3f} mm >= 70% of thread depth "
-            f"({depth:.3f} mm) at pitch={p:.2f} mm; use a coarser pitch or tighter profile."
+            f"({nom.thread_depth:.3f} mm) at pitch={nom.pitch:.2f} mm; "
+            "use a coarser pitch or tighter profile."
         )
 
-    # Clamp root embed so embedded flank extensions never touch adjacent turns.
-    w_root = flat_w + flank_z_sum
-    max_embed_pitch = (0.94 * p - w_root) / (2.0 * tan_a)
-    eff_embed = min(emb, 0.25 * (0.5 * minor_d), max(0.05, max_embed_pitch))
-
     return _TrapezoidalThreadDims(
-        major_diameter=maj,
-        minor_diameter=minor_d,
-        pitch_diameter=0.5 * (maj + minor_d),
-        pitch=p,
-        flank_deg=ang,
-        crest_width=flat_w,
-        root_width=flat_w,
-        thread_depth=depth,
+        major_diameter=nom.major_diameter,
+        minor_diameter=nom.minor_diameter,
+        pitch_diameter=0.5 * (nom.major_diameter + nom.minor_diameter),
+        pitch=nom.pitch,
+        flank_deg=nom.flank_deg,
+        crest_width=nom.crest_width,
+        root_width=nom.crest_width,
+        thread_depth=nom.thread_depth,
         radial_clearance=delta_r,
         flank_normal_clearance=delta_r * sin_a,
         axial_clearance=2.0 * delta_r * tan_a,
-        radial_engagement=depth - delta_r,
-        internal_major_diameter=maj + 2.0 * delta_r,
-        internal_minor_diameter=minor_d + 2.0 * delta_r,
-        embed_depth=eff_embed,
+        radial_engagement=nom.thread_depth - delta_r,
+        internal_major_diameter=nom.major_diameter + 2.0 * delta_r,
+        internal_minor_diameter=nom.minor_diameter + 2.0 * delta_r,
+        embed_depth=nom.embed_depth,
         profile_name=prof.name,
     )
-
-
-def _sew_faces_to_solid(faces: list[Any], *, tol: float = 1e-6) -> Solid:
-    """Sew closed OCCT faces into one validated outward-oriented :class:`Solid`."""
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeSolid, BRepBuilderAPI_Sewing
-    from OCP.BRepCheck import BRepCheck_Analyzer
-    from OCP.ShapeFix import ShapeFix_Solid
-    from OCP.TopAbs import TopAbs_SHELL
-    from OCP.TopExp import TopExp_Explorer
-    from OCP.TopoDS import TopoDS
-
-    from vibe_cading.geometry import GeometryError, Solid
-
-    sewer = BRepBuilderAPI_Sewing(tol)
-    for face in faces:
-        sewer.Add(face)
-    sewer.Perform()
-    sewed = sewer.SewedShape()
-
-    shells = []
-    sexp = TopExp_Explorer(sewed, TopAbs_SHELL)
-    while sexp.More():
-        shells.append(TopoDS.Shell_s(sexp.Current()))
-        sexp.Next()
-    if len(shells) != 1:
-        raise GeometryError(
-            f"Trapezoidal thread sewing expected 1 closed shell, got {len(shells)}"
-        )
-
-    ms = BRepBuilderAPI_MakeSolid(shells[0])
-    fixer = ShapeFix_Solid(ms.Solid())
-    fixer.Perform()
-    occ_solid = fixer.Solid()
-    result = Solid(occ_solid)
-    if result.volume < 0.0:
-        occ_solid.Reverse()
-        result = Solid(occ_solid)
-    if result.solid_count != 1:
-        raise GeometryError(
-            f"Trapezoidal thread expected solid_count == 1, got {result.solid_count}"
-        )
-    if not BRepCheck_Analyzer(result.to_ocp()).IsValid():
-        raise GeometryError("Trapezoidal thread failed OCCT BRepCheck_Analyzer")
-    return result
 
 
 def _build_continuous_helical_core_and_ridge(
@@ -246,6 +254,7 @@ def _build_continuous_helical_core_and_ridge(
     from OCP.BRepFill import BRepFill
 
     from vibe_cading.geometry import Solid
+    from vibe_cading.mechanical.threads.thread import _sew_faces_to_solid
 
     tan_a = math.tan(math.radians(flank_deg))
     depth = r_crest - r_root
@@ -352,11 +361,11 @@ def build_external_thread(
     if bot_stub < 0.0 or top_stub_f < 0.0:
         raise ValueError("bottom_stub and top_stub must be >= 0")
 
-    # Use cnc (zero-impact on nominal external dims) to validate pure nominal math.
-    dims = compute_trapezoidal_thread(
+    # Profile-free nominal validation: external threads carry no profile
+    # clearance and must never trigger an unrelated resolve_profile() read.
+    dims = _compute_nominal_trapezoidal(
         major_diameter,
         pitch,
-        profile="cnc",
         flank_deg=flank_deg,
         embed_depth=embed_depth,
     )
