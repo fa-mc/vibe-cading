@@ -565,7 +565,7 @@ def build_rear_plate_intent(
                 ),
             ),
             allow_auto_reorient=False,
-            adhesion_hint="skirt",
+            adhesion_hint="none",
         ),
         structural=StructuralIntent(
             safety_factor=2.0,
@@ -787,7 +787,7 @@ def build_front_nose_intent(
                 ),
             ),
             allow_auto_reorient=False,
-            adhesion_hint="skirt",
+            adhesion_hint="none",
         )
         load_z_axis = (0.0, 0.0, -1.0)
     else:
@@ -807,7 +807,7 @@ def build_front_nose_intent(
                 ),
             ),
             allow_auto_reorient=True,
-            adhesion_hint="skirt",
+            adhesion_hint="none",
         )
         load_z_axis = (0.0, 0.0, 1.0)
 
@@ -935,7 +935,7 @@ def build_mount_assembly_intent(
                 ),
             ),
             allow_auto_reorient=False,
-            adhesion_hint="skirt",
+            adhesion_hint="none",
         )
         slicing_hints = motor_slicing_hints(
             layer_height_mm=HOUSING_LAYER_HEIGHT_RANGE,
@@ -962,7 +962,7 @@ def build_mount_assembly_intent(
                 ),
             ),
             allow_auto_reorient=True,
-            adhesion_hint="skirt",
+            adhesion_hint="none",
         )
         slicing_hints = motor_slicing_hints(
             layer_height_mm=HOUSING_LAYER_HEIGHT_RANGE,
@@ -1160,7 +1160,7 @@ def build_coupler_intent(
                 ),
             ),
             allow_auto_reorient=False,
-            adhesion_hint="brim_outer",
+            adhesion_hint="none",
         ),
         structural=StructuralIntent(
             safety_factor=2.0,
@@ -1242,7 +1242,7 @@ def build_mod1_gear_intent(
                 ),
             ),
             allow_auto_reorient=False,
-            adhesion_hint="skirt",
+            adhesion_hint="none",
         ),
         structural=StructuralIntent(
             safety_factor=2.0,

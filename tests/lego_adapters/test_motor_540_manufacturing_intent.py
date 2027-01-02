@@ -314,6 +314,8 @@ def test_3mf_intent_roundtrip_python_api_and_export_cli(tmp_path):
     assert rt_kit.slicing_hints.scarf_seam == "forbid"
     assert rt_kit.slicing_hints.supports is not None
     assert rt_kit.slicing_hints.supports.policy == "none"
+    assert rt_kit.orientation is not None
+    assert rt_kit.orientation.adhesion_hint == "none"
 
     # 2. Single part Solid.export_3mf() with synthesized/declared intent
     hex_c = Motor540HexCoupler(profile="fdm_standard")
@@ -326,6 +328,8 @@ def test_3mf_intent_roundtrip_python_api_and_export_cli(tmp_path):
     )
     rt_hex = extract_intent_from_3mf(hex_3mf)
     assert rt_hex is not None
+    assert rt_hex.orientation is not None
+    assert rt_hex.orientation.adhesion_hint == "none"
     assert rt_hex.structural is not None
     assert rt_hex.structural.min_wall_loops == 6
     assert rt_hex.structural.min_infill_pct == pytest.approx(100.0)
@@ -349,5 +353,7 @@ def test_3mf_intent_roundtrip_python_api_and_export_cli(tmp_path):
     rt_cli = extract_intent_from_3mf(cli_out)
     assert rt_cli is not None
     assert rt_cli.part.name == "motor_540_rear_plate"
+    assert rt_cli.orientation is not None
+    assert rt_cli.orientation.adhesion_hint == "none"
     assert rt_cli.tolerances.profile_name == "petg"
     assert rt_cli.structural is not None and rt_cli.structural.min_wall_loops == 4
