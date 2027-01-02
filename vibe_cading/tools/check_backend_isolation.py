@@ -62,6 +62,9 @@ _SINGLE_FILES: tuple[str, ...] = (
     "vibe_cading/rc/wheels/__init__.py",
     "vibe_cading/rc/wheels/faces/__init__.py",
     "vibe_cading/rc/wheels/faces/protocol.py",
+    "vibe_cading/lego_adapters/motors/__init__.py",
+    "vibe_cading/lego_adapters/motors/_constants.py",
+    "vibe_cading/lego_adapters/motors/_intent_helpers.py",
     "vibe_cading/lego_adapters/servos/_intent_helpers.py",
     "vibe_cading/lego_adapters/servos/injs2065/__init__.py",
 )
@@ -83,6 +86,8 @@ _STRICT_ZERO_OCP_FILES: tuple[str, ...] = (
     "vibe_cading/mechanical/belts/spec.py",
     "vibe_cading/mechanical/threads/spec.py",
     "vibe_cading/mechanical/_intent_helpers.py",
+    "vibe_cading/lego_adapters/motors/_constants.py",
+    "vibe_cading/lego_adapters/motors/_intent_helpers.py",
     "vibe_cading/lego_adapters/servos/_intent_helpers.py",
 )
 
@@ -234,6 +239,14 @@ LAYER_B_MODULES: tuple[str, ...] = (
     "vibe_cading.lego_adapters.axle_hex_hub.compression_collet",
     "vibe_cading.lego_adapters.axle_hex_hub.hex_insert_hub",
     "vibe_cading.lego_adapters.axle_to_pin_bore_adapter",
+    "vibe_cading.lego_adapters.motors",
+    "vibe_cading.lego_adapters.motors._constants",
+    "vibe_cading.lego_adapters.motors._coupler_helpers",
+    "vibe_cading.lego_adapters.motors._intent_helpers",
+    "vibe_cading.lego_adapters.motors.mod1_hex_gear",
+    "vibe_cading.lego_adapters.motors.motor_540_couplers",
+    "vibe_cading.lego_adapters.motors.motor_540_kit",
+    "vibe_cading.lego_adapters.motors.motor_540_mount",
     "vibe_cading.lego_adapters.poweredup_hub",
     "vibe_cading.lego_adapters.poweredup_hub.assembly",
     "vibe_cading.lego_adapters.poweredup_hub.battery_tray",

@@ -487,6 +487,8 @@ def test_wheel_faceplate_protocol():
 def test_all_six_composites_and_assembly_satisfy_assembly_protocol():
     """All 6 true multi-part composites + Assembly implement AssemblyProtocol & PartProtocol."""
     from vibe_cading.lego.belts.drive import TechnicBeltDrive
+    from vibe_cading.lego_adapters.motors.motor_540_kit import Motor540MountKit
+    from vibe_cading.lego_adapters.motors.motor_540_mount import Motor540MountAssembly
     from vibe_cading.lego_adapters.servos.injs2065.servo_mount import (
         Injs2065ServoMountAssembly,
     )
@@ -517,6 +519,9 @@ def test_all_six_composites_and_assembly_satisfy_assembly_protocol():
     saver_kit_injs = ServoSaverKit(
         servo_profile="INJS2065", profile="fdm_standard", include_servo=True
     )
+    motor_540_asm = Motor540MountAssembly(profile="fdm_standard")
+    motor_540_kit_hex = Motor540MountKit(coupler_type="hex6", profile="fdm_standard")
+    motor_540_kit_axle = Motor540MountKit(coupler_type="female_axle", profile="fdm_standard")
     hinge = PrintInPlaceHinge(profile="fdm_standard")
     storage_box = HingedStorageBox(profile="fdm_standard")
     gearbox = PlanetaryGearbox(profile="fdm_standard")
@@ -538,6 +543,9 @@ def test_all_six_composites_and_assembly_satisfy_assembly_protocol():
         ("Injs2065ServoMountAssembly", injs2065_asm, 2),
         ("ServoSaverKit(SG90)", saver_kit, 5),
         ("ServoSaverKit(INJS2065+servo)", saver_kit_injs, 6),
+        ("Motor540MountAssembly", motor_540_asm, 2),
+        ("Motor540MountKit(hex6)", motor_540_kit_hex, 4),
+        ("Motor540MountKit(female_axle)", motor_540_kit_axle, 3),
         ("PrintInPlaceHinge", hinge, 2),
         ("HingedStorageBox", storage_box, 2),
         ("PlanetaryGearbox", gearbox, 6),
@@ -589,6 +597,13 @@ def test_single_parts_and_subassemblies_do_not_satisfy_assembly_protocol():
     """Negative boundary guards: monolithic parts & single-part wrappers stay non-AssemblyProtocol."""
     from vibe_cading.lego.belts.diff_pulley import TechnicDiffTimingPulley
     from vibe_cading.lego_adapters.axle_hex_hub.axle_hex_hub_adapter import AxleHexHubAdapter
+    from vibe_cading.lego_adapters.motors import (
+        Mod1HexGear,
+        Motor540AxleCoupler,
+        Motor540FrontNose,
+        Motor540HexCoupler,
+        Motor540RearPlate,
+    )
     from vibe_cading.mechanical.belts.pulley import TimingPulley
     from vibe_cading.mechanical.calibration.profile_calibration_gauge import ProfileCalibrationGauge
     from vibe_cading.mechanical.couplers import ShaftCoupler
@@ -600,6 +615,11 @@ def test_single_parts_and_subassemblies_do_not_satisfy_assembly_protocol():
     for inst in (
         HexHubWithBearing(profile="fdm_standard"),
         AxleHexHubAdapter(profile="fdm_standard"),
+        Motor540RearPlate(profile="fdm_standard"),
+        Motor540FrontNose(profile="fdm_standard"),
+        Motor540AxleCoupler(profile="fdm_standard"),
+        Motor540HexCoupler(profile="fdm_standard"),
+        Mod1HexGear(teeth=12, profile="fdm_standard"),
         ProfileCalibrationGauge(gauges=("m3",)),
         TimingPulley(teeth=16, profile="fdm_standard"),
         TechnicDiffTimingPulley(teeth=24, profile="fdm_standard"),
