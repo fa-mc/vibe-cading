@@ -69,7 +69,8 @@ PETG_DRIVETRAIN_COOLING_NOTE: str = (
     "Dry PETG filament; print 100% solid with >=6 concentric wall loops and "
     "~8-10 s minimum layer time on small upper coupler/gear layers; use "
     "inner_outer wall order and forbid scarf seams (dfam-fdm:SI1,SI2) on "
-    "small cylindrical/hex shafts and Mod 1 gear teeth."
+    "small cylindrical/hex shafts and Mod 1 gear teeth. Calibrate press.radial "
+    "or print a quick M3 self-tapping pilot test coupon before final assembly (dfam-fdm:H3)."
 )
 
 
@@ -1090,7 +1091,7 @@ def build_coupler_intent(
                     FeatureConstraint(
                         rule="precise_wall",
                         strength="must",
-                        reason="Controls self-tapping M3x3 grub screw thread bite against the D-flat.",
+                        reason="Controls self-tapping M3x2.5 grub screw thread bite against the D-flat.",
                     ),
                 ),
             )

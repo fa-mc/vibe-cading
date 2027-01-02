@@ -13,9 +13,10 @@ module-level :func:`assemble` and :func:`build_print_plate` mirroring
 * :class:`Motor540FrontNose`: Strict ``3×3`` Layer 1 front nose (``Z = 8..16 mm``,
   integral press-fit pins ``Z = 3..8 mm``).
 * :class:`Motor540HexCoupler`: Captive ``6.0 mm`` AF hex output shaft
-  (``Z = 3.85..23.9 mm``) with radial ``M3×3`` grub screw and ``M3`` end tap.
+  (``Z = 3.85..23.9 mm``, ``0.25 mm`` integral ``Ø7.4 mm`` gear thrust shoulder
+  at ``Z = 16.25 mm``) with flush radial ``M3×2.5`` grub screw and ``M3`` end tap.
 * :class:`Motor540AxleCoupler`: Captive female LEGO cross-axle socket coupler
-  (``Z = 3.85..23.9 mm``) with radial ``M3×3`` grub screw.
+  (``Z = 3.85..23.9 mm``) with flush radial ``M3×2.5`` grub screw.
 * :class:`Mod1HexGear`: Slip-fit Module 1.0 spur gears (``12T`` & ``16T`` defaults,
   seated at ``Z = 16.25..23.65 mm``).
 
@@ -328,6 +329,12 @@ def build_print_plate(
             end_retainer_screw=end_retainer_screw,
             end_tap_depth=end_tap_depth,
         )
+        if teeth_tuple and gear_face_width > hex_coupler.exposed_hex_length + 1e-6:
+            raise ValueError(
+                f"gear_face_width ({gear_face_width} mm) exceeds exposed "
+                f"hex shaft length ({hex_coupler.exposed_hex_length:.2f} mm) "
+                "above the Ø7.4 mm thrust shoulder"
+            )
         drivetrain_entries.append(
             (
                 hex_coupler.solid,
@@ -336,7 +343,7 @@ def build_print_plate(
                 hex_coupler.manufacturing_intent(),
             )
         )
-    gear_palette = ("goldenrod", "darkorange", "amber", "chocolate")
+    gear_palette = ("goldenrod", "darkorange", "peru", "chocolate")
     for idx, t in enumerate(teeth_tuple):
         gear = Mod1HexGear(
             teeth=t,
@@ -346,8 +353,6 @@ def build_print_plate(
             profile_shift=gear_profile_shift,
         )
         color = gear_palette[idx % len(gear_palette)]
-        if color == "amber":
-            color = "peru"
         drivetrain_entries.append(
             (
                 gear.solid,
@@ -704,6 +709,12 @@ class Motor540MountKit:
                 (0.0, 0.0, COUPLER_HUB_Z0)
             )
             if self.gear_teeth:
+                if self.gear_face_width > self.hex_coupler.exposed_hex_length + 1e-6:
+                    raise ValueError(
+                        f"gear_face_width ({self.gear_face_width} mm) exceeds exposed "
+                        f"hex shaft length ({self.hex_coupler.exposed_hex_length:.2f} mm) "
+                        "above the Ø7.4 mm thrust shoulder"
+                    )
                 self.seated_gear = Mod1HexGear(
                     teeth=self.gear_teeth[0],
                     profile=self.profile,

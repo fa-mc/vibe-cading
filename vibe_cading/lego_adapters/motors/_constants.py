@@ -41,7 +41,7 @@ MOTOR_SCREW_RECESS: float = 0.7                  # Recessed 0.70 mm below Z=8.0 
 
 # ── Internal coupler clearance cavities & LEGO Technic pin hole specs ────────
 L2_CAVITY_DIA: float = 14.0                      # Coupler rear-hub spin cavity in Layer 2
-L1_BORE_DIA: float = 8.8                         # Coupler neck bore in Layer 1 (clears grub + hex6)
+L1_BORE_DIA: float = 8.8                         # Coupler neck bore in Layer 1 (clears M3x2.5 grub + hex6)
 SIDE_PIN_DEPTH: float = STUD_PITCH               # 8.0 mm full 2L Technic pin seat from face
 FRONT_CB_DIA: float = 6.0                        # Cailliau 6.0 mm counterbore on front pins
 FRONT_CB_DEPTH: float = 0.8
@@ -70,7 +70,7 @@ COUPLER_NECK_DIA: float = 7.4                    # 0.7 mm radial air gap inside 
 COUPLER_NECK_ROOT_FILLET: float = 0.6            # Hub-to-neck stress-relief fillet
 COUPLER_BARREL_DIA: float = 7.6                  # Female cross-axle barrel OD (clears 7.8 mm beams)
 COUPLER_FRONT_PROTRUSION: float = 7.9            # Protrusion above Layer 1 (fits inside 1-stud 8 mm)
-COUPLER_GRUB_SCREW_SIZE: str = "M3"              # Radial M3x3 self-tapping grub screw onto D-flat
+COUPLER_GRUB_SCREW_SIZE: str = "M3"              # Radial M3x2.5 self-tapping grub screw onto D-flat (flush in Ø7.4 neck)
 COUPLER_GRUB_Z_ASM: float = 11.5                 # Assembly Z of radial grub screw (centered on D-flat)
 COUPLER_BED_CHAMFER: float = 0.35                # B1 bed chamfer on coupler hub base
 COUPLER_TOP_CHAMFER: float = 0.30                # Top mouth chamfer on female axle coupler
@@ -84,7 +84,7 @@ HEX_END_SCREW_SIZE: str = "M3"                   # Default axial gear-retainer s
 HEX_MIN_SEPTUM: float = 0.80                     # Minimum solid septum above conical bore apex
 GEAR_MODULE: float = 1.0                         # Module 1.0 (LEGO Technic pitch compatible)
 GEAR_PRESSURE_ANGLE: float = 20.0                # 20 deg standard pressure angle
-GEAR_FACE_WIDTH: float = 7.4                     # Fits 7.9 mm hex shaft with axial running clearance
-GEAR_AXIAL_STANDOFF: float = 0.25                # Air gap off Layer 1 front face (Z=16.25..23.65)
+GEAR_FACE_WIDTH: float = 7.4                     # Fits 7.65 mm exposed hex above 0.25 mm thrust shoulder with axial play
+GEAR_AXIAL_STANDOFF: float = 0.25                # Integral Ø7.4 neck shoulder standoff off Layer 1 front face (Z=16.25..23.65)
 DEFAULT_GEAR_TEETH: tuple[int, ...] = (12, 16)   # Validated 12T & 16T pinions
 MIN_GEAR_ROOT_WALL: float = 1.0                  # Minimum root_r - bore_circum_r radial wall (mm)

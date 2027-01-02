@@ -21,10 +21,10 @@ Coordinate system (assembled upright frame)
 * ``Z = 8.0..16.0`` (Layer 1): :class:`Motor540FrontNose` — strict ``3×3``
   studs (``23.8 × 23.8 × 8.0 mm``), 4 front Control+ XL pin holes
   (``counterbore_chamfer="far"`` for support-free upside-down printing),
-  4 side pin holes, ``Ø8.8 mm`` center coupler bore (clears both the radial
-  M3×3 grub screw and the 6.0 mm hex output shaft during straight drop-in),
-  and ``2×`` integral ``Ø4.80 × 5.0 mm`` press-fit alignment pins extending
-  from ``Z = 8.0`` down to ``Z = 3.0``.
+  4 side pin holes, ``Ø8.8 mm`` center coupler bore (clears both the flush
+  radial M3×2.5 grub screw and the 6.0 mm hex output shaft during straight
+  drop-in), and ``2×`` integral ``Ø4.80 × 5.0 mm`` press-fit alignment pins
+  extending from ``Z = 8.0`` down to ``Z = 3.0``.
 """
 
 from __future__ import annotations
@@ -155,10 +155,12 @@ class Motor540RearPlate:
     -----------------------------------
     * **OH3 horizontal circular pin holes:** all 6 side Technic pin holes stay
       standard round (no teardrop) for authentic LEGO engagement.
-    * **Strict 3-stud M3 countersink top scallop:** because the 25.0 mm motor
-      PCD places M3 screw centers 3.06 mm from the strict ``Y = ±11.90 mm``
-      3-stud outer wall, the ``Ø6.40 mm`` (``R = 3.20 mm``) flat-head mouth
-      breaks out by 0.14 mm over the top 0.70 mm recess while preserving
+    * **Strict 3-stud M3 countersink top scallop & side-CB membrane:** because
+      the 25.0 mm motor PCD places M3 screw centers 3.06 mm from the strict
+      ``Y = ±11.90 mm`` 3-stud outer wall, the ``Ø6.40 mm`` (``R = 3.20 mm``)
+      flat-head mouth breaks out by 0.14 mm over the top 0.70 mm recess and
+      leaves a thin ``0.18–0.23 mm`` membrane to the neighboring inner side-pin
+      counterbore near ``(±11.95, ±8.84, 7.0–7.2)`` while preserving
       ``>= 1.26 mm`` solid wall around the shank below.
 
     Parameters
@@ -267,6 +269,24 @@ class Motor540RearPlate:
             )
         if self.LAYER_THICK - self.MOTOR_SCREW_RECESS - (hd_r - sh_r) <= 0.5:
             raise ValueError("M3 countersink leaves insufficient shank depth in rear plate")
+
+        diag = (self.motor_screw_pcd / 2.0) / math.sqrt(2.0)
+        if diag + sh_r > min(self.WIDTH, self.HEIGHT) / 2.0 - 0.8:
+            raise ValueError(
+                f"motor_screw_pcd ({self.motor_screw_pcd} mm) places M3 shank too close to "
+                f"the strict {self.WIDTH}x{self.HEIGHT} mm plate boundary"
+            )
+        sock_r = self.join_pin_dia / 2.0 + self.profile.press.radial
+        if self.JOIN_PIN_XY + sock_r > self.HEIGHT / 2.0 - 0.8:
+            raise ValueError(
+                f"join_pin_dia ({self.join_pin_dia} mm) breaches the plate outer edge "
+                f"(socket reaches Y={self.JOIN_PIN_XY + sock_r:.2f} mm)"
+            )
+        if math.hypot(self.JOIN_PIN_XY, self.JOIN_PIN_XY) - sock_r - cav_r < 0.8:
+            raise ValueError(
+                f"join_pin_dia ({self.join_pin_dia} mm) leaves < 0.8 mm wall to "
+                f"Ø{self.cavity_dia} mm center cavity"
+            )
 
         self._solid: Solid = self._build()
 
@@ -440,9 +460,11 @@ class Motor540FrontNose:
     ``(+8.0, -8.0)`` (``Z_asm = 3.0..8.0``) with 0.5 mm tip lead-in chamfers
     and 0.35 mm root reinforcement flares. Features all 4 front Control+ XL
     pin holes (``counterbore_chamfer="far"`` for support-free upside-down
-    printing), 4 horizontal side pin holes, and an ``Ø8.8 mm`` center bore
-    that slides cleanly over the 6.0 mm hex shaft (``Ø6.93 mm`` across corners)
-    AFTER tightening the radial M3×3 grub screw.
+    printing; use the 10 side pin holes when running front :class:`Mod1HexGear`
+    pinions whose OD spans the front pin circle), 4 horizontal side pin holes,
+    and an ``Ø8.8 mm`` center bore that slides cleanly over the 6.0 mm hex
+    shaft (``Ø6.93 mm`` across corners) AFTER tightening the flush radial
+    ``M3 × 2.5 mm`` grub screw.
 
     Orientation
     -----------
@@ -520,6 +542,10 @@ class Motor540FrontNose:
         if self.join_pin_dia <= 2.0 * self.JOIN_PIN_CHAMFER + 0.5:
             raise ValueError(
                 f"join_pin_dia ({self.join_pin_dia}) too small for tip chamfer ({self.JOIN_PIN_CHAMFER})"
+            )
+        if self.JOIN_PIN_XY + self.join_pin_dia / 2.0 + self.JOIN_PIN_ROOT_FLARE > self.SIZE / 2.0 - 0.5:
+            raise ValueError(
+                f"join_pin_dia ({self.join_pin_dia}) breaches the {self.SIZE}x{self.SIZE} mm nose boundary"
             )
         if self.join_pin_len <= self.JOIN_PIN_CHAMFER + self.JOIN_PIN_ROOT_FLARE + 0.5:
             raise ValueError(

@@ -5,17 +5,22 @@
 Provides two support-free captive couplers sharing the stepped ``free``-fit
 round -> 43-deg beveled D-cut ``Ø3.175 mm`` (``2.75 mm`` across flat) motor
 shaft bore, captive ``Ø13.0 × 4.0 mm`` rear hub (``Z_asm = 3.85..7.85 mm``),
-``Ø7.4 mm`` neck with ``0.6 mm`` root fillet, and radial ``M3 × 3 mm``
-self-tapping grub screw hole onto the D-flat at ``Z_asm = 11.5 mm``:
+``Ø7.4 mm`` neck with ``0.6 mm`` root fillet, and radial ``M3 × 2.5 mm``
+self-tapping grub screw hole onto the D-flat at ``Z_asm = 11.5 mm`` (ending
+flush inside the ``Ø7.4 mm`` neck so it clears the ``Ø8.8 mm`` front-nose bore
+even under worst-case ``petg`` crown-pilot shift):
 
 * :class:`Motor540AxleCoupler`: Female LEGO Technic cross-axle socket coupler
   protruding ``7.9 mm`` above Layer 1 (``Z_asm = 16.0..23.9 mm``, ``Ø7.6 mm``
   barrel, ``7.0 mm`` ``TechnicAxleHole`` socket).
 * :class:`Motor540HexCoupler`: ``6.0 mm`` across-flats hex output shaft
   (``6.93 mm`` across corners < ``Ø8.8 mm`` front-nose bore so
-  :class:`Motor540FrontNose` slides cleanly over it AFTER tightening the radial
-  grub screw), protruding ``7.9 mm`` above Layer 1 with a 45-deg self-supporting
-  conical shaft-bore roof and optional ``M3`` blind end-retainer tap.
+  :class:`Motor540FrontNose` slides cleanly over it AFTER tightening the flush
+  radial ``M3 × 2.5`` grub screw), with an integral ``0.25 mm`` ``Ø7.4 mm``
+  neck thrust shoulder at ``Z_asm = 16.25 mm`` holding :class:`Mod1HexGear`
+  clear of the stationary nose face, ``7.65 mm`` exposed hex length
+  (``Z_asm = 16.25..23.9 mm``), 45-deg self-supporting conical shaft-bore roof,
+  and optional ``M3`` blind end-retainer tap.
 """
 
 from __future__ import annotations
@@ -44,6 +49,7 @@ from vibe_cading.lego_adapters.motors._constants import (
     COUPLER_NECK_DIA,
     COUPLER_NECK_ROOT_FILLET,
     COUPLER_TOP_CHAMFER,
+    GEAR_AXIAL_STANDOFF,
     HEX_END_SCREW_SIZE,
     HEX_END_TAP_DEPTH,
     HEX_MIN_SEPTUM,
@@ -85,7 +91,7 @@ _API_RELATIONS = {
         ],
         "mating_plane": (
             "Print & local .solid: Z=0 hub base (assembled world Z=3.85 above "
-            "3.7 mm motor crown); radial M3 grub screw at Z_local=7.65 (world Z=11.5); "
+            "3.7 mm motor crown); radial M3x2.5 grub screw at Z_local=7.65 (world Z=11.5); "
             "female Technic cross-axle socket Z_local=13.05..20.05 (world Z=16.9..23.9)"
         ),
     },
@@ -100,8 +106,9 @@ _API_RELATIONS = {
         ],
         "mating_plane": (
             "Print & local .solid: Z=0 hub base (assembled world Z=3.85 above "
-            "3.7 mm motor crown); radial M3 grub screw at Z_local=7.65 (world Z=11.5); "
-            "6.0 mm AF hex shaft Z_local=12.15..20.05 (world Z=16.0..23.9) seats Mod1HexGear"
+            "3.7 mm motor crown); radial M3x2.5 grub screw at Z_local=7.65 (world Z=11.5); "
+            "Ø7.4 mm axial gear thrust shoulder at Z_local=12.40 (world Z=16.25); "
+            "6.0 mm AF hex shaft Z_local=12.40..20.05 (world Z=16.25..23.9) seats Mod1HexGear"
         ),
     },
 }
@@ -366,11 +373,14 @@ class Motor540HexCoupler:
 
     Replaces fragile hollow male LEGO cross axles with a solid-walled
     ``6.0 mm`` across-flats (``6.93 mm`` across corners) hexagonal output shaft
-    starting flush at Layer 1 (``Z_asm = 16.0..23.9 mm``) that drives swappable
-    :class:`~vibe_cading.lego_adapters.motors.mod1_hex_gear.Mod1HexGear` pinions.
-    Because ``6.93 mm < Ø8.8 mm`` front-nose bore, :class:`Motor540FrontNose`
-    drops straight over the installed hex shaft AFTER tightening the radial
-    ``M3 × 3 mm`` grub screw onto the motor shaft D-flat.
+    rising from an integral ``0.25 mm`` ``Ø7.4 mm`` neck thrust shoulder
+    (``Z_asm = 16.25 mm``, holding :class:`Mod1HexGear` clear of the stationary
+    nose face even if the coupler bottoms on the motor crown) to
+    ``Z_asm = 23.9 mm``. Because both the ``Ø7.4 mm`` neck and the ``Ø6.93 mm``
+    across-corners hex shaft stay strictly below the ``Ø8.8 mm`` front-nose
+    bore, :class:`Motor540FrontNose` drops straight over the installed hex
+    shaft AFTER tightening the flush radial ``M3 × 2.5 mm`` grub screw onto the
+    motor shaft D-flat.
 
     Print orientation
     -----------------
@@ -404,6 +414,7 @@ class Motor540HexCoupler:
     HUB_DIA: float = COUPLER_HUB_DIA
     NECK_DIA: float = COUPLER_NECK_DIA
     NECK_ROOT_FILLET: float = COUPLER_NECK_ROOT_FILLET
+    GEAR_AXIAL_STANDOFF: float = GEAR_AXIAL_STANDOFF
     HEX_AF: float = HEX_SHAFT_AF
     FRONT_PROTRUSION: float = HEX_SHAFT_PROTRUSION
     GRUB_SCREW_SIZE: str = COUPLER_GRUB_SCREW_SIZE
@@ -443,19 +454,30 @@ class Motor540HexCoupler:
                 f"hex_af ({self.hex_af} mm) leaves < 0.80 mm wall around motor shaft "
                 f"bore radius ({shaft_r:.3f} mm)"
             )
-        if self.front_protrusion <= 0.0:
+        max_hex_circum_r = self.NECK_DIA / 2.0
+        if self.hex_af / math.sqrt(3.0) > max_hex_circum_r:
+            max_af = max_hex_circum_r * math.sqrt(3.0)
             raise ValueError(
-                f"front_protrusion must be > 0, got {self.front_protrusion}"
+                f"hex_af ({self.hex_af} mm -> across-corners "
+                f"Ø{2.0 * self.hex_af / math.sqrt(3.0):.2f} mm) exceeds Ø{self.NECK_DIA} mm "
+                f"coupler neck (max hex_af={max_af:.2f} mm) and would overhang the gear "
+                "thrust shoulder or risk colliding with the Ø8.8 mm front-nose bore"
+            )
+        if self.front_protrusion <= self.GEAR_AXIAL_STANDOFF + 1.0:
+            raise ValueError(
+                f"front_protrusion ({self.front_protrusion} mm) must exceed "
+                f"GEAR_AXIAL_STANDOFF + 1.0 ({self.GEAR_AXIAL_STANDOFF + 1.0:.2f} mm)"
             )
 
-        self._neck_top_z: float = 2.0 * LAYER_THICK - self.HUB_Z0  # 12.15 mm
+        self._layer1_z: float = 2.0 * LAYER_THICK - self.HUB_Z0  # 12.15 mm (world Z = 16.00)
+        self._neck_top_z: float = self._layer1_z + self.GEAR_AXIAL_STANDOFF  # 12.40 mm (world Z = 16.25)
         self._shaft_bore_top: float = (
             MOTOR_BOSS_DEPTH + SHAFT_LENGTH_ABOVE_CROWN + 0.15
         ) - self.HUB_Z0  # 13.00 mm
         self._round_root_top: float = (
             MOTOR_BOSS_DEPTH + SHAFT_ROUND_ROOT + 0.6
         ) - self.HUB_Z0  # 3.65 mm
-        self._total_h: float = self._neck_top_z + self.front_protrusion
+        self._total_h: float = self._layer1_z + self.front_protrusion  # 20.05 mm (world Z = 23.90)
         self._cone_apex_z: float = self._shaft_bore_top + shaft_r
 
         if self._total_h - self._cone_apex_z < self.MIN_SEPTUM:
@@ -509,6 +531,16 @@ class Motor540HexCoupler:
         return self.hex_af / math.sqrt(3.0)
 
     @property
+    def hex_shoulder_z_local(self) -> float:
+        """Local Z height of the Ø7.4 mm axial gear thrust shoulder (12.40 mm -> world Z=16.25)."""
+        return self._neck_top_z
+
+    @property
+    def exposed_hex_length(self) -> float:
+        """Axial length of the exposed hex prism above the thrust shoulder (mm)."""
+        return self._total_h - self._neck_top_z
+
+    @property
     def grub_z_local(self) -> float:
         """Local Z height of the radial grub screw center (mm)."""
         return self.GRUB_Z_ASM - self.HUB_Z0
@@ -537,15 +569,16 @@ class Motor540HexCoupler:
                 bd.Circle(self.HUB_DIA / 2.0)
             bd.extrude(amount=hub_h)
 
-            # Cylindrical neck strictly inside Layer 1 (ends flush at asm Z = 16.0 mm)
+            # Cylindrical neck through Layer 1 + integral 0.25 mm axial gear thrust shoulder
+            # (ends at asm Z = 16.25 mm, holding Mod1HexGear clear of stationary FrontNose)
             with bd.BuildSketch(bd.Plane.XY.offset(hub_h)):
                 bd.Circle(self.NECK_DIA / 2.0)
             bd.extrude(amount=neck_top_z - hub_h)
 
-            # 6.0 mm across-flats hex output shaft starting immediately at neck_top_z
+            # 6.0 mm across-flats hex output shaft rising from the thrust shoulder to total_h
             with bd.BuildSketch(bd.Plane.XY.offset(neck_top_z - 0.5)):
                 bd.RegularPolygon(radius=hex_circum_r, side_count=6)
-            bd.extrude(amount=self.front_protrusion + 0.5)
+            bd.extrude(amount=(total_h - neck_top_z) + 0.5)
 
             root_edges = [
                 e for e in bp.edges()
@@ -626,7 +659,7 @@ class Motor540HexCoupler:
                     origin_mm=(0.0, 0.0, _r6(self._neck_top_z)),
                     axis=(0.0, 0.0, 1.0),
                     radius_mm=_r6(self.hex_circum_r),
-                    length_mm=_r6(self.front_protrusion),
+                    length_mm=_r6(self.exposed_hex_length),
                 ),
                 constraints=(
                     FeatureConstraint(

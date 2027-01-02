@@ -11,6 +11,10 @@ Provides :class:`Mod1HexGear` pairing directly with
   (``16.0 mm``) or a LEGO 24T gear at 2.5 studs (``20.0 mm``).
 * Supports arbitrary tooth counts and ISO 21771 ``profile_shift`` while
   enforcing ``root_r - bore_circum_r >= 1.0 mm`` solid radial hub wall.
+* Unshifted (``profile_shift=0.0``) 12T and 16T pinions preserve exact LEGO
+  Technic 8 mm grid center distances and therefore emit ``SpurGear``'s
+  advisory undercut ``UserWarning`` (pass positive ``profile_shift`` for
+  custom non-LEGO meshes).
 """
 
 from __future__ import annotations
@@ -45,8 +49,9 @@ _API_RELATIONS = {
         ],
         "mating_plane": (
             "Print & local .solid: flat gear face on Z=0..face_width (default 7.4 mm); "
-            "slip-fit 6.0 mm hex bore seats on Motor540HexCoupler at assembled world "
-            "Z=16.25..23.65 mm (0.25 mm standoff off Layer 1 front face)"
+            "slip-fit 6.0 mm hex bore seats positively against Motor540HexCoupler's "
+            "Ø7.4 mm thrust shoulder at assembled world Z=16.25..23.65 mm "
+            "(0.25 mm clear of Layer 1 front face)"
         ),
     },
 }

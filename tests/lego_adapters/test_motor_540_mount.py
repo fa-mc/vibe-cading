@@ -30,6 +30,7 @@ import math
 import pytest
 
 from tests._geom_probe import SolidProbe, is_valid_solid
+from vibe_cading._b123d_utils import require_build123d
 from vibe_cading.geometry import Assembly, Solid
 from vibe_cading.lego.constants import PIN_HOLE_DIAMETER, STUD_PITCH
 from vibe_cading.lego_adapters import motors as motors_pkg
@@ -45,7 +46,9 @@ from vibe_cading.lego_adapters.motors import (
     build_print_plate,
 )
 from vibe_cading.lego_adapters.motors._constants import (
+    COUPLER_GRUB_Z_ASM,
     COUPLER_HUB_Z0,
+    COUPLER_NECK_DIA,
     GEAR_AXIAL_STANDOFF,
     GEAR_FACE_WIDTH,
     HEX_SHAFT_AF,
@@ -239,6 +242,10 @@ def test_profile_volume_monotonicity_and_detailed_geometry_probes():
     # Solid septum between conical bore apex (~14.74) and M3 end tap floor (15.65)
     assert hp.contains((0.0, 0.0, 15.20))
     assert not hp.contains((0.0, 0.0, 18.0))
+    # Integral Ø7.4 mm gear thrust shoulder at Z_local = 12.15..12.40 (world Z = 16.00..16.25)
+    assert hex_c.hex_shoulder_z_local == pytest.approx(12.40, abs=1e-6)
+    shoulder_ivs = hp.ray_intervals((0.0, 0.0, 12.28), (0.0, 1.0, 0.0), 0.0, 5.0)
+    assert shoulder_ivs[0][1] == pytest.approx(COUPLER_NECK_DIA / 2.0, abs=1e-3)
     # Hex shaft across flats = 6.0 mm along ±Y at Z = 17.0
     hex_y_ivs = hp.ray_intervals((0.0, 0.0, 17.0), (0.0, 1.0, 0.0), 0.0, 5.0)
     assert hex_y_ivs[0][1] == pytest.approx(HEX_SHAFT_AF / 2.0, abs=1e-3)
@@ -275,12 +282,18 @@ def test_parameter_validation_guards():
         Motor540RearPlate(profile="fdm_standard", motor_boss_depth=7.5)
     with pytest.raises(ValueError, match="join_socket_depth"):
         Motor540RearPlate(profile="fdm_standard", join_socket_depth=0.5)
+    with pytest.raises(ValueError, match="motor_screw_pcd"):
+        Motor540RearPlate(profile="fdm_standard", motor_screw_pcd=32.0)
+    with pytest.raises(ValueError, match="join_pin_dia"):
+        Motor540RearPlate(profile="fdm_standard", join_pin_dia=7.5)
 
     # FrontNose guards
     with pytest.raises(ValueError, match="bore_dia"):
         Motor540FrontNose(profile="fdm_standard", bore_dia=12.0)
     with pytest.raises(ValueError, match="join_pin_len"):
         Motor540FrontNose(profile="fdm_standard", join_pin_len=8.5)
+    with pytest.raises(ValueError, match="join_pin_dia"):
+        Motor540FrontNose(profile="fdm_standard", join_pin_dia=7.5)
 
     # AxleCoupler guards
     with pytest.raises(ValueError, match="axle_depth"):
@@ -293,6 +306,18 @@ def test_parameter_validation_guards():
     # HexCoupler guards
     with pytest.raises(ValueError, match="hex_af"):
         Motor540HexCoupler(profile="fdm_standard", hex_af=4.0)
+    with pytest.raises(ValueError, match="hex_af"):
+        Motor540HexCoupler(profile="petg", hex_af=7.7)
+    with pytest.raises(ValueError, match="hex_af"):
+        Motor540MountKit(gear_teeth=(16,), hex_af=8.0, profile="petg")
+    with pytest.raises(ValueError, match="gear_face_width"):
+        Motor540MountKit(
+            gear_teeth=(12,),
+            front_protrusion=6.0,
+            gear_face_width=7.4,
+            end_retainer_screw=None,
+            profile="fdm_standard",
+        )
     with pytest.raises(ValueError, match="Septum"):
         Motor540HexCoupler(profile="fdm_standard", front_protrusion=5.0, end_retainer_screw="M3")
     with pytest.raises(ValueError, match="end_retainer_screw"):
@@ -358,15 +383,53 @@ def test_kinematics_drop_in_slide_over_and_positive_controls(profile: str):
     for dz in (0.0, 1.5, 3.0, 5.0):
         assert _overlap_vol(rear, nose.translate((0.0, 0.0, dz))) < 1e-4
 
-    # 3. FrontNose slide-over sweep over BOTH hex_coupler and axle_coupler (0.000 mm^3)
-    #    Proves FrontNose drops straight on AFTER tightening the radial M3x3 grub screw.
-    for dz in (0.0, 3.0, 7.0, 11.0, 14.0):
-        assert _overlap_vol(nose.translate((0.0, 0.0, dz)), hex_c) < 1e-4
-        assert _overlap_vol(nose.translate((0.0, 0.0, dz)), axle_c) < 1e-4
+    # 3. FrontNose slide-over sweep over BOTH hex_coupler and axle_coupler (0.000 mm^3),
+    #    including a seated square-ended M3x2.5 grub screw shifted by worst-case crown-pilot slip.
+    prof = resolve_profile(profile)
+    bd = require_build123d("test_grub_clearance")
+    d_flat_x = SHAFT_D_FLAT - SHAFT_DIA / 2.0  # 1.1625 mm
 
-    # 4. Gear slide-on/off sweep along +Z over hex_coupler (0.000 mm^3)
+    def _seated_grub_solid(length: float, radial_shift: float = 0.0) -> Solid:
+        with bd.BuildPart() as g_bp:
+            with bd.BuildSketch(bd.Plane.YZ.offset(d_flat_x + radial_shift)):
+                with bd.Locations((0.0, COUPLER_GRUB_Z_ASM)):
+                    bd.Circle(1.5)  # nominal M3 major OD = 3.0 mm (conservative square end)
+            bd.extrude(amount=length)
+        return Solid.from_native(g_bp.part)
+
+    grub_m3x2p5 = _seated_grub_solid(2.5, radial_shift=prof.slip.radial)
+    grub_overlong = _seated_grub_solid(3.5, radial_shift=0.0)
+
+    for dz in (0.0, 3.0, 7.0, 11.0, 14.0):
+        nose_dz = nose.translate((0.0, 0.0, dz))
+        assert _overlap_vol(nose_dz, hex_c) < 1e-4
+        assert _overlap_vol(nose_dz, axle_c) < 1e-4
+        assert _overlap_vol(nose_dz, grub_m3x2p5) < 1e-4, (
+            f"Seated M3x2.5 grub screw hit FrontNose at dz={dz} ({profile})"
+        )
+    # Positive control: an over-long M3x3.5 grub screw MUST collide with the Ø8.8 nose bore.
+    assert _overlap_vol(nose, grub_overlong) > 0.5, "Positive control failed for over-long grub screw"
+
+    # 4. Gear slide-on/off sweep along +Z over hex_coupler (0.000 mm^3) + thrust-shoulder stop.
     for dz in (0.0, 2.5, 5.0, 7.5):
         assert _overlap_vol(g12.translate((0.0, 0.0, dz)), hex_c) < 1e-4
+
+    # Positive control — pushing gear -0.20 mm toward nose hits the Ø7.4 thrust shoulder, NOT the nose!
+    for teeth, gear_s in ((12, g12), (16, g16)):
+        pushed = gear_s.translate((0.0, 0.0, -0.20))
+        assert _overlap_vol(pushed, hex_c) > 0.5, (
+            f"{teeth}T gear did not stop against Ø7.4 thrust shoulder at dz=-0.20"
+        )
+        assert _overlap_vol(pushed, nose) < 1e-4, (
+            f"{teeth}T gear contacted stationary FrontNose before thrust shoulder stopped it"
+        )
+
+    # Worst-case axial stackup: coupler bottomed directly onto motor crown (-0.15 mm shift)
+    # still keeps a gear resting on its Ø7.4 shoulder clear of the stationary FrontNose.
+    hex_c_crown_seated = hex_c.translate((0.0, 0.0, -0.15))
+    g12_crown_seated = g12.translate((0.0, 0.0, -0.15))
+    assert _overlap_vol(g12_crown_seated, hex_c_crown_seated) < 1e-4
+    assert _overlap_vol(g12_crown_seated, nose) < 1e-4
 
     # 5. Positive control — alignment pin rotational lock (> 5.0 mm^3 at 5 deg)
     pin_rot_vol = _overlap_vol(rear, nose.rotate("Z", 5.0))
@@ -389,7 +452,16 @@ def test_kinematics_drop_in_slide_over_and_positive_controls(profile: str):
 
 @pytest.mark.parametrize("profile", ["fdm_standard", "petg"])
 def test_dfam_housing_and_couplers(profile: str):
-    """RearPlate, FrontNose (flipped), HexCoupler, and AxleCoupler pass DfAM checks."""
+    """RearPlate, FrontNose (flipped), HexCoupler, and AxleCoupler pass DfAM checks.
+
+    Note: ``c3`` is intentionally excluded from the strict pass/fail gate on
+    these four parts because of documented accepted deviations (see
+    ``vibe_cading/lego_adapters/motors/README.md``): RearPlate's strict 3-stud
+    M3 countersink top scallop & ``0.18-0.23 mm`` side-CB membrane, FrontNose's
+    ``R = 1.5 mm`` corner-fillet grazing by ``Ø6.2 mm`` side-pin counterbores,
+    and the cylindrical tangent lips where the radial M3 grub tap meets the
+    ``Ø7.4 mm`` coupler neck.
+    """
     # RearPlate: zero non-cylinder C1, zero C2 ceilings, C3b & C5 pass
     rear_rep = run_dfam_check(
         Motor540RearPlate(profile=profile).solid,
