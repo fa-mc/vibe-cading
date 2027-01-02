@@ -150,6 +150,7 @@ def test_compile_model_step_output_under_temp():
     assert not str(p).startswith(str(repo_root))
 
 
+@pytest.mark.cadquery_vtk
 def test_compile_model_single_instantiation_across_outputs(monkeypatch):
     pytest.importorskip("build123d")
     pytest.importorskip("vtk")
@@ -181,6 +182,7 @@ def test_compile_model_single_instantiation_across_outputs(monkeypatch):
             assert art["inline_attached"] is True
 
 
+@pytest.mark.cadquery_vtk
 def test_compile_model_png_over_cap_omits_inline_attached(monkeypatch):
     pytest.importorskip("build123d")
     pytest.importorskip("vtk")
@@ -366,6 +368,7 @@ def test_check_interference_positive_and_negative_controls():
     assert clear["intersection_volume_mm3"] == pytest.approx(0.0)
 
 
+@pytest.mark.cadquery_vtk
 def test_compile_model_views_all_and_validation(monkeypatch):
     monkeypatch.delenv("DISPLAY", raising=False)
     pytest.importorskip("build123d")
@@ -506,6 +509,7 @@ def test_compile_model_non_solid_maps_type_error_to_model_error(monkeypatch):
     assert exc_missing.value.error_code == "model_error"
 
 
+@pytest.mark.cadquery_vtk
 def test_compile_model_raw_cadquery_workplane_maps_to_model_error(monkeypatch):
     cq = pytest.importorskip("cadquery")
     mod_name = "_fake_mcp_raw_cq_mod"

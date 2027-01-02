@@ -73,7 +73,7 @@
       "module": "parts.foldable_foosball.foosball",
       "name": "FoldableFoosball",
       "fqn": "parts.foldable_foosball.foosball.FoldableFoosball",
-      "doc": "2D-printed curved-face foldable foosball with keyed seam alignment fixers.\n\nPrints completely flat on ``Z = 0`` as either a single 32-face clamshell\nnet (``layout=\"one_piece\"``, default), a symmetric 16-face half-net\n(``layout=\"single_half\"``), or two side-by-side identical halves\n(``layout=\"pair\"``) with analytical ``+Z`` spherical caps, self-supporting\nradial bevels, recessed top living-hinge bridges, and bed-printed tapered\nalignment tongues and funneled sockets across all 40 intra-half open seams\nplus all axial ``H2 -> P2`` equator seams.\n\nCoordinate frame:\n    ``Z = 0`` is the flat inner bed face of all tiles, with ``+Z`` as the\n    build direction, centered around ``(0, 0)`` in XY.",
+      "doc": "2D-printed curved-face foldable foosball with cantilever snap-locks & alignment keys.\n\nPrints completely flat on ``Z = 0`` as either a single 32-face clamshell\nnet (``layout=\"one_piece\"``, default), a symmetric 16-face half-net\n(``layout=\"single_half\"``), or two side-by-side identical halves\n(``layout=\"pair\"``) with analytical ``+Z`` spherical caps, self-supporting\nradial bevels, recessed top living-hinge bridges, and bed-printed seam\nfixers: Z-flexing cantilever snap-detent locks on all 10 inner-star\n``H1 -> H1`` seams and 4 clamshell-clear equator ``N[H2] -> S[P2]`` seams\n(plus 35 funneled alignment keys in ``one_piece``, or 10 axial equator\nsnap-locks + 30 keys in ``pair`` / 2\u00d7 ``single_half``; ``seam_fixers=\"snap\"``,\ndefault), plain tapered alignment keys on all 49/50 seams\n(``seam_fixers=\"keyed\"``), or smooth bevels (``\"none\"``).\n\nCoordinate frame:\n    ``Z = 0`` is the flat inner bed face of all tiles, with ``+Z`` as the\n    build direction, centered around ``(0, 0)`` in XY.",
       "constructors": [
         {
           "kind": "init",
@@ -154,9 +154,10 @@
               "name": "seam_fixers",
               "type": "str",
               "required": false,
-              "default": "'keyed'",
+              "default": "'snap'",
               "units": null,
               "allowed_values": [
+                "snap",
                 "keyed",
                 "none"
               ],
@@ -174,8 +175,8 @@
         "meta": {
           "slug": "foldable-foosball",
           "name": "2D-Printed Curved-Face Foldable Foosball",
-          "version": "2.0.0",
-          "summary": "Balanced 32-face soccer-ball foosball printed flat in 2D as one piece (or two halves) with true +Z spherical caps, top living hinges, and keyed tapered alignment seam fixers.",
+          "version": "2.1.0",
+          "summary": "Balanced 32-face soccer-ball foosball printed flat in 2D as one piece (or two halves) with true +Z spherical caps, top living hinges, and positive cantilever snap-locks.",
           "backend": "build123d",
           "visibility": "open",
           "source_license": "Apache-2.0",
@@ -269,24 +270,26 @@
           {
             "name": "seam_fixers",
             "type": "enum",
-            "default": "keyed",
+            "default": "snap",
             "label": "Plate Seam Fixers",
             "unit": null,
             "min": null,
             "max": null,
             "step": null,
             "choices": [
+              "snap",
               "keyed",
               "none"
             ],
             "choice_labels": {
-              "keyed": "Keyed tapered alignment tongues & funneled slots (recommended)",
+              "snap": "Cantilever snap-locks + alignment keys (recommended)",
+              "keyed": "Plain tapered alignment tongues & funneled slots (glue-held)",
               "none": "Plain beveled seams (glue only)"
             },
             "max_length": null,
             "group": "Hinges & Seams",
             "advanced": false,
-            "description": "Add bed-printed 0.80 mm tapered alignment tongues and <=42 deg funneled gabled mortise slots across all 40 intra-half open seams and all axial H2->P2 equator seams (leaving oblique H2-H2 equator bevels smooth for jam-free press or clamshell closing)."
+            "description": "Add bed-printed Z-flexing cantilever snap-hooks with full-nozzle gabled catch bars on all 10 inner-star H1->H1 seams plus 4 clamshell-clear equator H2->P2 seams and 35 alignment keys in one_piece (or 10 axial equator snaps + 30 keys in pair/half; 'snap'), plain tapered alignment keys ('keyed'), or smooth bevels ('none')."
           },
           {
             "name": "hinge_thickness",
@@ -330,7 +333,7 @@
               "wall_thickness": 3.2,
               "layout": "one_piece"
             },
-            "description": "Standard 35 mm 1-piece foldable foosball (~15.1 g in PETG).",
+            "description": "Standard 35 mm 1-piece foldable foosball (~15.0 g in PETG).",
             "recommended_profile": "petg"
           },
           {
@@ -341,7 +344,7 @@
               "wall_thickness": 3.0,
               "layout": "one_piece"
             },
-            "description": "Compact 32 mm 1-piece foosball for smaller tables (~11.6 g in PETG).",
+            "description": "Compact 32 mm 1-piece foosball for smaller tables (~11.5 g in PETG).",
             "recommended_profile": "petg"
           },
           {
@@ -352,11 +355,97 @@
               "wall_thickness": 3.4,
               "layout": "one_piece"
             },
-            "description": "Larger 36 mm 1-piece foosball (~16.8 g in PETG).",
+            "description": "Larger 36 mm 1-piece foosball (~16.7 g in PETG).",
             "recommended_profile": "petg"
           }
         ]
       },
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
+    },
+    {
+      "module": "parts.lego_42099.motor_540_rear_support",
+      "name": "Motor540RearSupport",
+      "fqn": "parts.lego_42099.motor_540_rear_support.Motor540RearSupport",
+      "doc": "Rear 540/550 RC motor top-entry U-cradle support for LEGO Technic 42099.\n\nMounts into the 7-stud chassis bay between ``p0280`` (``X <= -28.0``),\n``p0311`` (``X >= +28.0``), ``p0262`` (``Z <= -20.0, |X| <= 20.0``),\n``p0274/p0308`` (``Y <= -4.39``), and ``p0273/p0305``\n(``Y >= +4.41, |X| >= 20.0``), with a flared ``+Y`` inner bay\n(``|X| <= 19.6 mm``) housing captive lower-corner zip-tie tunnels, a\n6-o'clock under-pass, and a self-supporting 45 deg rear retention lip.\n\nOrientation\n-----------\n- ``.solid`` is in the **installed 42099 local frame** (origin on the motor\n  shaft centerline at ``Y = 0.0`` midplane, motor axis along ``Y``, Z-up).\n- :meth:`print_solid` rotates the bracket ``+90 deg`` around ``X`` and\n  shifts ``+3.9 mm`` in ``Z`` so the flat ``Y = -3.9`` front face rests on\n  ``Z_print = 0.0`` and ``+Y`` builds upward along ``+Z_print``.\n\nParameters\n----------\nmotor_diameter : float\n    Nominal outer diameter of the cylindrical 540/550 motor can (mm).\n    Default ``36.0``.\nfloor_pin_depth : float\n    Blind depth of the two bottom LEGO Technic pin holes at ``(\u00b116, 0, -20)``\n    for LEGO ``32002`` 3/4 pins (mm). Pass ``0.0`` to omit both floor holes.\n    Default ``4.5``.\nzip_tie_width : float\n    Axial width along ``+Y`` of the recessed zip-tie channel band behind\n    ``Y = +3.9`` (mm). Default ``4.2`` (fits standard ``3.6 mm`` zip ties).\nzip_tie_depth : float\n    Radial/vertical depth of the side and 6-o'clock zip-tie channel inside\n    the ``|X| <= 19.6, Z >= -20.0`` bay (mm). Default ``2.0`` (input bounds\n    ``[1.2, 3.0] mm``; at the default ``36.0 mm`` motor diameter, values\n    above ``~2.4 mm`` are rejected by the ``>= 1.35 mm`` minimum wedge-wall\n    guard).\nbed_chamfer : float\n    45 deg B1 elephant's-foot chamfer applied to the flat ``Y = -3.9``\n    bed-contact edges (mm). Default ``0.4``.\npin_fit : str\n    Tolerance fit grade forwarded to :class:`TechnicPinHole`\n    (``\"free\"``, ``\"slip\"``, or ``\"press\"``). Default ``\"slip\"``.\nprofile : ProfileSpec\n    Manufacturing tolerance profile resolved via :func:`resolve_profile`.",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "motor_diameter",
+              "type": "float",
+              "required": false,
+              "default": "MOTOR_540_DIAMETER",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "floor_pin_depth",
+              "type": "float",
+              "required": false,
+              "default": "DEFAULT_FLOOR_PIN_DEPTH",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "zip_tie_width",
+              "type": "float",
+              "required": false,
+              "default": "DEFAULT_ZIP_TIE_WIDTH",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "zip_tie_depth",
+              "type": "float",
+              "required": false,
+              "default": "DEFAULT_ZIP_TIE_DEPTH",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "bed_chamfer",
+              "type": "float",
+              "required": false,
+              "default": "DEFAULT_BED_CHAMFER",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "pin_fit",
+              "type": "str",
+              "required": false,
+              "default": "'slip'",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ],
+      "design": null,
       "assembly_members": [],
       "related_classes": [],
       "mating_plane": null
@@ -2492,6 +2581,306 @@
       "mating_plane": null
     },
     {
+      "module": "vibe_cading.lego_adapters.motors.mod1_hex_gear",
+      "name": "Mod1HexGear",
+      "fqn": "vibe_cading.lego_adapters.motors.mod1_hex_gear.Mod1HexGear",
+      "doc": "Parametric Module 1.0 (20 deg PA) spur gear with a slip-fit ``6.0 mm`` hex bore.\n\nBuilt by composing :class:`~vibe_cading.mechanical.gears.SpurGear` at\n``module=1.0`` with a profile-cleared hexagonal bore\n(``hex_af + 2 * profile.slip.radial`` across flats) aligned identically to\n:class:`~vibe_cading.lego_adapters.motors.motor_540_couplers.Motor540HexCoupler`.\n\nPrint orientation\n-----------------\n``.solid`` sits flat on ``Z = 0..face_width`` (100% support-free, zero C1\noverhangs, zero C2 ceilings, passes C3 wall thickness and C4 layer grid on\n12T and 16T across ``fdm_standard`` and ``petg``). Print 100% solid with\n``>= 6`` wall loops.\n\nParameters\n----------\nteeth : int\n    Number of gear teeth (validated ``12`` and ``16`` defaults; any count\n    satisfying ``root_r - bore_circum_r >= 1.0 mm``). Default ``12``.\nprofile : ProfileSpec\n    Manufacturing tolerance profile resolved via :func:`resolve_profile`\n    (applies ``2 * profile.slip.radial`` across the hex bore flats).\nface_width : float\n    Axial face width of the gear (mm). Default ``7.4`` (fits\n    :class:`Motor540HexCoupler`'s ``7.65 mm`` exposed hex above the\n    ``0.25 mm`` thrust shoulder with axial play).\nhex_af : float\n    Nominal mating hexagonal shaft across-flats dimension (mm).\n    Default ``6.0``.\npressure_angle : float\n    Involute pressure angle (degrees). Default ``20.0``.\nprofile_shift : float\n    Dimensionless ISO 21771 / DIN 3960 profile shift coefficient ``x``.\n    Default ``0.0``.",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "teeth",
+              "type": "int",
+              "required": false,
+              "default": "12",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ],
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.lego_adapters.motors.motor_540_couplers.Motor540AxleCoupler",
+        "vibe_cading.lego_adapters.motors.motor_540_couplers.Motor540HexCoupler",
+        "vibe_cading.lego_adapters.motors.motor_540_kit.Motor540MountKit",
+        "vibe_cading.lego_adapters.motors.motor_540_mount.Motor540FrontNose",
+        "vibe_cading.lego_adapters.motors.motor_540_mount.Motor540RearPlate",
+        "vibe_cading.mechanical.gears.spur.SpurGear"
+      ],
+      "mating_plane": "Print & local .solid: flat gear face on Z=0..face_width (default 7.4 mm); slip-fit 6.0 mm hex bore seats positively against Motor540HexCoupler's \u00d87.4 mm thrust shoulder at assembled world Z=16.25..23.65 mm (0.25 mm clear of Layer 1 front face)"
+    },
+    {
+      "module": "vibe_cading.lego_adapters.motors.motor_540_couplers",
+      "name": "Motor540AxleCoupler",
+      "fqn": "vibe_cading.lego_adapters.motors.motor_540_couplers.Motor540AxleCoupler",
+      "doc": "Captive 540/550 D-shaft to female LEGO Technic cross-axle socket coupler.\n\nPrint orientation\n-----------------\n``.solid`` sits upright on its ``\u00d813.0 mm`` captive rear hub (``Z = 0``),\nkeeping the stepped round -> 43-deg beveled D-shaft bore and the upper\nfemale ``TechnicAxleHole`` socket concentric and support-free. Print 100%\nsolid with ``>= 6`` concentric wall loops.\n\nDocumented accepted DfAM deviations\n-----------------------------------\n* **OH3 horizontal radial grub-screw bore:** single small circular ``M3``\n  self-tapping hole through the ``\u00d87.4 mm`` neck wall.\n* **Tight-profile inner-valley step:** on tight profiles such as\n  ``fdm_standard``, the flat top of the ``+0.10 mm`` shaft-bore boolean\n  overcut at ``Z = 13.15 mm`` leaves four tiny ``~0.03 mm^2`` (``~0.14 mm``)\n  corners under the concave fillets of the cross-axle socket (``0.00 mm^2``\n  on ``petg``), well under half a 0.40 mm nozzle width.\n\nParameters\n----------\nprofile : ProfileSpec\n    Manufacturing tolerance profile resolved via :func:`resolve_profile`.\nfront_protrusion : float\n    Barrel protrusion above Layer 1 (``Z_asm = 16.0``) (mm). Default ``7.9``\n    (fits inside 1-stud ``8.0 mm`` with ``7.0 mm`` cross-axle socket depth).\ngrub_screw : str | None\n    Metric size for the radial self-tapping grub screw onto the D-flat\n    (e.g. ``\"M3\"``) or ``None`` to omit. Default ``\"M3\"``.\nconcave_radius : float\n    Inner-valley fillet radius forwarded to :class:`TechnicAxleHole` (mm).\n    Default ``0.3``.",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ],
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.lego_adapters.motors.mod1_hex_gear.Mod1HexGear",
+        "vibe_cading.lego_adapters.motors.motor_540_couplers.Motor540HexCoupler",
+        "vibe_cading.lego_adapters.motors.motor_540_kit.Motor540MountKit",
+        "vibe_cading.lego_adapters.motors.motor_540_mount.Motor540FrontNose",
+        "vibe_cading.lego_adapters.motors.motor_540_mount.Motor540MountAssembly",
+        "vibe_cading.lego_adapters.motors.motor_540_mount.Motor540RearPlate"
+      ],
+      "mating_plane": "Print & local .solid: Z=0 hub base (assembled world Z=3.85 above 3.7 mm motor crown); radial M3x2.5 grub screw at Z_local=7.65 (world Z=11.5); female Technic cross-axle socket Z_local=13.05..20.05 (world Z=16.9..23.9)"
+    },
+    {
+      "module": "vibe_cading.lego_adapters.motors.motor_540_couplers",
+      "name": "Motor540HexCoupler",
+      "fqn": "vibe_cading.lego_adapters.motors.motor_540_couplers.Motor540HexCoupler",
+      "doc": "Captive 540/550 D-shaft to ``6.0 mm`` across-flats hex output shaft coupler.\n\nReplaces fragile hollow male LEGO cross axles with a solid-walled\n``6.0 mm`` across-flats (``6.93 mm`` across corners) hexagonal output shaft\nrising from an integral ``0.25 mm`` ``\u00d87.4 mm`` neck thrust shoulder\n(``Z_asm = 16.25 mm``, holding :class:`Mod1HexGear` clear of the stationary\nnose face even if the coupler bottoms on the motor crown) to\n``Z_asm = 23.9 mm``. Because both the ``\u00d87.4 mm`` neck and the ``\u00d86.93 mm``\nacross-corners hex shaft stay strictly below the ``\u00d88.8 mm`` front-nose\nbore, :class:`Motor540FrontNose` drops straight over the installed hex\nshaft AFTER tightening the flush radial ``M3 \u00d7 2.5 mm`` grub screw onto the\nmotor shaft D-flat.\n\nPrint orientation\n-----------------\n``.solid`` sits upright on its ``\u00d813.0 mm`` captive rear hub (``Z = 0``),\nwith a 45-deg self-supporting conical motor-shaft bore roof (zero OH5\nceilings) and an optional upward-opening ``M3`` blind end-retainer tap in\nthe tip. Print 100% solid with ``>= 6`` concentric wall loops.\n\nParameters\n----------\nprofile : ProfileSpec\n    Manufacturing tolerance profile resolved via :func:`resolve_profile`.\nhex_af : float\n    Hexagonal output shaft across-flats dimension (mm). Default ``6.0``.\nfront_protrusion : float\n    Hex shaft protrusion above Layer 1 (``Z_asm = 16.0``) (mm). Default ``7.9``.\ngrub_screw : str | None\n    Metric size for the radial self-tapping grub screw onto the D-flat\n    (e.g. ``\"M3\"``) or ``None`` to omit. Default ``\"M3\"``.\nend_retainer_screw : str | None\n    Metric size for the optional blind self-tapping axial gear-retainer\n    hole in the hex shaft tip (e.g. ``\"M3\"``) or ``None`` to omit.\n    Default ``\"M3\"``.\nend_tap_depth : float\n    Depth of the optional blind end-retainer tap hole from the shaft tip\n    (mm). Default ``4.4``.",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ],
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.lego_adapters.motors.mod1_hex_gear.Mod1HexGear",
+        "vibe_cading.lego_adapters.motors.motor_540_couplers.Motor540AxleCoupler",
+        "vibe_cading.lego_adapters.motors.motor_540_kit.Motor540MountKit",
+        "vibe_cading.lego_adapters.motors.motor_540_mount.Motor540FrontNose",
+        "vibe_cading.lego_adapters.motors.motor_540_mount.Motor540MountAssembly",
+        "vibe_cading.lego_adapters.motors.motor_540_mount.Motor540RearPlate"
+      ],
+      "mating_plane": "Print & local .solid: Z=0 hub base (assembled world Z=3.85 above 3.7 mm motor crown); radial M3x2.5 grub screw at Z_local=7.65 (world Z=11.5); \u00d87.4 mm axial gear thrust shoulder at Z_local=12.40 (world Z=16.25); 6.0 mm AF hex shaft Z_local=12.40..20.05 (world Z=16.25..23.9) seats Mod1HexGear"
+    },
+    {
+      "module": "vibe_cading.lego_adapters.motors.motor_540_kit",
+      "name": "Motor540MountKit",
+      "fqn": "vibe_cading.lego_adapters.motors.motor_540_kit.Motor540MountKit",
+      "doc": "Unified 540/550 Control+ XL LEGO Technic motor mount, couplers & Mod 1 gear kit.\n\nCombines the strict 2-piece Control+ XL housing\n(:class:`Motor540RearPlate` + :class:`Motor540FrontNose`) with either the\n``6.0 mm`` hex drivetrain (:class:`Motor540HexCoupler` +\n:class:`Mod1HexGear` pinions) or the female cross-axle coupler\n(:class:`Motor540AxleCoupler`).\n\nImplements :class:`~vibe_cading.protocols.PartProtocol` (``.solid``),\n:class:`~vibe_cading.protocols.AssemblyProtocol` (``.to_assembly()``,\n``.assembly_pieces()``), and\n:class:`~vibe_cading.design.protocol.ManufacturingIntentProtocol`\n(``.manufacturing_intent()``), while exposing bed-ready print plate\nhelpers :meth:`to_print_assembly` and :meth:`print_plate`.\n\nCoordinate system (upright assembled pose)\n------------------------------------------\n* ``Z = 0.0``: 540/550 motor faceplate seat plane.\n* ``Z = 0.0..8.0``: :class:`Motor540RearPlate` (3\u00d75 studs).\n* ``Z = 3.0..16.0``: :class:`Motor540FrontNose` (3\u00d73 studs, pins ``3..8``).\n* ``Z = 3.85..23.9``: active coupler (:class:`Motor540HexCoupler` or\n  :class:`Motor540AxleCoupler`).\n* ``Z = 16.25..23.65``: seated :class:`Mod1HexGear` (first entry of\n  ``gear_teeth`` when ``coupler_type=\"hex6\"``).\n\nParameters\n----------\ncoupler_type : Literal[\"hex6\", \"female_axle\"]\n    Drivetrain coupler mounted in the upright assembly. Default ``\"hex6\"``.\nprofile : ProfileSpec\n    Manufacturing tolerance profile resolved via :func:`resolve_profile`\n    and forwarded to every component.\ngear_teeth : Sequence[int] | int\n    Mod 1 hex gear tooth count(s) included on :meth:`print_plate` /\n    :meth:`to_print_assembly` (default ``(12, 16)``). When\n    ``coupler_type=\"hex6\"`` and non-empty, ``gear_teeth[0]`` seats on the\n    hex shaft in the upright assembly.\nhex_af : float\n    Hexagonal shaft across-flats dimension (mm). Default ``6.0``.\nfront_protrusion : float\n    Coupler protrusion above Layer 1 (mm). Default ``7.9``.\ngear_face_width : float\n    Axial face width of each Mod 1 hex gear (mm). Default ``7.4``.\ngear_profile_shift : float\n    ISO 21771 profile shift coefficient ``x`` forwarded to\n    :class:`Mod1HexGear`. Default ``0.0``.\ngrub_screw : str | None\n    Radial grub screw metric size onto the D-flat (default ``\"M3\"``).\nend_retainer_screw : str | None\n    Blind axial retainer screw metric size in the hex tip (default ``\"M3\"``).\nend_tap_depth : float\n    Blind end-retainer tap depth in the hex tip (mm). Default ``4.4``.\ninclude_female_coupler_on_plate : bool\n    When ``True`` (default), include :class:`Motor540AxleCoupler` alongside\n    :class:`Motor540HexCoupler` and gears on :meth:`to_print_assembly` /\n    :meth:`print_plate` for a complete 6-part print kit.",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "coupler_type",
+              "type": "str",
+              "required": false,
+              "default": "'hex6'",
+              "units": null,
+              "allowed_values": [
+                "hex6",
+                "female_axle"
+              ],
+              "value_doc": {
+                "hex6": "Captive 6.0 mm AF hex output shaft (Motor540HexCoupler) paired with slip-fit Mod 1 hex spur gear(s) (default)",
+                "female_axle": "Captive female LEGO Technic cross-axle socket coupler (Motor540AxleCoupler, 7.0 mm socket depth)"
+              }
+            },
+            {
+              "name": "profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid",
+        "assembly"
+      ],
+      "design": null,
+      "assembly_members": [
+        "vibe_cading.lego_adapters.motors.motor_540_mount.Motor540RearPlate",
+        "vibe_cading.lego_adapters.motors.motor_540_mount.Motor540FrontNose",
+        "vibe_cading.lego_adapters.motors.motor_540_couplers.Motor540HexCoupler",
+        "vibe_cading.lego_adapters.motors.motor_540_couplers.Motor540AxleCoupler",
+        "vibe_cading.lego_adapters.motors.mod1_hex_gear.Mod1HexGear"
+      ],
+      "related_classes": [
+        "vibe_cading.lego_adapters.motors.motor_540_mount.Motor540MountAssembly"
+      ],
+      "mating_plane": "Upright .solid / .to_assembly(): Z=0 540/550 motor faceplate seat, Z=8.0 Layer 2/1 seam, Z=16.0 Control+ XL front face, coupler hub at Z=3.85, Mod1HexGear seated at Z=16.25 (hex6 and female_axle couplers are mutually exclusive in the upright assembly); .print_plate() / .to_print_assembly(): all bodies flat on Z=0 with FrontNose inverted"
+    },
+    {
+      "module": "vibe_cading.lego_adapters.motors.motor_540_mount",
+      "name": "Motor540FrontNose",
+      "fqn": "vibe_cading.lego_adapters.motors.motor_540_mount.Motor540FrontNose",
+      "doc": "Piece B (Layer 1, ``Z_asm = 8.0..16.0 mm``): strict ``3\u00d73`` Control+ XL front nose.\n\nDrops straight along ``-Z`` onto :class:`Motor540RearPlate` via two integral\n``\u00d84.80 \u00d7 5.0 mm`` press-fit alignment pins at ``(-8.0, +8.0)`` and\n``(+8.0, -8.0)`` (``Z_asm = 3.0..8.0``) with 0.5 mm tip lead-in chamfers\nand 0.35 mm root reinforcement flares. Features all 4 front Control+ XL\npin holes (``counterbore_chamfer=\"far\"`` for support-free upside-down\nprinting; use the 10 side pin holes when running front :class:`Mod1HexGear`\npinions whose OD spans the front pin circle), 4 horizontal side pin holes,\nand an ``\u00d88.8 mm`` center bore that slides cleanly over the 6.0 mm hex\nshaft (``\u00d86.93 mm`` across corners) AFTER tightening the flush radial\n``M3 \u00d7 2.5 mm`` grub screw.\n\nOrientation\n-----------\n* ``.solid`` returns the **assembled upright orientation**\n  (``Z_asm = 3.0..16.0 mm``, alignment pins pointing ``-Z``).\n* :meth:`print_solid` returns the **bed-ready upside-down print orientation**\n  (rotated 180 deg around X and shifted ``+16.0 mm`` so the flat front face\n  sits on ``Z_print = 0.0`` and the alignment pins point ``+Z`` to\n  ``Z_print = 13.0 mm``).\n\nDocumented accepted DfAM deviations\n-----------------------------------\n* **OH3 horizontal circular pin holes:** the 4 side Technic pin holes stay\n  standard round (no teardrop) for authentic LEGO engagement.\n* **C3 3\u00d73 corner fillet grazing & bore-to-CB wall:** the ``\u00d86.2 mm``\n  side-pin counterbores at ``Y = \u00b18.0`` graze the ``R = 1.5 mm`` vertical\n  outer corners of the strict ``23.8 \u00d7 23.8 mm`` block, and the ``\u00d88.8 mm``\n  center coupler bore leaves a ``0.60 mm`` annular wall to each front\n  ``\u00d86.0 mm`` pin counterbore (at ``X/Y = \u00b14.40..5.00 mm``, same strict\n  3\u00d73-stud LEGO envelope trade-off as\n  :class:`~vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountBase`).\n\nParameters\n----------\nprofile : ProfileSpec\n    Manufacturing tolerance profile resolved via :func:`resolve_profile`.\nbore_dia : float\n    Center coupler clearance bore diameter (mm). Default ``8.8``.\njoin_pin_dia : float\n    Integral press-fit alignment pin OD (mm). Default ``4.8``.\njoin_pin_len : float\n    Alignment pin engagement length below ``Z = 8.0`` (mm). Default ``5.0``.\nbed_chamfer : float\n    45 deg B1 elephant's-foot chamfer on the front face (``Z_asm = 16.0`` /\n    ``Z_print = 0.0``) (mm). Default ``0.4``.",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ],
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.lego_adapters.motors.mod1_hex_gear.Mod1HexGear",
+        "vibe_cading.lego_adapters.motors.motor_540_couplers.Motor540AxleCoupler",
+        "vibe_cading.lego_adapters.motors.motor_540_couplers.Motor540HexCoupler",
+        "vibe_cading.lego_adapters.motors.motor_540_kit.Motor540MountKit",
+        "vibe_cading.lego_adapters.motors.motor_540_mount.Motor540MountAssembly",
+        "vibe_cading.lego_adapters.motors.motor_540_mount.Motor540RearPlate"
+      ],
+      "mating_plane": "Upright .solid: Z=8.0 Layer 2 seam (pins Z=3.0..8.0 at (-8,+8)/(+8,-8)), Z=16.0 front Control+ XL face with \u00d88.8 mm coupler bore; .print_solid() flips Z=16.0 onto Z=0 with alignment pins pointing +Z"
+    },
+    {
+      "module": "vibe_cading.lego_adapters.motors.motor_540_mount",
+      "name": "Motor540MountAssembly",
+      "fqn": "vibe_cading.lego_adapters.motors.motor_540_mount.Motor540MountAssembly",
+      "doc": "Assembled 2-piece strict Control+ XL 540/550 motor housing (RearPlate + FrontNose).\n\nComposes :class:`Motor540RearPlate` and :class:`Motor540FrontNose` under a\nshared manufacturing tolerance profile. Mirrors\n:class:`~vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountAssembly`:\n``.solid`` and :meth:`to_assembly` expose the seated 2-piece upright\nhousing, while :meth:`to_print_assembly` and :meth:`print_plate` arrange\nboth pieces flat on ``Z = 0`` (FrontNose flipped upside-down) with zero\nXY overlap.\n\nParameters\n----------\nprofile : ProfileSpec\n    Manufacturing tolerance profile resolved via :func:`resolve_profile`.",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid",
+        "assembly"
+      ],
+      "design": null,
+      "assembly_members": [
+        "vibe_cading.lego_adapters.motors.motor_540_mount.Motor540RearPlate",
+        "vibe_cading.lego_adapters.motors.motor_540_mount.Motor540FrontNose"
+      ],
+      "related_classes": [
+        "vibe_cading.lego_adapters.motors.motor_540_couplers.Motor540AxleCoupler",
+        "vibe_cading.lego_adapters.motors.motor_540_couplers.Motor540HexCoupler",
+        "vibe_cading.lego_adapters.motors.motor_540_kit.Motor540MountKit"
+      ],
+      "mating_plane": "Upright frame: Z=0 540/550 motor faceplate seat, Z=8.0 RearPlate/FrontNose seam, Z=16.0 front Control+ XL face; FrontNose drops straight along -Z onto dual press-fit alignment pins"
+    },
+    {
+      "module": "vibe_cading.lego_adapters.motors.motor_540_mount",
+      "name": "Motor540RearPlate",
+      "fqn": "vibe_cading.lego_adapters.motors.motor_540_mount.Motor540RearPlate",
+      "doc": "Piece A (Layer 2, ``Z = 0..8.0 mm``): strict ``3\u00d75`` 540/550 motor rear plate.\n\nBolts directly to a standard 540/550 brushed RC motor faceplate using two\nISO 10642 ``M3 \u00d7 10`` flat-head countersunk screws on a ``25.0 mm`` PCD\n(45 deg diagonal ``(\u00b18.839, \u00b18.839)``), centers on the ``\u00d813.0 \u00d7 3.7 mm``\nmotor crown, clears the captive ``\u00d813.0 mm`` coupler hub inside a\n``\u00d814.0 mm`` cavity, provides 6 full-depth horizontal side Technic pin\nholes (3 per short side), and receives :class:`Motor540FrontNose`'s dual\nstraight drop-in press-fit alignment pins at ``(-8.0, +8.0)`` and\n``(+8.0, -8.0)``.\n\nPrint orientation\n-----------------\n``.solid`` sits flat on its motor-mating face (``Z = 0.0``) ready for\nsupport-free FDM printing (0.4 mm B1 bed chamfer, 45 deg crown-to-cavity\nstep, upward-opening 90 deg M3 countersinks and press-fit sockets).\n\nDocumented accepted DfAM deviations\n-----------------------------------\n* **OH3 horizontal circular pin holes:** all 6 side Technic pin holes stay\n  standard round (no teardrop) for authentic LEGO engagement.\n* **Strict 3-stud M3 countersink top scallop & side-CB membrane:** because\n  the 25.0 mm motor PCD places M3 screw centers 3.06 mm from the strict\n  ``Y = \u00b111.90 mm`` 3-stud outer wall, the ``\u00d86.40 mm`` (``R = 3.20 mm``)\n  flat-head mouth breaks out by 0.14 mm over the top 0.70 mm recess and\n  leaves a thin ``0.18\u20130.23 mm`` membrane to the neighboring inner side-pin\n  counterbore near ``(\u00b111.95, \u00b18.84, 7.0\u20137.2)`` while preserving\n  ``>= 1.26 mm`` solid wall around the shank below.\n\nParameters\n----------\nprofile : ProfileSpec\n    Manufacturing tolerance profile resolved via :func:`resolve_profile`.\nmotor_boss_dia : float\n    Nominal 540/550 motor centering crown OD (mm). Default ``13.0``.\nmotor_boss_depth : float\n    Motor centering crown pilot depth (mm). Default ``3.7``.\nmotor_screw_pcd : float\n    Bolt circle diameter for the 2\u00d7 M3 flat-head mounting screws (mm).\n    Default ``25.0``.\ncavity_dia : float\n    Internal coupler rear-hub spin cavity diameter (mm). Default ``14.0``.\njoin_pin_dia : float\n    Nominal diameter of mating alignment pins (mm); socket ID is\n    ``join_pin_dia + 2 * profile.press.radial``. Default ``4.8``.\njoin_socket_depth : float\n    Blind press-fit alignment pin socket depth from ``Z = 8.0`` (mm).\n    Default ``5.3``.\nbed_chamfer : float\n    45 deg B1 elephant's-foot chamfer on the ``Z = 0`` outer perimeter (mm).\n    Default ``0.4``.",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ],
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [
+        "vibe_cading.lego_adapters.motors.mod1_hex_gear.Mod1HexGear",
+        "vibe_cading.lego_adapters.motors.motor_540_couplers.Motor540AxleCoupler",
+        "vibe_cading.lego_adapters.motors.motor_540_couplers.Motor540HexCoupler",
+        "vibe_cading.lego_adapters.motors.motor_540_kit.Motor540MountKit",
+        "vibe_cading.lego_adapters.motors.motor_540_mount.Motor540FrontNose",
+        "vibe_cading.lego_adapters.motors.motor_540_mount.Motor540MountAssembly"
+      ],
+      "mating_plane": "Z=0 motor faceplate seat (print bed) with \u00d813.0x3.7 mm crown pilot and 2x M3 90-deg flathead screws on 25.0 mm PCD; Z=8.0 Layer 1 seam with 2x \u00d84.8+2*press.radial x 5.3 mm pin sockets at (-8,+8)/(+8,-8)"
+    },
+    {
       "module": "vibe_cading.lego_adapters.poweredup_hub.battery_tray",
       "name": "PoweredUpHubBatteryTray",
       "fqn": "vibe_cading.lego_adapters.poweredup_hub.battery_tray.PoweredUpHubBatteryTray",
@@ -2848,6 +3237,7 @@
         "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountClamp"
       ],
       "related_classes": [
+        "vibe_cading.lego_adapters.servos.shaft_with_saver.ServoSaverKit",
         "vibe_cading.rc.servo.injs2065.Injs2065Servo"
       ],
       "mating_plane": "Upright frame: Z=0 mount bottom (INJS2065 tab top seat), Z=23.2 top LEGO face, shaft axis at (0, -5.6); Clamp slides -Y along 45-deg horizontal dovetails (Z in [0, 5.8])"
@@ -2992,8 +3382,11 @@
       "related_classes": [
         "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountAssembly",
         "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountClamp",
+        "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountBase",
+        "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountClamp",
         "vibe_cading.lego_adapters.servos.shaft_body.ShaftBody",
         "vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown",
+        "vibe_cading.lego_adapters.servos.shaft_with_saver.ServoSaverKit",
         "vibe_cading.lego_adapters.servos.spring_seat_washer.SpringSeatWasher",
         "vibe_cading.rc.servo.injs2065.Injs2065Servo"
       ],
@@ -3067,6 +3460,12 @@
       "related_classes": [
         "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountAssembly",
         "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountBase",
+        "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountBase",
+        "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountClamp",
+        "vibe_cading.lego_adapters.servos.shaft_body.ShaftBody",
+        "vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown",
+        "vibe_cading.lego_adapters.servos.shaft_with_saver.ServoSaverKit",
+        "vibe_cading.lego_adapters.servos.spring_seat_washer.SpringSeatWasher",
         "vibe_cading.rc.servo.injs2065.Injs2065Servo"
       ],
       "mating_plane": "Z=0 bottom face (print bed & INJS2065 tab top seat), CLAMP_HEIGHT=6.6; 45-deg horizontal dovetail rails slide -Y into Injs2065ServoMountBase (Y in [1.5, 6.4], Z in [0, 5.8])"
@@ -3105,6 +3504,7 @@
         "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountClamp"
       ],
       "related_classes": [
+        "vibe_cading.lego_adapters.servos.shaft_with_saver.ServoSaverKit",
         "vibe_cading.rc.servo.sg90.Sg90Servo"
       ],
       "mating_plane": "Upright frame: Z=0 mount bottom (servo-tab top seat), Z=21.2 top LEGO face, shaft axis at (0, -5.6); Clamp slides -Y along 45-deg horizontal dovetails (Z in [0, 4.6])"
@@ -3319,10 +3719,13 @@
       "design": null,
       "assembly_members": [],
       "related_classes": [
+        "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountBase",
+        "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountClamp",
         "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountAssembly",
         "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountClamp",
         "vibe_cading.lego_adapters.servos.shaft_body.ShaftBody",
         "vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown",
+        "vibe_cading.lego_adapters.servos.shaft_with_saver.ServoSaverKit",
         "vibe_cading.lego_adapters.servos.spring_seat_washer.SpringSeatWasher",
         "vibe_cading.rc.servo.sg90.Sg90Servo"
       ],
@@ -3385,8 +3788,14 @@
       "design": null,
       "assembly_members": [],
       "related_classes": [
+        "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountBase",
+        "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountClamp",
         "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountAssembly",
         "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountBase",
+        "vibe_cading.lego_adapters.servos.shaft_body.ShaftBody",
+        "vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown",
+        "vibe_cading.lego_adapters.servos.shaft_with_saver.ServoSaverKit",
+        "vibe_cading.lego_adapters.servos.spring_seat_washer.SpringSeatWasher",
         "vibe_cading.rc.servo.sg90.Sg90Servo"
       ],
       "mating_plane": "Z=0 bottom face (print bed & servo-tab top seat), CLAMP_HEIGHT=5.4; 45-deg horizontal dovetail rails slide -Y into ServoMountBase (Y in [1.5, 6.4], Z in [0, 4.6])"
@@ -3539,8 +3948,11 @@
       "assembly_members": [],
       "related_classes": [
         "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountBase",
+        "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountClamp",
         "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountBase",
+        "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountClamp",
         "vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown",
+        "vibe_cading.lego_adapters.servos.shaft_with_saver.ServoSaverKit",
         "vibe_cading.lego_adapters.servos.spring_seat_washer.SpringSeatWasher",
         "vibe_cading.rc.servo.injs2065.Injs2065Servo",
         "vibe_cading.rc.servo.sg90.Sg90Servo"
@@ -3713,13 +4125,79 @@
       "assembly_members": [],
       "related_classes": [
         "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountBase",
+        "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountClamp",
         "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountBase",
+        "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountClamp",
         "vibe_cading.lego_adapters.servos.shaft_body.ShaftBody",
+        "vibe_cading.lego_adapters.servos.shaft_with_saver.ServoSaverKit",
         "vibe_cading.lego_adapters.servos.spring_seat_washer.SpringSeatWasher",
         "vibe_cading.rc.servo.injs2065.Injs2065Servo",
         "vibe_cading.rc.servo.sg90.Sg90Servo"
       ],
       "mating_plane": "Z=0 spline-socket base (print bed; world Z=8.50 on SG90 collar top or nominal world Z=6.90 seated on INJS2065 spline tip), cam troughs at Z=disc_height (1.80 SG90 -> world Z=10.30; 5.40 INJS2065 -> world Z=12.30), centering pilot top at Z=inner_disk_height"
+    },
+    {
+      "module": "vibe_cading.lego_adapters.servos.shaft_with_saver",
+      "name": "ServoSaverKit",
+      "fqn": "vibe_cading.lego_adapters.servos.shaft_with_saver.ServoSaverKit",
+      "doc": "Unified full servo-saver + 2-piece interlocking LEGO Technic mount kit.\n\nCombines the matched 2-piece support-free, glue-free mount (Base + Clamp)\nwith the 3-piece 3-lobe compliant servo saver (:class:`ShaftCrown`,\n:class:`ShaftBody`, and :class:`SpringSeatWasher`) and an optional\nnon-printed reference servo body (:class:`Sg90Servo` or\n:class:`Injs2065Servo`, marked ``material_role=\"hardware_clearance\"``).\n\nImplements :class:`~vibe_cading.protocols.PartProtocol` (``.solid``),\n:class:`~vibe_cading.protocols.AssemblyProtocol` (``.to_assembly()``,\n``.assembly_pieces()``), and\n:class:`~vibe_cading.design.protocol.ManufacturingIntentProtocol`\n(``.manufacturing_intent()``), while exposing bed-ready print plate\nhelpers :meth:`to_print_assembly` and :meth:`print_plate`.\n\nCoordinate system (upright assembled pose)\n------------------------------------------\n* ``Z = 0``: servo mounting-tab seat plane (mount base bottom & clamp bottom).\n* Shaft axis: ``(0.0, -5.6)`` mm.\n* Top LEGO Technic face: ``Z = 21.2 mm`` (``SG90`` / ``SPMSA370``) or\n  ``Z = 23.2 mm`` (``INJS2065``), preserving the ``5.80 mm`` nominal rest\n  spring gap (``4.40 mm`` compressed at full ``1.40 mm`` cam lift).\n\nParameters\n----------\nservo_profile : Literal[\"SG90\", \"SPMSA370\", \"INJS2065\"]\n    Micro-servo spline & housing preset. Default ``\"SG90\"``.\nprofile : ProfileSpec\n    Manufacturing tolerance profile resolved via\n    :func:`~vibe_cading.print_settings.resolve_profile` and forwarded to\n    every printed component. Defaults to ``None`` (active profile).\ndeflection_deg : float\n    Kinematic cam deflection angle in degrees for upright inspection\n    (``ShaftBody`` rotates by *deflection_deg* and lifts with\n    ``SpringSeatWasher`` along the 3-lobe cam ramp). Default ``0.0``.\nwasher_heights : Sequence[float] | float\n    Non-empty sequence of positive ``SpringSeatWasher`` heights (mm) (or a\n    single positive float accepted as a 1-element tuple for CLI ``--params``)\n    laid out on :meth:`print_plate` / :meth:`to_print_assembly`. The first\n    entry (``washer_heights[0]``) seats on ``ShaftBody`` in the upright\n    assembly and must fit the flare-to-ceiling clearance at\n    *deflection_deg*. Note: ``1.4 mm`` preserves full ``1.40 mm`` cam\n    travel (``4.40 mm`` compressed gap for ``Ls <= 4.05 mm`` springs);\n    taller preload shims (``2.0`` / ``2.6 mm``) reduce available cam travel\n    unless paired with shorter solid-height springs. Default\n    :data:`DEFAULT_WASHER_HEIGHTS` ``(1.4, 2.0, 2.6)``.\ninclude_lockout : bool\n    When ``True``, include a rigid springless lockout spacer of height\n    *lockout_height* on :meth:`to_print_assembly` / :meth:`print_plate`.\n    Default ``False``.\nlockout_height : float\n    Axial height of the optional rigid lockout spacer (mm). Validated\n    ``> SpringSeatWasher.CONE_HEIGHT`` when *include_lockout* is ``True``.\n    Default :data:`LOCKOUT_WASHER_HEIGHT` (``7.1``).\ninclude_servo : bool\n    When ``True``, append the non-printed reference servo solid\n    (:class:`Sg90Servo` or :class:`Injs2065Servo`) with\n    ``material_role=\"hardware_clearance\"`` to :meth:`to_assembly` /\n    :attr:`solid`. Default ``False``.",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "servo_profile",
+              "type": "str",
+              "required": false,
+              "default": "'SG90'",
+              "units": null,
+              "allowed_values": [
+                "SG90",
+                "SPMSA370",
+                "INJS2065"
+              ],
+              "value_doc": {
+                "SG90": "Generic 9g micro-servo press-fit spline paired with 2-piece ServoMountBase + ServoMountClamp (24.0 x 34.4 x 21.2 mm assembled, default)",
+                "SPMSA370": "Spektrum A370 9g metal-gear micro-servo press-fit spline paired with 2-piece ServoMountBase + ServoMountClamp (24.0 x 34.4 x 21.2 mm assembled)",
+                "INJS2065": "INJORA INJS2065 (7 kg & PRO 9 kg) 25T fluted spline + M3 flathead retention paired with 2-piece Injs2065ServoMountBase + Injs2065ServoMountClamp (24.0 x 35.0 x 23.2 mm assembled)"
+              }
+            },
+            {
+              "name": "profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid",
+        "assembly"
+      ],
+      "design": null,
+      "assembly_members": [
+        "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountBase",
+        "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountClamp",
+        "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountBase",
+        "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountClamp",
+        "vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown",
+        "vibe_cading.lego_adapters.servos.shaft_body.ShaftBody",
+        "vibe_cading.lego_adapters.servos.spring_seat_washer.SpringSeatWasher"
+      ],
+      "related_classes": [
+        "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountAssembly",
+        "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountAssembly",
+        "vibe_cading.rc.servo.injs2065.Injs2065Servo",
+        "vibe_cading.rc.servo.sg90.Sg90Servo"
+      ],
+      "mating_plane": "Upright .solid / .to_assembly(): Z=0 servo-tab seat plane, shaft axis at (0, -5.6), top LEGO face at Z=21.2 (SG90/SPMSA370) or Z=23.2 (INJS2065) with 5.80 mm nominal rest spring gap (SG90/SPMSA370 and INJS2065 mount pairs are mutually exclusive alternatives selected by servo_profile); .print_plate() / .to_print_assembly(): all bodies flat on Z=0 (Plate 1 mount 0.20 mm, Plate 2 saver 0.10 mm)"
     },
     {
       "module": "vibe_cading.lego_adapters.servos.spring_seat_washer",
@@ -3806,9 +4284,12 @@
       "assembly_members": [],
       "related_classes": [
         "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountBase",
+        "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountClamp",
         "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountBase",
+        "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountClamp",
         "vibe_cading.lego_adapters.servos.shaft_body.ShaftBody",
-        "vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown"
+        "vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown",
+        "vibe_cading.lego_adapters.servos.shaft_with_saver.ServoSaverKit"
       ],
       "mating_plane": "Print .solid: flat spring-seat face on Z_print=0, 44-deg inner cone up; .assembled_solid(): seats on ShaftBody flare at world Z=13.00 (SG90, flat spring seat Z=14.40) or world Z=15.00 (INJS2065, flat spring seat Z=16.40)"
     },
@@ -7297,6 +7778,7 @@
       "design": null,
       "assembly_members": [],
       "related_classes": [
+        "vibe_cading.lego_adapters.motors.mod1_hex_gear.Mod1HexGear",
         "vibe_cading.mechanical.gears.planetary.PlanetaryGearbox",
         "vibe_cading.mechanical.gears.ring.InternalRingGear"
       ],
@@ -12003,7 +12485,8 @@
         "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountBase",
         "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountClamp",
         "vibe_cading.lego_adapters.servos.shaft_body.ShaftBody",
-        "vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown"
+        "vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown",
+        "vibe_cading.lego_adapters.servos.shaft_with_saver.ServoSaverKit"
       ],
       "mating_plane": "Shaft axis at (0, 0), Z=0 body bottom, Z=19.5 mounting-tab top face (tab_z_bottom+tab_thickness; seats against Injs2065ServoMountBase Z=0 via translate(0, -5.6, -19.5)), Z=25.8 case/collar top, Z=30.0 spline tip"
     },
@@ -12186,7 +12669,8 @@
         "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountBase",
         "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountClamp",
         "vibe_cading.lego_adapters.servos.shaft_body.ShaftBody",
-        "vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown"
+        "vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown",
+        "vibe_cading.lego_adapters.servos.shaft_with_saver.ServoSaverKit"
       ],
       "mating_plane": "Shaft axis at (0, 0), Z=0 body bottom, Z=19.4 mounting-tab top face (tab_z_bottom+tab_thickness; seats against mount Z=0 via translate(0, -5.6, -19.4)), Z=27.9 collar top"
     },

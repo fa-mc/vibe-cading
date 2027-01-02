@@ -30,20 +30,42 @@ Architecture & Datums
   seam groove while the lower beveled faces close tightly around the
   chord-plane pivot (with ~0.16–0.35 mm mid-hinge compliance depending on
   ``hinge_thickness``, filled when bonded).
-- **Keyed Tapered Alignment Tongues & Sockets (``seam_fixers="keyed"``):**
-  Every intra-half open seam (40 seams) plus every axial ``H2 -> P2`` equator
-  seam carries a bed-printed ``0.80 mm`` (4-layer) flat-top tapered alignment
-  tongue on one plate mating with a funneled, level-ridge ``<= 42°`` gabled
-  mortise socket on its neighbor (49 alignment keys + 31 hinges in
-  ``one_piece``; 50 keys + 30 hinges in ``pair`` and 2× ``single_half``).
-  The oblique ``30°``/``270°`` ``H2 <-> H2`` equator bevels stay smooth so
-  folded cups close cleanly by either straight axial press or 31st-hinge
-  clamshell swing.  The funneled socket mouth clears the real diagonal 3D
-  folding arc without collision or razor-thin undercut lips (``>= 0.90 mm``
-  wall / ``>= 0.80 mm`` floor C3-clean across all presets and ``>= 29 mm``
-  standard walls, ``0.0 mm²`` C1 overhangs) and seats snugly to
-  ``profile.slip`` clearance (``0.0 mm³`` seated interference) to hold all
-  panels aligned while bonding.
+- **Cantilever Snap-Locks & Alignment Keys (``seam_fixers="snap"``, default;
+  also ``"keyed"`` or ``"none"``):** In ``"snap"`` mode, all 10 inner-star
+  ``H1 -> H1`` seams plus the clamshell-clear equator ``H2 -> P2`` seams (all 4
+  symmetric ``N[H2] -> S[P2]`` flanks/clasp seams in ``one_piece``, or all 10
+  axial ``H2 -> P2`` seams in ``pair`` / 2× ``single_half``) carry a
+  bed-printed ``0.40 mm`` (2-layer) recessed-root continuous-XY-fiber PETG
+  cantilever finger (``0.90 mm`` = two perimeter lines wide, ``recess <= 1.30 mm``,
+  free length ``L = 2.47–2.86 mm`` on 32–35 mm presets) topped with a solid
+  full-nozzle ``0.46 × 0.90 × 0.40 mm`` flat-crest barb (top layer
+  ``Z = 0.60–0.80 mm`` is ``0.460 × 0.900 mm`` >= 1×2 extrusion lines; vertical
+  ``90°`` back wall rotates to a ``~127°–132°`` inward-hooking detent catch in
+  the mating tile).  During closing, the finger flexes elastically downward into
+  the hollow ball interior (measured across the full ``0.56–0.98`` 16-tile fold
+  sweep, full ``1°–16°`` 31st-hinge clamshell swing, and straight ball-Z axial
+  press: ``y <= 0.22 mm``, ``y/L = 0.057–0.081 < 0.10``, ``1.22–1.97%`` peak
+  strain on 32–35 mm presets and ``2.57%`` on 26 mm / 3.0 mm wall (off-preset
+  thick-wall / sub-29 mm combinations can exceed SF 1.5) — passing
+  ``check_cantilever_strain`` at 4% PETG allowable with SF 1.5 across
+  ``fdm_standard``, ``bambu_p1s__petg``, ``petg``, and ``tpu_95a`` with zero
+  side-wall jamming) past a stepped ``<= 42°`` gabled catch bar before seating
+  into a ``profile.slip``-cleared pocket (including ``profile.slip.radial``
+  lock-shoulder clearance; 14 snap-locks + 35 zero-collision funneled alignment
+  keys including the 5 ``S[H2] -> N[P2]`` clamshell-keyed equator seams + 31
+  hinges in ``one_piece`` with folded CoM ``<= 0.011 mm``; 20 snap-locks + 30
+  keys + 30 hinges in ``pair`` and 2× ``single_half``).  The oblique
+  ``30°``/``270°`` ``H2 <-> H2`` equator bevels stay smooth so folded cups close
+  cleanly by straight axial press or 31st-hinge clamshell swing with
+  ``0.0 mm²`` C1 overhangs, ``0`` failed C2 bridges, and ``0.0 mm³`` seated
+  interference.  All 8 tile roles are C3-clean outside the ``0.40 mm`` beam
+  floor / ``0.46 mm`` barb pin on 35–36 mm presets across ``fdm_standard``,
+  ``bambu_p1s__petg``, ``petg``, and ``tpu_95a`` (on 32 mm, 7 of 8 roles pass
+  C3 across all profiles; ``H1`` lower catch-bar eave measures ``0.89 / 0.85 /
+  0.77 / 0.74 mm`` across ``fdm_standard`` / ``bambu_p1s__petg`` / ``petg`` /
+  ``tpu_95a``).  ``seam_fixers="keyed"`` uses plain ``0.80 mm`` tapered
+  alignment keys on all 49/50 seams (C3-clean across all presets and
+  ``>= 29 mm`` standard walls).
 - **Single-Head & Multi-Head Printer Support (``printer_mode``):**
   - ``"single_head"`` (default): monolithic fused solid (1 solid in
     ``one_piece`` / ``single_half``, 2 in ``pair``).
@@ -139,6 +161,24 @@ _SOCKET_MOUTH_FLARE_MM: float = 0.38  # Symmetric funnel flare per side at bevel
 _SOCKET_BASE_LEADIN_MM: float = 0.10  # Slight mouth lead-in clearing diagonal fold arc
 _SOCKET_GABLE_DEG: float = 42.0  # Self-supporting <= 42 deg level-ridge roof
 _FIXER_MIN_SCALE: float = 0.55  # Auto-scale floor for small balls / high-slip profiles
+
+# Bed-printed Z-flexing cantilever snap-hook & stepped gabled catch-pocket constants (mm)
+_SNAP_BEAM_THICKNESS_MM: float = 0.40  # 2 layers at 0.20 mm (elastic XY-fiber PETG finger)
+_SNAP_BARB_HEIGHT_MM: float = 0.40  # 2 layers above beam (crest at exact Z = 0.80 mm grid)
+_SNAP_FINGER_WIDTH_MM: float = 0.90  # Constant 2-line width (C3-clean >= 0.90 mm in XY)
+_SNAP_CREST_LEN_MM: float = 0.46  # Full >=1 extrusion line printable flat top barb crest
+_SNAP_HH_MAX_LENGTH_MM: float = 1.97  # H1->H1 inner-star snap protrusion cap (24 deg wedge)
+_SNAP_EQ_MAX_LENGTH_MM: float = 2.02  # H2->P2 exterior equator snap protrusion cap
+_SNAP_HH_LENGTH_APOTHEM_RATIO: float = 0.62  # Cap H1->H1 snap length vs pent bed apothem
+_SNAP_EQ_LENGTH_APOTHEM_RATIO: float = 0.72  # Cap H2->P2 equator snap length vs pent bed apothem
+_SNAP_MAX_RECESS_MM: float = 1.30  # Gabled root relief depth into host tile bed
+_SNAP_RECESS_APOTHEM_RATIO: float = 0.34  # Cap relief depth on small diameters
+_SNAP_RELIEF_SIDE_MM: float = 0.35  # Floor side relief gap per side (widens with free.radial)
+_SNAP_MIN_LAT_CLEARANCE_MM: float = 0.15  # Min lateral pocket clearance (clears H1 fold arc)
+_SNAP_ENTRY_DROP_MM: float = 0.21  # Base entry-gable drop below barb crest (y/L < 0.10)
+_SNAP_ENTRY_SLIP_COMP: float = 0.25  # Compensate catch bar for profile.slip.radial shoulder shift
+_SNAP_MOUTH_FLARE_MM: float = 0.42  # Symmetric entry mouth flare per side (clamshell swing)
+_SNAP_MIN_SCALE: float = 0.55  # Auto-scale floor for thin walls / high-slip profiles
 _PAIR_GAP_MM: float = 6.0  # Clear bed gap between two halves in layout='pair'
 _WASTE_OVERCUT_MM: float = 2.0  # Overcut on waste faces to avoid OCCT coincidence
 
@@ -150,15 +190,19 @@ _COLOR_HINGES: str = "#2563EB"
 
 
 class FoldableFoosball:
-    """2D-printed curved-face foldable foosball with keyed seam alignment fixers.
+    """2D-printed curved-face foldable foosball with cantilever snap-locks & alignment keys.
 
     Prints completely flat on ``Z = 0`` as either a single 32-face clamshell
     net (``layout="one_piece"``, default), a symmetric 16-face half-net
     (``layout="single_half"``), or two side-by-side identical halves
     (``layout="pair"``) with analytical ``+Z`` spherical caps, self-supporting
-    radial bevels, recessed top living-hinge bridges, and bed-printed tapered
-    alignment tongues and funneled sockets across all 40 intra-half open seams
-    plus all axial ``H2 -> P2`` equator seams.
+    radial bevels, recessed top living-hinge bridges, and bed-printed seam
+    fixers: Z-flexing cantilever snap-detent locks on all 10 inner-star
+    ``H1 -> H1`` seams and 4 clamshell-clear equator ``N[H2] -> S[P2]`` seams
+    (plus 35 funneled alignment keys in ``one_piece``, or 10 axial equator
+    snap-locks + 30 keys in ``pair`` / 2× ``single_half``; ``seam_fixers="snap"``,
+    default), plain tapered alignment keys on all 49/50 seams
+    (``seam_fixers="keyed"``), or smooth bevels (``"none"``).
 
     Coordinate frame:
         ``Z = 0`` is the flat inner bed face of all tiles, with ``+Z`` as the
@@ -169,11 +213,11 @@ class FoldableFoosball:
         meta=DesignMeta(
             slug="foldable-foosball",
             name="2D-Printed Curved-Face Foldable Foosball",
-            version="2.0.0",
+            version="2.1.0",
             summary=(
                 "Balanced 32-face soccer-ball foosball printed flat in 2D as "
                 "one piece (or two halves) with true +Z spherical caps, top "
-                "living hinges, and keyed tapered alignment seam fixers."
+                "living hinges, and positive cantilever snap-locks."
             ),
             backend="build123d",
             source_license="Apache-2.0",
@@ -251,19 +295,22 @@ class FoldableFoosball:
             ParamSpec(
                 name="seam_fixers",
                 type="enum",
-                default="keyed",
+                default="snap",
                 label="Plate Seam Fixers",
-                choices=("keyed", "none"),
+                choices=("snap", "keyed", "none"),
                 choice_labels=(
-                    ("keyed", "Keyed tapered alignment tongues & funneled slots (recommended)"),
+                    ("snap", "Cantilever snap-locks + alignment keys (recommended)"),
+                    ("keyed", "Plain tapered alignment tongues & funneled slots (glue-held)"),
                     ("none", "Plain beveled seams (glue only)"),
                 ),
                 group="Hinges & Seams",
                 description=(
-                    "Add bed-printed 0.80 mm tapered alignment tongues and <=42 deg "
-                    "funneled gabled mortise slots across all 40 intra-half open "
-                    "seams and all axial H2->P2 equator seams (leaving oblique H2-H2 "
-                    "equator bevels smooth for jam-free press or clamshell closing)."
+                    "Add bed-printed Z-flexing cantilever snap-hooks with full-nozzle "
+                    "gabled catch bars on all 10 inner-star H1->H1 seams plus 4 "
+                    "clamshell-clear equator H2->P2 seams and 35 alignment keys in "
+                    "one_piece (or 10 axial equator snaps + 30 keys in pair/half; "
+                    "'snap'), plain tapered alignment keys ('keyed'), or smooth "
+                    "bevels ('none')."
                 ),
             ),
             ParamSpec(
@@ -309,7 +356,7 @@ class FoldableFoosball:
                     ("wall_thickness", 3.2),
                     ("layout", "one_piece"),
                 ),
-                description="Standard 35 mm 1-piece foldable foosball (~15.1 g in PETG).",
+                description="Standard 35 mm 1-piece foldable foosball (~15.0 g in PETG).",
                 recommended_profile="petg",
             ),
             PresetSpec(
@@ -320,7 +367,7 @@ class FoldableFoosball:
                     ("wall_thickness", 3.0),
                     ("layout", "one_piece"),
                 ),
-                description="Compact 32 mm 1-piece foosball for smaller tables (~11.6 g in PETG).",
+                description="Compact 32 mm 1-piece foosball for smaller tables (~11.5 g in PETG).",
                 recommended_profile="petg",
             ),
             PresetSpec(
@@ -331,7 +378,7 @@ class FoldableFoosball:
                     ("wall_thickness", 3.4),
                     ("layout", "one_piece"),
                 ),
-                description="Larger 36 mm 1-piece foosball (~16.8 g in PETG).",
+                description="Larger 36 mm 1-piece foosball (~16.7 g in PETG).",
                 recommended_profile="petg",
             ),
         ),
@@ -346,7 +393,7 @@ class FoldableFoosball:
         seam_gap: float = 0.8,
         profile: ProfileSpec = None,
         printer_mode: Literal["single_head", "multi_head"] = "single_head",
-        seam_fixers: Literal["keyed", "none"] = "keyed",
+        seam_fixers: Literal["snap", "keyed", "none"] = "snap",
     ) -> None:
         validated = self.DESIGN.validate_params(
             {
@@ -363,7 +410,7 @@ class FoldableFoosball:
         self.wall_thickness: float = float(validated["wall_thickness"])
         self.layout: Literal["one_piece", "single_half", "pair"] = validated["layout"]
         self.printer_mode: Literal["single_head", "multi_head"] = validated["printer_mode"]
-        self.seam_fixers: Literal["keyed", "none"] = validated["seam_fixers"]
+        self.seam_fixers: Literal["snap", "keyed", "none"] = validated["seam_fixers"]
         self.hinge_thickness: float = float(validated["hinge_thickness"])
         self.seam_gap: float = float(validated["seam_gap"])
         self.profile: ToleranceProfile = resolve_profile(profile)
@@ -464,16 +511,35 @@ class FoldableFoosball:
                 field="hinge_thickness",
             )
 
-        # 6. Keyed gabled socket apex must remain strictly below the dome plane.
-        if self.seam_fixers == "keyed":
+        # 6. Gabled socket apex must remain strictly below the dome plane.
+        if self.seam_fixers in ("snap", "keyed"):
             dims = self._fixer_dims()
             if dims["max_z_apex"] > self.wall_thickness - 0.16:
+                sock_label = (
+                    "snap-lock and alignment sockets"
+                    if self.seam_fixers == "snap"
+                    else "keyed alignment sockets"
+                )
                 raise ParamValidationError(
                     f"wall_thickness ({self.wall_thickness:.2f} mm) is too thin for "
-                    f"self-supporting keyed alignment sockets under profile "
+                    f"self-supporting {sock_label} under profile "
                     f"{self.profile.name!r} (roof reaches Z={dims['max_z_apex']:.2f} mm; "
                     f"need <= {self.wall_thickness - 0.16:.2f} mm). Increase "
                     f"wall_thickness or set seam_fixers='none'.",
+                    field="wall_thickness",
+                )
+        if self.seam_fixers == "snap":
+            sdims_max_z = max(
+                self._snap_dims("hh")["max_z_apex"],
+                self._snap_dims("eq")["max_z_apex"],
+            )
+            if sdims_max_z > self.wall_thickness - 0.10:
+                raise ParamValidationError(
+                    f"wall_thickness ({self.wall_thickness:.2f} mm) is too thin for "
+                    f"self-supporting cantilever snap sockets under profile "
+                    f"{self.profile.name!r} (roof reaches Z={sdims_max_z:.2f} mm; "
+                    f"need <= {self.wall_thickness - 0.10:.2f} mm). Increase "
+                    f"wall_thickness or use seam_fixers='keyed'/'none'.",
                     field="wall_thickness",
                 )
 
@@ -740,6 +806,233 @@ class FoldableFoosball:
             bd.loft([f_deep, f_tip]).fuse(bd.loft([f_tip, f_base]), bd.loft([f_base, f_out]))
         )
 
+    def _snap_dims(self, kind: Literal["hh", "eq"] = "hh") -> dict[str, float]:
+        """Compute scaled Z-flexing cantilever snap-hook & stepped gabled socket dimensions (mm).
+
+        ``kind="hh"`` sizes the 10 inner-star ``H1->H1`` snap-locks inside the
+        24° ``H1-H1`` flat-net wedge; ``kind="eq"`` sizes the 4/10 exterior
+        ``H2->P2`` equator snap-locks (4 clamshell-clear seams in ``one_piece``;
+        all 10 axial seams in ``pair`` / 2× ``single_half``).  Both carry a constant ``0.90 mm``
+        (2-line) finger width and a ``0.46 mm`` (>= 1 full extrusion line) flat
+        top barb crest at ``Z = 0.40..0.80 mm``, auto-scaling smoothly on thin
+        walls or high-slip profiles so the ``<= 42°`` stepped pocket stays
+        strictly below ``wall_thickness``.
+        """
+        h = self.wall_thickness
+        pent_bed_apothem = self.pent_apothem - h * _TAN_ALPHA_5
+        pent_bed_edge = 2.0 * pent_bed_apothem * math.tan(math.pi / 5.0)
+        if kind == "hh":
+            wedge_bed_gap = 0.3090 * self.edge_length + 2.0 * h * _TAN_ALPHA_6
+            l_nom = min(
+                _SNAP_HH_MAX_LENGTH_MM,
+                _SNAP_HH_LENGTH_APOTHEM_RATIO * pent_bed_apothem,
+                max(0.85, wedge_bed_gap - self.seam_gap - 1.77),
+            )
+            sb = 6
+        else:
+            l_nom = min(
+                _SNAP_EQ_MAX_LENGTH_MM,
+                _SNAP_EQ_LENGTH_APOTHEM_RATIO * pent_bed_apothem,
+            )
+            sb = 5
+
+        recess_nom = min(_SNAP_MAX_RECESS_MM, _SNAP_RECESS_APOTHEM_RATIO * pent_bed_apothem)
+        w_f_nom = min(_SNAP_FINGER_WIDTH_MM, 0.36 * pent_bed_edge)
+
+        slip_r = self.profile.slip.radial
+        lat_r = max(_SNAP_MIN_LAT_CLEARANCE_MM, 0.5 * (slip_r + self.profile.free.radial))
+        slip_z = self.profile.slip.axial
+        tan_gable = math.tan(math.radians(_SOCKET_GABLE_DEG))
+
+        def _pair_z_apex(
+            l_t: float,
+            t_b: float,
+            h_b: float,
+            x_ct: float,
+            w_f: float,
+        ) -> float:
+            tan_a = _TAN_ALPHA_6
+            tan_b = _TAN_ALPHA_5 if sb == 5 else _TAN_ALPHA_6
+            theta = math.atan(tan_a) + math.atan(tan_b)
+            cos_t, sin_t = math.cos(theta), math.sin(theta)
+
+            def _zb(dx_a: float, z_a: float) -> float:
+                xr = dx_a - h * tan_a
+                zr = z_a - h
+                return h + (xr * sin_t + zr * cos_t)
+
+            zb_cat_top = _zb(x_ct, t_b + h_b)
+            zb_tip_top = _zb(l_t, t_b + h_b)
+            hw_pock = w_f / 2.0 + lat_r
+            return max(zb_tip_top, zb_cat_top) + slip_z + hw_pock / tan_gable
+
+        def _solve(scale: float) -> dict[str, float]:
+            l_t = max(0.85, l_nom * (0.70 + 0.30 * scale))
+            t_b = _SNAP_BEAM_THICKNESS_MM
+            h_b = max(0.28, _SNAP_BARB_HEIGHT_MM * scale)
+            crest = min(_SNAP_CREST_LEN_MM, 0.44 * l_t)
+            x_ct = l_t - crest
+            w_f = max(0.75, w_f_nom * (0.78 + 0.22 * scale))
+            rec = max(0.55, recess_nom * (0.75 + 0.25 * scale))
+            max_z = _pair_z_apex(l_t, t_b, h_b, x_ct, w_f)
+            return {
+                "l_tongue": l_t,
+                "t_beam": t_b,
+                "h_barb": h_b,
+                "crest_len": crest,
+                "x_catch": x_ct,
+                "x_catch_top": x_ct,
+                "x_peak": l_t,
+                "w_beam": w_f,
+                "w_barb": w_f,
+                "recess": rec,
+                "max_z_apex": max_z,
+            }
+
+        res = _solve(1.0)
+        z_limit = h - 0.14
+        if res["max_z_apex"] > z_limit:
+            lo_s, hi_s = _SNAP_MIN_SCALE, 1.0
+            if _solve(lo_s)["max_z_apex"] <= z_limit:
+                for _ in range(18):
+                    mid_s = 0.5 * (lo_s + hi_s)
+                    if _solve(mid_s)["max_z_apex"] <= z_limit:
+                        lo_s = mid_s
+                    else:
+                        hi_s = mid_s
+                res = _solve(lo_s)
+            else:
+                res = _solve(lo_s)
+        return res
+
+    def _build_snap_tongue_and_relief(
+        self, kind: Literal["hh", "eq"]
+    ) -> tuple[Solid, Solid]:
+        """Build one Z-flexing cantilever snap-tongue and its ``42°`` gabled root relief cutter."""
+        bd = require_build123d("FoldableFoosball")
+        h = self.wall_thickness
+        a_bed = self.hex_apothem - h * _TAN_ALPHA_6
+        d = self._snap_dims(kind)
+        l_t = d["l_tongue"]
+        t_b = d["t_beam"]
+        h_b = d["h_barb"]
+        x_ct = d["x_catch_top"]
+        w_f = d["w_beam"]
+        rec = d["recess"]
+        tan_g = math.tan(math.radians(_SOCKET_GABLE_DEG))
+
+        xz_pts = [
+            (a_bed - rec - 0.45, 0.0),
+            (a_bed + l_t, 0.0),
+            (a_bed + l_t, t_b + h_b),
+            (a_bed + x_ct, t_b + h_b),
+            (a_bed + x_ct, t_b),
+            (a_bed - rec - 0.45, t_b),
+        ]
+        xz_face = bd.Face(bd.Wire.make_polygon([(x, -w_f / 2.0, z) for x, z in xz_pts]))
+        tongue = Solid.from_native(bd.extrude(xz_face, amount=w_f, dir=(0, 1, 0)))
+
+        side_relief = max(_SNAP_RELIEF_SIDE_MM, self.profile.free.radial)
+        hw_rel = w_f / 2.0 + side_relief
+        z_eave = t_b + 0.25
+        z_ap = z_eave + hw_rel / tan_g
+
+        def _rel_house(xv: float):
+            return bd.Face(
+                bd.Wire.make_polygon(
+                    [
+                        (xv, -hw_rel, -0.5),
+                        (xv, hw_rel, -0.5),
+                        (xv, hw_rel, z_eave),
+                        (xv, 0.0, z_ap),
+                        (xv, -hw_rel, z_eave),
+                    ]
+                )
+            )
+
+        relief = Solid.from_native(bd.loft([_rel_house(a_bed - rec), _rel_house(a_bed + 1.2)]))
+        return tongue, relief
+
+    def _build_snap_socket_cutter(self, kind: Literal["hh", "eq"]) -> Solid:
+        """Build a stepped ``<= 42°`` gabled snap-catch pocket in Plate B's ``+X`` edge frame."""
+        bd = require_build123d("FoldableFoosball")
+        h = self.wall_thickness
+        sides_b = 6 if kind == "hh" else 5
+        tan_a = _TAN_ALPHA_6
+        tan_b = _TAN_ALPHA_5 if sides_b == 5 else _TAN_ALPHA_6
+        a_nom_b = self.pent_apothem if sides_b == 5 else self.hex_apothem
+        theta = math.atan(tan_a) + math.atan(tan_b)
+        cos_t, sin_t = math.cos(theta), math.sin(theta)
+
+        d = self._snap_dims(kind)
+        l_t = d["l_tongue"]
+        t_b = d["t_beam"]
+        h_b = d["h_barb"]
+        x_ct = d["x_catch_top"]
+        w_f = d["w_beam"]
+        slip_r = self.profile.slip.radial
+        lat_r = max(_SNAP_MIN_LAT_CLEARANCE_MM, 0.5 * (slip_r + self.profile.free.radial))
+        slip_z = self.profile.slip.axial
+        tan_g = math.tan(math.radians(_SOCKET_GABLE_DEG))
+
+        def _map_a_to_b(dx_a: float, z_a: float) -> tuple[float, float]:
+            xr = dx_a - h * tan_a
+            zr = z_a - h
+            xb_rel = xr * cos_t - zr * sin_t
+            zb_rel = xr * sin_t + zr * cos_t
+            return (a_nom_b - xb_rel, h + zb_rel)
+
+        xb_0_lo, _ = _map_a_to_b(0.0, 0.0)
+        xb_cat_bot, _ = _map_a_to_b(x_ct, t_b)
+        xb_cat_top, zb_cat_top = _map_a_to_b(x_ct, t_b + h_b)
+        xb_tip_lo, _ = _map_a_to_b(l_t, 0.0)
+        _, zb_tip_top = _map_a_to_b(l_t, t_b + h_b)
+
+        xb_step = max(xb_cat_bot, xb_cat_top) + slip_r
+        x_deep = xb_tip_lo - slip_r - 0.12
+        x_out = a_nom_b + 1.2
+
+        hw_pock = w_f / 2.0 + lat_r
+        hw_bar = hw_pock
+        hw_mouth = hw_bar + _SNAP_MOUTH_FLARE_MM
+
+        l_eff = d["recess"] + x_ct
+        # Cap entry drop on short beams (sub-30 mm diameters) so cantilever strain stays elastic.
+        entry_drop = min(
+            (_SNAP_ENTRY_DROP_MM + _SNAP_ENTRY_SLIP_COMP * slip_r)
+            * (h_b / _SNAP_BARB_HEIGHT_MM),
+            0.095 * l_eff,
+        )
+        z_apex_low = (zb_cat_top - entry_drop) + (w_f / 2.0) / tan_g
+        z_apex_high = max(zb_tip_top, zb_cat_top) + slip_z + hw_pock / tan_g
+
+        def _house(xv: float, hw: float, za: float):
+            ze = max(0.15, za - hw / tan_g)
+            return bd.Face(
+                bd.Wire.make_polygon(
+                    [
+                        (xv, -hw, -0.5),
+                        (xv, hw, -0.5),
+                        (xv, hw, ze),
+                        (xv, 0.0, za),
+                        (xv, -hw, ze),
+                    ]
+                )
+            )
+
+        pocket = bd.loft(
+            [_house(x_deep, hw_pock, z_apex_high), _house(xb_step, hw_pock, z_apex_high)]
+        )
+        x_entry_mid = max(xb_0_lo, xb_step + 0.08)
+        entry = bd.loft(
+            [_house(xb_step, hw_bar, z_apex_low), _house(x_entry_mid, hw_bar + 0.14, z_apex_low)]
+        ).fuse(
+            bd.loft(
+                [_house(x_entry_mid, hw_bar + 0.14, z_apex_low), _house(x_out, hw_mouth, z_apex_low)]
+            )
+        )
+        return Solid.from_native(pocket.fuse(entry))
+
     def _build_master_hinge(self) -> Solid:
         """Build one living-hinge bridge centered at (0, 0) spanning Z=[H-t, H]."""
         bd = require_build123d("FoldableFoosball")
@@ -857,6 +1150,12 @@ class FoldableFoosball:
         rmy_s = mx_s * sd + my_s * cd
         tx, ty = mx_n - rmx_s, my_n - rmy_s
 
+        # In one_piece snap mode, the 4 N[H2]->S[P2] equator seams clear the 31st-hinge
+        # clamshell swing via pure downward cantilever flex, while the 5 S[H2]->N[P2]
+        # equator seams carry funneled alignment keys ("H2_KEY" -> "P2_KEY") so south
+        # fingers never sweep sideways into north pocket walls during the clamshell arc.
+        use_keyed_sn = self.seam_fixers == "snap"
+
         raw_tiles: list[tuple[int, float, float, float, str]] = []
         for idx, (sides, cx, cy, rot) in enumerate(half_tiles):
             if idx == 0:
@@ -866,7 +1165,7 @@ class FoldableFoosball:
             elif (idx - 1) % 3 == 0:
                 role = "H1"
             elif (idx - 1) % 3 == 1:
-                role = "P2"
+                role = "P2_KEY" if use_keyed_sn else "P2"
             else:
                 role = "H2"
             raw_tiles.append((sides, cx, cy, rot, role))
@@ -881,7 +1180,7 @@ class FoldableFoosball:
             elif (idx - 1) % 3 == 1:
                 role = "P2"
             else:
-                role = "H2"
+                role = "H2_KEY" if use_keyed_sn else "H2"
             rx = cx * cd - cy * sd + tx
             ry = cx * sd + cy * cd + ty
             raw_tiles.append((sides, rx, ry, rot + delta_deg, role))
@@ -945,19 +1244,49 @@ class FoldableFoosball:
         #   H2 (330) -> P2 (180) [HP] (identical-half compatible; omitted on one_piece bridge).
         # Oblique H2(30)<->H2(30) & H2(270)<->H2(270) equator bevels stay smooth so folded cups
         # close cleanly by either straight axial press or 31st-hinge clamshell swing without jam.
-        h1 = (
-            hex_raw.union(t6.rotate("Z", 90.0))
-            .union(t6.rotate("Z", 270.0))
-            .cut(s_hh.rotate("Z", 210.0))
-        )
-        p2_bridge = (
-            pent_raw.union(t5.rotate("Z", 108.0))
-            .union(t5.rotate("Z", 252.0))
-            .cut(s_hp.rotate("Z", 324.0))
-        )
-        p2 = p2_bridge.cut(s_hp.rotate("Z", 180.0))
-        h2_bridge = hex_raw.cut(s_ph.rotate("Z", 90.0)).cut(s_ph.rotate("Z", 210.0))
-        h2 = h2_bridge.union(t6.rotate("Z", 330.0))
+        if self.seam_fixers == "snap":
+            # Inner-star H1->H1 (10) and axial equator H2->P2 (4 clamshell-clean N[H2]->S[P2]
+            # seams in one_piece; all 10 axial seams in pair / 2x single_half) carry full-nozzle
+            # Z-flexing cantilever snap-hooks.  Remaining open seams (35 in one_piece including
+            # the 5 S[H2]->N[P2] clamshell seams via H2_KEY/P2_KEY; 30 in pair/half) carry
+            # zero-collision tapered alignment keys (49/50 total engaged seams).
+            st_hh, rel_hh = self._build_snap_tongue_and_relief("hh")
+            st_eq, rel_eq = self._build_snap_tongue_and_relief("eq")
+            ss_hh = self._build_snap_socket_cutter("hh")
+            ss_eq = self._build_snap_socket_cutter("eq")
+
+            h1 = (
+                hex_raw.cut(rel_hh.rotate("Z", 90.0))
+                .cut(ss_hh.rotate("Z", 210.0))
+                .union(st_hh.rotate("Z", 90.0))
+                .union(t6.rotate("Z", 270.0))
+            )
+            p2_bridge = (
+                pent_raw.union(t5.rotate("Z", 108.0))
+                .union(t5.rotate("Z", 252.0))
+                .cut(s_hp.rotate("Z", 324.0))
+            )
+            p2 = p2_bridge.cut(ss_eq.rotate("Z", 180.0))
+            p2_key = p2_bridge.cut(s_hp.rotate("Z", 180.0))
+            h2_bridge = hex_raw.cut(s_ph.rotate("Z", 90.0)).cut(s_ph.rotate("Z", 210.0))
+            h2 = h2_bridge.cut(rel_eq.rotate("Z", 330.0)).union(st_eq.rotate("Z", 330.0))
+            h2_key = h2_bridge.union(t6.rotate("Z", 330.0))
+        else:
+            h1 = (
+                hex_raw.union(t6.rotate("Z", 90.0))
+                .union(t6.rotate("Z", 270.0))
+                .cut(s_hh.rotate("Z", 210.0))
+            )
+            p2_bridge = (
+                pent_raw.union(t5.rotate("Z", 108.0))
+                .union(t5.rotate("Z", 252.0))
+                .cut(s_hp.rotate("Z", 324.0))
+            )
+            p2 = p2_bridge.cut(s_hp.rotate("Z", 180.0))
+            h2_bridge = hex_raw.cut(s_ph.rotate("Z", 90.0)).cut(s_ph.rotate("Z", 210.0))
+            h2 = h2_bridge.union(t6.rotate("Z", 330.0))
+            p2_key = None
+            h2_key = None
 
         roles = {
             "P0": pent_raw,
@@ -967,6 +1296,9 @@ class FoldableFoosball:
             "H2": h2,
             "H2_BRIDGE": h2_bridge,
         }
+        if p2_key is not None and h2_key is not None:
+            roles["P2_KEY"] = p2_key
+            roles["H2_KEY"] = h2_key
         for name, tile in roles.items():
             assert tile.solid_count == 1, f"Tile role {name} split into {tile.solid_count} solids"
         return roles
@@ -1177,6 +1509,8 @@ class FoldableFoosball:
             ang = math.radians(ang_deg)
             return bd.Axis((mx, my, h), (-math.sin(ang), math.cos(ang), 0.0))
 
+        use_keyed_sn = self.layout == "one_piece" and self.seam_fixers == "snap"
+
         def _fold_hemi(is_south: bool) -> list[Solid]:
             out: list[Solid] = []
             for idx, (_, cx, cy, rot_deg) in enumerate(tiles_spec):
@@ -1185,13 +1519,19 @@ class FoldableFoosball:
                 elif (idx - 1) % 3 == 0:
                     role = "H1"
                 elif (idx - 1) % 3 == 1:
-                    role = "P2_BRIDGE" if (self.layout == "one_piece" and is_south and idx == 5) else "P2"
+                    if self.layout == "one_piece" and is_south and idx == 5:
+                        role = "P2_BRIDGE"
+                    elif use_keyed_sn and not is_south:
+                        role = "P2_KEY"
+                    else:
+                        role = "P2"
                 else:
-                    role = (
-                        "H2_BRIDGE"
-                        if (self.layout == "one_piece" and not is_south and idx == 3)
-                        else "H2"
-                    )
+                    if self.layout == "one_piece" and not is_south and idx == 3:
+                        role = "H2_BRIDGE"
+                    elif use_keyed_sn and is_south:
+                        role = "H2_KEY"
+                    else:
+                        role = "H2"
 
                 sh = self._tile_roles[role].rotate("Z", rot_deg).translate((cx, cy, 0.0)).to_build123d()
                 if idx > 0:
@@ -1502,9 +1842,10 @@ class FoldableFoosball:
                     type="auto",
                     interface_material=None,
                     reason=(
-                        "Max overhang is 42.0 deg on level-ridge gabled alignment "
-                        "socket roofs (20.9 deg on tile bevels); top hinges bridge <=1.4 mm."
-                        if self.seam_fixers == "keyed"
+                        "Max overhang is 42.0 deg on stepped gabled snap-lock and "
+                        "alignment socket roofs (20.9 deg on tile bevels); top hinges "
+                        "bridge <=1.4 mm."
+                        if self.seam_fixers in ("snap", "keyed")
                         else "Max overhang is 20.9 deg bevel flare; top hinges bridge <=1.4 mm."
                     ),
                 ),
@@ -1514,9 +1855,11 @@ class FoldableFoosball:
                 wall_order="inner_outer",
                 cooling_note=(
                     f"{layer_note}, a 3-5 mm outer brim (with 0.15 mm brim-object gap so "
-                    f"it peels cleanly from the alignment tongues), and ~0.15-0.20 mm "
-                    f"elephant-foot compensation (B1); use a 0.08-0.10 mm height-range "
-                    f"modifier strictly above Z={self.wall_thickness:g} mm for smooth domes."
+                    f"it peels cleanly from the bed-level snap fingers and alignment "
+                    f"tongues), and ~0.08-0.12 mm elephant-foot compensation (keep <=0.12 mm "
+                    f"in snap mode so Layer 1 of the 0.90 mm snap fingers stays full-width); "
+                    f"use a 0.08-0.10 mm height-range modifier strictly above "
+                    f"Z={self.wall_thickness:g} mm for smooth domes."
                 ),
             ),
             post_processing=(
@@ -1524,18 +1867,31 @@ class FoldableFoosball:
                     kind="other",
                     description=(
                         (
-                            "Peel outer brim cleanly from the bed-level alignment tongues and "
+                            "Peel outer brim cleanly from the bed-level snap fingers and "
                             "slots, fold each 16-face half evenly (cupping all 5 petals "
-                            "together) so all 20 internal alignment tongues seat into their "
-                            "mating slots, wick thin CA superglue along the internal bevels, "
-                            "then swing the clamshell (or press the two halves) shut so the "
-                            "axial equator alignment tongues seat home and bond permanently."
+                            "together) pressing the 5 inner H1-H1 snap-locks until they "
+                            "seat behind their catch bars, wick thin CA superglue along the "
+                            "reachable internal intra-half bevels while each cup is open, "
+                            "then swing the clamshell (or press the two halves) shut until "
+                            "the equator H2-P2 snap-locks seat home and wick CA along the "
+                            "outer equator seam groove for permanent play strength."
                         )
-                        if self.seam_fixers == "keyed"
+                        if self.seam_fixers == "snap"
                         else (
-                            "Remove outer brim, fold each 16-face half-net downward into "
-                            "a hemisphere, apply CA superglue along the internal beveled "
-                            "mating faces, and bond permanently."
+                            (
+                                "Peel outer brim cleanly from the bed-level alignment tongues and "
+                                "slots, fold each 16-face half evenly (cupping all 5 petals "
+                                "together) so all 20 internal alignment tongues seat into their "
+                                "mating slots, wick thin CA superglue along the internal bevels, "
+                                "then swing the clamshell (or press the two halves) shut so the "
+                                "axial equator alignment tongues seat home and bond permanently."
+                            )
+                            if self.seam_fixers == "keyed"
+                            else (
+                                "Remove outer brim, fold each 16-face half-net downward into "
+                                "a hemisphere, apply CA superglue along the internal beveled "
+                                "mating faces, and bond permanently."
+                            )
                         )
                     ),
                     selector=WholePartSelector(),

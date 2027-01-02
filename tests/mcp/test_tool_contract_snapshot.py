@@ -30,6 +30,8 @@ import pytest
 
 pytest.importorskip("mcp")
 
+pytestmark = pytest.mark.mcp_sdk
+
 from vibe_cading.mcp.contract import TOOL_CONTRACT_VERSION   # noqa: E402
 
 _SNAPSHOT_PATH = Path(__file__).resolve().parent / "tool_contract_snapshot.json"

@@ -174,6 +174,7 @@ def test_solid_compound_vs_union_and_nested_empty():
         Solid.compound((empty,))
 
 
+@pytest.mark.cadquery_vtk
 def test_solid_cadquery_empty_interop():
     cq = pytest.importorskip("cadquery")
 
@@ -282,6 +283,7 @@ def test_from_native_zero_import_guard():
     assert proc.returncode == 0, proc.stderr
 
 
+@pytest.mark.cadquery_vtk
 def test_svg_render_errors_and_d4_golden_parity():
     box = _make_box(4.0, 4.0, 4.0)
     with pytest.raises(ValueError):

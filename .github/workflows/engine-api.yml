@@ -28,12 +28,21 @@ on:
       - "vibe_cading/engine_api.json"
       - ".github/workflows/engine-api.yml"
 
+# Cancel superseded runs on the same PR when new commits arrive; give each
+# push to main its own run_id group so queued main runs are never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
 jobs:
+  # Catches: drift between `vibe_cading/**` / `parts/**` and the tracked
+  # `vibe_cading/engine_api.json` artifact, plus schema-invariant violations.
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -67,6 +76,7 @@ jobs:
     # and there is no base branch to diff against.
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
