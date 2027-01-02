@@ -276,10 +276,16 @@ _GROUP_Q: dict[tuple[str, str, str], list[str]] = {
     ("ServoSaverKit", "__init__", "servo_profile"): ["SG90", "SPMSA370", "INJS2065"],
 }
 
+# Group R — Motor540MountKit coupler_type enum (runtime authority _VALID_COUPLER_TYPES)
+_GROUP_R: dict[tuple[str, str, str], list[str]] = {
+    ("Motor540MountKit", "__init__", "coupler_type"): ["hex6", "female_axle"],
+}
+
 _ALL_EMITTED = {
     **_GROUP_A, **_GROUP_B, **_GROUP_C, **_GROUP_D, **_GROUP_E,
     **_GROUP_F, **_GROUP_G, **_GROUP_H, **_GROUP_I, **_GROUP_J, **_GROUP_K,
     **_GROUP_L, **_GROUP_M, **_GROUP_N, **_GROUP_O, **_GROUP_P, **_GROUP_Q,
+    **_GROUP_R,
 }
 
 
@@ -765,6 +771,19 @@ def test_drift_group_q_servo_saver_kit_profile_equality(artifact):
     )
 
 
+# --- Group R: Motor540MountKit.coupler_type runtime authority → EQUALITY ---
+
+
+def test_drift_group_r_motor_540_kit_coupler_type_equality(artifact):
+    """Group R: declared Motor540MountKit.coupler_type Literal == _VALID_COUPLER_TYPES."""
+    from vibe_cading.lego_adapters.motors.motor_540_kit import _VALID_COUPLER_TYPES
+
+    params = _emitted_params(artifact)
+    assert set(params[("Motor540MountKit", "__init__", "coupler_type")]["allowed_values"]) == set(
+        _VALID_COUPLER_TYPES
+    )
+
+
 # --- Cross-check: the declared Literal AST matches the emitted artifact ---
 
 
@@ -784,7 +803,7 @@ def test_artifact_matches_source_literal(site, artifact):
 def test_emitted_site_count(artifact):
     """The artifact emits exactly the Coverage-list emitted-site set.
 
-    79 emitted sites = Coverage Groups A(15)+B(7)+C(9)+D(2)+E(9)+F(8)+G(1)+H(2)+I(3)+J(2)+K(3)+L(6)+M(3)+N(5)+O(2)+P(1)+Q(1);
+    80 emitted sites = Coverage Groups A(15)+B(7)+C(9)+D(2)+E(9)+F(8)+G(1)+H(2)+I(3)+J(2)+K(3)+L(6)+M(3)+N(5)+O(2)+P(1)+Q(1)+R(1);
     the keyword-only TechnicPinHole.standard.fit is NOT emitted.
     """
     emitted = {
@@ -796,7 +815,7 @@ def test_emitted_site_count(artifact):
         f"missing: {set(_ALL_EMITTED) - emitted}; "
         f"extra: {emitted - set(_ALL_EMITTED)}"
     )
-    assert len(emitted) == 79
+    assert len(emitted) == 80
 
 
 def test_standard_fit_kwonly_not_emitted(artifact):
