@@ -101,6 +101,7 @@ def test_query_miss_and_empty_key():
 # Adapter-layer: _ToolError / unexpected exception -> isError, no crash
 # --------------------------------------------------------------------------
 
+@pytest.mark.mcp_sdk
 def test_dispatch_wraps_toolerror_as_iserror():
     pytest.importorskip("mcp")
     from vibe_cading.mcp import server
@@ -116,6 +117,7 @@ def test_dispatch_wraps_toolerror_as_iserror():
     assert payload["detail"] == "detail-x"
 
 
+@pytest.mark.mcp_sdk
 def test_dispatch_wraps_unexpected_exception_as_compile_failed():
     pytest.importorskip("mcp")
     from vibe_cading.mcp import server
@@ -131,6 +133,7 @@ def test_dispatch_wraps_unexpected_exception_as_compile_failed():
     assert "RuntimeError" in payload["detail"]
 
 
+@pytest.mark.mcp_sdk
 def test_dispatch_success_is_not_error():
     pytest.importorskip("mcp")
     from vibe_cading.mcp import server

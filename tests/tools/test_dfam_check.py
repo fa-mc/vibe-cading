@@ -603,6 +603,7 @@ def test_dfam_build123d_models():
     assert DC.check_small_holes(cut_hole, nozzle=0.4)["ok"] is False
 
 
+@pytest.mark.cadquery_vtk
 def test_dfam_cadquery_interop_parity():
     cq = pytest.importorskip("cadquery")
 

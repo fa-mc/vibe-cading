@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from functools import lru_cache
+import inspect
 import math
 
 import pytest
@@ -100,6 +102,41 @@ def _dummy_bolt_shanks(
 
 
 # ── Module-scoped immutable fixtures ─────────────────────────────────────────
+
+
+def _canonical_init_items(cls: type, kwargs: dict[str, object]) -> tuple[tuple[str, object], ...]:
+    """Bind ``kwargs`` against ``cls.__init__`` (flattening ``**spec_overrides``)."""
+    bound = inspect.signature(cls.__init__).bind(None, **kwargs)
+    bound.apply_defaults()
+    args = {k: v for k, v in bound.arguments.items() if k != "self"}
+    overrides = args.pop("spec_overrides", None)
+    if isinstance(overrides, dict):
+        args.update(overrides)
+    return tuple(sorted(args.items()))
+
+
+@lru_cache(maxsize=None)
+def _cached_modular_wheel_keyed(
+    bound_items: tuple[tuple[str, object], ...],
+) -> ModularRcWheel:
+    return ModularRcWheel(**dict(bound_items))
+
+
+def _cached_modular_wheel(**kwargs: object) -> ModularRcWheel:
+    """Return a module-cached ModularRcWheel keyed by live __init__ defaults."""
+    return _cached_modular_wheel_keyed(_canonical_init_items(ModularRcWheel, kwargs))
+
+
+@lru_cache(maxsize=None)
+def _cached_mesh_faceplate_keyed(
+    bound_items: tuple[tuple[str, object], ...],
+) -> MeshFaceplate:
+    return MeshFaceplate(**dict(bound_items))
+
+
+def _cached_mesh_faceplate(**kwargs: object) -> MeshFaceplate:
+    """Return a module-cached MeshFaceplate keyed by live __init__ defaults."""
+    return _cached_mesh_faceplate_keyed(_canonical_init_items(MeshFaceplate, kwargs))
 
 
 @pytest.fixture(scope="module")
@@ -392,7 +429,7 @@ def test_pairwise_zero_interference_with_positive_controls(
     elif (hub_if, hex_size, fp_name, center_hole) == ("slw", 12.0, "mesh", True):
         wheel = default_modular_slw
     else:
-        wheel = ModularRcWheel(
+        wheel = _cached_modular_wheel(
             preset="2.2_mt",
             hub_interface=hub_if,
             faceplate=fp_name,
@@ -425,7 +462,7 @@ def test_zero_interference_across_print_profiles(
     elif profile_name == "fdm_standard" and hub_if == "basher_5bolt":
         wheel = default_modular_basher5
     else:
-        wheel = ModularRcWheel(
+        wheel = _cached_modular_wheel(
             preset="2.2_mt",
             hub_interface=hub_if,
             faceplate="mesh",
@@ -503,7 +540,7 @@ def test_closed_center_cap_m4_locknut_clearance_and_always_open_core(
     profile_name: str,
 ) -> None:
     """Core always preserves open center wrench bore; closed cap clears M4 locknut + 2.0 mm tip."""
-    wheel = ModularRcWheel(
+    wheel = _cached_modular_wheel(
         preset=preset,
         hub_interface=hub_if,
         faceplate=fp_name,
@@ -593,7 +630,7 @@ def test_5lug_14mm_hex_wall_and_faceplate_dfam_guardrails() -> None:
 
     # MeshFaceplate recessed lug bolts must retain >= 1.35 mm counterbore outer wall (DfAM C3)
     for hub_if in ("basher_6bolt", "basher_5bolt"):
-        rec_fp = MeshFaceplate(
+        rec_fp = _cached_mesh_faceplate(
             preset="2.2_mt",
             hub_interface=hub_if,
             faceplate_thickness=5.0,
@@ -881,7 +918,7 @@ def test_all_wheel_presets_build_cleanly(
     elif preset_name == "2.2_mt" and hub_if == "basher_5bolt":
         wheel = default_modular_basher5
     else:
-        wheel = ModularRcWheel(
+        wheel = _cached_modular_wheel(
             preset=preset_name,
             hub_interface=hub_if,
             faceplate="mesh",
@@ -905,7 +942,7 @@ def test_all_wheel_presets_build_cleanly(
 def test_19_crawler_monster_beetle_petg_slw_and_5lug() -> None:
     """Regression guard: 1.9_crawler + MonsterBeetleFaceplate builds cleanly on petg."""
     for hub_if, hex_af in (("slw", 12.0), ("basher_5bolt", 14.0), ("basher_6bolt", 14.0)):
-        w = ModularRcWheel(
+        w = _cached_modular_wheel(
             preset="1.9_crawler",
             hub_interface=hub_if,
             faceplate="monster_beetle",
@@ -996,8 +1033,9 @@ def test_polymorphic_faceplate_exploded_and_helpers(
             preset="2.2_mt", hub_interface="basher_6bolt", faceplate=fp_5lug, profile="fdm_standard"
         )
 
-    recessed = MeshFaceplate(
+    recessed = _cached_mesh_faceplate(
         preset="2.2_mt",
+        hub_interface="basher_6bolt",
         faceplate_thickness=5.0,
         recess_bolts=True,
         profile="fdm_standard",

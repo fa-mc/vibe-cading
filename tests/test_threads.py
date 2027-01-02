@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+from functools import lru_cache
 import math
 import time
 
@@ -26,6 +27,16 @@ from vibe_cading.mechanical.threads import (
 from vibe_cading.print_settings import FitGrade, ToleranceProfile
 from vibe_cading.protocols import CutterProtocol, JointProtocol, PartProtocol
 from vibe_cading.tools.dfam_check import check_overhangs
+
+
+@lru_cache(maxsize=None)
+def _cached_iso_m10_9() -> ScrewThread:
+    return ScrewThread.from_iso("M10", length=9.0)
+
+
+@lru_cache(maxsize=None)
+def _cached_fdm_20_12() -> ScrewThread:
+    return ScrewThread.from_fdm(20.0, length=12.0, pitch=3.0)
 
 
 def _analytic_unchamfered_volume(spec: ThreadSpec, length: float) -> float:
@@ -339,7 +350,11 @@ def test_short_sub_lead_and_asymmetric_chamfer_ends():
 
 @pytest.mark.parametrize("flat_sides", [0.0, 0.12, 0.22])
 def test_flat_sides_and_male_host_union(flat_sides: float):
-    th = ScrewThread.from_iso("M10", length=9.0, flat_sides=flat_sides)
+    th = (
+        _cached_iso_m10_9()
+        if flat_sides == 0.0
+        else ScrewThread.from_iso("M10", length=9.0, flat_sides=flat_sides)
+    )
     s = th.solid
     assert s.solid_count == 1
     assert is_valid_solid(s)
@@ -375,17 +390,34 @@ def test_flat_sides_and_male_host_union(flat_sides: float):
 
 
 @pytest.mark.parametrize(
-    ("label", "thread"),
+    ("label", "thread_factory"),
     [
-        ("iso_m10", ScrewThread.from_iso("M10", length=9.0)),
-        ("uts_3_8_16", ScrewThread.from_uts("3/8-16", length=9.525)),
-        ("fdm95_m20", ScrewThread.from_fdm(20.0, length=12.0, pitch=3.0)),
-        ("two_start_m12", ScrewThread.from_iso("M12", length=12.0, pitch=1.5, starts=2)),
-        ("lefthand_m10", ScrewThread.from_iso("M10", length=9.0, lefthand=True)),
-        ("buttress_m20", ScrewThread(ThreadSpec.buttress(20.0, pitch=4.0), length=16.0)),
+        pytest.param("iso_m10", _cached_iso_m10_9, id="iso_m10"),
+        pytest.param(
+            "uts_3_8_16",
+            lambda: ScrewThread.from_uts("3/8-16", length=9.525),
+            id="uts_3_8_16",
+        ),
+        pytest.param("fdm95_m20", _cached_fdm_20_12, id="fdm95_m20"),
+        pytest.param(
+            "two_start_m12",
+            lambda: ScrewThread.from_iso("M12", length=12.0, pitch=1.5, starts=2),
+            id="two_start_m12",
+        ),
+        pytest.param(
+            "lefthand_m10",
+            lambda: ScrewThread.from_iso("M10", length=9.0, lefthand=True),
+            id="lefthand_m10",
+        ),
+        pytest.param(
+            "buttress_m20",
+            lambda: ScrewThread(ThreadSpec.buttress(20.0, pitch=4.0), length=16.0),
+            id="buttress_m20",
+        ),
     ],
 )
-def test_kinematic_mating_seated_vs_pullout(label: str, thread: ScrewThread):
+def test_kinematic_mating_seated_vs_pullout(label: str, thread_factory):
+    thread = thread_factory()
     bolt = thread.solid
     cutter = thread.to_cutter(profile="fdm_standard")
     nut_w = thread.spec.major_diameter + 10.0
@@ -400,7 +432,7 @@ def test_kinematic_mating_seated_vs_pullout(label: str, thread: ScrewThread):
 
 
 def test_blind_threaded_hole_cutter():
-    thread = ScrewThread.from_iso("M10", length=9.0)
+    thread = _cached_iso_m10_9()
     cutter = thread.to_cutter(profile="fdm_standard", through=False)
     cbb = cutter.bounding_box()
     assert cbb.zmin == pytest.approx(-thread.spec.lead, abs=1e-4)
@@ -457,13 +489,13 @@ def test_clearance_safety_guard_blocks_unprintable_tiny_fdm_thread():
 
 def test_dfam_c1_overhang_positive_control_and_fdm_safe():
     # Positive control: ISO 60 deg has 60 deg downward flanks -> MUST fail C1
-    iso = ScrewThread.from_iso("M10", length=9.0).solid
+    iso = _cached_iso_m10_9().solid
     c1_iso = check_overhangs(iso)
     assert c1_iso["ok"] is False
     assert c1_iso["non_bridge_area_mm2"] > 50.0
 
     # FDM 95 deg (42.5 deg flank overhang) -> MUST pass C1 with 0.0 mm2 overhang
-    fdm = ScrewThread.from_fdm(20.0, length=12.0, pitch=3.0).solid
+    fdm = _cached_fdm_20_12().solid
     c1_fdm = check_overhangs(fdm)
     assert c1_fdm["ok"] is True
     assert c1_fdm["non_bridge_area_mm2"] == 0.0
@@ -563,8 +595,9 @@ def test_continuous_swapped_buttress_phased_matches_tiled_and_mates(length: floa
     """Regression: continuous=True sequential end-chamfering on swapped-flank buttress never corrupts volume."""
     spec = ThreadSpec.buttress(20.0, 4.0, lower_flank_deg=7.0, upper_flank_deg=47.5)
     ph = 1.1
+    cont_th = ScrewThread(spec, length, continuous=True, phase_offset_z=ph)
     tiled = ScrewThread(spec, length, continuous=False, phase_offset_z=ph).solid
-    cont = ScrewThread(spec, length, continuous=True, phase_offset_z=ph).solid
+    cont = cont_th.solid
     unchamf = ScrewThread(
         spec, length, chamfer_ends=False, continuous=True, phase_offset_z=ph
     ).solid
@@ -574,9 +607,7 @@ def test_continuous_swapped_buttress_phased_matches_tiled_and_mates(length: floa
     assert cont.volume == pytest.approx(tiled.volume, rel=1e-3)
 
     if length == 8.0:
-        cutter = ScrewThread(spec, length, continuous=True, phase_offset_z=ph).to_cutter(
-            profile="fdm_standard", fit="slip"
-        )
+        cutter = cont_th.to_cutter(profile="fdm_standard", fit="slip")
         nut = box_solid(30.0, 30.0, length).cut(cutter)
         assert nut.solid_count == 1 and is_valid_solid(nut)
         assert (cont.intersect(nut).volume if not cont.intersect(nut).is_empty else 0.0) < 1e-4

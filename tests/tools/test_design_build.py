@@ -1136,6 +1136,7 @@ def test_subprocess_no_user_profiles_ignores_planted_dotenv_and_local_json(tmp_p
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.cadquery_vtk
 def test_cadquery_legacy_model_end_to_end_and_error_modes(monkeypatch, tmp_path):
     pytest.importorskip("cadquery")
 

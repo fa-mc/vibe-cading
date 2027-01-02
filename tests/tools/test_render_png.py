@@ -40,6 +40,7 @@ def _assert_valid_non_uniform_png(path: Path) -> None:
     assert colors is None or len(colors) > 3, f"Rendered PNG {path} looks blank/uniform"
 
 
+@pytest.mark.cadquery_vtk
 def test_render_png_single_and_top_view(tmp_path, monkeypatch):
     pytest.importorskip("vtk")
     monkeypatch.delenv("DISPLAY", raising=False)
@@ -53,6 +54,7 @@ def test_render_png_single_and_top_view(tmp_path, monkeypatch):
     _assert_valid_non_uniform_png(top_out)
 
 
+@pytest.mark.cadquery_vtk
 def test_render_contact_sheet_multi_piece_and_explode(tmp_path, monkeypatch):
     pytest.importorskip("build123d")
     pytest.importorskip("vtk")
@@ -108,6 +110,7 @@ def test_preview_annotate_vs_clean_svg(tmp_path):
     assert "mm" in ann_text
 
 
+@pytest.mark.cadquery_vtk
 def test_preview_both_format_step_and_gen_gallery_help(tmp_path):
     pytest.importorskip("vtk")
     step_path = tmp_path / "sample.step"
@@ -148,6 +151,7 @@ def test_preview_both_format_step_and_gen_gallery_help(tmp_path):
     assert help_proc.returncode == 0
 
 
+@pytest.mark.cadquery_vtk
 def test_section_collision_render_size_and_expand_all(tmp_path):
     pytest.importorskip("vtk")
     from PIL import Image

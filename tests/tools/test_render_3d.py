@@ -231,6 +231,7 @@ def test_cli_out_file_path_with_format_both_writes_siblings(tmp_path):
     assert (tmp_path / "custom_out.glb").is_file()
 
 
+@pytest.mark.cadquery_vtk
 def test_preview_and_render_png_demo_html_glb_and_mutual_exclusion(tmp_path, monkeypatch):
     """preview.py supports --demo/--format html|glb/--export; --demo --assembly errors cleanly."""
     pytest.importorskip("build123d")
@@ -440,6 +441,7 @@ def test_strict_solid_enforcement_rejects_non_solid(tmp_path, monkeypatch):
     assert not bad_out.exists()
 
 
+@pytest.mark.cadquery_vtk
 def test_strict_solid_enforcement_rejects_raw_cadquery_workplane(tmp_path, monkeypatch):
     """Raw CadQuery Workplanes are rejected at every loader/exporter boundary."""
     cq = pytest.importorskip("cadquery")

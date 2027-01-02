@@ -214,8 +214,14 @@ def test_at_least_one_topology_backend_available():
 
 @pytest.mark.parametrize(
     ("model", "params", "backend", "profile", "label"),
-    _ALL_TARGETS,
-    ids=[t[4] for t in _ALL_TARGETS],
+    [
+        pytest.param(
+            *t,
+            id=t[4],
+            marks=pytest.mark.cadquery_vtk if t[2] == "cadquery" else (),
+        )
+        for t in _ALL_TARGETS
+    ],
 )
 def test_model_topology_contiguous(
     model: str,

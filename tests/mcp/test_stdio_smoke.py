@@ -22,6 +22,8 @@ import pytest
 
 pytest.importorskip("mcp")
 
+pytestmark = pytest.mark.mcp_sdk
+
 from mcp import ClientSession, StdioServerParameters       # noqa: E402
 from mcp.client.stdio import stdio_client                   # noqa: E402
 
