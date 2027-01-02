@@ -625,3 +625,763 @@ def test_dfam_cadquery_interop_parity():
     res_sk = DC.check_small_holes(sk_hole, nozzle=0.4)
     assert res_sk["ok"] is False
     assert res_sk["flagged_count"] == 1
+
+
+# --------------------------------------------------------------------------
+# Acceleration equivalence, analytic/non-analytic surface & C5 edge controls
+# --------------------------------------------------------------------------
+
+def _brute_force_c3_oracle(
+    solid: Solid,
+    *,
+    e: float = 0.45,
+    h: float = 0.2,
+    spacing: float | None = None,
+    tol: float = 0.02,
+) -> dict:
+    """Reference single-ray IntCurvesFace_ShapeIntersector oracle for C3 equivalence."""
+    from OCP.gp import gp_Dir, gp_Lin, gp_Pnt
+    from OCP.IntCurvesFace import IntCurvesFace_ShapeIntersector
+    from OCP.IntCurveSurface import IntCurveSurface_In, IntCurveSurface_Out
+
+    spacing = e if spacing is None else spacing
+    threshold, pin_limit = max(3.0 * e, 4.0 * h), 3.0 * e
+    ray = IntCurvesFace_ShapeIntersector()
+    ray.Load(solid.to_ocp(), 1e-6)
+    verts, tris = solid.tessellate(tol)
+    min_by_kind: dict[str, float | None] = {"wall": None, "pin": None, "floor": None}
+    fail_count = 0
+
+    for a, b, c in tris:
+        pa, pb, pc = verts[a], verts[b], verts[c]
+        ab = (pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2])
+        ac = (pc[0] - pa[0], pc[1] - pa[1], pc[2] - pa[2])
+        n = (
+            ab[1] * ac[2] - ab[2] * ac[1],
+            ab[2] * ac[0] - ab[0] * ac[2],
+            ab[0] * ac[1] - ab[1] * ac[0],
+        )
+        nlen = math.sqrt(n[0] ** 2 + n[1] ** 2 + n[2] ** 2)
+        if nlen == 0.0:
+            continue
+        n = (n[0] / nlen, n[1] / nlen, n[2] / nlen)
+        pa, pb, pc = max(
+            ((pa, pb, pc), (pb, pc, pa), (pc, pa, pb)),
+            key=lambda t: math.sqrt(
+                (t[1][0] - t[0][0]) ** 2
+                + (t[1][1] - t[0][1]) ** 2
+                + (t[1][2] - t[0][2]) ** 2
+            ),
+        )
+        ab = (pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2])
+        ac = (pc[0] - pa[0], pc[1] - pa[1], pc[2] - pa[2])
+        seg_len = math.sqrt(ab[0] ** 2 + ab[1] ** 2 + ab[2] ** 2)
+        e1 = (ab[0] / seg_len, ab[1] / seg_len, ab[2] / seg_len)
+        e2 = (
+            n[1] * e1[2] - n[2] * e1[1],
+            n[2] * e1[0] - n[0] * e1[2],
+            n[0] * e1[1] - n[1] * e1[0],
+        )
+        cx = ac[0] * e1[0] + ac[1] * e1[1] + ac[2] * e1[2]
+        cy = ac[0] * e2[0] + ac[1] * e2[1] + ac[2] * e2[2]
+        if cy <= 0:
+            continue
+        ny = max(1, math.ceil(cy / spacing))
+        for j in range(ny):
+            t_y = (j + 0.5) / ny
+            x0, x1 = t_y * cx, seg_len + t_y * (cx - seg_len)
+            nx = max(1, math.ceil((x1 - x0) / spacing))
+            for i in range(nx):
+                x = x0 + (x1 - x0) * (i + 0.5) / nx
+                p = (
+                    pa[0] + e1[0] * x + e2[0] * t_y * cy,
+                    pa[1] + e1[1] * x + e2[1] * t_y * cy,
+                    pa[2] + e1[2] * x + e2[2] * t_y * cy,
+                )
+                d = (-n[0], -n[1], -n[2])
+                ray.Perform(
+                    gp_Lin(gp_Pnt(*p), gp_Dir(*d)),
+                    -tol - 1e-3,
+                    threshold + tol + 1e-3,
+                )
+                pts = [
+                    (ray.WParameter(k), ray.Transition(k))
+                    for k in range(1, ray.NbPnt() + 1)
+                ]
+                ins = [w for w, tr in pts if tr == IntCurveSurface_In and abs(w) <= tol + 1e-3]
+                if not ins:
+                    continue
+                t_in = min(ins, key=abs)
+                outs = [w for w, tr in pts if tr == IntCurveSurface_Out and w > t_in + 1e-5]
+                if not outs:
+                    continue
+                t_out = min(outs)
+                t = t_out - t_in
+                if t >= threshold:
+                    continue
+                if abs(n[2]) > 0.9:
+                    kind = "floor"
+                    limit_k = 4.0 * h - 1e-6
+                else:
+                    ax, ay = n[1], -n[0]
+                    alen = math.hypot(ax, ay)
+                    ax, ay = (ax / alen, ay / alen) if alen > 0 else (ax, ay)
+                    mw = 0.5 * (t_in + t_out)
+                    ray.Perform(
+                        gp_Lin(gp_Pnt(p[0] + d[0] * mw, p[1] + d[1] * mw, p[2] + d[2] * mw), gp_Dir(ax, ay, 0.0)),
+                        -pin_limit,
+                        pin_limit,
+                    )
+                    w_pos, w_neg = pin_limit, -pin_limit
+                    for k in range(1, ray.NbPnt() + 1):
+                        w, tr = ray.WParameter(k), ray.Transition(k)
+                        if w > 1e-5 and tr == IntCurveSurface_Out and w < w_pos:
+                            w_pos = w
+                        elif w < -1e-5 and tr == IntCurveSurface_In and w > w_neg:
+                            w_neg = w
+                    if (w_pos - w_neg) < pin_limit:
+                        kind = "pin"
+                        limit_k = 3.0 * e - 1e-6
+                    else:
+                        kind = "wall"
+                        limit_k = 2.0 * e - 1e-6
+                prev = min_by_kind[kind]
+                if prev is None or t < prev:
+                    min_by_kind[kind] = round(t, 4)
+                if t < limit_k:
+                    fail_count += 1
+    return {"ok": fail_count == 0, "fail_count": fail_count, "min_by_kind": min_by_kind}
+
+
+def test_plane_normal_fast_path_matches_brep_gprop():
+    from OCP.BRepGProp import BRepGProp_Face
+    from OCP.BRepTools import BRepTools
+
+    shapes = [
+        _box_on_bed(10, 8, 6),
+        _box_on_bed(10, 8, 6).mirror("YZ"),
+        _box_on_bed(10, 8, 6).mirror("XY"),
+        _wedge_prism(35.0, width=8.0, height=6.0),
+        _wedge_prism(60.0, width=8.0, height=6.0).mirror("XZ"),
+    ]
+    checked = 0
+    for solid in shapes:
+        for f in DC._iter_faces(solid.to_ocp()):
+            gt, ad = DC._face_geom_type(f)
+            if gt != "PLANE":
+                continue
+            for ff in (f, TopoDS.Face_s(f.Reversed())):
+                u0, u1, v0, v1 = BRepTools.UVBounds_s(ff)
+                pt = gp_Pnt()
+                vn = gp_Vec()
+                BRepGProp_Face(ff).Normal(0.5 * (u0 + u1), 0.5 * (v0 + v1), pt, vn)
+                mag = math.sqrt(vn.X() ** 2 + vn.Y() ** 2 + vn.Z() ** 2)
+                ref = (vn.X() / mag, vn.Y() / mag, vn.Z() / mag)
+                fast = DC._face_normal(ff)
+                assert fast == pytest.approx(ref, abs=1e-9)
+                checked += 1
+    assert checked >= 50
+
+
+def test_c3_equivalence_across_analytic_and_non_analytic_surfaces():
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeSphere, BRepPrimAPI_MakeTorus
+    from OCP.Geom import Geom_BSplineCurve
+    from OCP.GeomAPI import GeomAPI_PointsToBSpline
+    from OCP.TColgp import TColgp_Array1OfPnt
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeWire
+
+    # 1. Cone (thin frustum wall) + Cylinder (pin & hole)
+    cone_shell = _cone_on_bed(4.0, 2.5, 5.0).cut(_cone_on_bed(3.4, 1.9, 5.0))
+    # 2. Sphere (small Ø1.0 sphere -> thin < 3e pin/wall)
+    small_sphere = Solid(BRepPrimAPI_MakeSphere(gp_Pnt(0.0, 0.0, 0.5), 0.5).Shape())
+    # 3. Torus (_SURF_OTHER path: thin tube radius 0.35 mm -> Ø0.70 < 2e)
+    thin_torus = Solid(BRepPrimAPI_MakeTorus(gp_Ax2(gp_Pnt(0, 0, 1.0), gp_Dir(0, 0, 1)), 4.0, 0.35).Shape())
+    # 4. BSpline extruded pin (_SURF_OTHER pin classification regression guard:
+    #    ellipse-like closed B-spline cross-section ~1.1 x 1.0 mm < 3e=1.35 mm
+    #    must be classified as 'pin', never short-circuited to 'wall'!)
+    n_pts = 12
+    arr = TColgp_Array1OfPnt(1, n_pts + 1)
+    for k in range(n_pts + 1):
+        ang = 2.0 * math.pi * (k % n_pts) / n_pts
+        arr.SetValue(k + 1, gp_Pnt(0.55 * math.cos(ang), 0.50 * math.sin(ang), 2.0))
+    bs_curve: Geom_BSplineCurve = GeomAPI_PointsToBSpline(arr).Curve()
+    bs_edge = BRepBuilderAPI_MakeEdge(bs_curve).Edge()
+    bs_wire = BRepBuilderAPI_MakeWire(bs_edge).Wire()
+    bs_face = BRepBuilderAPI_MakeFace(bs_wire, True).Face()
+    bs_pin = _box_on_bed(8.0, 8.0, 2.0).union(
+        Solid(BRepPrimAPI_MakePrism(bs_face, gp_Vec(0.0, 0.0, 4.0)).Shape())
+    )
+    # 5. Thin tilted torus + sphere boolean (exercises _SURF_OTHER non-analytic faces & area health check)
+    tilted_tor_sph = Solid(
+        BRepPrimAPI_MakeTorus(gp_Ax2(gp_Pnt(0.0, 0.0, 3.0), gp_Dir(0.5, 0.2, 0.84)), 2.5, 0.4).Shape()
+    ).union(Solid(BRepPrimAPI_MakeSphere(gp_Pnt(2.0, 0.3, 2.5), 1.2).Shape()))
+    tilted_tor_sph = tilted_tor_sph.translate((0.0, 0.0, -DC.exact_bbox(tilted_tor_sph)[2]))
+
+    # 6. High-face-count (> 256 planar faces) 150-gon prism with thin wall (exercises pl_bvh path)
+    n_sides = 150
+    outer_pts = [
+        (6.0 * math.cos(2.0 * math.pi * k / n_sides), 6.0 * math.sin(2.0 * math.pi * k / n_sides))
+        for k in range(n_sides)
+    ]
+    inner_pts = [
+        (5.4 * math.cos(2.0 * math.pi * k / n_sides), 5.4 * math.sin(2.0 * math.pi * k / n_sides))
+        for k in range(n_sides)
+    ]
+    many_plane_ring = _poly_prism_xy(outer_pts, 4.0).cut(_poly_prism_xy(inner_pts, 4.0))
+    assert len(DC._iter_faces(many_plane_ring.to_ocp())) > 256
+
+    for label, solid, sp, t_val in (
+        ("cone_shell", cone_shell, 0.6, 0.02),
+        ("small_sphere", small_sphere, 0.45, 0.02),
+        ("thin_torus", thin_torus, 0.6, 0.02),
+        ("bspline_pin", bs_pin, 0.45, 0.02),
+        ("tilted_tor_sph", tilted_tor_sph, 1.5, 0.05),
+        ("many_plane_ring", many_plane_ring, 0.6, 0.02),
+    ):
+        oracle = _brute_force_c3_oracle(solid, e=0.45, h=0.2, spacing=sp, tol=t_val)
+        actual = DC.check_wall_thickness(solid, e=0.45, h=0.2, spacing=sp, tol=t_val)
+        assert actual["ok"] == oracle["ok"], f"{label}: ok mismatch"
+        assert actual["fail_count"] == oracle["fail_count"], (
+            f"{label}: fail_count {actual['fail_count']} != {oracle['fail_count']}"
+        )
+        assert actual["min_by_kind"] == oracle["min_by_kind"], (
+            f"{label}: min_by_kind {actual['min_by_kind']} != {oracle['min_by_kind']}"
+        )
+
+    # Positive assertion on BSpline pin classification
+    bs_res = DC.check_wall_thickness(bs_pin, e=0.45, h=0.2)
+    assert bs_res["ok"] is False
+    assert any(v["kind"] == "pin" for v in bs_res["violations"])
+
+
+def test_c5_accelerated_edge_cases_and_positive_controls():
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeSphere
+
+    base = _box_on_bed(10, 10, 5)
+
+    # 1. Monolithic hanging lug (stalactite below overhang) at on-grid z=3.0 and mid-layer z=3.15
+    lug_on_grid = (
+        _box_on_bed(4, 4, 8)
+        .union(_box_on_bed(10, 4, 2, dx=3.0, dz=6.0))
+        .union(_box_on_bed(3, 4, 3.0, dx=6.5, dz=3.0))
+    )
+    assert lug_on_grid.solid_count == 1
+    res_lug = DC.check_floating_islands(lug_on_grid, h=0.2)
+    assert res_lug["ok"] is False
+    assert 3.0 in res_lug["islands_z"]
+
+    lug_mid_layer = (
+        _box_on_bed(4, 4, 8)
+        .union(_box_on_bed(10, 4, 2, dx=3.0, dz=6.0))
+        .union(_box_on_bed(3, 4, 2.85, dx=6.5, dz=3.15))
+    )
+    assert lug_mid_layer.solid_count == 1
+    res_lug_mid = DC.check_floating_islands(lug_mid_layer, h=0.2)
+    assert res_lug_mid["ok"] is False
+    assert 3.0 in res_lug_mid["islands_z"]
+
+    # 2. Thin floating planar wafer strictly inside one layer (z=3.05..3.10 < h=0.2)
+    wafer = Solid.compound((base, _box_on_bed(3, 3, 0.05, dx=12.0, dz=3.05)))
+    res_wafer = DC.check_floating_islands(wafer, h=0.2)
+    assert res_wafer["ok"] is False
+    assert 3.0 in res_wafer["islands_z"]
+
+    # 3. Thin floating curved sphere strictly inside one layer (z=3.01..3.09)
+    tiny_sphere = Solid(BRepPrimAPI_MakeSphere(gp_Pnt(12.0, 0.0, 3.05), 0.04).Shape())
+    res_sph = DC.check_floating_islands(Solid.compound((base, tiny_sphere)), h=0.2)
+    assert res_sph["ok"] is False
+    assert 3.0 in res_sph["islands_z"]
+
+    # 4. Floating pin strictly inside a hollow cylinder bore (nested outer/hole/inner loops)
+    hollow = _box_on_bed(10, 10, 6).cut(_cyl_on_bed(3.0, 6.0))
+    inner_pin = _cyl_on_bed(1.0, 3.0, dz=2.0)
+    res_nested = DC.check_floating_islands(Solid.compound((hollow, inner_pin)), h=0.2)
+    assert res_nested["ok"] is False
+    assert 2.0 in res_nested["islands_z"]
+
+    # 5. Steep thin diagonal strut whose consecutive layers do not overlap in XY
+    rod = _poly_prism_xz([(0.0, 0.0), (0.15, 0.0), (6.15, 1.0), (6.0, 1.0)], 2.0)
+    res_rod = DC.check_floating_islands(rod, h=0.2)
+    assert res_rod["ok"] is False
+    assert len(res_rod["islands_z"]) >= 1
+
+    # 6. Pure vertical extrusion (Theorem 1A zero-downward-normal early exit)
+    n_sides = 64
+    pts = [
+        (8.0 * math.cos(2.0 * math.pi * k / n_sides), 8.0 * math.sin(2.0 * math.pi * k / n_sides))
+        for k in range(n_sides)
+    ]
+    prism = _poly_prism_xy(pts, 10.0).cut(_cyl_on_bed(3.0, 10.0))
+    assert DC.check_floating_islands(prism, h=0.2) == {
+        "ok": True,
+        "layer_height_mm": 0.2,
+        "islands_z": [],
+    }
+
+    # 7. Ultra-small layer height triggering exact B-Rep fallback (cert_tol ball < 2e-9)
+    micro_part = Solid.compound((_box_on_bed(2, 2, 0.02), _box_on_bed(1, 1, 0.01, dx=4.0, dz=0.01)))
+    res_micro = DC.check_floating_islands(micro_part, h=0.004)
+    assert res_micro["ok"] is False
+
+
+def test_c5_skirt_ring_and_u_around_supported_post():
+    """Hanging outer skirts/rings around a supported central post must never be
+    falsely certified by the supported post's material (region isolation)."""
+    # 1. Round cap with hanging cylindrical skirt around supported central post (1 solid)
+    post = _cyl_on_bed(2.0, 10.0)
+    cap = _cyl_on_bed(10.0, 2.0, dz=8.0)
+    ring_skirt = _cyl_on_bed(10.0, 5.0, dz=3.0).cut(_cyl_on_bed(7.0, 7.0, dz=2.0))
+    round_skirt = post.union(cap).union(ring_skirt)
+    assert round_skirt.solid_count == 1
+    res_round = DC.check_floating_islands(round_skirt, h=0.2)
+    assert res_round["ok"] is False
+    assert 3.0 in res_round["islands_z"]
+
+    # 2. Square cap with hanging square skirt around supported central post (1 solid)
+    sq_post = _box_on_bed(4.0, 4.0, 10.0)
+    sq_cap = _box_on_bed(20.0, 20.0, 2.0, dz=8.0)
+    sq_skirt = _box_on_bed(20.0, 20.0, 5.0, dz=3.0).cut(_box_on_bed(14.0, 14.0, 7.0, dz=2.0))
+    square_part = sq_post.union(sq_cap).union(sq_skirt)
+    assert square_part.solid_count == 1
+    res_sq = DC.check_floating_islands(square_part, h=0.2)
+    assert res_sq["ok"] is False
+    assert 3.0 in res_sq["islands_z"]
+
+    # 3. U-shaped hanging skirt wrapping around a supported central post (1 solid)
+    u_cut = _box_on_bed(10.0, 12.0, 7.0, dx=6.0, dz=2.0)
+    u_part = sq_post.union(sq_cap).union(sq_skirt.cut(u_cut))
+    assert u_part.solid_count == 1
+    res_u = DC.check_floating_islands(u_part, h=0.2)
+    assert res_u["ok"] is False
+    assert 3.0 in res_u["islands_z"]
+
+    # 4. Loose floating ring around a supported central post (2 solids)
+    loose_ring = Solid.compound((post, ring_skirt))
+    res_loose = DC.check_floating_islands(loose_ring, h=0.2)
+    assert res_loose["ok"] is False
+    assert 3.0 in res_loose["islands_z"]
+
+    # 5. Tight-clearance (0.01 mm radial gap) concave floating ring around supported post
+    tight_post = _cyl_on_bed(5.0, 10.0)
+    tight_cap = _cyl_on_bed(8.0, 2.0, dz=8.0)
+    tight_skirt = _cyl_on_bed(8.0, 5.0, dz=3.0).cut(_cyl_on_bed(5.01, 7.0, dz=2.0))
+    res_tight = DC.check_floating_islands(tight_post.union(tight_cap).union(tight_skirt), h=0.2)
+    assert res_tight["ok"] is False
+    assert 3.0 in res_tight["islands_z"]
+
+    # 6. Concentric outer (z=3) + inner (z=4) floating rings around a grounded middle ring
+    r_mid = _cyl_on_bed(6.0, 10.0).cut(_cyl_on_bed(4.0, 10.0))
+    r_out = _cyl_on_bed(10.0, 7.0, dz=3.0).cut(_cyl_on_bed(8.0, 7.0, dz=3.0))
+    r_in = _cyl_on_bed(2.0, 6.0, dz=4.0)
+    res_conc = DC.check_floating_islands(Solid.compound((r_mid, r_out, r_in)), h=0.2)
+    assert res_conc["ok"] is False
+    assert 3.0 in res_conc["islands_z"]
+    assert 4.0 in res_conc["islands_z"]
+
+    # 7. Negative control: grounded skirt reaching Z=0 around central post passes cleanly
+    grounded_ring = _cyl_on_bed(10.0, 8.0).cut(_cyl_on_bed(7.0, 8.0))
+    grounded_part = post.union(cap).union(grounded_ring)
+    assert DC.check_floating_islands(grounded_part, h=0.2) == {
+        "ok": True,
+        "layer_height_mm": 0.2,
+        "islands_z": [],
+    }
+
+
+def test_c5_multi_minimum_bspline_and_curved_trim_edges():
+    """Faces and trim edges with multiple local Z-minima (or conic vertices) must
+    not miss sub-layer or higher-layer floating tips."""
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeWire
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeSphere
+    from OCP.GeomAPI import GeomAPI_PointsToBSpline
+    from OCP.TColgp import TColgp_Array1OfPnt
+
+    def _double_dip_block(tip2_z: float) -> Solid:
+        pts_xz = [
+            (0.0, 0.0),
+            (2.0, 0.0),
+            (4.0, 0.5),
+            (6.0, 0.8),
+            (8.0, 0.5),
+            (10.0, tip2_z),
+            (12.0, 0.5),
+            (14.0, 0.8),
+        ]
+        arr = TColgp_Array1OfPnt(1, len(pts_xz))
+        for idx, (x, z) in enumerate(pts_xz, start=1):
+            arr.SetValue(idx, gp_Pnt(x, -2.0, z))
+        bs = GeomAPI_PointsToBSpline(arr).Curve()
+        e_bot = BRepBuilderAPI_MakeEdge(bs).Edge()
+        e_r = BRepBuilderAPI_MakeEdge(gp_Pnt(14.0, -2.0, 0.8), gp_Pnt(14.0, -2.0, 1.2)).Edge()
+        e_t = BRepBuilderAPI_MakeEdge(gp_Pnt(14.0, -2.0, 1.2), gp_Pnt(0.0, -2.0, 1.2)).Edge()
+        e_l = BRepBuilderAPI_MakeEdge(gp_Pnt(0.0, -2.0, 1.2), gp_Pnt(0.0, -2.0, 0.0)).Edge()
+        w = BRepBuilderAPI_MakeWire(e_bot, e_r, e_t, e_l).Wire()
+        face = BRepBuilderAPI_MakeFace(w, True).Face()
+        raw = Solid(BRepPrimAPI_MakePrism(face, gp_Vec(0.0, 4.0, 0.0)).Shape())
+        return raw.translate((0.0, 0.0, -DC.exact_bbox(raw)[2]))
+
+    # Sweep the second B-spline dip across 10 heights spanning Layer 0 (0..0.2),
+    # the layer boundary (0.20), and Layer 1 (0.2..0.4). Every non-bed dip must fail.
+    for tz in (0.02, 0.06, 0.10, 0.14, 0.18, 0.20, 0.24, 0.28, 0.34, 0.38):
+        blk = _double_dip_block(tz)
+        res = DC.check_floating_islands(blk, h=0.2)
+        assert res["ok"] is False, f"Missed double-dip spline island at tip2_z={tz}"
+        assert len(res["islands_z"]) >= 1
+
+    # Hyperbola-bottomed hanging stalactite (inverted cone trimmed off-center by a plane)
+    base = _box_on_bed(20.0, 20.0, 1.0)
+    pillar = _box_on_bed(4.0, 6.0, 10.0, dx=-7.0)
+    bridge = _box_on_bed(18.0, 6.0, 2.0, dz=8.0)
+    inv_cone = _cone_on_bed(0.2, 3.5, 5.5).translate((5.0, 0.0, 3.0))
+    clip = _box_on_bed(10.0, 10.0, 8.0, dx=11.2, dz=2.0)  # x in [6.2, 16.2]
+    hyp_stal = base.union(pillar).union(bridge).union(inv_cone.intersect(clip))
+    res_hyp = DC.check_floating_islands(hyp_stal, h=0.2)
+    assert res_hyp["ok"] is False
+    assert 4.6 in res_hyp["islands_z"]
+
+    # Horizontal cylinder trimmed by a sphere leaving two tips on one cylindrical face
+    cyl_ax = gp_Ax2(gp_Pnt(-8.0, 0.0, 4.0), gp_Dir(1.0, 0.0, 0.0))
+    cyl_h = Solid(BRepPrimAPI_MakeCylinder(cyl_ax, 2.5, 16.0).Shape())
+    post_l = _cyl_on_bed(2.0, 4.0, dx=-6.0)
+    notch = Solid(BRepPrimAPI_MakeSphere(gp_Pnt(0.0, 0.0, 1.5), 2.5).Shape())
+    notched = cyl_h.union(post_l).cut(notch)
+    res_notched = DC.check_floating_islands(notched, h=0.2)
+    assert res_notched["ok"] is False
+    assert 1.4 in res_notched["islands_z"]
+
+
+def test_near_flat_bed_face_tilt_regression():
+    """Near-flat bed faces (small tilts of either sign on X/Y, or wedges laid flat
+    with rounded rotation angles) must use exact face bbox Z and never register
+    as unsupported ceilings or false off-grid heights."""
+    # 1. 20x20x10 box with +/- small tilts on both X and Y axes
+    for rx, ry in (
+        (1e-5, 0.0),
+        (-1e-5, 0.0),
+        (0.0, 1e-5),
+        (0.0, -1e-5),
+        (1e-3, 0.0),
+        (-1e-3, 0.0),
+        (0.0, 1e-3),
+        (0.0, -1e-3),
+    ):
+        box = _box_on_bed(20.0, 20.0, 10.0)
+        rep = DC.run_dfam_check(box, rotate_xyz=(rx, ry, 0.0))
+        c1 = rep["checks"]["c1"]
+        c2 = rep["checks"]["c2"]
+        c4 = rep["checks"]["c4"]
+        c5 = rep["checks"]["c5"]
+        assert c1["ok"] is True, f"tilt ({rx}, {ry}): false C1 failure {c1}"
+        assert c1["horizontal_ceiling_area_mm2"] == 0.0
+        assert c2["ok"] is True, f"tilt ({rx}, {ry}): false C2 ceiling {c2}"
+        assert c2["ceilings"] == []
+        assert all(z > 0.01 for z in c4["heights_mm"]), (
+            f"tilt ({rx}, {ry}): false near-zero C4 height {c4['heights_mm']}"
+        )
+        assert c5["ok"] is True
+
+    # 2. Sloped wedges laid onto the bed with 3-decimal rounded angles
+    for rise, run, deg_round in (
+        (1.5, 10.0, 8.531),
+        (4.5, 10.0, 24.228),
+        (5.5, 10.0, 28.811),
+    ):
+        wedge = _poly_prism_xz([(0.0, 0.0), (run, rise), (run, rise + 8.0), (0.0, 8.0)], 10.0)
+        rep = DC.run_dfam_check(wedge, rotate_xyz=(0.0, deg_round, 0.0))
+        assert rep["checks"]["c2"]["ok"] is True, (
+            f"rounded wedge ({rise}/{run}, {deg_round} deg): false C2 failure {rep['checks']['c2']}"
+        )
+        assert rep["checks"]["c5"]["ok"] is True
+
+
+def test_c5_boolean_failure_raises_geometry_error(monkeypatch):
+    """A failed OCCT boolean in C5 fallback must raise GeometryError, never pass silently."""
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
+    from OCP.TopoDS import TopoDS_Shape
+    from vibe_cading.geometry import GeometryError
+
+    # Hanging lug at z=3.0 ensures layer 15 cannot be certified and hits exact B-Rep fallback
+    part = (
+        _box_on_bed(4, 4, 8)
+        .union(_box_on_bed(10, 4, 2, dx=3.0, dz=6.0))
+        .union(_box_on_bed(3, 4, 3.0, dx=6.5, dz=3.0))
+    )
+    monkeypatch.setattr(BRepAlgoAPI_Common, "IsDone", lambda self: False)
+    with pytest.raises(GeometryError, match="boolean operation failed"):
+        DC.check_floating_islands(part, h=0.2)
+
+    monkeypatch.undo()
+    monkeypatch.setattr(BRepAlgoAPI_Common, "Shape", lambda self: TopoDS_Shape())
+    with pytest.raises(GeometryError, match="null shape"):
+        DC.check_floating_islands(part, h=0.2)
+
+
+def test_c5_layer0_slotted_plate_and_silent_occt_drop_guards(monkeypatch):
+    """Layer-0 floating tips on a bed-touching downward face (via trim vertices)
+    and silent OCCT component drops in B-Rep fallback slabs must both be caught."""
+    # 1. 45-deg plate rising from bed beside a grounded foot, slotted into two teeth,
+    #    with right tooth trimmed at x=t (t strictly inside Layer 0 and above).
+    for h in (0.1, 0.2, 0.28):
+        for t in (0.03, 0.05, 0.10, 0.15, 0.19, 0.25, 0.5):
+            if abs(t - h) < 1e-3:
+                continue
+            plate = _poly_prism_xz([(0.0, 0.0), (4.0, 4.0), (4.0, 5.0), (0.0, 1.0)], 10.0)
+            foot = _box_on_bed(2.0, 10.0, 5.0, dx=-1.0)
+            slot = _box_on_bed(6.0, 2.0, 3.0, dx=2.0)
+            trim = _box_on_bed(t + 1.0, 5.0, 5.0, dx=0.5 * (t - 1.0), dy=3.5)
+            part = foot.union(plate).cut(slot).cut(trim).union(foot)
+            res = DC.check_floating_islands(part, h=h)
+            assert res["ok"] is False, f"Missed slotted-plate floating tooth at h={h}, t={t}"
+            assert len(res["islands_z"]) >= 1
+
+    # 2. Silent OCCT drop guard: simulate OCCT omitting a floating component on
+    #    single layer, two consecutive layers, and top layer.
+    base = _box_on_bed(6.0, 6.0, 6.0, dx=-5.0)
+    floating = _box_on_bed(3.0, 3.0, 2.0, dx=5.0, dz=2.25)
+    comp = Solid.compound((base, floating))
+    orig_common = DC._occ_common_no_clean
+
+    def _drop_layer11(a, b):
+        if a.IsSame(comp.to_ocp()):
+            bb = DC._occ_bbox(b)
+            if abs(bb[2] - 2.2) < 1e-3 and abs(bb[5] - 2.4) < 1e-3:
+                return orig_common(base.to_ocp(), b)
+        return orig_common(a, b)
+
+    monkeypatch.setattr(DC, "_occ_common_no_clean", _drop_layer11)
+    r_single = DC.check_floating_islands(comp, h=0.2)
+    assert r_single["ok"] is False
+    assert 2.4 in r_single["islands_z"]
+
+    def _drop_layers_11_12(a, b):
+        if a.IsSame(comp.to_ocp()):
+            bb = DC._occ_bbox(b)
+            if abs(bb[2] - 2.2) < 1e-3 or abs(bb[2] - 2.4) < 1e-3:
+                return orig_common(base.to_ocp(), b)
+        return orig_common(a, b)
+
+    monkeypatch.setattr(DC, "_occ_common_no_clean", _drop_layers_11_12)
+    r_double = DC.check_floating_islands(comp, h=0.2)
+    assert r_double["ok"] is False
+    assert 2.6 in r_double["islands_z"]
+
+    top_float = _box_on_bed(3.0, 3.0, 0.15, dx=5.0, dz=5.85)
+    comp_top = Solid.compound((base, top_float))
+
+    def _drop_top(a, b):
+        if a.IsSame(comp_top.to_ocp()):
+            bb = DC._occ_bbox(b)
+            if abs(bb[2] - 5.8) < 1e-3:
+                return orig_common(base.to_ocp(), b)
+        return orig_common(a, b)
+
+    monkeypatch.setattr(DC, "_occ_common_no_clean", _drop_top)
+    r_top = DC.check_floating_islands(comp_top, h=0.2)
+    assert r_top["ok"] is False
+    assert 5.8 in r_top["islands_z"]
+
+
+def test_c3_shared_face_compsolid_order_independent():
+    """Shared internal faces with opposite orientations (BOPAlgo_Builder compsolid)
+    must match exact C3 oracle regardless of builder argument order."""
+    from OCP.BOPAlgo import BOPAlgo_Builder
+
+    plate = BRepPrimAPI_MakeBox(10.0, 10.0, 0.5).Shape()
+    block = Solid(BRepPrimAPI_MakeBox(10.0, 10.0, 10.0).Shape()).translate((0.0, 0.0, 0.5)).to_ocp()
+
+    for shapes in ((plate, block), (block, plate)):
+        builder = BOPAlgo_Builder()
+        for sh in shapes:
+            builder.AddArgument(sh)
+        builder.Perform()
+        comp = Solid(builder.Shape())
+        oracle = _brute_force_c3_oracle(comp, e=0.45, h=0.2, spacing=0.9)
+        actual = DC.check_wall_thickness(comp, e=0.45, h=0.2, spacing=0.9)
+        assert actual["ok"] is False
+        assert actual["ok"] == oracle["ok"]
+        assert actual["fail_count"] == oracle["fail_count"]
+        assert actual["min_by_kind"] == oracle["min_by_kind"]
+
+
+def test_c5_curved_sliver_near_layer_top_and_tilted_pegs():
+    """Curved downward faces and tilted circular rims whose exact Z-min lies near
+    a layer top (within mesh chord sag) must not be missed by sub-interval slices."""
+    def _horiz_cyl_lug(radius: float, bottom_z: float, seam_deg: float) -> Solid:
+        wall = _box_on_bed(4.0, 20.0, bottom_z + 10.0, dx=-2.0)
+        ang = math.radians(seam_deg)
+        ax = gp_Ax2(
+            gp_Pnt(4.0, -5.0, bottom_z + radius),
+            gp_Dir(0.0, 1.0, 0.0),
+            gp_Dir(math.cos(ang), 0.0, math.sin(ang)),
+        )
+        cyl = Solid(BRepPrimAPI_MakeCylinder(ax, radius, 10.0).Shape())
+        clip = _box_on_bed(10.0, 10.0, 8.0, dx=5.0, dz=bottom_z - 1.0)
+        bridge = _box_on_bed(12.0, 10.0, 2.0, dx=4.0, dz=bottom_z + 6.0)
+        return wall.union(bridge).union(cyl.intersect(clip))
+
+    def _tilted_45deg_peg(radius: float, tip_z: float, seam_deg: float) -> Solid:
+        s45 = math.sqrt(0.5)
+        wall_h = tip_z + 2.0 * radius * s45 + 15.0
+        wall = _box_on_bed(4.0, 2.0 * radius + 10.0, wall_h, dx=-2.0)
+        x_c = 6.0 + radius * s45
+        z_c = tip_z + radius * s45
+        ang = math.radians(seam_deg)
+        vx = gp_Dir(s45 * math.cos(ang), math.sin(ang), s45 * math.cos(ang))
+        ax = gp_Ax2(gp_Pnt(x_c, 0.0, z_c), gp_Dir(-s45, 0.0, s45), vx)
+        peg_len = (x_c + radius * s45 + 2.0) / s45
+        peg = Solid(BRepPrimAPI_MakeCylinder(ax, radius, peg_len).Shape())
+        clip = _box_on_bed(
+            x_c + radius + 10.0,
+            2.0 * radius + 6.0,
+            wall_h,
+            dx=0.5 * (x_c + radius + 6.0),
+        )
+        return wall.union(peg.intersect(clip))
+
+    for label, solid, exp_z in (
+        ("horiz_cyl R=40 z=1.195", _horiz_cyl_lug(40.0, 1.195, 17.0), 1.0),
+        ("horiz_cyl R=40 z=1.7927", _horiz_cyl_lug(40.0, 1.7927, 23.0), 1.6),
+        ("horiz_cyl R=20 z=1.9895", _horiz_cyl_lug(20.0, 1.9895, 11.0), 1.8),
+        ("45deg_peg R=30 z=2.195", _tilted_45deg_peg(30.0, 2.195, 17.0), 2.0),
+    ):
+        assert solid.solid_count == 1
+        res = DC.check_floating_islands(solid, h=0.2)
+        assert res["ok"] is False, f"{label}: false pass {res}"
+        assert exp_z in res["islands_z"], f"{label}: expected {exp_z} in {res['islands_z']}"
+
+    # Verify full run_dfam_check fails on the 45-deg peg even when overhang angle is relaxed
+    peg_rep = DC.run_dfam_check(
+        _tilted_45deg_peg(30.0, 2.195, 17.0),
+        max_overhang_deg=50.0,
+        checks=["topology", "c1", "c2", "c5"],
+    )
+    assert peg_rep["ok"] is False
+    assert peg_rep["checks"]["c5"]["ok"] is False
+
+
+def test_c5_seeded_differential_against_full_brep_slabs():
+    """Seeded differential comparison of accelerated C5 against brute-force
+    layer-by-layer B-Rep slab intersection on mixed geometric primitives,
+    including horizontal and tilted cylinders with varied seam angles and
+    curved minima in the top 10% of layers."""
+    import random
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeSphere
+
+    def _full_brep_c5(solid: Solid, h: float) -> list[float]:
+        occ = solid.to_ocp()
+        x0, y0, z0, x1, y1, z1 = DC.exact_bbox(solid)
+        cx, cy = 0.5 * (x0 + x1), 0.5 * (y0 + y1)
+        sx, sy = (x1 - x0) + 2.0, (y1 - y0) + 2.0
+
+        def _sl(k: int):
+            return (
+                Solid(BRepPrimAPI_MakeBox(sx, sy, h).Shape())
+                .translate((cx - 0.5 * sx, cy - 0.5 * sy, z0 + k * h))
+                .to_ocp()
+            )
+
+        out: list[float] = []
+        b0 = DC._occ_common_no_clean(occ, _sl(0))
+        for sol in b0.solids():
+            sz = DC.exact_bbox(sol)[2]
+            if sz > z0 + 1e-6:
+                out.append(round(sz, 4))
+        prev = b0
+        for k in range(1, int(math.ceil((z1 - z0) / h))):
+            cur = DC._occ_common_no_clean(occ, _sl(k))
+            for sol in cur.solids():
+                sv = sol.volume
+                if sv <= 1e-12:
+                    continue
+                iv = (
+                    0.0
+                    if prev.is_empty
+                    else DC._occ_common_no_clean(
+                        sol.translate((0.0, 0.0, -h)).to_ocp(), prev.to_ocp()
+                    ).volume
+                )
+                if iv < min(1e-9, 0.5 * sv):
+                    out.append(round(z0 + k * h, 4))
+            prev = cur
+        return out
+
+    rng = random.Random(20270102)
+    checked = 0
+    for trial in range(12):
+        acc = _box_on_bed(rng.uniform(8.0, 12.0), rng.uniform(8.0, 12.0), rng.uniform(1.0, 3.0))
+        for _ in range(3):
+            kind = rng.choice(["box", "cyl", "hcyl", "tcyl", "sphere"])
+            dx, dy = rng.uniform(-4.0, 4.0), rng.uniform(-4.0, 4.0)
+            # Half the curved primitives deliberately place their minimum in the top 10% of a layer
+            if trial % 2 == 1 and kind in ("hcyl", "tcyl", "sphere"):
+                layer_k = rng.randint(2, 7)
+                dz = (layer_k + 1) * 0.4 - rng.uniform(0.004, 0.04)
+            else:
+                dz = rng.uniform(0.0, 4.0)
+            seam = rng.uniform(0.0, 2.0 * math.pi)
+            if kind == "box":
+                prim = _box_on_bed(
+                    rng.uniform(2.0, 5.0),
+                    rng.uniform(2.0, 5.0),
+                    rng.uniform(1.0, 3.0),
+                    dx=dx,
+                    dy=dy,
+                    dz=dz,
+                )
+            elif kind == "cyl":
+                prim = _cyl_on_bed(rng.uniform(1.0, 2.5), rng.uniform(1.5, 4.0), dx=dx, dy=dy, dz=dz)
+            elif kind == "hcyl":
+                r = rng.uniform(2.0, 8.0)
+                ax = gp_Ax2(
+                    gp_Pnt(dx, dy - 2.0, dz + r),
+                    gp_Dir(0.0, 1.0, 0.0),
+                    gp_Dir(math.cos(seam), 0.0, math.sin(seam)),
+                )
+                prim = Solid(BRepPrimAPI_MakeCylinder(ax, r, 4.0).Shape()).intersect(
+                    _box_on_bed(6.0, 4.0, 3.0, dx=dx, dy=dy, dz=dz - 0.5)
+                )
+            elif kind == "tcyl":
+                r = rng.uniform(1.2, 3.0)
+                tilt = math.radians(rng.uniform(25.0, 65.0))
+                ax_dir = gp_Dir(math.sin(tilt), 0.0, math.cos(tilt))
+                u_x, u_z = math.cos(tilt), -math.sin(tilt)
+                vx = gp_Dir(u_x * math.cos(seam), math.sin(seam), u_z * math.cos(seam))
+                ax = gp_Ax2(gp_Pnt(dx, dy, dz + r * math.sin(tilt)), ax_dir, vx)
+                prim = Solid(BRepPrimAPI_MakeCylinder(ax, r, 3.5).Shape())
+            else:
+                r = rng.uniform(1.0, 2.2)
+                prim = Solid(BRepPrimAPI_MakeSphere(gp_Pnt(dx, dy, dz + r), r).Shape())
+            if prim.is_empty:
+                continue
+            if rng.random() < 0.75:
+                acc = acc.union(prim)
+            else:
+                cand = acc.cut(prim)
+                if not cand.is_empty and cand.volume > 1.0:
+                    acc = cand
+        s = acc.translate((0.0, 0.0, -DC.exact_bbox(acc)[2]))
+        expected = _full_brep_c5(s, h=0.4)
+        actual = DC.check_floating_islands(s, h=0.4)
+        assert actual["islands_z"] == expected
+        assert actual["ok"] == (len(expected) == 0)
+        checked += 1
+    assert checked == 12
+
+
+def test_run_dfam_check_shared_context_matches_standalone():
+    # Composite part exercising C1, C2, C3, C3b, C4, and C5 together using
+    # freshly built Solid copies so OCCT triangulation caches stay isolated.
+    def _make_part() -> Solid:
+        return (
+            _box_on_bed(16, 12, 8)
+            .cut(_box_on_bed(8, 8, 5))
+            .cut(_cyl_on_bed(0.5, 8.0, dx=6.0))
+        )
+
+    rep = DC.run_dfam_check(_make_part())
+    assert rep["checks"]["c1"] == DC.check_overhangs(_make_part())
+    assert rep["checks"]["c2"] == DC.check_bridges(_make_part())
+    assert rep["checks"]["c3"] == DC.check_wall_thickness(_make_part())
+    assert rep["checks"]["c3b"] == DC.check_small_holes(_make_part())
+    assert rep["checks"]["c4"] == DC.check_layer_grid(_make_part())
+    assert rep["checks"]["c5"] == DC.check_floating_islands(_make_part())
