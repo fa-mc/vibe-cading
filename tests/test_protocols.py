@@ -491,6 +491,7 @@ def test_all_six_composites_and_assembly_satisfy_assembly_protocol():
         Injs2065ServoMountAssembly,
     )
     from vibe_cading.lego_adapters.servos.sg90.servo_mount import ServoMountAssembly
+    from vibe_cading.lego_adapters.servos.shaft_with_saver import ServoSaverKit
     from vibe_cading.mechanical.bearings.pillow_block import PillowBlockMount
     from vibe_cading.mechanical.belts.drive import TimingBeltDrive
     from vibe_cading.mechanical.enclosures.hinged_storage_box import HingedStorageBox
@@ -512,6 +513,10 @@ def test_all_six_composites_and_assembly_satisfy_assembly_protocol():
     mod_wheel_bare = ModularRcWheel(preset="2.2_mt", faceplate=None, profile="fdm_standard")
     servo_asm = ServoMountAssembly()
     injs2065_asm = Injs2065ServoMountAssembly()
+    saver_kit = ServoSaverKit(servo_profile="SG90", profile="fdm_standard")
+    saver_kit_injs = ServoSaverKit(
+        servo_profile="INJS2065", profile="fdm_standard", include_servo=True
+    )
     hinge = PrintInPlaceHinge(profile="fdm_standard")
     storage_box = HingedStorageBox(profile="fdm_standard")
     gearbox = PlanetaryGearbox(profile="fdm_standard")
@@ -531,6 +536,8 @@ def test_all_six_composites_and_assembly_satisfy_assembly_protocol():
         ("ModularRcWheel(bare)", mod_wheel_bare, 2),
         ("ServoMountAssembly", servo_asm, 2),
         ("Injs2065ServoMountAssembly", injs2065_asm, 2),
+        ("ServoSaverKit(SG90)", saver_kit, 5),
+        ("ServoSaverKit(INJS2065+servo)", saver_kit_injs, 6),
         ("PrintInPlaceHinge", hinge, 2),
         ("HingedStorageBox", storage_box, 2),
         ("PlanetaryGearbox", gearbox, 6),

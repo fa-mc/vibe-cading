@@ -2848,6 +2848,7 @@
         "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountClamp"
       ],
       "related_classes": [
+        "vibe_cading.lego_adapters.servos.shaft_with_saver.ServoSaverKit",
         "vibe_cading.rc.servo.injs2065.Injs2065Servo"
       ],
       "mating_plane": "Upright frame: Z=0 mount bottom (INJS2065 tab top seat), Z=23.2 top LEGO face, shaft axis at (0, -5.6); Clamp slides -Y along 45-deg horizontal dovetails (Z in [0, 5.8])"
@@ -2992,8 +2993,11 @@
       "related_classes": [
         "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountAssembly",
         "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountClamp",
+        "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountBase",
+        "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountClamp",
         "vibe_cading.lego_adapters.servos.shaft_body.ShaftBody",
         "vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown",
+        "vibe_cading.lego_adapters.servos.shaft_with_saver.ServoSaverKit",
         "vibe_cading.lego_adapters.servos.spring_seat_washer.SpringSeatWasher",
         "vibe_cading.rc.servo.injs2065.Injs2065Servo"
       ],
@@ -3067,6 +3071,12 @@
       "related_classes": [
         "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountAssembly",
         "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountBase",
+        "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountBase",
+        "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountClamp",
+        "vibe_cading.lego_adapters.servos.shaft_body.ShaftBody",
+        "vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown",
+        "vibe_cading.lego_adapters.servos.shaft_with_saver.ServoSaverKit",
+        "vibe_cading.lego_adapters.servos.spring_seat_washer.SpringSeatWasher",
         "vibe_cading.rc.servo.injs2065.Injs2065Servo"
       ],
       "mating_plane": "Z=0 bottom face (print bed & INJS2065 tab top seat), CLAMP_HEIGHT=6.6; 45-deg horizontal dovetail rails slide -Y into Injs2065ServoMountBase (Y in [1.5, 6.4], Z in [0, 5.8])"
@@ -3105,6 +3115,7 @@
         "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountClamp"
       ],
       "related_classes": [
+        "vibe_cading.lego_adapters.servos.shaft_with_saver.ServoSaverKit",
         "vibe_cading.rc.servo.sg90.Sg90Servo"
       ],
       "mating_plane": "Upright frame: Z=0 mount bottom (servo-tab top seat), Z=21.2 top LEGO face, shaft axis at (0, -5.6); Clamp slides -Y along 45-deg horizontal dovetails (Z in [0, 4.6])"
@@ -3319,10 +3330,13 @@
       "design": null,
       "assembly_members": [],
       "related_classes": [
+        "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountBase",
+        "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountClamp",
         "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountAssembly",
         "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountClamp",
         "vibe_cading.lego_adapters.servos.shaft_body.ShaftBody",
         "vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown",
+        "vibe_cading.lego_adapters.servos.shaft_with_saver.ServoSaverKit",
         "vibe_cading.lego_adapters.servos.spring_seat_washer.SpringSeatWasher",
         "vibe_cading.rc.servo.sg90.Sg90Servo"
       ],
@@ -3385,8 +3399,14 @@
       "design": null,
       "assembly_members": [],
       "related_classes": [
+        "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountBase",
+        "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountClamp",
         "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountAssembly",
         "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountBase",
+        "vibe_cading.lego_adapters.servos.shaft_body.ShaftBody",
+        "vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown",
+        "vibe_cading.lego_adapters.servos.shaft_with_saver.ServoSaverKit",
+        "vibe_cading.lego_adapters.servos.spring_seat_washer.SpringSeatWasher",
         "vibe_cading.rc.servo.sg90.Sg90Servo"
       ],
       "mating_plane": "Z=0 bottom face (print bed & servo-tab top seat), CLAMP_HEIGHT=5.4; 45-deg horizontal dovetail rails slide -Y into ServoMountBase (Y in [1.5, 6.4], Z in [0, 4.6])"
@@ -3539,8 +3559,11 @@
       "assembly_members": [],
       "related_classes": [
         "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountBase",
+        "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountClamp",
         "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountBase",
+        "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountClamp",
         "vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown",
+        "vibe_cading.lego_adapters.servos.shaft_with_saver.ServoSaverKit",
         "vibe_cading.lego_adapters.servos.spring_seat_washer.SpringSeatWasher",
         "vibe_cading.rc.servo.injs2065.Injs2065Servo",
         "vibe_cading.rc.servo.sg90.Sg90Servo"
@@ -3713,13 +3736,79 @@
       "assembly_members": [],
       "related_classes": [
         "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountBase",
+        "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountClamp",
         "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountBase",
+        "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountClamp",
         "vibe_cading.lego_adapters.servos.shaft_body.ShaftBody",
+        "vibe_cading.lego_adapters.servos.shaft_with_saver.ServoSaverKit",
         "vibe_cading.lego_adapters.servos.spring_seat_washer.SpringSeatWasher",
         "vibe_cading.rc.servo.injs2065.Injs2065Servo",
         "vibe_cading.rc.servo.sg90.Sg90Servo"
       ],
       "mating_plane": "Z=0 spline-socket base (print bed; world Z=8.50 on SG90 collar top or nominal world Z=6.90 seated on INJS2065 spline tip), cam troughs at Z=disc_height (1.80 SG90 -> world Z=10.30; 5.40 INJS2065 -> world Z=12.30), centering pilot top at Z=inner_disk_height"
+    },
+    {
+      "module": "vibe_cading.lego_adapters.servos.shaft_with_saver",
+      "name": "ServoSaverKit",
+      "fqn": "vibe_cading.lego_adapters.servos.shaft_with_saver.ServoSaverKit",
+      "doc": "Unified full servo-saver + 2-piece interlocking LEGO Technic mount kit.\n\nCombines the matched 2-piece support-free, glue-free mount (Base + Clamp)\nwith the 3-piece 3-lobe compliant servo saver (:class:`ShaftCrown`,\n:class:`ShaftBody`, and :class:`SpringSeatWasher`) and an optional\nnon-printed reference servo body (:class:`Sg90Servo` or\n:class:`Injs2065Servo`, marked ``material_role=\"hardware_clearance\"``).\n\nImplements :class:`~vibe_cading.protocols.PartProtocol` (``.solid``),\n:class:`~vibe_cading.protocols.AssemblyProtocol` (``.to_assembly()``,\n``.assembly_pieces()``), and\n:class:`~vibe_cading.design.protocol.ManufacturingIntentProtocol`\n(``.manufacturing_intent()``), while exposing bed-ready print plate\nhelpers :meth:`to_print_assembly` and :meth:`print_plate`.\n\nCoordinate system (upright assembled pose)\n------------------------------------------\n* ``Z = 0``: servo mounting-tab seat plane (mount base bottom & clamp bottom).\n* Shaft axis: ``(0.0, -5.6)`` mm.\n* Top LEGO Technic face: ``Z = 21.2 mm`` (``SG90`` / ``SPMSA370``) or\n  ``Z = 23.2 mm`` (``INJS2065``), preserving the ``5.80 mm`` nominal rest\n  spring gap (``4.40 mm`` compressed at full ``1.40 mm`` cam lift).\n\nParameters\n----------\nservo_profile : Literal[\"SG90\", \"SPMSA370\", \"INJS2065\"]\n    Micro-servo spline & housing preset. Default ``\"SG90\"``.\nprofile : ProfileSpec\n    Manufacturing tolerance profile resolved via\n    :func:`~vibe_cading.print_settings.resolve_profile` and forwarded to\n    every printed component. Defaults to ``None`` (active profile).\ndeflection_deg : float\n    Kinematic cam deflection angle in degrees for upright inspection\n    (``ShaftBody`` rotates by *deflection_deg* and lifts with\n    ``SpringSeatWasher`` along the 3-lobe cam ramp). Default ``0.0``.\nwasher_heights : Sequence[float] | float\n    Non-empty sequence of positive ``SpringSeatWasher`` heights (mm) (or a\n    single positive float accepted as a 1-element tuple for CLI ``--params``)\n    laid out on :meth:`print_plate` / :meth:`to_print_assembly`. The first\n    entry (``washer_heights[0]``) seats on ``ShaftBody`` in the upright\n    assembly and must fit the flare-to-ceiling clearance at\n    *deflection_deg*. Note: ``1.4 mm`` preserves full ``1.40 mm`` cam\n    travel (``4.40 mm`` compressed gap for ``Ls <= 4.05 mm`` springs);\n    taller preload shims (``2.0`` / ``2.6 mm``) reduce available cam travel\n    unless paired with shorter solid-height springs. Default\n    :data:`DEFAULT_WASHER_HEIGHTS` ``(1.4, 2.0, 2.6)``.\ninclude_lockout : bool\n    When ``True``, include a rigid springless lockout spacer of height\n    *lockout_height* on :meth:`to_print_assembly` / :meth:`print_plate`.\n    Default ``False``.\nlockout_height : float\n    Axial height of the optional rigid lockout spacer (mm). Validated\n    ``> SpringSeatWasher.CONE_HEIGHT`` when *include_lockout* is ``True``.\n    Default :data:`LOCKOUT_WASHER_HEIGHT` (``7.1``).\ninclude_servo : bool\n    When ``True``, append the non-printed reference servo solid\n    (:class:`Sg90Servo` or :class:`Injs2065Servo`) with\n    ``material_role=\"hardware_clearance\"`` to :meth:`to_assembly` /\n    :attr:`solid`. Default ``False``.",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "servo_profile",
+              "type": "str",
+              "required": false,
+              "default": "'SG90'",
+              "units": null,
+              "allowed_values": [
+                "SG90",
+                "SPMSA370",
+                "INJS2065"
+              ],
+              "value_doc": {
+                "SG90": "Generic 9g micro-servo press-fit spline paired with 2-piece ServoMountBase + ServoMountClamp (24.0 x 34.4 x 21.2 mm assembled, default)",
+                "SPMSA370": "Spektrum A370 9g metal-gear micro-servo press-fit spline paired with 2-piece ServoMountBase + ServoMountClamp (24.0 x 34.4 x 21.2 mm assembled)",
+                "INJS2065": "INJORA INJS2065 (7 kg & PRO 9 kg) 25T fluted spline + M3 flathead retention paired with 2-piece Injs2065ServoMountBase + Injs2065ServoMountClamp (24.0 x 35.0 x 23.2 mm assembled)"
+              }
+            },
+            {
+              "name": "profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid",
+        "assembly"
+      ],
+      "design": null,
+      "assembly_members": [
+        "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountBase",
+        "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountClamp",
+        "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountBase",
+        "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountClamp",
+        "vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown",
+        "vibe_cading.lego_adapters.servos.shaft_body.ShaftBody",
+        "vibe_cading.lego_adapters.servos.spring_seat_washer.SpringSeatWasher"
+      ],
+      "related_classes": [
+        "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountAssembly",
+        "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountAssembly",
+        "vibe_cading.rc.servo.injs2065.Injs2065Servo",
+        "vibe_cading.rc.servo.sg90.Sg90Servo"
+      ],
+      "mating_plane": "Upright .solid / .to_assembly(): Z=0 servo-tab seat plane, shaft axis at (0, -5.6), top LEGO face at Z=21.2 (SG90/SPMSA370) or Z=23.2 (INJS2065) with 5.80 mm nominal rest spring gap (SG90/SPMSA370 and INJS2065 mount pairs are mutually exclusive alternatives selected by servo_profile); .print_plate() / .to_print_assembly(): all bodies flat on Z=0 (Plate 1 mount 0.20 mm, Plate 2 saver 0.10 mm)"
     },
     {
       "module": "vibe_cading.lego_adapters.servos.spring_seat_washer",
@@ -3806,9 +3895,12 @@
       "assembly_members": [],
       "related_classes": [
         "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountBase",
+        "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountClamp",
         "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountBase",
+        "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountClamp",
         "vibe_cading.lego_adapters.servos.shaft_body.ShaftBody",
-        "vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown"
+        "vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown",
+        "vibe_cading.lego_adapters.servos.shaft_with_saver.ServoSaverKit"
       ],
       "mating_plane": "Print .solid: flat spring-seat face on Z_print=0, 44-deg inner cone up; .assembled_solid(): seats on ShaftBody flare at world Z=13.00 (SG90, flat spring seat Z=14.40) or world Z=15.00 (INJS2065, flat spring seat Z=16.40)"
     },
@@ -12003,7 +12095,8 @@
         "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountBase",
         "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountClamp",
         "vibe_cading.lego_adapters.servos.shaft_body.ShaftBody",
-        "vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown"
+        "vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown",
+        "vibe_cading.lego_adapters.servos.shaft_with_saver.ServoSaverKit"
       ],
       "mating_plane": "Shaft axis at (0, 0), Z=0 body bottom, Z=19.5 mounting-tab top face (tab_z_bottom+tab_thickness; seats against Injs2065ServoMountBase Z=0 via translate(0, -5.6, -19.5)), Z=25.8 case/collar top, Z=30.0 spline tip"
     },
@@ -12186,7 +12279,8 @@
         "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountBase",
         "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountClamp",
         "vibe_cading.lego_adapters.servos.shaft_body.ShaftBody",
-        "vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown"
+        "vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown",
+        "vibe_cading.lego_adapters.servos.shaft_with_saver.ServoSaverKit"
       ],
       "mating_plane": "Shaft axis at (0, 0), Z=0 body bottom, Z=19.4 mounting-tab top face (tab_z_bottom+tab_thickness; seats against mount Z=0 via translate(0, -5.6, -19.4)), Z=27.9 collar top"
     },

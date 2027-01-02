@@ -106,7 +106,10 @@ from vibe_cading.lego_adapters.servos.sg90.servo_mount import (
 )
 from vibe_cading.lego_adapters.servos.shaft_body import ShaftBody
 from vibe_cading.lego_adapters.servos.shaft_crown import ShaftCrown
-from vibe_cading.lego_adapters.servos.shaft_with_saver import assemble as assemble_saver
+from vibe_cading.lego_adapters.servos.shaft_with_saver import (
+    ServoSaverKit,
+    assemble as assemble_saver,
+)
 from vibe_cading.lego_adapters.servos.spring_seat_washer import SpringSeatWasher
 from vibe_cading.lego_adapters.technic_axle_to_bearing_sleeve import (
     TechnicAxleToBearingSleeve,
@@ -150,11 +153,14 @@ for s in single_solids:
 mount_asm = ServoMountAssembly().solid
 assert isinstance(mount_asm, Solid) and mount_asm.solid_count == 2 and mount_asm.volume > 0.0
 
+saver_kit = ServoSaverKit(profile="fdm_standard").solid
+assert isinstance(saver_kit, Solid) and saver_kit.solid_count == 5 and saver_kit.volume > 0.0
+
 for pieces, expected_len in (
     (ServoMountBase.demo(), 2),
     (assemble(profile="fdm_standard"), 4),
     (assemble_saver(profile="fdm_standard"), 3),
-    (assemble_saver(profile="fdm_standard", include_mount=True), 4),
+    (assemble_saver(profile="fdm_standard", include_mount=True), 5),
 ):
     assert len(pieces) == expected_len
     for piece, _label, _color in pieces:

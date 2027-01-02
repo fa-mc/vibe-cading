@@ -271,10 +271,15 @@ _GROUP_P: dict[tuple[str, str, str], list[str]] = {
     ("DeskClampHook", "__init__", "hook_style"): ["headphone", "hook", "cable_comb"],
 }
 
+# Group Q — ServoSaverKit servo_profile enum (dict-key authority ShaftCrown.SERVO_PROFILES)
+_GROUP_Q: dict[tuple[str, str, str], list[str]] = {
+    ("ServoSaverKit", "__init__", "servo_profile"): ["SG90", "SPMSA370", "INJS2065"],
+}
+
 _ALL_EMITTED = {
     **_GROUP_A, **_GROUP_B, **_GROUP_C, **_GROUP_D, **_GROUP_E,
     **_GROUP_F, **_GROUP_G, **_GROUP_H, **_GROUP_I, **_GROUP_J, **_GROUP_K,
-    **_GROUP_L, **_GROUP_M, **_GROUP_N, **_GROUP_O, **_GROUP_P,
+    **_GROUP_L, **_GROUP_M, **_GROUP_N, **_GROUP_O, **_GROUP_P, **_GROUP_Q,
 }
 
 
@@ -747,6 +752,19 @@ def test_drift_group_p_desk_clamp_hook_equality(artifact):
     )
 
 
+# --- Group Q: ServoSaverKit.servo_profile runtime authority → EQUALITY ---
+
+
+def test_drift_group_q_servo_saver_kit_profile_equality(artifact):
+    """Group Q: declared ServoSaverKit.servo_profile Literal == ShaftCrown.SERVO_PROFILES keys."""
+    from vibe_cading.lego_adapters.servos.shaft_crown import ShaftCrown
+
+    params = _emitted_params(artifact)
+    assert set(params[("ServoSaverKit", "__init__", "servo_profile")]["allowed_values"]) == set(
+        ShaftCrown.SERVO_PROFILES.keys()
+    )
+
+
 # --- Cross-check: the declared Literal AST matches the emitted artifact ---
 
 
@@ -766,7 +784,7 @@ def test_artifact_matches_source_literal(site, artifact):
 def test_emitted_site_count(artifact):
     """The artifact emits exactly the Coverage-list emitted-site set.
 
-    78 emitted sites = Coverage Groups A(15)+B(7)+C(9)+D(2)+E(9)+F(8)+G(1)+H(2)+I(3)+J(2)+K(3)+L(6)+M(3)+N(5)+O(2)+P(1);
+    79 emitted sites = Coverage Groups A(15)+B(7)+C(9)+D(2)+E(9)+F(8)+G(1)+H(2)+I(3)+J(2)+K(3)+L(6)+M(3)+N(5)+O(2)+P(1)+Q(1);
     the keyword-only TechnicPinHole.standard.fit is NOT emitted.
     """
     emitted = {
@@ -778,7 +796,7 @@ def test_emitted_site_count(artifact):
         f"missing: {set(_ALL_EMITTED) - emitted}; "
         f"extra: {emitted - set(_ALL_EMITTED)}"
     )
-    assert len(emitted) == 78
+    assert len(emitted) == 79
 
 
 def test_standard_fit_kwonly_not_emitted(artifact):

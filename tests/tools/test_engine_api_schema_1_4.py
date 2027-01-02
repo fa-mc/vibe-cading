@@ -62,6 +62,7 @@ def test_all_six_assemblies_detected_with_solid_accessor(artifact):
         "ModularRcWheel",
         "ServoMountAssembly",
         "Injs2065ServoMountAssembly",
+        "ServoSaverKit",
         "PrintInPlaceHinge",
         "HingedStorageBox",
         "ElectronicsEnclosure",
@@ -135,6 +136,15 @@ def test_assembly_members_for_all_six_assemblies(by_name):
     assert by_name["Injs2065ServoMountAssembly"]["assembly_members"] == [
         "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountBase",
         "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountClamp",
+    ]
+    assert by_name["ServoSaverKit"]["assembly_members"] == [
+        "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountBase",
+        "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountClamp",
+        "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountBase",
+        "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountClamp",
+        "vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown",
+        "vibe_cading.lego_adapters.servos.shaft_body.ShaftBody",
+        "vibe_cading.lego_adapters.servos.spring_seat_washer.SpringSeatWasher",
     ]
     assert by_name["PrintInPlaceHinge"]["assembly_members"] == []
     assert by_name["HingedStorageBox"]["assembly_members"] == []
@@ -233,6 +243,17 @@ def test_seeded_kits_relations_and_mating_planes(by_name):
         by_name["ShaftCrown"]["related_classes"]
     )
     assert "vibe_cading.lego_adapters.servos.spring_seat_washer.SpringSeatWasher" in (
+        by_name["ShaftCrown"]["related_classes"]
+    )
+    assert by_name["ServoSaverKit"]["mating_plane"] is not None
+    assert "Z=0" in by_name["ServoSaverKit"]["mating_plane"]
+    assert "vibe_cading.lego_adapters.servos.sg90.servo_mount.ServoMountAssembly" in (
+        by_name["ServoSaverKit"]["related_classes"]
+    )
+    assert "vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountAssembly" in (
+        by_name["ServoSaverKit"]["related_classes"]
+    )
+    assert "vibe_cading.lego_adapters.servos.shaft_with_saver.ServoSaverKit" in (
         by_name["ShaftCrown"]["related_classes"]
     )
 
