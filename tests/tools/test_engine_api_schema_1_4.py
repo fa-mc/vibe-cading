@@ -63,6 +63,8 @@ def test_all_six_assemblies_detected_with_solid_accessor(artifact):
         "ServoMountAssembly",
         "Injs2065ServoMountAssembly",
         "ServoSaverKit",
+        "Motor540MountAssembly",
+        "Motor540MountKit",
         "PrintInPlaceHinge",
         "HingedStorageBox",
         "ElectronicsEnclosure",
@@ -145,6 +147,17 @@ def test_assembly_members_for_all_six_assemblies(by_name):
         "vibe_cading.lego_adapters.servos.shaft_crown.ShaftCrown",
         "vibe_cading.lego_adapters.servos.shaft_body.ShaftBody",
         "vibe_cading.lego_adapters.servos.spring_seat_washer.SpringSeatWasher",
+    ]
+    assert by_name["Motor540MountAssembly"]["assembly_members"] == [
+        "vibe_cading.lego_adapters.motors.motor_540_mount.Motor540RearPlate",
+        "vibe_cading.lego_adapters.motors.motor_540_mount.Motor540FrontNose",
+    ]
+    assert by_name["Motor540MountKit"]["assembly_members"] == [
+        "vibe_cading.lego_adapters.motors.motor_540_mount.Motor540RearPlate",
+        "vibe_cading.lego_adapters.motors.motor_540_mount.Motor540FrontNose",
+        "vibe_cading.lego_adapters.motors.motor_540_couplers.Motor540HexCoupler",
+        "vibe_cading.lego_adapters.motors.motor_540_couplers.Motor540AxleCoupler",
+        "vibe_cading.lego_adapters.motors.mod1_hex_gear.Mod1HexGear",
     ]
     assert by_name["PrintInPlaceHinge"]["assembly_members"] == []
     assert by_name["HingedStorageBox"]["assembly_members"] == []
