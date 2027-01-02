@@ -194,3 +194,61 @@ def test_technic_one_piece_pulley_and_drive() -> None:
     assert len(demo_pieces) == 4
     for solid, _name, _color in demo_pieces:
         assert solid.solid_count == 1
+
+
+def test_technic_pulley_and_diff_compact_topology_and_grid_probes() -> None:
+    """Verify TechnicTimingPulley & TechnicDiffTimingPulley B-Rep validity, face bounds & pin holes."""
+    from OCP.BRepCheck import BRepCheck_Analyzer
+    from OCP.TopAbs import TopAbs_FACE
+    from OCP.TopExp import TopExp
+    from OCP.TopTools import TopTools_IndexedMapOfShape
+
+    from vibe_cading._b123d_utils import require_build123d
+    from vibe_cading.geometry import Solid
+    from vibe_cading.lego.belts import TechnicDiffTimingPulley
+    from vibe_cading.lego.constants import HOLE_SPACING
+
+    def _face_count(solid: Solid) -> int:
+        smap = TopTools_IndexedMapOfShape()
+        TopExp.MapShapes_s(solid.to_ocp(), TopAbs_FACE, smap)
+        return smap.Extent()
+
+    p24_2p = TechnicTimingPulley(teeth=24, bore="axle", one_piece=False, profile="petg")
+    p24_1p = TechnicTimingPulley(teeth=24, bore="axle", one_piece=True, profile="petg")
+    assert BRepCheck_Analyzer(p24_2p.solid.to_ocp()).IsValid()
+    assert BRepCheck_Analyzer(p24_1p.solid.to_ocp()).IsValid()
+    # Regression guard against faceted 576-face tooth prisms (baseline: 612 / 840 faces)
+    assert _face_count(p24_2p.solid) < 400
+    assert _face_count(p24_1p.solid) < 450
+
+    # All 4 Technic 8 mm grid pin holes are genuinely open through-bores
+    bd = require_build123d("test_technic_grid_probes")
+    align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
+    for dx, dy in (
+        (HOLE_SPACING, 0.0),
+        (-HOLE_SPACING, 0.0),
+        (0.0, HOLE_SPACING),
+        (0.0, -HOLE_SPACING),
+    ):
+        probe_2p = Solid.from_native(
+            bd.Pos(dx, dy, 0.0)
+            * bd.Cylinder(radius=2.0, height=p24_2p.spec.half_width, align=align_min)
+        )
+        probe_1p = Solid.from_native(
+            bd.Pos(dx, dy, 0.0)
+            * bd.Cylinder(radius=2.0, height=p24_1p.spec.total_width, align=align_min)
+        )
+        assert p24_2p.solid.intersect(probe_2p).volume < 1e-5
+        assert p24_1p.solid.intersect(probe_1p).volume < 1e-5
+
+    # TechnicDiffTimingPulley (2-piece & 1-piece): valid B-Rep & compact face counts
+    diff_2p = TechnicDiffTimingPulley(teeth=24, profile="petg")
+    diff_1p = TechnicDiffTimingPulley(teeth=24, one_piece=True, profile="petg")
+    for s, max_faces in (
+        (diff_2p.inner_half, 400),
+        (diff_2p.outer_half, 400),
+        (diff_1p.solid, 450),
+    ):
+        assert s.solid_count == 1
+        assert BRepCheck_Analyzer(s.to_ocp()).IsValid()
+        assert _face_count(s) < max_faces

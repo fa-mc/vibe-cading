@@ -20,21 +20,13 @@ from vibe_cading.lego.cutters.technic_diff_65414_coupler import (
     Lego65414InterfaceSpec,
     TechnicDiff65414Coupler,
 )
-from vibe_cading.mechanical.belts.spec import BeltProfileSpec, pulley_tooth_profile_2d
+from vibe_cading.mechanical.belts.pulley import (
+    _build_pulley_outer_blank_ocp,
+    _stitch_hub_with_pulley_shell_ocp,
+)
+from vibe_cading.mechanical.belts.spec import BeltProfileSpec
 from vibe_cading.print_settings import ProfileSpec, resolve_profile
 from vibe_cading.protocols import AssemblyPiece
-
-
-def _pulley_tooth_face_at(teeth: int, spec: BeltProfileSpec, z: float):
-    """Build a build123d 2D Face for the pulley tooth profile at height ``z``."""
-    bd = require_build123d("TechnicDiffTimingPulley")
-    pts = pulley_tooth_profile_2d(teeth, spec)
-    return bd.Face(
-        bd.Wire.make_polygon(
-            [bd.Vector(x, y, z) for x, y in pts]
-            + [bd.Vector(pts[0][0], pts[0][1], z)]
-        )
-    )
 
 
 _API_RELATIONS = {
@@ -114,7 +106,6 @@ class TechnicDiffTimingPulley:
     """
 
     MIN_TEETH: int = 24  # Lower bound at default 4.0 mm pitch
-    _UNION_OVERLAP: float = 0.05
 
     def __init__(
         self,
@@ -228,94 +219,87 @@ class TechnicDiffTimingPulley:
 
     def _build_outer_blank_a(self) -> Solid:
         """Build Part A outer flange + toothed ring blank (``Z in [0, split_z]``)."""
-        bd = require_build123d("TechnicDiffTimingPulley")
-        iface = self.iface
-        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
-        ov = self._UNION_OVERLAP
-
-        body = Solid.from_native(
-            bd.Cylinder(
-                radius=self.flange_radius,
-                height=iface.flange_height,
-                align=align_min,
-            )
+        require_build123d("TechnicDiffTimingPulley")
+        blank = _build_pulley_outer_blank_ocp(
+            teeth=self.teeth,
+            spec=self.spec,
+            height=self.iface.split_z,
+            fl_h=self.iface.flange_height,
+            r_fl=self.flange_radius,
+            r_tip=self.tip_radius,
+            one_piece=False,
         )
-        z_lo = max(0.0, iface.flange_height - ov)
-        face = _pulley_tooth_face_at(self.teeth, self.spec, z_lo)
-        toothed = Solid.from_native(
-            bd.extrude(face, amount=iface.split_z - z_lo, dir=(0, 0, 1))
-        )
-        return body.union(toothed)
+        if blank is None:
+            raise RuntimeError("Failed to build watertight outer blank for diff Part A")
+        return blank
 
     def _build_outer_blank_b_print(self) -> Solid:
         """Build Part B outer flange + toothed ring blank (``Z_p in [0, total_width - split_z]``)."""
-        bd = require_build123d("TechnicDiffTimingPulley")
-        iface = self.iface
-        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
-        ov = self._UNION_OVERLAP
-        z_p_split = iface.total_width - iface.split_z
-
-        body = Solid.from_native(
-            bd.Cylinder(
-                radius=self.flange_radius,
-                height=iface.flange_height,
-                align=align_min,
-            )
+        require_build123d("TechnicDiffTimingPulley")
+        blank = _build_pulley_outer_blank_ocp(
+            teeth=self.teeth,
+            spec=self.spec,
+            height=self.iface.total_width - self.iface.split_z,
+            fl_h=self.iface.flange_height,
+            r_fl=self.flange_radius,
+            r_tip=self.tip_radius,
+            one_piece=False,
         )
-        z_lo = max(0.0, iface.flange_height - ov)
-        face = _pulley_tooth_face_at(self.teeth, self.spec, z_lo)
-        toothed = Solid.from_native(
-            bd.extrude(face, amount=z_p_split - z_lo, dir=(0, 0, 1))
-        )
-        return body.union(toothed)
+        if blank is None:
+            raise RuntimeError("Failed to build watertight outer blank for diff Part B")
+        return blank
 
     def _build_outer_blank_one_piece_print(self) -> Solid:
         """Build monolithic outer blank in print orientation (``Z_p in [0, total_width]``)."""
-        bd = require_build123d("TechnicDiffTimingPulley")
-        iface = self.iface
-        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
-        ov = self._UNION_OVERLAP
-        tot_w = iface.total_width
-        fl_h = iface.flange_height
-
-        if fl_h > 0.0:
-            is_cyl_flange = math.isclose(self.flange_radius, self.tip_radius, abs_tol=1e-9)
-            if is_cyl_flange:
-                bot_fl = Solid.from_native(
-                    bd.Cylinder(radius=self.tip_radius, height=fl_h, align=align_min)
-                )
-                top_fl = Solid.from_native(
-                    bd.Pos(0.0, 0.0, tot_w - fl_h)
-                    * bd.Cylinder(radius=self.tip_radius, height=fl_h, align=align_min)
-                )
-            else:
-                bot_fl = Solid.from_native(
-                    bd.Cone(
-                        bottom_radius=self.flange_radius,
-                        top_radius=self.tip_radius,
-                        height=fl_h,
-                        align=align_min,
-                    )
-                )
-                top_fl = Solid.from_native(
-                    bd.Pos(0.0, 0.0, tot_w - fl_h)
-                    * bd.Cone(
-                        bottom_radius=self.tip_radius,
-                        top_radius=self.flange_radius,
-                        height=fl_h,
-                        align=align_min,
-                    )
-                )
-            z_lo = max(0.0, fl_h - ov)
-            z_hi = min(tot_w, tot_w - fl_h + ov)
-            face = _pulley_tooth_face_at(self.teeth, self.spec, z_lo)
-            toothed = Solid.from_native(
-                bd.extrude(face, amount=z_hi - z_lo, dir=(0, 0, 1))
+        require_build123d("TechnicDiffTimingPulley")
+        blank = _build_pulley_outer_blank_ocp(
+            teeth=self.teeth,
+            spec=self.spec,
+            height=self.iface.total_width,
+            fl_h=self.iface.flange_height,
+            r_fl=self.flange_radius,
+            r_tip=self.tip_radius,
+            one_piece=True,
+        )
+        if blank is None:
+            raise RuntimeError(
+                "Failed to build watertight outer blank for 1-piece diff pulley"
             )
-            return bot_fl.union(toothed).union(top_fl)
+        return blank
 
-        face = _pulley_tooth_face_at(self.teeth, self.spec, 0.0)
-        return Solid.from_native(bd.extrude(face, amount=tot_w, dir=(0, 0, 1)))
+    def _couple_hub_first(
+        self,
+        *,
+        height: float,
+        one_piece: bool,
+        couple_fn,
+        fallback_blank_fn,
+    ) -> Solid:
+        """Machine the 65414 coupler on a smooth hub cylinder, then stitch the tooth shell."""
+        bd = require_build123d("TechnicDiffTimingPulley")
+        r_hub = max(0.5 * self.root_radius, self.root_radius - 0.15)
+        align_min = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
+        cyl_hub = Solid.from_native(
+            bd.Cylinder(radius=r_hub, height=height, align=align_min)
+        )
+        machined_hub = couple_fn(cyl_hub)
+        stitched = _stitch_hub_with_pulley_shell_ocp(
+            hub=machined_hub,
+            r_hub=r_hub,
+            teeth=self.teeth,
+            spec=self.spec,
+            height=height,
+            fl_h=self.iface.flange_height,
+            r_fl=self.flange_radius,
+            r_tip=self.tip_radius,
+            one_piece=one_piece,
+        )
+        if stitched is not None:
+            assert stitched.solid_count == 1, (
+                f"Expected single-solid diff pulley, got {stitched.solid_count}"
+            )
+            return stitched
+        return couple_fn(fallback_blank_fn())
 
     @property
     def inner_half(self) -> Solid:
@@ -326,8 +310,11 @@ class TechnicDiffTimingPulley:
                 "use .solid for one_piece=True."
             )
         if self._inner_half is None:
-            self._inner_half = self.coupler.couple_inner_half(
-                self._build_outer_blank_a()
+            self._inner_half = self._couple_hub_first(
+                height=self.iface.split_z,
+                one_piece=False,
+                couple_fn=self.coupler.couple_inner_half,
+                fallback_blank_fn=self._build_outer_blank_a,
             )
         return self._inner_half
 
@@ -340,8 +327,11 @@ class TechnicDiffTimingPulley:
                 "use .solid for one_piece=True."
             )
         if self._outer_half is None:
-            self._outer_half = self.coupler.couple_outer_half(
-                self._build_outer_blank_b_print()
+            self._outer_half = self._couple_hub_first(
+                height=self.iface.total_width - self.iface.split_z,
+                one_piece=False,
+                couple_fn=self.coupler.couple_outer_half,
+                fallback_blank_fn=self._build_outer_blank_b_print,
             )
         return self._outer_half
 
@@ -366,8 +356,11 @@ class TechnicDiffTimingPulley:
         """Printable solid when ``one_piece=True`` (outer-face down); assembled solid when ``False``."""
         if self.one_piece:
             if self._one_piece_solid is None:
-                self._one_piece_solid = self.coupler.couple_one_piece(
-                    self._build_outer_blank_one_piece_print()
+                self._one_piece_solid = self._couple_hub_first(
+                    height=self.iface.total_width,
+                    one_piece=True,
+                    couple_fn=self.coupler.couple_one_piece,
+                    fallback_blank_fn=self._build_outer_blank_one_piece_print,
                 )
             return self._one_piece_solid
         return self.assembled_solid()

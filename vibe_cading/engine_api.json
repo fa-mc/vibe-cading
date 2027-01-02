@@ -4883,7 +4883,7 @@
         {
           "kind": "classmethod",
           "name": "build_installed_solid",
-          "doc": "Build the deformed installed belt wrapped around both pulleys.\n\nIntended for visual assemblies and 3D interference verification:\nPulley A is at ``(0, 0)``, Pulley B at ``(center_distance_mm, 0)``,\nand the belt sits vertically centered inside the pulley channel\n(``Z in [belt_z_offset, belt_z_offset + belt_width]``).",
+          "doc": "Build the deformed installed belt wrapped around both pulleys.\n\nIntended for visual assemblies and 3D interference verification:\nPulley A is at ``(0, 0)``, Pulley B at ``(center_distance_mm, 0)``,\nand the belt sits vertically centered inside the pulley channel\n(``Z in [belt_z_offset, belt_z_offset + belt_width]``).\n\nUses 4 exact analytical outer backing edges (2 circular pulley wraps +\n2 tangent line spans), exact analytical inner root valleys split at\ntangent transitions, and compact 12-segment inner belt teeth.",
           "params": [
             {
               "name": "layout",
