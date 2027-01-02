@@ -565,7 +565,7 @@ def build_print_plate(
                 ),
             ),
             allow_auto_reorient=False,
-            adhesion_hint="brim_outer" if drivetrain_body_names else "skirt",
+            adhesion_hint="none",
         ),
         structural=StructuralIntent(
             safety_factor=2.0,
@@ -1055,7 +1055,7 @@ class Motor540MountKit:
                     ),
                 ),
                 allow_auto_reorient=True,
-                adhesion_hint="skirt",
+                adhesion_hint="none",
             ),
             structural=StructuralIntent(
                 safety_factor=2.0,
