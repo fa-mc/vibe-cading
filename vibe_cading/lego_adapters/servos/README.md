@@ -30,11 +30,12 @@ seats at `Z = 6.57–6.74 mm`) with `4.40 mm` min compressed height at full
 | `shaft_crown.py` / `ShaftCrown` | Couples onto the servo spline (`servo_profile="SG90"` / `"SPMSA370"` press-fit, or `"INJS2065"` 25T fluted socket with M3 flathead screw retention). Prints spline-face down (`Z = 0`), 3-lobe cam UP, `R = 3.30 mm` centering pilot with 45° lead-in nose (`+0.60 mm` total engagement at max lift), 45° internal socket-to-screw cone, and `0.40 mm × 45°` B1 bed chamfers. For `"INJS2065"` (25T `Ø 5.93 mm` hardened steel spline + M3 center thread), auto-selects a print-calibrated 25-flute spline socket (`spline_teeth = 25`, `spline_tooth_depth = 0.24 mm`, `spline_bore_r = 3.00 + profile.slip.radial`, or smooth `2.95 + profile.press.radial` with `spline_teeth = 0`), `disc_height = 5.40 mm`, `inner_disk_height = 7.20 mm`, `pilot_nose_chamfer = 0.20 mm` (`pilot_top_z = 7.40 mm`), `spline_socket_depth = 3.20 mm` (so the 45° internal cone stops on the spline tip strictly above both 7 kg and PRO servo cases), profile-cleared M3 through-bore (`shaft_bore_r = 1.50 + profile.free.radial`), and `screw_countersink_r = 2.65 mm` (90° flathead seat for a DIN 7991 / ISO 7046 `M3 × 8` flathead retaining screw clearing `ShaftBody` across all profiles; do not use `M3 × 10`) so unmodified `ShaftBody` and `SpringSeatWasher` drop right in. |
 | `shaft_body.py` / `ShaftBody` | Driven 3-lobe cam + Lego Technic cross-axle output (`profile`-resolved pilot bore and `TechnicAxleHole`). `.solid` ships flipped 180° print-ready (axle face on bed, 44° self-supporting flare, cam UP); `.assembled_solid()` returns upright assembly orientation (`Z_world = 10.30 -> 20.90 mm`). |
 | `spring_seat_washer.py` / `SpringSeatWasher` | Converts `ShaftBody`'s 44° flare into a dead-flat horizontal spring seat at `Z_world = 14.40 mm`. Prints flat spring-seat face on bed (`Z = 0`, `1.40 mm` = 7 layers: `0.80 mm` base + `0.60 mm` 44° mating inner cone UP out to `R = 4.48 mm`; accepted M1 bevel-tip deviation: `0.47 mm > 1e` outer rim flat backed by the `1.05 mm` base ring). |
-| `shaft_with_saver.py` | Re-exports `ShaftCrown`, `ShaftBody`, `SpringSeatWasher` and exposes `assemble()` for 3D assembly / kinematic inspection plus `build_print_plate()` for bed-ready multi-body plate + composed `ManufacturingIntent` export. |
+| `shaft_with_saver.py` / `ServoSaverKit` | Re-exports `ShaftCrown`, `ShaftBody`, `SpringSeatWasher`; defines the unified first-class `ServoSaverKit` assembly (`PartProtocol` + `AssemblyProtocol` + `ManufacturingIntentProtocol`) combining the matched 2-piece mount (`Base` + `Clamp`), 3-piece servo saver, and optional `hardware_clearance` reference servo (`to_assembly()`, `to_print_assembly()`, `print_plate()`, `manufacturing_intent(print_oriented=False|True)`); and exposes `assemble()` (with `include_mount=True` appending both `Base` and `Clamp`) plus `build_print_plate()` for bed-ready multi-body plate + composed `ManufacturingIntent` export. |
 
-Preview the assembled servo saver:
+Preview the full kit or assembled servo saver:
 
 ```bash
+python3 vibe_cading/tools/render_3d.py vibe_cading.lego_adapters.servos.shaft_with_saver.ServoSaverKit --params servo_profile=INJS2065
 python3 vibe_cading/tools/render_3d.py --assembly vibe_cading.lego_adapters.servos.shaft_with_saver
 python3 vibe_cading/tools/render_3d.py --assembly vibe_cading.lego_adapters.servos.shaft_with_saver --explode Z=6
 ```
@@ -72,22 +73,28 @@ python3 vibe_cading/tools/render_3d.py --assembly vibe_cading.lego_adapters.serv
 
 ## Manufacturing Intent & Bed-Ready Print Plate Export
 
-Every servo-saver and servo-mount class (`ShaftCrown`, `ShaftBody`, `SpringSeatWasher`, `ServoMountBase`/`Clamp`/`Assembly`, and `Injs2065ServoMountBase`/`Clamp`/`Assembly`) implements `ManufacturingIntentProtocol` (`manufacturing_intent()`), so `vibe_cading/tools/export.py --format 3mf --embed-step` automatically embeds validated PETG slicing metadata, dynamic feature selectors, and orientation rules into `Metadata/manufacturing_intent.json`:
+Every servo-saver and servo-mount class (`ShaftCrown`, `ShaftBody`, `SpringSeatWasher`, `ServoSaverKit`, `ServoMountBase`/`Clamp`/`Assembly`, and `Injs2065ServoMountBase`/`Clamp`/`Assembly`) implements `ManufacturingIntentProtocol` (`manufacturing_intent()`), so `vibe_cading/tools/export.py --format 3mf --embed-step` automatically embeds validated PETG slicing metadata, dynamic feature selectors, and orientation rules into `Metadata/manufacturing_intent.json`:
 
 - **Servo saver (`ShaftCrown`, `ShaftBody`, `SpringSeatWasher`):** declares `0.10 mm` target layer height (`0.12 mm` max), `4`-wall / `100%` infill floors, `allow_auto_reorient=False`, `fine_layers=0.10` (`strength="must"`) on the 3-lobe cam ramps/valleys and 44° cones, dynamic Z bounds matching `servo_profile` and washer `height`, and PETG / `x-petg-slicing` hints (`scarf_seam="forbid"`, `wall_generator="arachne"`, `wall_order="inner_outer"`, `avoid_crossing_walls=True`).
-- **Servo mounts (`sg90/` & `injs2065/`):** clamps declare bed-ready `0.20 mm` (`0.10–0.20 mm`) slicing hints; bases support `manufacturing_intent(print_oriented=False)` (default matching upright `.solid`, instructing slicers via `up_axis=(0, 0, -1)` to flip the flat top LEGO face onto the bed) and `manufacturing_intent(print_oriented=True)` (matching `.print_solid()` with `up_axis=(0, 0, 1)`, `allow_auto_reorient=False`); assemblies declare an upright reference pose (`up_axis=(0, 0, 1)`, `strength="avoid"`, omitting `supports.policy="none"` so unsplit upright exports never falsely claim support-free printing) when `print_oriented=False`, and bed-ready support-free `print_plate()` metadata (`up_axis=(0, 0, 1)`, `strength="must"`, `allow_auto_reorient=False`, `supports.policy="none"`) when `print_oriented=True`.
+- **Servo mounts (`sg90/` & `injs2065/`):** clamps declare bed-ready `0.20 mm` (`0.10–0.20 mm`) slicing hints; bases support `manufacturing_intent(print_oriented=False)` (default matching upright `.solid`, instructing slicers via `up_axis=(0, 0, -1)` to flip the flat top LEGO face onto the bed) and `manufacturing_intent(print_oriented=True)` (matching `.print_solid()` with `up_axis=(0, 0, 1)`, `allow_auto_reorient=False`); mount assemblies (`ServoMountAssembly` and `Injs2065ServoMountAssembly`, strictly 2-piece `Base` + `Clamp` housings) declare an upright reference pose (`up_axis=(0, 0, 1)`, `strength="avoid"`, omitting `supports.policy="none"` so unsplit upright exports never falsely claim support-free printing) when `print_oriented=False`, and bed-ready support-free `print_plate()` metadata (`up_axis=(0, 0, 1)`, `strength="must"`, `allow_auto_reorient=False`, `supports.policy="none"`) when `print_oriented=True`.
+- **Full kit (`ServoSaverKit`):** combines the matched 2-piece mount (`Base` + `Clamp`), 3-piece servo saver (`ShaftCrown`, `ShaftBody`, `SpringSeatWasher`), and optional `hardware_clearance` reference servo (`include_servo=True`) for `"SG90"`, `"SPMSA370"`, or `"INJS2065"`. `manufacturing_intent(print_oriented=False)` emits the upright reference intent (`strength="avoid"`, `allow_auto_reorient=True`, `supports=None`, translated upright selectors, and `cooling_note` pointing to `print_plate()` / `build_print_plate()`), while `manufacturing_intent(print_oriented=True)` delegates to `build_print_plate()` (preserving `x-plate-plan`, `BodySelector` `ReinforcedRegion`s, and `allow_auto_reorient=False`).
 
-Use `shaft_with_saver.build_print_plate()` to build a zero-overlap bed-ready kit `Assembly` paired with a composed `ManufacturingIntent` (translated component selectors, propagated `elephant_foot_relief_modeled` with per-body detail, `BodySelector` 100%-solid `ReinforcedRegion`s on every fine-layer body, and `x-plate-plan` splitting Plate 1 mount at `0.20 mm` and Plate 2 saver + washers at `0.10 mm` / `0.12 mm` fallback). The default `washer_heights=(1.4, 2.0, 2.6)` includes the nominal `1.4 mm` full-travel washer (`4.40 mm` compressed gap at `1.40 mm` lift for `Ls <= 4.05 mm` springs) plus taller `2.0 mm` (`3.80 mm` gap) and `2.6 mm` (`3.20 mm` gap) preload-tuning shims for stiffer break-away / reduced travel or shorter solid-height springs:
+Use `ServoSaverKit(...).to_print_assembly()` / `.print_plate()` or `shaft_with_saver.build_print_plate()` to build a zero-overlap bed-ready kit `Assembly` paired with a composed `ManufacturingIntent` (translated component selectors, propagated `elephant_foot_relief_modeled` with per-body detail, `BodySelector` 100%-solid `ReinforcedRegion`s on every fine-layer body, and `x-plate-plan` splitting Plate 1 mount at `0.20 mm` and Plate 2 saver + washers at `0.10 mm` / `0.12 mm` fallback). The default `washer_heights=(1.4, 2.0, 2.6)` includes the nominal `1.4 mm` full-travel washer (`4.40 mm` compressed gap at `1.40 mm` lift for `Ls <= 4.05 mm` springs) plus taller `2.0 mm` (`3.80 mm` gap) and `2.6 mm` (`3.20 mm` gap) preload-tuning shims for stiffer break-away / reduced travel or shorter solid-height springs:
 
 ```python
-from vibe_cading.lego_adapters.servos.shaft_with_saver import build_print_plate
+from vibe_cading.lego_adapters.servos.shaft_with_saver import ServoSaverKit, build_print_plate
 
+kit = ServoSaverKit(servo_profile="INJS2065", profile="petg")  # or "SG90" / "SPMSA370"
+plate_asm = kit.to_print_assembly()
+plate_intent = kit.manufacturing_intent(print_oriented=True)
+plate_asm.export_3mf("tmp/exports/injs2065_kit.3mf", embed_step=True, intent=plate_intent)
+
+# Or directly via build_print_plate():
 asm, intent = build_print_plate(
-    servo_profile="INJS2065",  # or "SG90" / "SPMSA370"
+    servo_profile="INJS2065",
     profile="petg",
     washer_heights=(1.4, 2.0, 2.6),
     include_lockout=False,
     include_mount=True,
 )
-asm.export_3mf("tmp/exports/injs2065_kit.3mf", embed_step=True, intent=intent)
 ```

@@ -54,6 +54,7 @@ from vibe_cading.lego_adapters.servos.shaft_body import ShaftBody
 from vibe_cading.lego_adapters.servos.shaft_crown import ShaftCrown
 from vibe_cading.lego_adapters.servos.shaft_with_saver import (
     SERVO_COLLAR_TOP_Z,
+    ServoSaverKit,
     assemble,
 )
 from vibe_cading.lego_adapters.servos.spring_seat_washer import SpringSeatWasher
@@ -489,15 +490,58 @@ def test_shaft_with_saver_assemble_and_demos():
     pieces_5 = assemble(
         servo_profile="SG90",
         profile="fdm_standard",
+        include_mount=True,
+    )
+    assert [name for _, name, _ in pieces_5] == [
+        "ShaftCrown",
+        "ShaftBody",
+        "SpringSeatWasher",
+        "ServoMountBase",
+        "ServoMountClamp",
+    ]
+
+    pieces_6 = assemble(
+        servo_profile="SG90",
+        profile="fdm_standard",
         deflection_deg=20.0,
         include_mount=True,
         include_servo=True,
     )
-    assert len(pieces_5) == 5
-    for sol, _name, _color in pieces_5:
+    assert [name for _, name, _ in pieces_6] == [
+        "ShaftCrown",
+        "ShaftBody",
+        "SpringSeatWasher",
+        "ServoMountBase",
+        "ServoMountClamp",
+        "Sg90Servo",
+    ]
+    for sol, _name, _color in pieces_6:
         assert sol.solid_count == 1 and sol.volume > 0.0
+
+    # Clamp clears Base, all saver pieces, and Sg90Servo (with positive controls).
+    crown_s, body_s, washer_s, base_s, clamp_s, servo_s = [s for s, _, _ in pieces_6]
+    assert clamp_s.intersect(base_s).volume == pytest.approx(0.0, abs=1e-4)
+    assert clamp_s.intersect(crown_s).volume == pytest.approx(0.0, abs=1e-4)
+    assert clamp_s.intersect(body_s).volume == pytest.approx(0.0, abs=1e-4)
+    assert clamp_s.intersect(washer_s).volume == pytest.approx(0.0, abs=1e-4)
+    assert clamp_s.intersect(servo_s).volume == pytest.approx(0.0, abs=1e-4)
+    # Positive controls: shifting Clamp +1.0 mm in Z engages Base dovetail interlock,
+    # and shifting Clamp -0.5 mm in Y hits Base's rear wall.
+    assert clamp_s.translate((0.0, 0.0, 1.0)).intersect(base_s).volume > 10.0
+    assert clamp_s.translate((0.0, -0.5, 0.0)).intersect(base_s).volume > 10.0
 
     for cls in (ShaftCrown, ShaftBody, SpringSeatWasher):
         demo_pieces = cls.demo()
         assert len(demo_pieces) == 1
         assert demo_pieces[0][0].solid_count == 1
+
+    kit_demo = ServoSaverKit.demo()
+    assert [name for _, name, _ in kit_demo] == [
+        "ServoMountBase",
+        "ServoMountClamp",
+        "ShaftCrown",
+        "ShaftBody",
+        "SpringSeatWasher",
+    ]
+    for sol, _name, _color in kit_demo:
+        assert sol.solid_count == 1 and is_valid_solid(sol)

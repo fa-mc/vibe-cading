@@ -44,7 +44,8 @@ from vibe_cading.design.protocol import (
     ManufacturingIntentProtocol,
     get_manufacturing_intent,
 )
-from vibe_cading.geometry import Assembly
+from vibe_cading.geometry import Assembly, Solid
+from vibe_cading.geometry._color import _WARNED_UNKNOWN_COLORS, resolve_color
 from vibe_cading.lego_adapters.servos._intent_helpers import selector_bbox_mm
 from vibe_cading.lego_adapters.servos.injs2065 import (
     Injs2065ServoMountAssembly,
@@ -58,8 +59,12 @@ from vibe_cading.lego_adapters.servos.sg90.servo_mount import (
 )
 from vibe_cading.lego_adapters.servos.shaft_body import ShaftBody
 from vibe_cading.lego_adapters.servos.shaft_crown import ShaftCrown
-from vibe_cading.lego_adapters.servos.shaft_with_saver import build_print_plate
+from vibe_cading.lego_adapters.servos.shaft_with_saver import (
+    ServoSaverKit,
+    build_print_plate,
+)
 from vibe_cading.lego_adapters.servos.spring_seat_washer import SpringSeatWasher
+from vibe_cading.protocols import AssemblyProtocol, PartProtocol
 from vibe_cading.tools import export as export_tool
 
 
@@ -158,6 +163,10 @@ def _assert_petg_slicing_contract(
         lambda: Injs2065ServoMountBase(profile="petg"),
         lambda: Injs2065ServoMountClamp(profile="petg"),
         lambda: Injs2065ServoMountAssembly(profile="petg"),
+        lambda: ServoSaverKit(servo_profile="SG90", profile="petg"),
+        lambda: ServoSaverKit(servo_profile="SPMSA370", profile="petg"),
+        lambda: ServoSaverKit(servo_profile="INJS2065", profile="petg"),
+        lambda: ServoSaverKit(servo_profile="INJS2065", profile="petg", include_servo=True),
     ],
 )
 def test_all_servo_classes_satisfy_manufacturing_intent_protocol(factory):
@@ -170,10 +179,10 @@ def test_all_servo_classes_satisfy_manufacturing_intent_protocol(factory):
     assert intent.tolerances.profile_name == "petg"
     assert intent.tolerances.applied is True
     assert intent.tolerances.xy_compensation_policy == "preserve_zero"
-    is_upright_mount_asm = isinstance(
-        obj, (ServoMountAssembly, Injs2065ServoMountAssembly)
+    is_upright_ref_asm = isinstance(
+        obj, (ServoMountAssembly, Injs2065ServoMountAssembly, ServoSaverKit)
     )
-    _assert_petg_slicing_contract(intent, expect_no_supports=not is_upright_mount_asm)
+    _assert_petg_slicing_contract(intent, expect_no_supports=not is_upright_ref_asm)
 
     # Every spatial feature selector must stay inside the object's .solid bbox.
     bb = obj.solid.bounding_box()
@@ -868,3 +877,420 @@ def test_build_print_plate_options_lockout_saver_only_and_guards():
         build_print_plate(washer_heights=(-1.0,))
     with pytest.raises(ValueError, match="lockout_height"):
         build_print_plate(include_lockout=True, lockout_height=0.0)
+
+
+# ── 6. Unified first-class ServoSaverKit assembly & intent tests ─────────────
+
+
+@pytest.mark.parametrize("servo_profile", ["SG90", "SPMSA370", "INJS2065"])
+def test_servo_saver_kit_protocols_assembly_intent_and_print_plate(
+    servo_profile: str, capsys
+):
+    """ServoSaverKit satisfies all protocols, upright vs print_oriented intents, and plate checks."""
+    kit = ServoSaverKit(servo_profile=servo_profile, profile="petg")
+    assert isinstance(kit, PartProtocol)
+    assert isinstance(kit, AssemblyProtocol)
+    assert isinstance(kit, ManufacturingIntentProtocol)
+
+    is_injs2065 = servo_profile == "INJS2065"
+    expected_base = "Injs2065ServoMountBase" if is_injs2065 else "ServoMountBase"
+    expected_clamp = "Injs2065ServoMountClamp" if is_injs2065 else "ServoMountClamp"
+    expected_names = [
+        expected_base,
+        expected_clamp,
+        "ShaftCrown",
+        "ShaftBody",
+        "SpringSeatWasher",
+    ]
+
+    asm = kit.to_assembly()
+    assert isinstance(asm, Assembly)
+    assert [p.name for p in asm.parts] == expected_names
+    assert [p.explosion_vector for p in asm.parts] == [
+        (0.0, 0.0, 0.0),
+        (0.0, 1.0, 0.0),
+        (0.0, 0.0, -2.0),
+        (0.0, 0.0, -1.5),
+        (0.0, 0.0, -1.0),
+    ]
+    assert [p.material_role for p in asm.parts] == ["structural"] * 5
+    assert [name for _, name, _ in kit.assembly_pieces()] == expected_names
+    assert isinstance(kit.solid, Solid) and kit.solid.solid_count == 5
+
+    # Every color resolves cleanly in resolve_color() without stderr fallback warnings.
+    _WARNED_UNKNOWN_COLORS.clear()
+    for p in asm.parts:
+        rgb = resolve_color(p.color)
+        assert len(rgb) == 3 and all(0.0 <= c <= 1.0 for c in rgb)
+    assert capsys.readouterr().err == ""
+
+    # Upright reference ManufacturingIntent (print_oriented=False)
+    up_intent = kit.manufacturing_intent(print_oriented=False)
+    _assert_petg_slicing_contract(up_intent, expect_no_supports=False)
+    assert up_intent.provenance is not None
+    assert (
+        up_intent.provenance.model_fqn
+        == "vibe_cading.lego_adapters.servos.shaft_with_saver.ServoSaverKit"
+    )
+    assert [b.name for b in up_intent.part.bodies] == expected_names
+    assert all(b.role == "structural" for b in up_intent.part.bodies)
+    assert up_intent.orientation is not None
+    assert up_intent.orientation.candidates[0].up_axis == (0.0, 0.0, 1.0)
+    assert up_intent.orientation.candidates[0].strength == "avoid"
+    assert up_intent.orientation.allow_auto_reorient is True
+    assert up_intent.slicing_hints is not None
+    assert up_intent.slicing_hints.supports is None
+    assert "print_plate()" in (up_intent.slicing_hints.cooling_note or "")
+    assert "build_print_plate()" in (up_intent.slicing_hints.cooling_note or "")
+    assert "0.20 mm" in (up_intent.slicing_hints.cooling_note or "")
+    assert "0.10 mm" in (up_intent.slicing_hints.cooling_note or "")
+    assert up_intent.tolerances.elephant_foot_relief_modeled is True
+
+    # Upright reference features must not carry contradictory no_supports constraints,
+    # and every spatial selector lies strictly inside BOTH its own body bbox and kit bbox.
+    kit_bb = kit.solid.bounding_box()
+    body_bbs = {p.name: p.solid.bounding_box() for p in asm.parts}
+    prefix_to_body = {slugify_part_name(name): name for name in expected_names}
+    for feat in up_intent.features:
+        assert _constraints_by_rule(feat, "no_supports") == [], feat.id
+        owner = None
+        for prefix, bname in sorted(prefix_to_body.items(), key=lambda kv: -len(kv[0])):
+            if feat.id.startswith(prefix + "_"):
+                owner = bname
+                break
+        assert owner is not None, f"Unmapped feature {feat.id!r}"
+        sbb = selector_bbox_mm(feat.selector)
+        assert sbb is not None
+        _assert_bbox_inside(sbb, body_bbs[owner], label=f"upright:{owner}:{feat.id}")
+        _assert_bbox_inside(sbb, kit_bb, label=f"upright:kit:{feat.id}")
+
+    # ReinforcedRegion BodySelectors on saver bodies match upright body names.
+    assert up_intent.structural is not None
+    up_rr = {
+        rr.selector.name
+        for rr in up_intent.structural.reinforced_regions
+        if isinstance(rr.selector, BodySelector)
+    }
+    assert up_rr == {"ShaftCrown", "ShaftBody", "SpringSeatWasher"}
+
+    # Bed-ready print_plate() / to_print_assembly() / manufacturing_intent(print_oriented=True)
+    plate_asm = kit.to_print_assembly(gap=6.0)
+    plate_solid = kit.print_plate(gap=6.0)
+    assert isinstance(plate_asm, Assembly)
+    assert isinstance(plate_solid, Solid)
+    assert plate_solid.solid_count == len(plate_asm.parts) == 7
+
+    plate_sols = list(plate_asm.parts)
+    for p in plate_sols:
+        assert p.solid.bounding_box().zmin == pytest.approx(0.0, abs=1e-4)
+    for i in range(len(plate_sols)):
+        for j in range(i + 1, len(plate_sols)):
+            assert plate_sols[i].solid.intersect(plate_sols[j].solid).volume == pytest.approx(
+                0.0, abs=1e-5
+            )
+
+    pr_intent = kit.manufacturing_intent(print_oriented=True, plate_gap=6.0)
+    _assert_petg_slicing_contract(pr_intent, expect_no_supports=True)
+    assert pr_intent.provenance is not None
+    assert (
+        pr_intent.provenance.model_fqn
+        == "vibe_cading.lego_adapters.servos.shaft_with_saver.ServoSaverKit"
+    )
+    assert pr_intent.orientation is not None
+    assert pr_intent.orientation.allow_auto_reorient is False
+    assert pr_intent.orientation.candidates[0].strength == "must"
+    assert "x-plate-plan" in pr_intent.extensions_dict()
+    assert pr_intent.structural is not None
+    pr_rr = {
+        rr.selector.name
+        for rr in pr_intent.structural.reinforced_regions
+        if isinstance(rr.selector, BodySelector)
+    }
+    assert pr_rr == {
+        "ShaftCrown",
+        "ShaftBody",
+        "SpringSeatWasher_1.4mm",
+        "SpringSeatWasher_2mm",
+        "SpringSeatWasher_2.6mm",
+    }
+
+    plate_bbs = {p.name: p.solid.bounding_box() for p in plate_asm.parts}
+    plate_prefix_to_body = {slugify_part_name(p.name): p.name for p in plate_asm.parts}
+    for feat in pr_intent.features:
+        owner = None
+        for prefix, bname in sorted(plate_prefix_to_body.items(), key=lambda kv: -len(kv[0])):
+            if feat.id.startswith(prefix + "_"):
+                owner = bname
+                break
+        assert owner is not None, f"Unmapped plate feature {feat.id!r}"
+        sbb = selector_bbox_mm(feat.selector)
+        assert sbb is not None
+        _assert_bbox_inside(sbb, plate_bbs[owner], label=f"plate:{owner}:{feat.id}")
+
+
+@pytest.mark.parametrize("servo_profile", ["SG90", "SPMSA370", "INJS2065"])
+def test_servo_saver_kit_include_servo_hardware_clearance_and_kinematic_sweep(
+    servo_profile: str, capsys
+):
+    """include_servo=True tags hardware_clearance; deflection sweep has zero printed overlap."""
+    kit_srv = ServoSaverKit(
+        servo_profile=servo_profile,
+        profile="fdm_standard",
+        include_servo=True,
+    )
+    expected_servo = "Injs2065Servo" if servo_profile == "INJS2065" else "Sg90Servo"
+    asm = kit_srv.to_assembly()
+    assert len(asm.parts) == 6
+    assert asm.parts[-1].name == expected_servo
+    assert asm.parts[-1].material_role == "hardware_clearance"
+    assert asm.parts[-1].explosion_vector == (0.0, 0.0, -3.0)
+    assert kit_srv.solid.solid_count == 6
+
+    _WARNED_UNKNOWN_COLORS.clear()
+    resolve_color(asm.parts[-1].color)
+    assert capsys.readouterr().err == ""
+
+    intent = kit_srv.manufacturing_intent(print_oriented=False)
+    _assert_petg_slicing_contract(intent, expect_no_supports=False)
+    servo_specs = [b for b in intent.part.bodies if b.name == expected_servo]
+    assert len(servo_specs) == 1 and servo_specs[0].role == "hardware_clearance"
+    assert any(expected_servo in step.description for step in intent.post_processing)
+
+    # Full kinematic sweep across deflection_deg in (0, 15, 30, 60): zero pairwise interference
+    # among all 5 printed bodies and valid selector bounds at every deflection angle.
+    for angle in (0.0, 15.0, 30.0, 60.0):
+        k = ServoSaverKit(
+            servo_profile=servo_profile,
+            profile="fdm_standard",
+            deflection_deg=angle,
+            include_servo=True,
+        )
+        parts = k.to_assembly().parts
+        printed = parts[:5]
+        servo_part = parts[5]
+        for i in range(len(printed)):
+            for j in range(i + 1, len(printed)):
+                vol = printed[i].solid.intersect(printed[j].solid).volume
+                assert vol < 1e-4, (
+                    f"{servo_profile} @ {angle} deg: {printed[i].name} vs {printed[j].name} = {vol}"
+                )
+        # Base, Clamp, ShaftBody, and SpringSeatWasher always clear the reference servo.
+        for p in (printed[0], printed[1], printed[3], printed[4]):
+            assert p.solid.intersect(servo_part.solid).volume < 1e-4, (
+                f"{servo_profile} @ {angle} deg: {p.name} clashes with {servo_part.name}"
+            )
+        if servo_profile == "SG90":
+            # SG90 press-fit crown (R=2.30) clears the smooth Sg90Servo reference stub (R=2.30) cleanly.
+            assert printed[2].solid.intersect(servo_part.solid).volume < 1e-4
+        else:
+            # SPMSA370 (R=2.25 A370 spline socket on R=2.30 Sg90Servo reference stub) and
+            # INJS2065 (25T fluted tooth crests on R=2.95 smooth reference spline) engage only
+            # the spline stub positively while remaining strictly above the stationary servo collar/case.
+            assert printed[2].solid.intersect(servo_part.solid).volume > 0.05
+            crown_zmin = printed[2].solid.bounding_box().zmin
+            if servo_profile == "INJS2065":
+                assert crown_zmin > k.servo.body_height - k.servo.tab_top_z + 0.1
+            else:
+                expected_collar_top = (
+                    k.servo.body_height + k.servo.collar_height
+                    - (k.servo.tab_z_bottom + k.servo.tab_thickness)
+                )
+                assert crown_zmin >= expected_collar_top - 1e-4
+
+        # Selectors stay inside placed bodies and kit bbox even at full 60 deg lift.
+        k_intent = k.manufacturing_intent(print_oriented=False)
+        k_bb = k.solid.bounding_box()
+        for feat in k_intent.features:
+            sbb = selector_bbox_mm(feat.selector)
+            if sbb is not None:
+                _assert_bbox_inside(sbb, k_bb, label=f"{servo_profile}@{angle}:{feat.id}")
+
+    # Falsifiable positive controls at rest:
+    base_s, clamp_s, crown_s, body_s, washer_s, _srv_s = [p.solid for p in asm.parts]
+    assert clamp_s.translate((0.0, 0.0, 1.0)).intersect(base_s).volume > 10.0
+    assert body_s.translate((0.50, 0.0, 0.0)).intersect(base_s).volume > 0.5
+    assert body_s.translate((0.0, 0.0, -0.05)).intersect(crown_s).volume > 0.05
+    # Exploded-view positive control: pushing SpringSeatWasher +Z (+7 mm) crashes into Base top plate.
+    assert washer_s.translate((0.0, 0.0, 7.0)).intersect(base_s).volume > 10.0
+
+    # Tactile snap-detent engagement during initial Clamp withdrawal (d = 1 mm):
+    # Base vs Clamp shows small positive detent-bump interference (< 1 mm^3),
+    # while beyond detent travel (d in 5..30 mm) all pieces separate with zero overlap.
+    exploded_detent = asm.explode(1.0).parts
+    detent_overlap = exploded_detent[0].solid.intersect(exploded_detent[1].solid).volume
+    assert 0.01 < detent_overlap < 1.0, (
+        f"{servo_profile} explode(1.0) Base vs Clamp detent overlap={detent_overlap}"
+    )
+
+    for dist in (5.0, 10.0, 15.0, 20.0, 30.0):
+        exploded_parts = asm.explode(dist).parts
+        for i in range(len(exploded_parts)):
+            for j in range(i + 1, len(exploded_parts)):
+                vol = exploded_parts[i].solid.intersect(exploded_parts[j].solid).volume
+                assert vol < 1e-4, (
+                    f"{servo_profile} explode({dist}): "
+                    f"{exploded_parts[i].name} vs {exploded_parts[j].name} = {vol}"
+                )
+
+
+def test_servo_saver_kit_export_3mf_roundtrip_and_validation_guards(tmp_path):
+    """export.py 3MF round-trip, lockout/custom washers, and validation guards on ServoSaverKit."""
+    # 1. export.py CLI round-trip for SG90 default kit
+    sg90_out = tmp_path / "sg90_kit.3mf"
+    rc = export_tool.main(
+        [
+            "vibe_cading.lego_adapters.servos.shaft_with_saver.ServoSaverKit",
+            "--profile",
+            "petg",
+            "--format",
+            "3mf",
+            "--embed-step",
+            "--out",
+            str(sg90_out),
+        ]
+    )
+    assert rc == 0 and sg90_out.exists()
+    sg90_intent = extract_intent_from_3mf(sg90_out)
+    assert sg90_intent is not None
+    assert sg90_intent.geometry_ref is not None
+    assert sg90_intent.geometry_ref.source_sha256 is not None
+    assert len(sg90_intent.geometry_ref.source_sha256) == 64
+    assert [b.name for b in sg90_intent.part.bodies] == [
+        "ServoMountBase",
+        "ServoMountClamp",
+        "ShaftCrown",
+        "ShaftBody",
+        "SpringSeatWasher",
+    ]
+    assert sg90_intent.orientation is not None
+    assert sg90_intent.orientation.candidates[0].strength == "avoid"
+
+    # 2. export.py CLI round-trip for INJS2065 with include_servo=true
+    injs_out = tmp_path / "injs2065_kit_with_servo.3mf"
+    rc2 = export_tool.main(
+        [
+            "vibe_cading.lego_adapters.servos.shaft_with_saver.ServoSaverKit",
+            "--params",
+            "servo_profile=INJS2065",
+            "include_servo=true",
+            "--profile",
+            "petg",
+            "--format",
+            "3mf",
+            "--embed-step",
+            "--out",
+            str(injs_out),
+        ]
+    )
+    assert rc2 == 0 and injs_out.exists()
+    injs_intent = extract_intent_from_3mf(injs_out)
+    assert injs_intent is not None
+    assert [b.name for b in injs_intent.part.bodies] == [
+        "Injs2065ServoMountBase",
+        "Injs2065ServoMountClamp",
+        "ShaftCrown",
+        "ShaftBody",
+        "SpringSeatWasher",
+        "Injs2065Servo",
+    ]
+    assert injs_intent.part.bodies[-1].role == "hardware_clearance"
+
+    # 3. Custom washer_heights + include_lockout=True propagate to upright seated washer & plate.
+    custom_kit = ServoSaverKit(
+        servo_profile="INJS2065",
+        profile="petg",
+        washer_heights=(2.0, 2.6),
+        include_lockout=True,
+        lockout_height=7.0,
+    )
+    assert custom_kit.washer.height == pytest.approx(2.0)
+    custom_plate = custom_kit.to_print_assembly()
+    assert [p.name for p in custom_plate.parts] == [
+        "Injs2065ServoMountBase",
+        "Injs2065ServoMountClamp",
+        "ShaftCrown",
+        "ShaftBody",
+        "SpringSeatWasher_2mm",
+        "SpringSeatWasher_2.6mm",
+        "SpringSeatWasher_lockout_7mm",
+    ]
+
+    # numbers.Real (e.g. Fraction) and lockout_height=None when include_lockout=False work cleanly.
+    from fractions import Fraction
+
+    frac_kit = ServoSaverKit(
+        servo_profile="SG90",
+        profile="fdm_standard",
+        deflection_deg=Fraction(15, 1),
+        washer_heights=(Fraction(7, 5),),
+        include_lockout=False,
+        lockout_height=None,  # type: ignore[arg-type]
+    )
+    assert frac_kit.deflection_deg == pytest.approx(15.0)
+    assert frac_kit.washer_heights == (pytest.approx(1.4),)
+
+    # Scalar washer_heights (e.g. CLI --params washer_heights=2.0) normalizes to a 1-tuple.
+    scalar_kit = ServoSaverKit(
+        servo_profile="SG90",
+        profile="fdm_standard",
+        washer_heights=2.0,  # type: ignore[arg-type]
+    )
+    assert scalar_kit.washer_heights == (pytest.approx(2.0),)
+    assert scalar_kit.washer.height == pytest.approx(2.0)
+
+    # Lockout washer (7.1 mm) fits at rest (0 deg) but is rejected when cam lift exceeds clearance.
+    lockout_rest = ServoSaverKit(
+        servo_profile="SG90",
+        profile="fdm_standard",
+        washer_heights=(7.1,),
+        deflection_deg=0.0,
+    )
+    assert lockout_rest.washer.height == pytest.approx(7.1)
+    with pytest.raises(ValueError, match="flare-to-ceiling clearance"):
+        ServoSaverKit(
+            servo_profile="SG90",
+            profile="fdm_standard",
+            washer_heights=(7.1,),
+            deflection_deg=60.0,
+        )
+    with pytest.raises(ValueError, match="flare-to-ceiling clearance"):
+        ServoSaverKit(
+            servo_profile="SG90",
+            profile="fdm_standard",
+            washer_heights=(8.0,),
+        )
+    with pytest.raises(ValueError, match="lockout_height"):
+        ServoSaverKit(
+            servo_profile="SG90",
+            profile="fdm_standard",
+            include_lockout=True,
+            lockout_height=40.0,
+        )
+
+    # 4. Validation guards
+    with pytest.raises(ValueError, match="servo_profile"):
+        ServoSaverKit(servo_profile="injs2065")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="deflection_deg"):
+        ServoSaverKit(deflection_deg=float("nan"))
+    with pytest.raises(ValueError, match="deflection_deg"):
+        ServoSaverKit(deflection_deg=float("inf"))
+    with pytest.raises(ValueError, match="deflection_deg"):
+        ServoSaverKit(deflection_deg=True)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="washer_heights"):
+        ServoSaverKit(washer_heights=())
+    with pytest.raises(ValueError, match="washer_heights"):
+        ServoSaverKit(washer_heights=(0.0,))
+    with pytest.raises(ValueError, match="washer_heights"):
+        ServoSaverKit(washer_heights=(1.4, -0.5))
+    with pytest.raises(ValueError, match="washer_heights"):
+        ServoSaverKit(washer_heights=(0.4,))
+    with pytest.raises(ValueError, match="washer_heights"):
+        ServoSaverKit(washer_heights="1.4")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="lockout_height"):
+        ServoSaverKit(include_lockout=True, lockout_height=0.0)
+    with pytest.raises(ValueError, match="lockout_height"):
+        ServoSaverKit(include_lockout=True, lockout_height=0.4)
+    with pytest.raises(ValueError, match="gap"):
+        custom_kit.print_plate(gap=0.0)
+    with pytest.raises(ValueError, match="plate_gap"):
+        custom_kit.manufacturing_intent(print_oriented=True, plate_gap=0.0)

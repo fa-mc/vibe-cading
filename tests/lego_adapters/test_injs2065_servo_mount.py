@@ -52,6 +52,7 @@ from vibe_cading.lego_adapters.servos.shaft_body import ShaftBody
 from vibe_cading.lego_adapters.servos.shaft_crown import ShaftCrown
 from vibe_cading.lego_adapters.servos.shaft_with_saver import (
     INJS2065_CROWN_BASE_Z,
+    ServoSaverKit,
     assemble,
 )
 from vibe_cading.lego_adapters.servos.spring_seat_washer import SpringSeatWasher
@@ -628,24 +629,61 @@ def test_shaft_with_saver_assemble_injs2065_and_demo():
     pieces_5 = assemble(
         servo_profile="INJS2065",
         profile="fdm_standard",
-        deflection_deg=20.0,
         include_mount=True,
-        include_servo=True,
     )
     assert [name for _, name, _ in pieces_5] == [
         "ShaftCrown",
         "ShaftBody",
         "SpringSeatWasher",
         "Injs2065ServoMountBase",
+        "Injs2065ServoMountClamp",
+    ]
+
+    pieces_6 = assemble(
+        servo_profile="INJS2065",
+        profile="fdm_standard",
+        deflection_deg=20.0,
+        include_mount=True,
+        include_servo=True,
+    )
+    assert [name for _, name, _ in pieces_6] == [
+        "ShaftCrown",
+        "ShaftBody",
+        "SpringSeatWasher",
+        "Injs2065ServoMountBase",
+        "Injs2065ServoMountClamp",
         "Injs2065Servo",
     ]
-    for sol, _name, _color in pieces_5:
+    for sol, _name, _color in pieces_6:
         assert sol.solid_count == 1 and is_valid_solid(sol)
-    # Saver parts clear mount at 20 deg deflection.
-    crown_s, body_s, washer_s, mount_s, _servo_s = [s for s, _, _ in pieces_5]
-    assert crown_s.intersect(mount_s).volume < 1e-4
-    assert body_s.intersect(mount_s).volume < 1e-4
-    assert washer_s.intersect(mount_s).volume < 1e-4
+    # Saver parts and Clamp clear Base, Clamp, and servo cleanly at 20 deg deflection.
+    crown_s, body_s, washer_s, base_s, clamp_s, servo_s = [s for s, _, _ in pieces_6]
+    assert crown_s.intersect(base_s).volume < 1e-4
+    assert body_s.intersect(base_s).volume < 1e-4
+    assert washer_s.intersect(base_s).volume < 1e-4
+    assert clamp_s.intersect(base_s).volume < 1e-4
+    assert clamp_s.intersect(crown_s).volume < 1e-4
+    assert clamp_s.intersect(body_s).volume < 1e-4
+    assert clamp_s.intersect(washer_s).volume < 1e-4
+    assert clamp_s.intersect(servo_s).volume < 1e-4
+    # Positive controls: shifting Clamp +1.0 mm in Z engages Base dovetail interlock,
+    # and shifting Clamp -0.5 mm in Y hits Base's rear skirt.
+    assert clamp_s.translate((0.0, 0.0, 1.0)).intersect(base_s).volume > 14.0
+    assert clamp_s.translate((0.0, -0.5, 0.0)).intersect(base_s).volume > 15.0
+
+    # ServoSaverKit(servo_profile="INJS2065") composes Base + Clamp + saver (+ optional servo)
+    # while Injs2065ServoMountAssembly stays strictly a 2-piece mount housing.
+    kit = ServoSaverKit(servo_profile="INJS2065", profile="fdm_standard", include_servo=True)
+    assert [name for _, name, _ in kit.assembly_pieces()] == [
+        "Injs2065ServoMountBase",
+        "Injs2065ServoMountClamp",
+        "ShaftCrown",
+        "ShaftBody",
+        "SpringSeatWasher",
+        "Injs2065Servo",
+    ]
+    assert kit.solid.solid_count == 6
+    assert Injs2065ServoMountAssembly(profile="fdm_standard").solid.solid_count == 2
 
     # Explicit overrides on ShaftCrown(servo_profile='INJS2065', ...) take precedence.
     custom = ShaftCrown(servo_profile="INJS2065", spline_bore_r=3.05, disc_height=5.8)
