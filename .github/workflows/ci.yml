@@ -304,12 +304,23 @@ jobs:
           fi
           echo "All test-build123d shards succeeded (mode=$PLAN_MODE)."
 
-  # Catches: silent nightly full-suite failures by opening or updating a single
-  # deduplicated tracking issue on scheduled runs (ci-standards.md Rule 7).
+  # Catches: silent nightly full-suite failures (including timeouts reported as
+  # cancelled) by opening or updating a single deduplicated tracking issue on
+  # scheduled runs (ci-standards.md Rule 7).
   notify-nightly-failure:
     runs-on: ubuntu-latest
     needs: [plan, lint, test, test-build123d]
-    if: ${{ failure() && github.event_name == 'schedule' }}
+    if: >-
+      ${{
+        always() &&
+        github.event_name == 'schedule' &&
+        (
+          needs.plan.result != 'success' ||
+          needs.lint.result != 'success' ||
+          needs.test.result != 'success' ||
+          needs.test-build123d.result != 'success'
+        )
+      }}
     permissions:
       contents: read
       issues: write

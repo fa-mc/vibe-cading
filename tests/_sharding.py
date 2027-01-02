@@ -71,6 +71,7 @@ FILE_WEIGHT_HINTS: dict[str, float] = {
     "tests/test_tolerance_profile.py": 1.0,
     "tests/test_imports.py": 1.0,
     "tests/tools/test_engine_api_schema_1_4.py": 1.0,
+    "tests/tools/test_demo_colors.py": 1.0,
     "tests/design/test_intent.py": 1.0,
 }
 

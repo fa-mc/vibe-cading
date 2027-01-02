@@ -70,6 +70,7 @@ CORE_CONTRACT_TESTS: tuple[str, ...] = (
     "tests/test_protocols.py",
     "tests/test_tolerance_profile.py",
     "tests/test_imports.py",
+    "tests/tools/test_demo_colors.py",
     "tests/tools/test_engine_api_allowed_values.py",
     "tests/tools/test_engine_api_schema_1_4.py",
     "tests/design/test_intent.py",
@@ -264,6 +265,10 @@ def _is_doc_or_meta_file(rel_path: str) -> bool:
 
 def _is_full_suite_trigger(rel_path: str) -> bool:
     if rel_path in _FULL_TRIGGER_EXACT:
+        return True
+    # Any conftest.py anywhere under tests/ (root or nested) is implicitly
+    # loaded by pytest across its directory subtree.
+    if rel_path.startswith("tests/") and Path(rel_path).name == "conftest.py":
         return True
     if rel_path.startswith(_FULL_TRIGGER_PREFIXES):
         return True
@@ -936,6 +941,28 @@ def build_import_graph(repo_root: Path = _REPO_ROOT) -> _ImportGraph:
         file_deps.discard(rel_path)
         deps[rel_path] = file_deps
 
+    # Link tests to any nested ancestor conftest.py (pytest loads ancestor
+    # conftest files implicitly, so model imports inside a nested conftest
+    # propagate to every test in its subtree).
+    nested_conftests: dict[str, str] = {}
+    for p in py_files:
+        if p.startswith("tests/") and p != "tests/conftest.py" and Path(p).name == "conftest.py":
+            parent_dir = Path(p).parent.as_posix()
+            nested_conftests[parent_dir] = p
+    if nested_conftests:
+        for p in py_files:
+            if not p.startswith("tests/") or p == "tests/conftest.py":
+                continue
+            cur_dir = Path(p).parent
+            while True:
+                dir_str = cur_dir.as_posix()
+                cf = nested_conftests.get(dir_str)
+                if cf is not None and cf != p:
+                    deps[p].add(cf)
+                if dir_str in ("tests", ".", ""):
+                    break
+                cur_dir = cur_dir.parent
+
     # Link build.toml public presets -> tests/test_topology.py so editing any
     # preset-referenced model triggers topology checks automatically.
     build_toml_path = repo_root / "build.toml"
@@ -1268,9 +1295,23 @@ def select_affected_tests(
 
     selected_tests = tuple(sorted(selected_set))
     weight = estimate_test_weight(selected_tests, graph, weight_hints, default_per_test)
-    runnable_file_count = sum(
-        1 for p in selected_tests if p in graph.modules and graph.modules[p].test_func_count > 0
-    ) or len(selected_tests)
+    # Count files guaranteed to collect runnable tests in zero-CadQuery CI
+    # (excluding optional-dep-only marked modules that may skip at module scope).
+    runnable_file_count = (
+        sum(
+            1
+            for p in selected_tests
+            if p in graph.modules
+            and graph.modules[p].test_func_count > 0
+            and not graph.modules[p].ci_markers
+        )
+        or sum(
+            1
+            for p in selected_tests
+            if p in graph.modules and graph.modules[p].test_func_count > 0
+        )
+        or len(selected_tests)
+    )
     shard_count = compute_shard_count("affected", weight, runnable_file_count)
 
     # Determine whether `ci/test` (CadQuery/VTK/MCP/reference conformance) is needed.

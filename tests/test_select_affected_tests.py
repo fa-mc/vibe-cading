@@ -159,6 +159,50 @@ def test_transitive_threads_spec_propagation(repo_graph) -> None:
     assert plan.shard_count >= 2
 
 
+def test_snap_fit_demo_color_regression_and_tree_scanner_guard(repo_graph) -> None:
+    """Editing any vibe_cading module runs test_demo_colors.py, and no non-core test scans the tree."""
+    plan = SAT.select_affected_tests(
+        ["vibe_cading/mechanical/joints/snap_fit.py"],
+        event="pull_request",
+        repo_root=_REPO_ROOT,
+        graph=repo_graph,
+    )
+    assert plan.mode == "affected"
+    assert "tests/tools/test_demo_colors.py" in plan.test_files
+    assert "tests/mechanical/test_wave1_build123d.py" in plan.test_files
+    assert plan.run_cadquery_test is True
+    assert plan.run_examples is True
+
+    # Guard against future whole-tree scanning tests outside CORE_CONTRACT_TESTS.
+    import ast as _ast
+
+    core_set = set(SAT.CORE_CONTRACT_TESTS)
+    unregistered_scanners: list[str] = []
+    for test_rel in repo_graph.all_test_files:
+        if test_rel in core_set:
+            continue
+        src = (_REPO_ROOT / test_rel).read_text(encoding="utf-8")
+        if not any(tok in src for tok in (".rglob(", ".glob(", "os.walk(")):
+            continue
+        tree = _ast.parse(src, filename=test_rel)
+        for node in _ast.walk(tree):
+            if not isinstance(node, _ast.Call):
+                continue
+            is_scan = (
+                isinstance(node.func, _ast.Attribute)
+                and node.func.attr in ("rglob", "glob", "walk")
+            )
+            if not is_scan:
+                continue
+            call_src = _ast.unparse(node)
+            if any(root in call_src for root in ("vibe_cading", "parts")):
+                unregistered_scanners.append(f"{test_rel}:{node.lineno}: {call_src}")
+    assert not unregistered_scanners, (
+        "Whole-tree scanning test(s) must live in CORE_CONTRACT_TESTS so "
+        "affected-test selection never skips them:\n" + "\n".join(unregistered_scanners)
+    )
+
+
 # ---------------------------------------------------------------------------
 # 2. Conservative full-suite fallbacks & doc-only handling
 # ---------------------------------------------------------------------------
@@ -176,6 +220,7 @@ def test_transitive_threads_spec_propagation(repo_graph) -> None:
         "vibe_cading/mcp/tools.py",
         ".github/workflows/ci.yml",
         "tests/conftest.py",
+        "tests/lego_adapters/conftest.py",
         "tests/_sharding.py",
         "pyproject.toml",
         "requirements-ci-build123d.txt",
@@ -559,25 +604,134 @@ def test_synthetic_git_diff_and_cli_outputs(tmp_path: Path) -> None:
     assert zero_payload["reason"] == "missing_or_invalid_base_ref"
 
 
+def test_synthetic_nested_conftest_build_toml_and_reference_contracts(tmp_path: Path) -> None:
+    """Nested conftest imports, build.toml presets, and active reference_contracts.toml propagate."""
+    repo = _build_synthetic_repo(tmp_path)
+
+    # 1. Nested conftest importing beta.py propagates to tests/sub/test_using_fixture.py,
+    #    and editing nested conftest.py itself triggers mode == "full".
+    _write(
+        repo,
+        "tests/sub/conftest.py",
+        "from vibe_cading.pkg import Beta\n"
+        "def fixture_beta(): return Beta()\n",
+    )
+    _write(
+        repo,
+        "tests/sub/test_using_fixture.py",
+        "def test_uses_conftest_fixture(): assert True\n",
+    )
+    plan_beta = SAT.select_affected_tests(
+        ["vibe_cading/pkg/beta.py"],
+        event="pull_request",
+        repo_root=repo,
+    )
+    assert "tests/sub/test_using_fixture.py" in plan_beta.test_files
+
+    plan_nested_cf = SAT.select_affected_tests(
+        ["tests/sub/conftest.py"],
+        event="pull_request",
+        repo_root=repo,
+    )
+    assert plan_nested_cf.mode == "full"
+    assert plan_nested_cf.reason == "full_trigger:tests/sub/conftest.py"
+
+    # 2. build.toml preset links model -> tests/test_topology.py.
+    _write(
+        repo,
+        "tests/test_topology.py",
+        "def test_topology_smoke(): assert True\n",
+    )
+    _write(
+        repo,
+        "build.toml",
+        '[presets.alpha_demo]\nmodel = "vibe_cading.pkg.alpha.Alpha"\n',
+    )
+    plan_helper = SAT.select_affected_tests(
+        ["vibe_cading/pkg/helper.py"],
+        event="pull_request",
+        repo_root=repo,
+    )
+    assert "tests/test_topology.py" in plan_helper.test_files
+
+    # 3. Active [[component]] in reference_contracts.toml sets run_cadquery_test=True
+    #    when its model (or an upstream helper) changes, even without pytest markers.
+    _write(
+        repo,
+        "reference_contracts.toml",
+        '[[component]]\nname = "alpha-check"\nmodel = "vibe_cading.pkg.alpha.Alpha"\n',
+    )
+    plan_ref = SAT.select_affected_tests(
+        ["vibe_cading/pkg/helper.py"],
+        event="pull_request",
+        repo_root=repo,
+    )
+    assert plan_ref.mode == "affected"
+    assert plan_ref.run_cadquery_test is True
+
+
 # ---------------------------------------------------------------------------
 # 5. CI workflow wiring sanity guard
 # ---------------------------------------------------------------------------
 
 
+def _extract_yaml_job_blocks(text: str) -> tuple[str, dict[str, str]]:
+    """Strip full-line comments and split GitHub Actions YAML into (header, {job: block})."""
+    uncommented = [
+        line for line in text.splitlines() if not line.lstrip().startswith("#")
+    ]
+    jobs_idx = next(
+        i for i, line in enumerate(uncommented) if line.strip() == "jobs:"
+    )
+    header = "\n".join(uncommented[:jobs_idx])
+    jobs: dict[str, list[str]] = {}
+    current_job: str | None = None
+    for line in uncommented[jobs_idx + 1 :]:
+        if line.startswith("  ") and not line.startswith("    ") and line.rstrip().endswith(":"):
+            current_job = line.strip()[:-1]
+            jobs[current_job] = []
+        elif current_job is not None:
+            jobs[current_job].append(line)
+    return header, {k: "\n".join(v) for k, v in jobs.items()}
+
+
 def test_ci_workflow_wires_plan_dynamic_sharding_and_nightly_owner() -> None:
-    """Confirm .github/workflows/ci.yml exposes plan, dynamic shards, schedule, and Rule 7 owner."""
+    """Confirm active (uncommented) .github/workflows/ci.yml blocks wire every CI gate."""
     ci_text = (_REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-    for required_snippet in (
-        'cron: "0 9 * * *"',
-        "workflow_dispatch:",
-        "ready_for_review",
-        "vibe_cading/tools/select_affected_tests.py",
-        "fromJSON(needs.plan.outputs.matrix_shards_json)",
-        "needs.plan.outputs.run_cadquery_test == 'true'",
-        "needs.plan.outputs.mode != 'skip'",
-        "notify-nightly-failure:",
-        "failure() && github.event_name == 'schedule'",
-        "issues: write",
-        "[CI] Nightly full test suite failing",
-    ):
-        assert required_snippet in ci_text, f"Missing expected CI workflow clause: {required_snippet}"
+    header, jobs = _extract_yaml_job_blocks(ci_text)
+
+    # Top-level triggers (uncommented only).
+    assert 'cron: "0 9 * * *"' in header
+    assert "workflow_dispatch:" in header
+    assert "ready_for_review" in header
+
+    # Expected job graph.
+    assert set(jobs.keys()) == {
+        "lint",
+        "plan",
+        "test",
+        "test-build123d-shard",
+        "test-build123d",
+        "notify-nightly-failure",
+    }
+
+    # Per-job wiring checks.
+    assert "vibe_cading/tools/select_affected_tests.py" in jobs["plan"]
+    assert "fetch-depth: 0" in jobs["plan"]
+    assert "needs: [plan]" in jobs["test"]
+    assert "needs.plan.outputs.run_cadquery_test == 'true'" in jobs["test"]
+
+    assert "needs: [plan]" in jobs["test-build123d-shard"]
+    assert "needs.plan.outputs.mode != 'skip'" in jobs["test-build123d-shard"]
+    assert "fromJSON(needs.plan.outputs.matrix_shards_json)" in jobs["test-build123d-shard"]
+
+    assert "needs: [plan, test-build123d-shard]" in jobs["test-build123d"]
+    assert "if: always()" in jobs["test-build123d"]
+
+    nightly = jobs["notify-nightly-failure"]
+    assert "needs: [plan, lint, test, test-build123d]" in nightly
+    assert "github.event_name == 'schedule'" in nightly
+    assert "needs.lint.result != 'success'" in nightly
+    assert "needs.test.result != 'success'" in nightly
+    assert "issues: write" in nightly
+    assert "[CI] Nightly full test suite failing" in nightly
