@@ -73,7 +73,7 @@
       "module": "parts.foldable_foosball.foosball",
       "name": "FoldableFoosball",
       "fqn": "parts.foldable_foosball.foosball.FoldableFoosball",
-      "doc": "2D-printed curved-face foldable foosball with keyed seam alignment fixers.\n\nPrints completely flat on ``Z = 0`` as either a single 32-face clamshell\nnet (``layout=\"one_piece\"``, default), a symmetric 16-face half-net\n(``layout=\"single_half\"``), or two side-by-side identical halves\n(``layout=\"pair\"``) with analytical ``+Z`` spherical caps, self-supporting\nradial bevels, recessed top living-hinge bridges, and bed-printed tapered\nalignment tongues and funneled sockets across all 40 intra-half open seams\nplus all axial ``H2 -> P2`` equator seams.\n\nCoordinate frame:\n    ``Z = 0`` is the flat inner bed face of all tiles, with ``+Z`` as the\n    build direction, centered around ``(0, 0)`` in XY.",
+      "doc": "2D-printed curved-face foldable foosball with cantilever snap-locks & alignment keys.\n\nPrints completely flat on ``Z = 0`` as either a single 32-face clamshell\nnet (``layout=\"one_piece\"``, default), a symmetric 16-face half-net\n(``layout=\"single_half\"``), or two side-by-side identical halves\n(``layout=\"pair\"``) with analytical ``+Z`` spherical caps, self-supporting\nradial bevels, recessed top living-hinge bridges, and bed-printed seam\nfixers: Z-flexing cantilever snap-detent locks on all 10 inner-star\n``H1 -> H1`` seams and 4 clamshell-clear equator ``N[H2] -> S[P2]`` seams\n(plus 35 funneled alignment keys in ``one_piece``, or 10 axial equator\nsnap-locks + 30 keys in ``pair`` / 2\u00d7 ``single_half``; ``seam_fixers=\"snap\"``,\ndefault), plain tapered alignment keys on all 49/50 seams\n(``seam_fixers=\"keyed\"``), or smooth bevels (``\"none\"``).\n\nCoordinate frame:\n    ``Z = 0`` is the flat inner bed face of all tiles, with ``+Z`` as the\n    build direction, centered around ``(0, 0)`` in XY.",
       "constructors": [
         {
           "kind": "init",
@@ -154,9 +154,10 @@
               "name": "seam_fixers",
               "type": "str",
               "required": false,
-              "default": "'keyed'",
+              "default": "'snap'",
               "units": null,
               "allowed_values": [
+                "snap",
                 "keyed",
                 "none"
               ],
@@ -174,8 +175,8 @@
         "meta": {
           "slug": "foldable-foosball",
           "name": "2D-Printed Curved-Face Foldable Foosball",
-          "version": "2.0.0",
-          "summary": "Balanced 32-face soccer-ball foosball printed flat in 2D as one piece (or two halves) with true +Z spherical caps, top living hinges, and keyed tapered alignment seam fixers.",
+          "version": "2.1.0",
+          "summary": "Balanced 32-face soccer-ball foosball printed flat in 2D as one piece (or two halves) with true +Z spherical caps, top living hinges, and positive cantilever snap-locks.",
           "backend": "build123d",
           "visibility": "open",
           "source_license": "Apache-2.0",
@@ -269,24 +270,26 @@
           {
             "name": "seam_fixers",
             "type": "enum",
-            "default": "keyed",
+            "default": "snap",
             "label": "Plate Seam Fixers",
             "unit": null,
             "min": null,
             "max": null,
             "step": null,
             "choices": [
+              "snap",
               "keyed",
               "none"
             ],
             "choice_labels": {
-              "keyed": "Keyed tapered alignment tongues & funneled slots (recommended)",
+              "snap": "Cantilever snap-locks + alignment keys (recommended)",
+              "keyed": "Plain tapered alignment tongues & funneled slots (glue-held)",
               "none": "Plain beveled seams (glue only)"
             },
             "max_length": null,
             "group": "Hinges & Seams",
             "advanced": false,
-            "description": "Add bed-printed 0.80 mm tapered alignment tongues and <=42 deg funneled gabled mortise slots across all 40 intra-half open seams and all axial H2->P2 equator seams (leaving oblique H2-H2 equator bevels smooth for jam-free press or clamshell closing)."
+            "description": "Add bed-printed Z-flexing cantilever snap-hooks with full-nozzle gabled catch bars on all 10 inner-star H1->H1 seams plus 4 clamshell-clear equator H2->P2 seams and 35 alignment keys in one_piece (or 10 axial equator snaps + 30 keys in pair/half; 'snap'), plain tapered alignment keys ('keyed'), or smooth bevels ('none')."
           },
           {
             "name": "hinge_thickness",
@@ -330,7 +333,7 @@
               "wall_thickness": 3.2,
               "layout": "one_piece"
             },
-            "description": "Standard 35 mm 1-piece foldable foosball (~15.1 g in PETG).",
+            "description": "Standard 35 mm 1-piece foldable foosball (~15.0 g in PETG).",
             "recommended_profile": "petg"
           },
           {
@@ -341,7 +344,7 @@
               "wall_thickness": 3.0,
               "layout": "one_piece"
             },
-            "description": "Compact 32 mm 1-piece foosball for smaller tables (~11.6 g in PETG).",
+            "description": "Compact 32 mm 1-piece foosball for smaller tables (~11.5 g in PETG).",
             "recommended_profile": "petg"
           },
           {
@@ -352,7 +355,7 @@
               "wall_thickness": 3.4,
               "layout": "one_piece"
             },
-            "description": "Larger 36 mm 1-piece foosball (~16.8 g in PETG).",
+            "description": "Larger 36 mm 1-piece foosball (~16.7 g in PETG).",
             "recommended_profile": "petg"
           }
         ]
