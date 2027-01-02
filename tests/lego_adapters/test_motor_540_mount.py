@@ -16,8 +16,9 @@ Covers:
    - ``Motor540FrontNose`` slide-over sweep over both ``Motor540HexCoupler``
      and ``Motor540AxleCoupler`` (``0.000 mm^3``, proving post-grub-screw drop-in),
    - Alignment pin rotational lock positive control (``> 5.0 mm^3`` at 5 deg),
-   - Hex gear slide-on sweep (``0.000 mm^3``) and torque lock positive control
-     (``> 3.0 mm^3`` at 10 deg for 12T and 16T).
+   - Hex gear slide-on sweep (``0.000 mm^3``), thrust-shoulder negative-Z stop
+     positive control, and torque lock positive control (``> 1.0 mm^3`` at 10 deg,
+     ``> 5.0 mm^3`` at 20 deg for 12T and 16T).
 5. Automated DfAM-FDM verification (``run_dfam_check``) across ``fdm_standard``
    and ``petg`` on all 6 printable parts.
 6. ``assemble()``, ``build_print_plate()``, ``Motor540MountKit``, and ``demo()``.
@@ -283,13 +284,21 @@ def test_parameter_validation_guards():
     with pytest.raises(ValueError, match="join_socket_depth"):
         Motor540RearPlate(profile="fdm_standard", join_socket_depth=0.5)
     with pytest.raises(ValueError, match="motor_screw_pcd"):
+        Motor540RearPlate(profile="fdm_standard", motor_screw_pcd=20.0)
+    with pytest.raises(ValueError, match="motor_screw_pcd"):
         Motor540RearPlate(profile="fdm_standard", motor_screw_pcd=32.0)
+    with pytest.raises(ValueError, match="finite"):
+        Motor540RearPlate(profile="fdm_standard", motor_screw_pcd=float("nan"))
+    with pytest.raises(ValueError, match="finite"):
+        Motor540RearPlate(profile="fdm_standard", motor_boss_depth=float("nan"))
     with pytest.raises(ValueError, match="join_pin_dia"):
         Motor540RearPlate(profile="fdm_standard", join_pin_dia=7.5)
 
     # FrontNose guards
     with pytest.raises(ValueError, match="bore_dia"):
         Motor540FrontNose(profile="fdm_standard", bore_dia=12.0)
+    with pytest.raises(ValueError, match="finite"):
+        Motor540FrontNose(profile="fdm_standard", bore_dia=float("inf"))
     with pytest.raises(ValueError, match="join_pin_len"):
         Motor540FrontNose(profile="fdm_standard", join_pin_len=8.5)
     with pytest.raises(ValueError, match="join_pin_dia"):
@@ -298,6 +307,8 @@ def test_parameter_validation_guards():
     # AxleCoupler guards
     with pytest.raises(ValueError, match="axle_depth"):
         Motor540AxleCoupler(profile="fdm_standard", front_protrusion=2.0)
+    with pytest.raises(ValueError, match="finite"):
+        Motor540AxleCoupler(profile="fdm_standard", front_protrusion=float("nan"))
     with pytest.raises(ValueError, match="grub_screw"):
         Motor540AxleCoupler(profile="fdm_standard", grub_screw="M99")
     with pytest.raises(ValueError, match="too large"):
@@ -306,10 +317,14 @@ def test_parameter_validation_guards():
     # HexCoupler guards
     with pytest.raises(ValueError, match="hex_af"):
         Motor540HexCoupler(profile="fdm_standard", hex_af=4.0)
+    with pytest.raises(ValueError, match="finite"):
+        Motor540HexCoupler(profile="fdm_standard", front_protrusion=float("inf"))
     with pytest.raises(ValueError, match="hex_af"):
         Motor540HexCoupler(profile="petg", hex_af=7.7)
     with pytest.raises(ValueError, match="hex_af"):
         Motor540MountKit(gear_teeth=(16,), hex_af=8.0, profile="petg")
+    with pytest.raises(ValueError, match="root_r"):
+        Motor540MountKit(gear_teeth=(12, 8), profile="fdm_standard")
     with pytest.raises(ValueError, match="gear_face_width"):
         Motor540MountKit(
             gear_teeth=(12,),
@@ -458,9 +473,10 @@ def test_dfam_housing_and_couplers(profile: str):
     these four parts because of documented accepted deviations (see
     ``vibe_cading/lego_adapters/motors/README.md``): RearPlate's strict 3-stud
     M3 countersink top scallop & ``0.18-0.23 mm`` side-CB membrane, FrontNose's
-    ``R = 1.5 mm`` corner-fillet grazing by ``Ø6.2 mm`` side-pin counterbores,
-    and the cylindrical tangent lips where the radial M3 grub tap meets the
-    ``Ø7.4 mm`` coupler neck.
+    ``R = 1.5 mm`` corner-fillet grazing by ``Ø6.2 mm`` side-pin counterbores
+    and ``0.60 mm`` annular wall between the ``Ø8.8 mm`` center bore and
+    ``Ø6.0 mm`` front pin counterbores, and the cylindrical tangent lips where
+    the radial M3 grub tap meets the ``Ø7.4 mm`` coupler neck.
     """
     # RearPlate: zero non-cylinder C1, zero C2 ceilings, C3b & C5 pass
     rear_rep = run_dfam_check(

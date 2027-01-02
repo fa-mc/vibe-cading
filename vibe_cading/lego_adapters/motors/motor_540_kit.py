@@ -64,6 +64,7 @@ from vibe_cading.lego_adapters.motors._constants import (
     HEX_END_TAP_DEPTH,
     HEX_SHAFT_AF,
     LAYER_THICK,
+    MIN_GEAR_ROOT_WALL,
 )
 from vibe_cading.lego_adapters.motors._intent_helpers import (
     DRIVETRAIN_LAYER_HEIGHT_RANGE,
@@ -678,13 +679,21 @@ class Motor540MountKit:
         )
         self.profile: ToleranceProfile = resolve_profile(profile)
         self.gear_teeth: tuple[int, ...] = _validate_gear_teeth(gear_teeth)
-        self.hex_af: float = float(hex_af)
-        self.front_protrusion: float = float(front_protrusion)
-        self.gear_face_width: float = float(gear_face_width)
+        self.hex_af: float = _validate_positive_float(hex_af, name="hex_af")
+        self.front_protrusion: float = _validate_positive_float(
+            front_protrusion, name="front_protrusion"
+        )
+        self.gear_face_width: float = _validate_positive_float(
+            gear_face_width, name="gear_face_width"
+        )
+        if isinstance(gear_profile_shift, bool) or not isinstance(gear_profile_shift, numbers.Real) or not math.isfinite(float(gear_profile_shift)):
+            raise ValueError(f"gear_profile_shift must be finite, got {gear_profile_shift!r}")
         self.gear_profile_shift: float = float(gear_profile_shift)
         self.grub_screw: str | None = grub_screw
         self.end_retainer_screw: str | None = end_retainer_screw
-        self.end_tap_depth: float = float(end_tap_depth)
+        self.end_tap_depth: float = _validate_positive_float(
+            end_tap_depth, name="end_tap_depth"
+        )
         self.include_female_coupler_on_plate: bool = bool(include_female_coupler_on_plate)
 
         self.rear_plate = Motor540RearPlate(profile=self.profile)
@@ -715,6 +724,16 @@ class Motor540MountKit:
                         f"hex shaft length ({self.hex_coupler.exposed_hex_length:.2f} mm) "
                         "above the Ø7.4 mm thrust shoulder"
                     )
+                # Eagerly validate every requested gear tooth count so bad entries fail at __init__.
+                bore_r = (self.hex_af + 2.0 * self.profile.slip.radial) / math.sqrt(3.0)
+                for t in self.gear_teeth:
+                    root_r = (t / 2.0) - 1.25 + self.gear_profile_shift
+                    if root_r - bore_r < MIN_GEAR_ROOT_WALL:
+                        raise ValueError(
+                            f"{t}T Mod 1 gear root_r={root_r:.2f} mm leaves "
+                            f"{root_r - bore_r:.2f} mm < {MIN_GEAR_ROOT_WALL:.2f} mm "
+                            f"radial wall around {self.hex_af:g} mm hex bore"
+                        )
                 self.seated_gear = Mod1HexGear(
                     teeth=self.gear_teeth[0],
                     profile=self.profile,

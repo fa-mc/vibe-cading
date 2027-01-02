@@ -78,7 +78,7 @@ HEX_TOP_CHAMFER: float = 0.35                    # Top lead-in chamfer on 6.0 mm
 
 # ── 6.0 mm hex output shaft & swappable Mod 1 spur gears ─────────────────────
 HEX_SHAFT_AF: float = 6.0                        # 6.0 mm across flats (6.93 mm across corners < Ø8.8 bore)
-HEX_SHAFT_PROTRUSION: float = 7.9                # 7.9 mm starting immediately at Layer 1 (Z=16.0..23.9)
+HEX_SHAFT_PROTRUSION: float = 7.9                # Total protrusion above Layer 1 (0.25 mm shoulder + 7.65 mm hex, Z=16.0..23.9)
 HEX_END_TAP_DEPTH: float = 4.4                   # Blind M3 end-retainer tap depth in shaft tip
 HEX_END_SCREW_SIZE: str = "M3"                   # Default axial gear-retainer screw size
 HEX_MIN_SEPTUM: float = 0.80                     # Minimum solid septum above conical bore apex

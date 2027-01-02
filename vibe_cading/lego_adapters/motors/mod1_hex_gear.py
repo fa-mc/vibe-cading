@@ -82,7 +82,8 @@ class Mod1HexGear:
         (applies ``2 * profile.slip.radial`` across the hex bore flats).
     face_width : float
         Axial face width of the gear (mm). Default ``7.4`` (fits
-        :class:`Motor540HexCoupler`'s ``7.9 mm`` protrusion with axial play).
+        :class:`Motor540HexCoupler`'s ``7.65 mm`` exposed hex above the
+        ``0.25 mm`` thrust shoulder with axial play).
     hex_af : float
         Nominal mating hexagonal shaft across-flats dimension (mm).
         Default ``6.0``.

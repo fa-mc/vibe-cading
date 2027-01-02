@@ -114,6 +114,13 @@ _API_RELATIONS = {
 }
 
 
+def _require_finite_float(value: object, *, name: str) -> float:
+    """Validate that *value* is a finite non-bool real number and return ``float``."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
+        raise ValueError(f"{name} must be a finite number, got {value!r}")
+    return float(value)
+
+
 class Motor540AxleCoupler:
     """Captive 540/550 D-shaft to female LEGO Technic cross-axle socket coupler.
 
@@ -170,11 +177,11 @@ class Motor540AxleCoupler:
         concave_radius: float = 0.3,
     ) -> None:
         self.profile: ToleranceProfile = resolve_profile(profile)
-        self.front_protrusion = float(front_protrusion)
+        self.front_protrusion = _require_finite_float(front_protrusion, name="front_protrusion")
         self.grub_screw: str | None = validate_metric_screw_size(
             grub_screw, param_name="grub_screw"
         )
-        self.concave_radius = float(concave_radius)
+        self.concave_radius = _require_finite_float(concave_radius, name="concave_radius")
 
         if self.concave_radius < 0.0:
             raise ValueError(f"concave_radius must be >= 0, got {self.concave_radius}")
@@ -436,15 +443,15 @@ class Motor540HexCoupler:
         end_tap_depth: float = END_TAP_DEPTH,
     ) -> None:
         self.profile: ToleranceProfile = resolve_profile(profile)
-        self.hex_af = float(hex_af)
-        self.front_protrusion = float(front_protrusion)
+        self.hex_af = _require_finite_float(hex_af, name="hex_af")
+        self.front_protrusion = _require_finite_float(front_protrusion, name="front_protrusion")
         self.grub_screw: str | None = validate_metric_screw_size(
             grub_screw, param_name="grub_screw"
         )
         self.end_retainer_screw: str | None = validate_metric_screw_size(
             end_retainer_screw, param_name="end_retainer_screw"
         )
-        self.end_tap_depth = float(end_tap_depth)
+        self.end_tap_depth = _require_finite_float(end_tap_depth, name="end_tap_depth")
 
         shaft_r = SHAFT_DIA / 2.0 + self.profile.free.radial
         if self.hex_af <= 0.0:
@@ -612,7 +619,7 @@ class Motor540HexCoupler:
             )
         )
 
-        # Radial M3x3 grub screw onto D-flat
+        # Radial M3x2.5 grub screw onto D-flat
         coupler = cut_radial_grub_screw(
             bd, prof, coupler, self.grub_z_local, self.NECK_DIA, self.grub_screw
         )
@@ -716,8 +723,10 @@ class Motor540HexCoupler:
             part_name="motor_540_hex_coupler",
             title=f"540/550 D-Shaft to {self.hex_af:g} mm Hex Output Shaft ({self.front_protrusion:g} mm)",
             summary=(
-                f"Captive {self.hex_af:g} mm AF hex output shaft starting flush at Layer 1 "
-                f"({self.front_protrusion:g} mm protrusion, 45-deg conical bore roof, "
+                f"Captive {self.hex_af:g} mm AF hex output shaft above an integral "
+                f"{self.GEAR_AXIAL_STANDOFF:g} mm Ø{self.NECK_DIA:g} mm gear thrust shoulder "
+                f"({self.exposed_hex_length:g} mm exposed hex, {self.front_protrusion:g} mm "
+                f"total protrusion above Layer 1, 45-deg conical bore roof, "
                 f"radial {self.grub_screw or 'no'} grub screw, "
                 f"{self.end_retainer_screw or 'no'} end retainer). Print 100% solid."
             ),

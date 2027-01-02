@@ -123,6 +123,13 @@ _API_RELATIONS = {
 }
 
 
+def _require_finite_float(value: object, *, name: str) -> float:
+    """Validate that *value* is a finite non-bool real number and return ``float``."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
+        raise ValueError(f"{name} must be a finite number, got {value!r}")
+    return float(value)
+
+
 def _side_pin_cutter(prof: ToleranceProfile, depth: float) -> Solid:
     """Build a standard round horizontal TechnicPinHole cutter (both counterbores)."""
     return TechnicPinHole(
@@ -218,13 +225,13 @@ class Motor540RearPlate:
         bed_chamfer: float = BED_CHAMFER,
     ) -> None:
         self.profile: ToleranceProfile = resolve_profile(profile)
-        self.motor_boss_dia = float(motor_boss_dia)
-        self.motor_boss_depth = float(motor_boss_depth)
-        self.motor_screw_pcd = float(motor_screw_pcd)
-        self.cavity_dia = float(cavity_dia)
-        self.join_pin_dia = float(join_pin_dia)
-        self.join_socket_depth = float(join_socket_depth)
-        self.bed_chamfer = float(bed_chamfer)
+        self.motor_boss_dia = _require_finite_float(motor_boss_dia, name="motor_boss_dia")
+        self.motor_boss_depth = _require_finite_float(motor_boss_depth, name="motor_boss_depth")
+        self.motor_screw_pcd = _require_finite_float(motor_screw_pcd, name="motor_screw_pcd")
+        self.cavity_dia = _require_finite_float(cavity_dia, name="cavity_dia")
+        self.join_pin_dia = _require_finite_float(join_pin_dia, name="join_pin_dia")
+        self.join_socket_depth = _require_finite_float(join_socket_depth, name="join_socket_depth")
+        self.bed_chamfer = _require_finite_float(bed_chamfer, name="bed_chamfer")
 
         if self.motor_boss_dia <= 0.0:
             raise ValueError(f"motor_boss_dia must be > 0, got {self.motor_boss_dia}")
@@ -248,9 +255,11 @@ class Motor540RearPlate:
                 f"crown pilot + 45-deg step ({self.motor_boss_depth + step_h:.2f} mm) "
                 f"leaves < 0.5 mm cavity depth below LAYER_THICK ({self.LAYER_THICK})"
             )
-        if self.motor_screw_pcd <= self.cavity_dia + 4.0:
+        hd_r = self.MOTOR_SCREW_HEAD_DIA / 2.0
+        if (self.motor_screw_pcd / 2.0) - hd_r - cav_r < 0.8:
             raise ValueError(
-                f"motor_screw_pcd ({self.motor_screw_pcd}) too small for cavity_dia ({self.cavity_dia})"
+                f"motor_screw_pcd ({self.motor_screw_pcd} mm) leaves < 0.8 mm wall "
+                f"between M3 countersink (R={hd_r:.2f}) and Ø{self.cavity_dia} mm cavity"
             )
         if self.join_pin_dia <= 0.0:
             raise ValueError(f"join_pin_dia must be > 0, got {self.join_pin_dia}")
@@ -479,9 +488,12 @@ class Motor540FrontNose:
     -----------------------------------
     * **OH3 horizontal circular pin holes:** the 4 side Technic pin holes stay
       standard round (no teardrop) for authentic LEGO engagement.
-    * **C3 3×3 corner fillet grazing:** the ``Ø6.2 mm`` side-pin counterbores at
-      ``Y = ±8.0`` graze the ``R = 1.5 mm`` vertical outer corners of the
-      strict ``23.8 × 23.8 mm`` block (same LEGO-grid envelope as
+    * **C3 3×3 corner fillet grazing & bore-to-CB wall:** the ``Ø6.2 mm``
+      side-pin counterbores at ``Y = ±8.0`` graze the ``R = 1.5 mm`` vertical
+      outer corners of the strict ``23.8 × 23.8 mm`` block, and the ``Ø8.8 mm``
+      center coupler bore leaves a ``0.60 mm`` annular wall to each front
+      ``Ø6.0 mm`` pin counterbore (at ``X/Y = ±4.40..5.00 mm``, same strict
+      3×3-stud LEGO envelope trade-off as
       :class:`~vibe_cading.lego_adapters.servos.injs2065.servo_mount.Injs2065ServoMountBase`).
 
     Parameters
@@ -530,10 +542,10 @@ class Motor540FrontNose:
         bed_chamfer: float = BED_CHAMFER,
     ) -> None:
         self.profile: ToleranceProfile = resolve_profile(profile)
-        self.bore_dia = float(bore_dia)
-        self.join_pin_dia = float(join_pin_dia)
-        self.join_pin_len = float(join_pin_len)
-        self.bed_chamfer = float(bed_chamfer)
+        self.bore_dia = _require_finite_float(bore_dia, name="bore_dia")
+        self.join_pin_dia = _require_finite_float(join_pin_dia, name="join_pin_dia")
+        self.join_pin_len = _require_finite_float(join_pin_len, name="join_pin_len")
+        self.bed_chamfer = _require_finite_float(bed_chamfer, name="bed_chamfer")
 
         if self.bore_dia <= 0.0 or self.bore_dia >= 2.0 * STUD_PITCH - self.FRONT_CB_DIA - 0.8:
             raise ValueError(
