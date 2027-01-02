@@ -362,6 +362,92 @@
       "mating_plane": null
     },
     {
+      "module": "parts.lego_42099.motor_540_rear_support",
+      "name": "Motor540RearSupport",
+      "fqn": "parts.lego_42099.motor_540_rear_support.Motor540RearSupport",
+      "doc": "Rear 540/550 RC motor top-entry U-cradle support for LEGO Technic 42099.\n\nMounts into the 7-stud chassis bay between ``p0280`` (``X <= -28.0``),\n``p0311`` (``X >= +28.0``), ``p0262`` (``Z <= -20.0, |X| <= 20.0``),\n``p0274/p0308`` (``Y <= -4.39``), and ``p0273/p0305``\n(``Y >= +4.41, |X| >= 20.0``), with a flared ``+Y`` inner bay\n(``|X| <= 19.6 mm``) housing captive lower-corner zip-tie tunnels, a\n6-o'clock under-pass, and a self-supporting 45 deg rear retention lip.\n\nOrientation\n-----------\n- ``.solid`` is in the **installed 42099 local frame** (origin on the motor\n  shaft centerline at ``Y = 0.0`` midplane, motor axis along ``Y``, Z-up).\n- :meth:`print_solid` rotates the bracket ``+90 deg`` around ``X`` and\n  shifts ``+3.9 mm`` in ``Z`` so the flat ``Y = -3.9`` front face rests on\n  ``Z_print = 0.0`` and ``+Y`` builds upward along ``+Z_print``.\n\nParameters\n----------\nmotor_diameter : float\n    Nominal outer diameter of the cylindrical 540/550 motor can (mm).\n    Default ``36.0``.\nfloor_pin_depth : float\n    Blind depth of the two bottom LEGO Technic pin holes at ``(\u00b116, 0, -20)``\n    for LEGO ``32002`` 3/4 pins (mm). Pass ``0.0`` to omit both floor holes.\n    Default ``4.5``.\nzip_tie_width : float\n    Axial width along ``+Y`` of the recessed zip-tie channel band behind\n    ``Y = +3.9`` (mm). Default ``4.2`` (fits standard ``3.6 mm`` zip ties).\nzip_tie_depth : float\n    Radial/vertical depth of the side and 6-o'clock zip-tie channel inside\n    the ``|X| <= 19.6, Z >= -20.0`` bay (mm). Default ``2.0`` (input bounds\n    ``[1.2, 3.0] mm``; at the default ``36.0 mm`` motor diameter, values\n    above ``~2.4 mm`` are rejected by the ``>= 1.35 mm`` minimum wedge-wall\n    guard).\nbed_chamfer : float\n    45 deg B1 elephant's-foot chamfer applied to the flat ``Y = -3.9``\n    bed-contact edges (mm). Default ``0.4``.\npin_fit : str\n    Tolerance fit grade forwarded to :class:`TechnicPinHole`\n    (``\"free\"``, ``\"slip\"``, or ``\"press\"``). Default ``\"slip\"``.\nprofile : ProfileSpec\n    Manufacturing tolerance profile resolved via :func:`resolve_profile`.",
+      "constructors": [
+        {
+          "kind": "init",
+          "name": "__init__",
+          "doc": null,
+          "params": [
+            {
+              "name": "motor_diameter",
+              "type": "float",
+              "required": false,
+              "default": "MOTOR_540_DIAMETER",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "floor_pin_depth",
+              "type": "float",
+              "required": false,
+              "default": "DEFAULT_FLOOR_PIN_DEPTH",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "zip_tie_width",
+              "type": "float",
+              "required": false,
+              "default": "DEFAULT_ZIP_TIE_WIDTH",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "zip_tie_depth",
+              "type": "float",
+              "required": false,
+              "default": "DEFAULT_ZIP_TIE_DEPTH",
+              "units": "mm",
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "bed_chamfer",
+              "type": "float",
+              "required": false,
+              "default": "DEFAULT_BED_CHAMFER",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "pin_fit",
+              "type": "str",
+              "required": false,
+              "default": "'slip'",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            },
+            {
+              "name": "profile",
+              "type": "ProfileSpec",
+              "required": false,
+              "default": "None",
+              "units": null,
+              "allowed_values": null,
+              "value_doc": null
+            }
+          ]
+        }
+      ],
+      "result_accessor": ".solid",
+      "capabilities": [
+        "solid"
+      ],
+      "design": null,
+      "assembly_members": [],
+      "related_classes": [],
+      "mating_plane": null
+    },
+    {
       "module": "parts.lego_42124.motor_370_bracket",
       "name": "Motor370Bracket",
       "fqn": "parts.lego_42124.motor_370_bracket.Motor370Bracket",
