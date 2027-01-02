@@ -89,6 +89,7 @@ _STRICT_ZERO_OCP_FILES: tuple[str, ...] = (
     "vibe_cading/lego_adapters/motors/_constants.py",
     "vibe_cading/lego_adapters/motors/_intent_helpers.py",
     "vibe_cading/lego_adapters/servos/_intent_helpers.py",
+    "vibe_cading/tools/select_affected_tests.py",
 )
 
 _STRICT_ZERO_OCP_DIRS: tuple[str, ...] = (
@@ -145,6 +146,7 @@ LAYER_B_MODULES: tuple[str, ...] = (
     "vibe_cading.tools.structural_check",
     "vibe_cading.tools.render_png",
     "vibe_cading.tools.render_3d",
+    "vibe_cading.tools.select_affected_tests",
     "vibe_cading.tools.step_primitives",
     "vibe_cading.mcp.tools",
     "vibe_cading._b123d_utils",
