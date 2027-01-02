@@ -247,7 +247,7 @@ _GROUP_L: dict[tuple[str, str, str], list[str]] = {
 _GROUP_M: dict[tuple[str, str, str], list[str]] = {
     ("FoldableFoosball", "__init__", "layout"): ["one_piece", "single_half", "pair"],
     ("FoldableFoosball", "__init__", "printer_mode"): ["single_head", "multi_head"],
-    ("FoldableFoosball", "__init__", "seam_fixers"): ["keyed", "none"],
+    ("FoldableFoosball", "__init__", "seam_fixers"): ["snap", "keyed", "none"],
 }
 
 # Group N — PillowBlockMount & StepperMotorMount enum options (closed Literal sets)
