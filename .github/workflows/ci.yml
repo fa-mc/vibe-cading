@@ -1,17 +1,26 @@
 name: ci
 
-# Parallel lint + CadQuery/VTK/MCP/conformance + 6-way sharded zero-CadQuery
-# build123d verification. Aligned with ci-standards.md (explicit job failure
-# headers, de-duplicated test suites across jobs, explicit timeouts).
+# Parallel lint + pure-stdlib AST affected-test planning + conditional
+# CadQuery/VTK/MCP/conformance + dynamically sharded zero-CadQuery build123d
+# verification + daily full-suite backstop. Aligned with ci-standards.md
+# (explicit job failure headers, de-duplicated test suites across jobs,
+# explicit timeouts, doc-only main skip, scheduled failure issue owner).
 # See docs/design_plans/2026-05-08-ci-baseline_design.md.
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
+  schedule:
+    # Daily 09:00 UTC full 6-way build123d + CadQuery/VTK/MCP backstop
+    # (ci-standards.md Rule 4).
+    - cron: "0 9 * * *"
+  workflow_dispatch:
 
 # Cancel superseded runs on the same PR when new commits arrive; give each
-# push to main its own run_id group so queued main runs are never cancelled.
+# push to main, scheduled run, and manual dispatch its own run_id group so
+# queued non-PR runs are never cancelled.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -106,15 +115,63 @@ jobs:
       - name: Doc link check
         run: python3 vibe_cading/tools/check_doc_links.py
 
+  # Catches: invalid/unparseable affected-test planning state; computes the
+  # deterministic pure-stdlib AST import-graph test selection, dynamic shard
+  # count, and optional CadQuery/VTK/MCP gate for downstream jobs (~10s).
+  # Falls back conservatively to the full 6-way suite on schedule,
+  # workflow_dispatch, core/infra edits, deleted Python modules, or missing git
+  # history.
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      mode: ${{ steps.select.outputs.mode }}
+      reason: ${{ steps.select.outputs.reason }}
+      shard_count: ${{ steps.select.outputs.shard_count }}
+      shards_json: ${{ steps.select.outputs.shards_json }}
+      matrix_shards_json: ${{ steps.select.outputs.matrix_shards_json }}
+      test_files: ${{ steps.select.outputs.test_files }}
+      test_files_json: ${{ steps.select.outputs.test_files_json }}
+      run_cadquery_test: ${{ steps.select.outputs.run_cadquery_test }}
+      run_examples: ${{ steps.select.outputs.run_examples }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Full history so three-dot merge-base diffs work reliably on PRs
+          # and multi-commit pushes to main.
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Select affected tests via pure-stdlib AST import graph
+        id: select
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          args=(--event "$EVENT_NAME" --github-output "$GITHUB_OUTPUT" --json)
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            args+=(--base "$PR_BASE_SHA" --head "$PR_HEAD_SHA")
+          elif [ "$EVENT_NAME" = "push" ]; then
+            args+=(--base "$PUSH_BEFORE_SHA" --head "$HEAD_SHA")
+          fi
+          python3 vibe_cading/tools/select_affected_tests.py "${args[@]}"
+
   # Catches: CadQuery-interop regressions, headless VTK/OSMesa PNG & contact-sheet
   # rendering failures, optional `mcp` SDK stdio/dispatch/contract-snapshot
   # regressions, ManufacturingIntent Draft 2020-12 JSON Schema drift
   # (`VIBE_REQUIRE_JSONSCHEMA=1`), and surface-diff reference conformance
-  # regressions. Pure zero-CadQuery build123d tests run only in
-  # `test-build123d-shard` (only the 2 conditional-VTK tests and fast
-  # `tests/design/test_intent.py` re-run here to cover VTK and jsonschema paths).
+  # regressions. Runs on full-suite runs (core/infra, nightly, dispatch) and
+  # whenever any affected test carries `@pytest.mark.cadquery_vtk` or
+  # `@pytest.mark.mcp_sdk` (or touches an active reference conformance model).
   test:
     runs-on: ubuntu-latest
+    needs: [plan]
+    if: ${{ needs.plan.outputs.run_cadquery_test == 'true' }}
     timeout-minutes: 15
     env:
       VTK_DEFAULT_OPENGL_WINDOW: vtkOSOpenGLRenderWindow
@@ -158,18 +215,20 @@ jobs:
         # its reference geometry via vibe_cading/tools/surface_diff.py.
         run: python3 vibe_cading/tools/check_reference_conformance.py
 
-  # Catches: regressions across the full zero-CadQuery build123d test suite
-  # (partitioned deterministically by file across 6 parallel shards with zero
-  # drops or cross-shard fixture rebuilds), accidental CadQuery dependency
+  # Catches: regressions across the zero-CadQuery build123d test suite
+  # (full 6-way LPT sharding on core/infra/nightly runs or dynamically sized
+  # 1..6 shards for AST-selected affected tests), accidental CadQuery dependency
   # leaks (`VIBE_EXPECT_NO_CADQUERY=1`), and broken zero-CadQuery example
-  # scripts (shard 0).
+  # scripts (shard 0 when full or examples are impacted).
   test-build123d-shard:
     runs-on: ubuntu-latest
+    needs: [plan]
+    if: ${{ needs.plan.outputs.mode != 'skip' }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5]
+        shard: ${{ fromJSON(needs.plan.outputs.matrix_shards_json) }}
     env:
       VIBE_EXPECT_NO_CADQUERY: "1"
     steps:
@@ -181,32 +240,116 @@ jobs:
           cache-dependency-path: requirements-ci-build123d.txt
       - name: Install zero-CadQuery build123d CI dependencies
         run: pip install -r requirements-ci-build123d.txt
-      - name: Pytest (zero-CadQuery build123d shard ${{ matrix.shard }}/6, xdist)
-        run: >-
-          python -m pytest tests/ -n auto
-          --shard-index=${{ matrix.shard }} --shard-count=6 -v
+      - name: Pytest (zero-CadQuery build123d shard ${{ matrix.shard }}/${{ needs.plan.outputs.shard_count }}, xdist)
+        env:
+          PLAN_MODE: ${{ needs.plan.outputs.mode }}
+          SHARD_INDEX: ${{ matrix.shard }}
+          SHARD_COUNT: ${{ needs.plan.outputs.shard_count }}
+          TEST_FILES_JSON: ${{ needs.plan.outputs.test_files_json }}
+        run: |
+          set -euo pipefail
+          if [ "$PLAN_MODE" = "full" ]; then
+            python -m pytest tests/ -n auto \
+              --shard-index="$SHARD_INDEX" --shard-count="$SHARD_COUNT" -v
+          else
+            mapfile -t targets < <(
+              python -c 'import json, os; print("\n".join(json.loads(os.environ["TEST_FILES_JSON"])))'
+            )
+            if [ "${#targets[@]}" -eq 0 ]; then
+              echo "ERROR: affected mode produced an empty test target list." >&2
+              exit 1
+            fi
+            echo "Running ${#targets[@]} affected test file(s) on shard ${SHARD_INDEX}/${SHARD_COUNT}"
+            python -m pytest "${targets[@]}" -n auto \
+              --shard-index="$SHARD_INDEX" --shard-count="$SHARD_COUNT" -v
+          fi
       - name: Smoke-test all examples (zero-CadQuery)
-        if: matrix.shard == 0
+        if: matrix.shard == 0 && needs.plan.outputs.run_examples == 'true'
         run: |
           PYTHONPATH=. python examples/snap_fit_hook.py
           PYTHONPATH=. python examples/screw_cutter.py
           PYTHONPATH=. python examples/gear_from_iso.py
           PYTHONPATH=. python examples/lego_technic_beam.py
 
-  # Catches: any failed, cancelled, or skipped `test-build123d-shard` matrix job,
-  # preserving the single stable `ci/test-build123d` status check name.
+  # Catches: any failed, cancelled, or unexpectedly skipped `plan` or
+  # `test-build123d-shard` job, preserving the single stable `ci/test-build123d`
+  # status check name while succeeding cleanly on doc/meta-only main pushes.
   test-build123d:
     runs-on: ubuntu-latest
-    needs: [test-build123d-shard]
+    needs: [plan, test-build123d-shard]
     if: always()
     timeout-minutes: 5
     steps:
-      - name: Verify all test-build123d shards succeeded
+      - name: Verify build123d plan and shards succeeded
         env:
+          PLAN_RESULT: ${{ needs.plan.result }}
+          PLAN_MODE: ${{ needs.plan.outputs.mode }}
           SHARD_RESULT: ${{ needs.test-build123d-shard.result }}
         run: |
+          if [ "$PLAN_RESULT" != "success" ]; then
+            echo "plan job did not succeed (result=$PLAN_RESULT)" >&2
+            exit 1
+          fi
+          if [ "$PLAN_MODE" = "skip" ]; then
+            if [ "$SHARD_RESULT" != "skipped" ]; then
+              echo "Expected test-build123d-shard to be skipped for mode=skip, got $SHARD_RESULT" >&2
+              exit 1
+            fi
+            echo "Skipped build123d tests cleanly (mode=skip, doc/meta-only push to main)."
+            exit 0
+          fi
           if [ "$SHARD_RESULT" != "success" ]; then
             echo "test-build123d-shard did not succeed (result=$SHARD_RESULT)" >&2
             exit 1
           fi
-          echo "All test-build123d shards succeeded."
+          echo "All test-build123d shards succeeded (mode=$PLAN_MODE)."
+
+  # Catches: silent nightly full-suite failures by opening or updating a single
+  # deduplicated tracking issue on scheduled runs (ci-standards.md Rule 7).
+  notify-nightly-failure:
+    runs-on: ubuntu-latest
+    needs: [plan, lint, test, test-build123d]
+    if: ${{ failure() && github.event_name == 'schedule' }}
+    permissions:
+      contents: read
+      issues: write
+    timeout-minutes: 5
+    steps:
+      - name: Open or update single nightly failure tracking issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE_TITLE: "[CI] Nightly full test suite failing"
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          COMMIT_SHA: ${{ github.sha }}
+          PLAN_RESULT: ${{ needs.plan.result }}
+          LINT_RESULT: ${{ needs.lint.result }}
+          TEST_RESULT: ${{ needs.test.result }}
+          BUILD123D_RESULT: ${{ needs.test-build123d.result }}
+        run: |
+          set -euo pipefail
+          body=$(cat <<EOF
+          The scheduled nightly full CI suite failed on \`main\`.
+
+          - **Run:** ${RUN_URL}
+          - **Commit:** \`${COMMIT_SHA}\`
+          - **Job results:**
+            - \`plan\`: \`${PLAN_RESULT}\`
+            - \`lint\`: \`${LINT_RESULT}\`
+            - \`test\`: \`${TEST_RESULT}\`
+            - \`test-build123d\`: \`${BUILD123D_RESULT}\`
+          EOF
+          )
+          existing=$(gh issue list \
+            --repo "$GITHUB_REPOSITORY" \
+            --state open \
+            --search 'Nightly full test suite failing in:title' \
+            --limit 50 \
+            --json number,title \
+            --jq '[.[] | select(.title == "[CI] Nightly full test suite failing") | .number][0] // empty')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body "$body"
+            echo "Updated existing nightly failure issue #$existing."
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$ISSUE_TITLE" --body "$body"
+            echo "Opened new nightly failure issue."
+          fi
