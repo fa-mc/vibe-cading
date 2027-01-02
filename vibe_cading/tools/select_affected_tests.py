@@ -1106,12 +1106,75 @@ def _reverse_closure(graph: _ImportGraph, seeds: Iterable[str]) -> set[str]:
     return visited
 
 
+def _is_pyproject_version_only_change(
+    repo_root: Path,
+    base: str,
+    head: str = "HEAD",
+) -> bool:
+    """Return True iff ``pyproject.toml`` differs solely in ``[project].version``.
+
+    Compares ``merge-base(base, head):pyproject.toml`` against
+    ``head:pyproject.toml`` via stdlib ``tomllib``. Any git failure, TOML parse
+    error, missing ``[project].version``, or change to any other key returns
+    ``False`` so callers fall back conservatively to the full suite.
+    """
+    base_clean = (base or "").strip()
+    head_clean = (head or "HEAD").strip() or "HEAD"
+    if not base_clean or base_clean == _ZERO_SHA:
+        return False
+
+    mb_proc = subprocess.run(
+        ["git", "-C", str(repo_root), "merge-base", base_clean, head_clean],
+        capture_output=True,
+        text=True,
+    )
+    if mb_proc.returncode != 0:
+        return False
+    merge_base = mb_proc.stdout.strip()
+    if not merge_base:
+        return False
+
+    def _load_pyproject(rev: str) -> dict[str, Any] | None:
+        proc = subprocess.run(
+            ["git", "-C", str(repo_root), "show", f"{rev}:pyproject.toml"],
+            capture_output=True,
+            text=True,
+        )
+        if proc.returncode != 0:
+            return None
+        try:
+            parsed = tomllib.loads(proc.stdout)
+        except tomllib.TOMLDecodeError:
+            return None
+        return parsed if isinstance(parsed, dict) else None
+
+    base_doc = _load_pyproject(merge_base)
+    head_doc = _load_pyproject(head_clean)
+    if base_doc is None or head_doc is None:
+        return False
+
+    base_proj = base_doc.get("project")
+    head_proj = head_doc.get("project")
+    if not (isinstance(base_proj, dict) and isinstance(head_proj, dict)):
+        return False
+    if not (
+        isinstance(base_proj.get("version"), str)
+        and isinstance(head_proj.get("version"), str)
+    ):
+        return False
+
+    base_proj.pop("version")
+    head_proj.pop("version")
+    return base_doc == head_doc
+
+
 def select_affected_tests(
     changed_files: Sequence[str],
     *,
     deleted_files: Sequence[str] = (),
     event: str = "pull_request",
     force_full: bool = False,
+    pyproject_version_only: bool = False,
     repo_root: Path = _REPO_ROOT,
     graph: _ImportGraph | None = None,
 ) -> _SelectionPlan:
@@ -1211,6 +1274,10 @@ def select_affected_tests(
     py_candidates: set[str] = set()
 
     for rel_path in norm_changed:
+        if rel_path == "pyproject.toml" and pyproject_version_only:
+            doc_only = False
+            static_consumer_tests.add("tests/mcp/test_packaging.py")
+            continue
         if _is_full_suite_trigger(rel_path):
             return _full_plan(f"full_trigger:{rel_path}")
         if _is_doc_or_meta_file(rel_path):
@@ -1315,12 +1382,17 @@ def select_affected_tests(
     shard_count = compute_shard_count("affected", weight, runnable_file_count)
 
     # Determine whether `ci/test` (CadQuery/VTK/MCP/reference conformance) is needed.
+    # Also run `ci/test` when `tests/design/test_intent.py` itself is edited because
+    # `ci/test` is the only job running it under `VIBE_REQUIRE_JSONSCHEMA=1`.
     has_optional_marker = any(
         bool(graph.modules[t].ci_markers) for t in selected_tests if t in graph.modules
     )
     active_ref_mods = _active_reference_contract_modules(repo_root, graph)
     touches_ref_model = bool(impacted & active_ref_mods)
-    run_cadquery_test = has_optional_marker or touches_ref_model
+    edited_jsonschema_suite = "tests/design/test_intent.py" in norm_changed
+    run_cadquery_test = (
+        has_optional_marker or touches_ref_model or edited_jsonschema_suite
+    )
 
     # Run examples smoke tests when any example or its transitive dependency changed.
     run_examples = bool(impacted & set(graph.example_files))
@@ -1523,10 +1595,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
         else:
             changed, deleted = diff_res
+            pyproject_ver_only = (
+                "pyproject.toml" in changed
+                and _is_pyproject_version_only_change(repo_root, args.base, args.head)
+            )
             plan = select_affected_tests(
                 changed,
                 deleted_files=deleted,
                 event=args.event,
+                pyproject_version_only=pyproject_ver_only,
                 repo_root=repo_root,
             )
     else:

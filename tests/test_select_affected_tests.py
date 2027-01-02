@@ -159,6 +159,39 @@ def test_transitive_threads_spec_propagation(repo_graph) -> None:
     assert plan.shard_count >= 2
 
 
+def _find_unregistered_tree_scanners(source: str, rel_path: str) -> list[str]:
+    """Detect filesystem/tree-scanning idioms inside a test module (with positive control)."""
+    import ast as _ast
+
+    tree = _ast.parse(source, filename=rel_path)
+    hits: list[str] = []
+    for node in _ast.walk(tree):
+        if isinstance(node, _ast.Call):
+            if isinstance(node.func, _ast.Attribute):
+                is_ast_walk = (
+                    node.func.attr == "walk"
+                    and isinstance(node.func.value, _ast.Name)
+                    and node.func.value.id == "ast"
+                )
+                if (
+                    node.func.attr in ("rglob", "glob", "walk", "walk_packages")
+                    and not is_ast_walk
+                ):
+                    hits.append(f"{rel_path}:{node.lineno}: {_ast.unparse(node)}")
+            elif isinstance(node.func, _ast.Name) and node.func.id in (
+                "walk_packages",
+                "glob",
+            ):
+                hits.append(f"{rel_path}:{node.lineno}: {_ast.unparse(node)}")
+        elif (
+            isinstance(node, _ast.Constant)
+            and isinstance(node.value, str)
+            and "ls-files" in node.value
+        ):
+            hits.append(f"{rel_path}:{node.lineno}: ls-files string")
+    return hits
+
+
 def test_snap_fit_demo_color_regression_and_tree_scanner_guard(repo_graph) -> None:
     """Editing any vibe_cading module runs test_demo_colors.py, and no non-core test scans the tree."""
     plan = SAT.select_affected_tests(
@@ -173,34 +206,46 @@ def test_snap_fit_demo_color_regression_and_tree_scanner_guard(repo_graph) -> No
     assert plan.run_cadquery_test is True
     assert plan.run_examples is True
 
-    # Guard against future whole-tree scanning tests outside CORE_CONTRACT_TESTS.
-    import ast as _ast
+    # Positive controls: variable-indirected rglob, os.walk, walk_packages, and git ls-files
+    # MUST all be caught by the scanner guard.
+    planted = (
+        "import os, pkgutil, subprocess\n"
+        "from pathlib import Path\n"
+        "def test_sneaky():\n"
+        "    pkg = Path('.') / 'vibe_cading'\n"
+        "    list(pkg.rglob('*.py'))\n"
+        "    list(os.walk(pkg))\n"
+        "    list(pkgutil.walk_packages([str(pkg)]))\n"
+        "    subprocess.run(['git', 'ls-files'])\n"
+    )
+    planted_hits = _find_unregistered_tree_scanners(planted, "tests/_synthetic_scanner.py")
+    assert len(planted_hits) == 4, f"Positive control failed: {planted_hits}"
 
+    # Guard against future whole-tree scanning tests outside CORE_CONTRACT_TESTS.
     core_set = set(SAT.CORE_CONTRACT_TESTS)
     unregistered_scanners: list[str] = []
     for test_rel in repo_graph.all_test_files:
         if test_rel in core_set:
             continue
         src = (_REPO_ROOT / test_rel).read_text(encoding="utf-8")
-        if not any(tok in src for tok in (".rglob(", ".glob(", "os.walk(")):
-            continue
-        tree = _ast.parse(src, filename=test_rel)
-        for node in _ast.walk(tree):
-            if not isinstance(node, _ast.Call):
-                continue
-            is_scan = (
-                isinstance(node.func, _ast.Attribute)
-                and node.func.attr in ("rglob", "glob", "walk")
-            )
-            if not is_scan:
-                continue
-            call_src = _ast.unparse(node)
-            if any(root in call_src for root in ("vibe_cading", "parts")):
-                unregistered_scanners.append(f"{test_rel}:{node.lineno}: {call_src}")
+        unregistered_scanners.extend(_find_unregistered_tree_scanners(src, test_rel))
     assert not unregistered_scanners, (
         "Whole-tree scanning test(s) must live in CORE_CONTRACT_TESTS so "
         "affected-test selection never skips them:\n" + "\n".join(unregistered_scanners)
     )
+
+
+def test_editing_test_intent_directly_enables_cadquery_jsonschema_job(repo_graph) -> None:
+    """Editing tests/design/test_intent.py enables ci/test so VIBE_REQUIRE_JSONSCHEMA=1 runs."""
+    plan = SAT.select_affected_tests(
+        ["tests/design/test_intent.py"],
+        event="pull_request",
+        repo_root=_REPO_ROOT,
+        graph=repo_graph,
+    )
+    assert plan.mode == "affected"
+    assert "tests/design/test_intent.py" in plan.test_files
+    assert plan.run_cadquery_test is True
 
 
 # ---------------------------------------------------------------------------
@@ -579,6 +624,90 @@ def test_synthetic_git_diff_and_cli_outputs(tmp_path: Path) -> None:
     assert ren_payload["mode"] == "full"
     assert ren_payload["reason"].startswith("deleted_python:")
 
+    # Commit 3: version-only pyproject.toml bump alongside leaf edit stays narrowed
+    # and includes tests/mcp/test_packaging.py, while dependency edits trigger full!
+    _write(
+        repo,
+        "tests/mcp/test_packaging.py",
+        "def test_pkg_version(): assert True\n",
+    )
+    _write(
+        repo,
+        "pyproject.toml",
+        '[project]\nname = "demo"\nversion = "0.1.0"\ndependencies = ["build123d>=0.12"]\n',
+    )
+    _git("add", "tests/mcp/test_packaging.py", "pyproject.toml")
+    _git("commit", "-m", "add pyproject")
+    sha_pyproj_base = _git("rev-parse", "HEAD")
+
+    _write(repo, "vibe_cading/pkg/alpha.py", "from .helper import h\nclass Alpha:\n    v = 2\n")
+    _write(
+        repo,
+        "pyproject.toml",
+        '[project]\nname = "demo"\nversion = "0.1.1"\ndependencies = ["build123d>=0.12"]\n',
+    )
+    _git("add", "vibe_cading/pkg/alpha.py", "pyproject.toml")
+    _git("commit", "-m", "bump version only + alpha edit")
+    sha_ver_only = _git("rev-parse", "HEAD")
+
+    proc_ver = subprocess.run(
+        [
+            sys.executable,
+            str(_REPO_ROOT / "vibe_cading" / "tools" / "select_affected_tests.py"),
+            "--repo-root",
+            str(repo),
+            "--base",
+            sha_pyproj_base,
+            "--head",
+            sha_ver_only,
+            "--event",
+            "pull_request",
+            "--json",
+        ],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=True,
+    )
+    ver_payload = json.loads(proc_ver.stdout)
+    assert ver_payload["mode"] == "affected"
+    assert "tests/test_alpha.py" in ver_payload["test_files"]
+    assert "tests/mcp/test_packaging.py" in ver_payload["test_files"]
+    assert "tests/test_const.py" not in ver_payload["test_files"]
+
+    # Modifying dependencies in pyproject.toml MUST fall back to mode == "full".
+    _write(
+        repo,
+        "pyproject.toml",
+        '[project]\nname = "demo"\nversion = "0.1.2"\ndependencies = ["build123d>=0.12", "numpy"]\n',
+    )
+    _git("add", "pyproject.toml")
+    _git("commit", "-m", "change deps")
+    sha_dep_change = _git("rev-parse", "HEAD")
+
+    proc_dep = subprocess.run(
+        [
+            sys.executable,
+            str(_REPO_ROOT / "vibe_cading" / "tools" / "select_affected_tests.py"),
+            "--repo-root",
+            str(repo),
+            "--base",
+            sha_ver_only,
+            "--head",
+            sha_dep_change,
+            "--event",
+            "pull_request",
+            "--json",
+        ],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=True,
+    )
+    dep_payload = json.loads(proc_dep.stdout)
+    assert dep_payload["mode"] == "full"
+    assert dep_payload["reason"] == "full_trigger:pyproject.toml"
+
     # Zero SHA base ref -> conservative full fallback.
     proc_zero = subprocess.run(
         [
@@ -703,7 +832,8 @@ def test_ci_workflow_wires_plan_dynamic_sharding_and_nightly_owner() -> None:
     # Top-level triggers (uncommented only).
     assert 'cron: "0 9 * * *"' in header
     assert "workflow_dispatch:" in header
-    assert "ready_for_review" in header
+    assert "pull_request:" in header
+    assert "ready_for_review" not in header
 
     # Expected job graph.
     assert set(jobs.keys()) == {
