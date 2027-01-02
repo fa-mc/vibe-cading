@@ -22,6 +22,9 @@ Verifies for all 12 Hero Model classes (and key parameter variants):
 
 from __future__ import annotations
 
+from functools import lru_cache
+import inspect
+
 import pytest
 
 from tests._geom_probe import SolidProbe
@@ -78,6 +81,23 @@ def _resolved_profile(inst):
     if hasattr(inst, "tolerance"):
         return inst.tolerance
     return inst.profile
+
+
+@lru_cache(maxsize=None)
+def _cached_hero_instance(
+    cls: type,
+    bound_items: tuple[tuple[str, object], ...],
+):
+    return cls(**dict(bound_items))
+
+
+def _get_hero(cls: type, **kwargs):
+    """Return a module-cached immutable Hero Model instance keyed by canonical args."""
+    sig = inspect.signature(cls.__init__)
+    bound = sig.bind(None, **kwargs)
+    bound.apply_defaults()
+    items = tuple(sorted((k, v) for k, v in bound.arguments.items() if k != "self"))
+    return _cached_hero_instance(cls, items)
 
 
 def _assert_bbox_inside(inner, outer_bb, *, tol: float = 1e-2, label: str = "") -> None:
@@ -294,9 +314,9 @@ def test_all_12_hero_models_default_protocol_and_contract(cls):
 @pytest.mark.parametrize("cls", ALL_12_HERO_CLASSES, ids=lambda c: c.__name__)
 def test_all_12_hero_models_reflect_profile_changes(cls):
     """Switching profile between fdm_standard, petg, and resin_precise updates baked tolerances."""
-    inst_std = cls(profile="fdm_standard")
-    inst_petg = cls(profile="petg")
-    inst_sla = cls(profile="resin_precise")
+    inst_std = _get_hero(cls, profile="fdm_standard")
+    inst_petg = _get_hero(cls, profile="petg")
+    inst_sla = _get_hero(cls, profile="resin_precise")
 
     intent_std = get_manufacturing_intent(inst_std)
     intent_petg = get_manufacturing_intent(inst_petg)
@@ -323,7 +343,8 @@ def test_all_12_hero_models_reflect_profile_changes(cls):
 @pytest.mark.parametrize("ventilation", ["none", "slots", "hex"])
 def test_electronics_enclosure_variants(lid_style: str, ventilation: str):
     """ElectronicsEnclosure emits conditional features, load cases, and post-processing."""
-    enc = ElectronicsEnclosure(
+    enc = _get_hero(
+        ElectronicsEnclosure,
         lid_style=lid_style,
         ventilation=ventilation,
         pcb_mount=(lid_style != "sliding"),
@@ -378,7 +399,7 @@ def test_electronics_enclosure_variants(lid_style: str, ventilation: str):
 
 def test_gridfinity_bin_variants():
     """GridfinityBin emits conditional stacking lip and exact 4*cells magnet pockets."""
-    bin_full = GridfinityBin(units_x=2, units_y=2, height_units=3, stacking_lip=True, magnet_holes=True)
+    bin_full = _get_hero(GridfinityBin, units_x=2, units_y=2, height_units=3, stacking_lip=True, magnet_holes=True)
     intent_full = bin_full.manufacturing_intent()
     _assert_valid_intent_contract(bin_full, intent_full)
     # Sharp unchamfered Z=0 magnet pockets require slicer elephant-foot compensation.
@@ -390,7 +411,7 @@ def test_gridfinity_bin_variants():
     assert len(mag_feats) == 16  # 4 per 42x42 cell on a 2x2 bin
     assert all(f.fit_grade == "slip" for f in mag_feats)
 
-    bin_plain = GridfinityBin(units_x=1, units_y=1, height_units=2, stacking_lip=False, magnet_holes=False)
+    bin_plain = _get_hero(GridfinityBin, units_x=1, units_y=1, height_units=2, stacking_lip=False, magnet_holes=False)
     intent_plain = bin_plain.manufacturing_intent()
     _assert_valid_intent_contract(bin_plain, intent_plain)
     # Without magnet holes, all Z=0 mating edges are the 45-deg stepped base feet.
@@ -403,7 +424,7 @@ def test_gridfinity_bin_variants():
 @pytest.mark.parametrize("open_angle", [0.0, 90.0, 180.0])
 def test_hinged_storage_box_variants(latch_type: str, open_angle: float):
     """HingedStorageBox tracks open_angle=180 print-flat orientation and latch features."""
-    box = HingedStorageBox(latch_type=latch_type, open_angle=open_angle, profile="fdm_standard")
+    box = _get_hero(HingedStorageBox, latch_type=latch_type, open_angle=open_angle, profile="fdm_standard")
     intent = box.manufacturing_intent()
     _assert_valid_intent_contract(box, intent)
     assert [b.name for b in intent.part.bodies] == ["Base", "Lid"]
@@ -450,7 +471,8 @@ def test_hinged_storage_box_variants(latch_type: str, open_angle: float):
 )
 def test_mounting_bracket_variants(gusset_style: str, slotted: bool, counterbore: bool):
     """MountingBracket emits side-print orientation, bending load, and bolt/slot features."""
-    bracket = MountingBracket(
+    bracket = _get_hero(
+        MountingBracket,
         gusset_style=gusset_style,
         slotted=slotted,
         counterbore=counterbore,
@@ -480,8 +502,12 @@ def test_mounting_bracket_variants(gusset_style: str, slotted: bool, counterbore
 
     # Counterbore selector widens to socket head radius vs plain clearance bore.
     if not slotted and counterbore:
-        plain = MountingBracket(
-            gusset_style=gusset_style, slotted=False, counterbore=False, profile="fdm_standard"
+        plain = _get_hero(
+            MountingBracket,
+            gusset_style=gusset_style,
+            slotted=False,
+            counterbore=False,
+            profile="fdm_standard",
         ).manufacturing_intent()
         cb_sel = intent.features[0].selector
         pl_sel = plain.features[0].selector
@@ -492,7 +518,7 @@ def test_mounting_bracket_variants(gusset_style: str, slotted: bool, counterbore
 @pytest.mark.parametrize("num_planets", [3, 4])
 def test_planetary_gearbox_and_ring_gear(num_planets: int):
     """PlanetaryGearbox and InternalRingGear declare torsion, bores, and tooth precision hints."""
-    gb = PlanetaryGearbox(num_planets=num_planets, profile="fdm_standard")
+    gb = _get_hero(PlanetaryGearbox, num_planets=num_planets, profile="fdm_standard")
     intent = gb.manufacturing_intent()
     _assert_valid_intent_contract(gb, intent)
 
@@ -520,7 +546,7 @@ def test_planetary_gearbox_and_ring_gear(num_planets: int):
         _rules_on(teeth)
     )
 
-    ring = InternalRingGear(profile="fdm_standard")
+    ring = _get_hero(InternalRingGear, profile="fdm_standard")
     r_intent = ring.manufacturing_intent()
     _assert_valid_intent_contract(ring, r_intent)
     assert any(lc.kind == "torsion" for lc in r_intent.structural.load_cases)  # type: ignore[union-attr]
@@ -535,7 +561,8 @@ def test_planetary_gearbox_and_ring_gear(num_planets: int):
 @pytest.mark.parametrize("bearing_code", ["608", "MR85"])
 def test_pillow_block_mount_variants(mount_style: str, bearing_code: str):
     """PillowBlockMount marks Bearing as hardware_clearance and declares press-fit bearing_seat."""
-    pb = PillowBlockMount(
+    pb = _get_hero(
+        PillowBlockMount,
         bearing_code=bearing_code,
         mount_style=mount_style,
         profile="fdm_standard",
@@ -565,7 +592,8 @@ def test_pillow_block_mount_variants(mount_style: str, bearing_code: str):
 @pytest.mark.parametrize("slotted_mount", [True, False])
 def test_stepper_motor_mount_variants(mount_style: str, slotted_mount: bool):
     """StepperMotorMount encodes stepper heat material guidance, bending/cyclic loads, and pilot bore."""
-    mount = StepperMotorMount(
+    mount = _get_hero(
+        StepperMotorMount,
         motor_size="NEMA17",
         mount_style=mount_style,
         slotted_mount=slotted_mount,
@@ -611,7 +639,8 @@ def test_stepper_motor_mount_variants(mount_style: str, slotted_mount: bool):
 @pytest.mark.parametrize("flexible", [False, True])
 def test_shaft_coupler_variants(flexible: bool):
     """ShaftCoupler declares bore_a/bore_b, captive nuts, set screws, and flexible bending load."""
-    coupler = ShaftCoupler(
+    coupler = _get_hero(
+        ShaftCoupler,
         bore_a_mm=5.0,
         bore_b_mm=8.0,
         bore_a_shape="d_shaft",
@@ -647,7 +676,8 @@ def test_shaft_coupler_variants(flexible: bool):
 @pytest.mark.parametrize("cable_slot", [True, False])
 def test_device_stand_variants(foldable: bool, cable_slot: bool):
     """DeviceStand handles monolithic vs 2-body PIP foldable hinge & cradle intent."""
-    stand = DeviceStand(
+    stand = _get_hero(
+        DeviceStand,
         tilt_angle_deg=55.0 if foldable else 65.0,
         foldable=foldable,
         cable_slot=cable_slot,
@@ -682,7 +712,7 @@ def test_device_stand_variants(foldable: bool, cable_slot: bool):
 @pytest.mark.parametrize("knurled_lid", [True, False])
 def test_threaded_container_variants(knurled_lid: bool):
     """ThreadedContainer declares 2-body jar/lid threads, fine layers, and B1 chamfer relief."""
-    jar = ThreadedContainer(knurled_lid=knurled_lid, profile="fdm_standard")
+    jar = _get_hero(ThreadedContainer, knurled_lid=knurled_lid, profile="fdm_standard")
     intent = jar.manufacturing_intent()
     _assert_valid_intent_contract(jar, intent)
 
@@ -707,7 +737,7 @@ def test_threaded_container_variants(knurled_lid: bool):
 @pytest.mark.parametrize("hook_style", ["headphone", "hook", "cable_comb"])
 def test_desk_clamp_hook_variants(hook_style: str):
     """DeskClampHook declares side-print clamp + upright screw orientations, preload & threads."""
-    clamp = DeskClampHook(hook_style=hook_style, profile="petg")
+    clamp = _get_hero(DeskClampHook, hook_style=hook_style, profile="petg")
     intent = clamp.manufacturing_intent()
     _assert_valid_intent_contract(clamp, intent)
 
@@ -826,7 +856,7 @@ def test_export_cli_3mf_embeds_hero_model_intent(
 
 def test_direct_python_export_3mf_roundtrip(tmp_path):
     """Direct Assembly.export_3mf() + Solid.export_3mf() round-trips declared intents."""
-    gb = PlanetaryGearbox(profile="fdm_standard")
+    gb = _get_hero(PlanetaryGearbox, profile="fdm_standard")
     gb_intent = gb.manufacturing_intent()
     gb_out = tmp_path / "planetary.3mf"
     gb.to_assembly().export_3mf(gb_out, intent=gb_intent, embed_step=True)
@@ -843,7 +873,7 @@ def test_direct_python_export_3mf_roundtrip(tmp_path):
     assert gb_extracted.geometry_ref is not None
     assert gb_extracted.geometry_ref.source_sha256 is not None
 
-    bin_obj = GridfinityBin(profile="petg", magnet_holes=False)
+    bin_obj = _get_hero(GridfinityBin, profile="petg", magnet_holes=False)
     bin_intent = bin_obj.manufacturing_intent()
     bin_out = tmp_path / "gridfinity.3mf"
     bin_obj.solid.export_3mf(bin_out, intent=bin_intent, embed_step=True)
@@ -866,23 +896,23 @@ def test_all_declared_printable_poses_pass_dfam_c2_with_positive_controls():
     #    inter-foot valley junction that triggers C2's free_edge_blocks_strands
     #    heuristic despite printing cleanly as a short bridged valley.)
     printable_instances = [
-        ("GridfinityBin(default)", GridfinityBin(profile="fdm_standard")),
-        ("GridfinityBin(plain)", GridfinityBin(stacking_lip=False, magnet_holes=False, profile="fdm_standard")),
-        ("InternalRingGear", InternalRingGear(profile="fdm_standard")),
-        ("ShaftCoupler(rigid)", ShaftCoupler(flexible=False, profile="fdm_standard")),
-        ("ShaftCoupler(flexible)", ShaftCoupler(flexible=True, length=34.0, profile="fdm_standard")),
-        ("DeviceStand(mono)", DeviceStand(foldable=False, profile="fdm_standard")),
-        ("HingedStorageBox(180,snap)", HingedStorageBox(open_angle=180.0, latch_type="snap", profile="fdm_standard")),
-        ("HingedStorageBox(180,mag)", HingedStorageBox(open_angle=180.0, latch_type="magnet", profile="fdm_standard")),
-        ("MountingBracket(side_ribs)", MountingBracket(gusset_style="side_ribs", profile="fdm_standard")),
-        ("MountingBracket(center_rib)", MountingBracket(gusset_style="center_rib", profile="fdm_standard")),
-        ("MountingBracket(none,round)", MountingBracket(gusset_style="none", slotted=False, profile="fdm_standard")),
-        ("MountingBracket(none,cbore)", MountingBracket(gusset_style="none", slotted=False, counterbore=True, profile="fdm_standard")),
-        ("MountingBracket(none,slotted)", MountingBracket(gusset_style="none", slotted=True, profile="fdm_standard")),
-        ("Stepper(l_bracket,g,sl)", StepperMotorMount(mount_style="l_bracket", gussets=True, slotted_mount=True, profile="fdm_standard")),
-        ("Stepper(l_bracket,no_g,sl)", StepperMotorMount(mount_style="l_bracket", gussets=False, slotted_mount=True, profile="fdm_standard")),
-        ("Stepper(l_bracket,no_g,rd)", StepperMotorMount(mount_style="l_bracket", gussets=False, slotted_mount=False, profile="fdm_standard")),
-        ("Stepper(faceplate,sl)", StepperMotorMount(mount_style="faceplate", gussets=False, slotted_mount=True, profile="fdm_standard")),
+        ("GridfinityBin(default)", _get_hero(GridfinityBin, profile="fdm_standard")),
+        ("GridfinityBin(plain)", _get_hero(GridfinityBin, stacking_lip=False, magnet_holes=False, profile="fdm_standard")),
+        ("InternalRingGear", _get_hero(InternalRingGear, profile="fdm_standard")),
+        ("ShaftCoupler(rigid)", _get_hero(ShaftCoupler, flexible=False, profile="fdm_standard")),
+        ("ShaftCoupler(flexible)", _get_hero(ShaftCoupler, flexible=True, length=34.0, profile="fdm_standard")),
+        ("DeviceStand(mono)", _get_hero(DeviceStand, foldable=False, profile="fdm_standard")),
+        ("HingedStorageBox(180,snap)", _get_hero(HingedStorageBox, open_angle=180.0, latch_type="snap", profile="fdm_standard")),
+        ("HingedStorageBox(180,mag)", _get_hero(HingedStorageBox, open_angle=180.0, latch_type="magnet", profile="fdm_standard")),
+        ("MountingBracket(side_ribs)", _get_hero(MountingBracket, gusset_style="side_ribs", profile="fdm_standard")),
+        ("MountingBracket(center_rib)", _get_hero(MountingBracket, gusset_style="center_rib", profile="fdm_standard")),
+        ("MountingBracket(none,round)", _get_hero(MountingBracket, gusset_style="none", slotted=False, profile="fdm_standard")),
+        ("MountingBracket(none,cbore)", _get_hero(MountingBracket, gusset_style="none", slotted=False, counterbore=True, profile="fdm_standard")),
+        ("MountingBracket(none,slotted)", _get_hero(MountingBracket, gusset_style="none", slotted=True, profile="fdm_standard")),
+        ("Stepper(l_bracket,g,sl)", _get_hero(StepperMotorMount, mount_style="l_bracket", gussets=True, slotted_mount=True, profile="fdm_standard")),
+        ("Stepper(l_bracket,no_g,sl)", _get_hero(StepperMotorMount, mount_style="l_bracket", gussets=False, slotted_mount=True, profile="fdm_standard")),
+        ("Stepper(l_bracket,no_g,rd)", _get_hero(StepperMotorMount, mount_style="l_bracket", gussets=False, slotted_mount=False, profile="fdm_standard")),
+        ("Stepper(faceplate,sl)", _get_hero(StepperMotorMount, mount_style="faceplate", gussets=False, slotted_mount=True, profile="fdm_standard")),
     ]
     for label, inst in printable_instances:
         intent = inst.manufacturing_intent()
@@ -899,30 +929,30 @@ def test_all_declared_printable_poses_pass_dfam_c2_with_positive_controls():
     # 2. Falsifiable positive controls: rejected poses & unsplit assembled reference
     #    poses DO fail C2 (confirming why they are marked 'avoid' with supports=None).
     assert not run_dfam_check(
-        MountingBracket(gusset_style="side_ribs", profile="fdm_standard").solid,
+        _get_hero(MountingBracket, gusset_style="side_ribs", profile="fdm_standard").solid,
         checks=["c2"],
         rotate_xyz=(90.0, 0.0, 0.0),
     )["checks"]["c2"]["ok"]
     assert not run_dfam_check(
-        MountingBracket(gusset_style="none", slotted=True, profile="fdm_standard").solid,
+        _get_hero(MountingBracket, gusset_style="none", slotted=True, profile="fdm_standard").solid,
         checks=["c2"],
         rotate_xyz=(90.0, 0.0, 0.0),
     )["checks"]["c2"]["ok"]
     assert not run_dfam_check(
-        StepperMotorMount(mount_style="l_bracket", gussets=False, slotted_mount=True, profile="fdm_standard").solid,
+        _get_hero(StepperMotorMount, mount_style="l_bracket", gussets=False, slotted_mount=True, profile="fdm_standard").solid,
         checks=["c2"],
         rotate_xyz=(90.0, 0.0, 0.0),
     )["checks"]["c2"]["ok"]
     assert not run_dfam_check(
-        ElectronicsEnclosure(profile="fdm_standard").solid, checks=["c2"]
+        _get_hero(ElectronicsEnclosure, profile="fdm_standard").solid, checks=["c2"]
     )["checks"]["c2"]["ok"]
     assert not run_dfam_check(
-        ThreadedContainer(profile="fdm_standard").solid, checks=["c2"]
+        _get_hero(ThreadedContainer, profile="fdm_standard").solid, checks=["c2"]
     )["checks"]["c2"]["ok"]
     assert not run_dfam_check(
-        PlanetaryGearbox(profile="fdm_standard").solid, checks=["c2"]
+        _get_hero(PlanetaryGearbox, profile="fdm_standard").solid, checks=["c2"]
     )["checks"]["c2"]["ok"]
-    pb_flange = PillowBlockMount(mount_style="flange", profile="fdm_standard")
+    pb_flange = _get_hero(PillowBlockMount, mount_style="flange", profile="fdm_standard")
     assert not run_dfam_check(pb_flange.solid, checks=["c2"])["checks"]["c2"]["ok"]
     # Control: Housing alone without non-printed Bearing passes C1 & C2 cleanly.
     rep_pb_housing = run_dfam_check(pb_flange.housing_solid, checks=["c1", "c2"])
@@ -933,55 +963,55 @@ def test_bore_and_pocket_selectors_land_in_real_voids():
     """Direct SolidProbe check: bore/pocket/seat CylinderSelector midpoints lie in real voids."""
     cases = [
         (
-            ElectronicsEnclosure(lid_style="screw_m3", profile="fdm_standard"),
+            _get_hero(ElectronicsEnclosure, lid_style="screw_m3", profile="fdm_standard"),
             lambda o: o.solid,
             ("m3_heat_set_insert_1", "lid_m3_screw_hole_1"),
             (0.0, 0.0, 1.0),  # solid base floor positive control
         ),
         (
-            GridfinityBin(units_x=1, units_y=1, magnet_holes=True, profile="fdm_standard"),
+            _get_hero(GridfinityBin, units_x=1, units_y=1, magnet_holes=True, profile="fdm_standard"),
             lambda o: o.solid,
             ("magnet_pocket_c1_1", "magnet_pocket_c1_4"),
             (0.0, 0.0, 3.0),  # solid foot core positive control
         ),
         (
-            HingedStorageBox(latch_type="magnet", open_angle=180.0, profile="fdm_standard"),
+            _get_hero(HingedStorageBox, latch_type="magnet", open_angle=180.0, profile="fdm_standard"),
             lambda o: o.solid,
             ("base_magnet_pocket_1", "lid_magnet_pocket_1"),
             (0.0, 0.0, 1.0),  # solid base floor positive control
         ),
         (
-            MountingBracket(slotted=False, counterbore=False, profile="fdm_standard"),
+            _get_hero(MountingBracket, slotted=False, counterbore=False, profile="fdm_standard"),
             lambda o: o.solid,
             ("leg_a_screw_hole_1", "leg_b_screw_hole_1"),
             (2.5, 0.0, 2.5),  # solid L-corner positive control
         ),
         (
-            PlanetaryGearbox(profile="fdm_standard"),
+            _get_hero(PlanetaryGearbox, profile="fdm_standard"),
             lambda o: o.sun_solid,
             ("sun_input_bore",),
             (4.5, 0.0, 4.0),  # solid sun gear hub positive control
         ),
         (
-            PillowBlockMount(mount_style="flange", profile="fdm_standard"),
+            _get_hero(PillowBlockMount, mount_style="flange", profile="fdm_standard"),
             lambda o: o.housing_solid,
             ("bearing_press_fit_seat", "mount_bolt_neg_x", "mount_bolt_pos_x"),
             (13.0, 0.0, 2.0),  # solid flange body positive control
         ),
         (
-            StepperMotorMount(mount_style="l_bracket", slotted_mount=False, profile="fdm_standard"),
+            _get_hero(StepperMotorMount, mount_style="l_bracket", slotted_mount=False, profile="fdm_standard"),
             lambda o: o.solid,
             ("nema_pilot_bore", "nema_motor_bolt_1", "base_mount_hole_1"),
             (2.5, 0.0, 2.5),  # solid L-corner positive control
         ),
         (
-            ShaftCoupler(flexible=False, profile="fdm_standard"),
+            _get_hero(ShaftCoupler, flexible=False, profile="fdm_standard"),
             lambda o: o.solid,
             ("bore_a", "bore_b", "set_screw_hole_a", "set_screw_hole_b"),
             (-7.0, 0.0, 14.0),  # solid coupler wall positive control
         ),
         (
-            DeskClampHook(profile="fdm_standard"),
+            _get_hero(DeskClampHook, profile="fdm_standard"),
             lambda o: o.clamp_solid,
             ("clamp_jaw_thread_bore",),
             (5.0, 0.0, 20.0),  # solid C-frame spine positive control
@@ -1013,31 +1043,31 @@ def test_bore_and_pocket_selectors_land_in_real_voids():
     # on pure cylindrical bores so an undersized or oversized radius cannot pass.
     radial_cases = [
         (
-            GridfinityBin(units_x=1, units_y=1, magnet_holes=True, profile="fdm_standard"),
+            _get_hero(GridfinityBin, units_x=1, units_y=1, magnet_holes=True, profile="fdm_standard"),
             lambda o: o.solid,
             "magnet_pocket_c1_1",
             (1.0, 0.0, 0.0),
         ),
         (
-            PillowBlockMount(mount_style="flange", profile="fdm_standard"),
+            _get_hero(PillowBlockMount, mount_style="flange", profile="fdm_standard"),
             lambda o: o.housing_solid,
             "bearing_press_fit_seat",
             (1.0, 0.0, 0.0),
         ),
         (
-            PillowBlockMount(mount_style="flange", profile="fdm_standard"),
+            _get_hero(PillowBlockMount, mount_style="flange", profile="fdm_standard"),
             lambda o: o.housing_solid,
             "mount_bolt_pos_x",
             (0.0, 1.0, 0.0),
         ),
         (
-            StepperMotorMount(mount_style="l_bracket", slotted_mount=False, profile="fdm_standard"),
+            _get_hero(StepperMotorMount, mount_style="l_bracket", slotted_mount=False, profile="fdm_standard"),
             lambda o: o.solid,
             "nema_pilot_bore",
             (0.0, 1.0, 0.0),
         ),
         (
-            ShaftCoupler(flexible=False, profile="fdm_standard"),
+            _get_hero(ShaftCoupler, flexible=False, profile="fdm_standard"),
             lambda o: o.solid,
             "bore_a",
             (1.0, 0.0, 0.0),
@@ -1079,7 +1109,7 @@ def test_sc5_load_axes_match_geometry_with_positive_controls():
         return matches[0]
 
     # 1. ElectronicsEnclosure(snap_fit): vertical Z snap hook -> axis=(0,0,1), fails SC5 (ST12).
-    enc_snap = ElectronicsEnclosure(lid_style="snap_fit", profile="fdm_standard").manufacturing_intent()
+    enc_snap = _get_hero(ElectronicsEnclosure, lid_style="snap_fit", profile="fdm_standard").manufacturing_intent()
     lc_snap = _lc(enc_snap, "lid_snap_cantilever_flex")
     assert lc_snap.axis == (0.0, 0.0, 1.0)
     assert "ST12" in lc_snap.reason
@@ -1089,7 +1119,7 @@ def test_sc5_load_axes_match_geometry_with_positive_controls():
     # 2. MountingBracket: split into Leg A (X fiber) & Leg B (Z fiber).
     #    - gusset_style='none', slotted=False side-printed (+Y, rot X=90) -> BOTH pass SC5!
     #    - Positive control: upright (+Z, rot=None) -> Leg B fails SC5 (0 deg)!
-    br_none = MountingBracket(gusset_style="none", slotted=False, profile="fdm_standard").manufacturing_intent()
+    br_none = _get_hero(MountingBracket, gusset_style="none", slotted=False, profile="fdm_standard").manufacturing_intent()
     lc_a = _lc(br_none, "leg_a_cantilever_bending")
     lc_b = _lc(br_none, "leg_b_cantilever_bending")
     assert lc_a.axis == (1.0, 0.0, 0.0)
@@ -1098,14 +1128,18 @@ def test_sc5_load_axes_match_geometry_with_positive_controls():
     rep_br_up = check_load_axis([lc_a, lc_b])
     assert not rep_br_up["ok"]
     assert rep_br_up["cases"][0]["ok"] and not rep_br_up["cases"][1]["ok"]
-    br_gus = MountingBracket(gusset_style="side_ribs", profile="fdm_standard").manufacturing_intent()
+    br_gus = _get_hero(MountingBracket, gusset_style="side_ribs", profile="fdm_standard").manufacturing_intent()
     assert "ST12" in _lc(br_gus, "leg_b_cantilever_bending").reason
 
     # 3. StepperMotorMount:
     #    - l_bracket faceplate runs along Z -> fails SC5 upright (ST12), passes side-printed (rot X=90).
     #    - faceplate lies flat in XY -> bending axis=(1,0,0) passes SC5.
-    st_l = StepperMotorMount(
-        mount_style="l_bracket", gussets=False, slotted_mount=False, profile="fdm_standard"
+    st_l = _get_hero(
+        StepperMotorMount,
+        mount_style="l_bracket",
+        gussets=False,
+        slotted_mount=False,
+        profile="fdm_standard",
     ).manufacturing_intent()
     lc_st_l = _lc(st_l, "stepper_faceplate_bending")
     assert lc_st_l.axis == (0.0, 0.0, 1.0)
@@ -1113,7 +1147,7 @@ def test_sc5_load_axes_match_geometry_with_positive_controls():
     assert not check_load_axis([lc_st_l])["ok"]
     assert check_load_axis(st_l.structural.load_cases, rotate_xyz=(90.0, 0.0, 0.0))["ok"]  # type: ignore[union-attr]
 
-    st_f = StepperMotorMount(mount_style="faceplate", gussets=False, profile="fdm_standard").manufacturing_intent()
+    st_f = _get_hero(StepperMotorMount, mount_style="faceplate", gussets=False, profile="fdm_standard").manufacturing_intent()
     lc_st_f = _lc(st_f, "stepper_plate_bending")
     assert lc_st_f.axis == (1.0, 0.0, 0.0)
     assert check_load_axis([lc_st_f])["ok"]
@@ -1122,31 +1156,31 @@ def test_sc5_load_axes_match_geometry_with_positive_controls():
     #    - tilt=40 deg -> alpha=50 deg >= 45 deg -> PASSES SC5!
     #    - Positive control: tilt=65 deg -> alpha=25 deg < 45 deg -> FAILS SC5 (ST12 documented)!
     #    - Foldable rotated flat by +tilt about X -> alpha=90 deg -> PASSES SC5!
-    ds40 = DeviceStand(tilt_angle_deg=40.0, foldable=False, profile="fdm_standard").manufacturing_intent()
+    ds40 = _get_hero(DeviceStand, tilt_angle_deg=40.0, foldable=False, profile="fdm_standard").manufacturing_intent()
     lc40 = _lc(ds40, "device_backrest_bending")
     assert lc40.axis == pytest.approx((0.0, -math.cos(math.radians(40.0)), math.sin(math.radians(40.0))), abs=1e-5)
     rep40 = check_load_axis([lc40])
     assert rep40["ok"] and rep40["cases"][0]["angle_from_z_deg"] == pytest.approx(50.0, abs=0.1)
 
-    ds65 = DeviceStand(tilt_angle_deg=65.0, foldable=False, profile="fdm_standard").manufacturing_intent()
+    ds65 = _get_hero(DeviceStand, tilt_angle_deg=65.0, foldable=False, profile="fdm_standard").manufacturing_intent()
     lc65 = _lc(ds65, "device_backrest_bending")
     assert "ST12" in lc65.reason
     rep65 = check_load_axis([lc65])
     assert not rep65["ok"] and rep65["cases"][0]["angle_from_z_deg"] == pytest.approx(25.0, abs=0.1)
 
-    ds_fold = DeviceStand(tilt_angle_deg=55.0, foldable=True, profile="fdm_standard").manufacturing_intent()
+    ds_fold = _get_hero(DeviceStand, tilt_angle_deg=55.0, foldable=True, profile="fdm_standard").manufacturing_intent()
     lc_fold = _lc(ds_fold, "device_backrest_bending")
     rep_fold_flat = check_load_axis([lc_fold], rotate_xyz=(55.0, 0.0, 0.0))
     assert rep_fold_flat["ok"] and rep_fold_flat["cases"][0]["angle_from_z_deg"] == pytest.approx(90.0, abs=0.1)
 
     # 5. DeskClampHook: hanger arm runs along +X (NOT gravity -Z) -> passes SC5 in clamp_print_solid() pose!
-    clamp = DeskClampHook(profile="petg").manufacturing_intent()
+    clamp = _get_hero(DeskClampHook, profile="petg").manufacturing_intent()
     lc_hook = _lc(clamp, "hanger_cantilever_bending")
     assert lc_hook.axis == (1.0, 0.0, 0.0)
     assert check_load_axis([lc_hook], rotate_xyz=(90.0, 0.0, 0.0))["ok"]
 
     # 6. HingedStorageBox(snap): XY clasp arms run longitudinally along X -> passes SC5!
-    box = HingedStorageBox(latch_type="snap", open_angle=180.0, profile="fdm_standard").manufacturing_intent()
+    box = _get_hero(HingedStorageBox, latch_type="snap", open_angle=180.0, profile="fdm_standard").manufacturing_intent()
     lc_clasp = _lc(box, "front_snap_clasp_flex")
     assert lc_clasp.axis == (1.0, 0.0, 0.0)
     assert check_load_axis([lc_clasp])["ok"]

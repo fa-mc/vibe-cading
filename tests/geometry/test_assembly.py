@@ -173,6 +173,7 @@ def test_assembly_add_coercion_all_sources_and_disambiguation():
         asm.add(SimplePart)
 
 
+@pytest.mark.cadquery_vtk
 def test_assembly_add_native_cadquery_optional():
     cq = pytest.importorskip("cadquery")
     asm = Assembly("CqInput")
@@ -436,6 +437,7 @@ def test_assembly_backend_conversions_and_to_body_specs():
     assert specs[1].material_override.recommended[0].family == "TPU"
 
 
+@pytest.mark.cadquery_vtk
 def test_assembly_to_cadquery_optional():
     cq = pytest.importorskip("cadquery")
     asm = Assembly("CqOut")

@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from functools import lru_cache
+import inspect
 import os
 import subprocess
 import sys
@@ -18,6 +20,21 @@ from vibe_cading.protocols import AssemblyProtocol, PartProtocol
 from vibe_cading.tools.dfam_check import run_dfam_check
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+@lru_cache(maxsize=None)
+def _cached_box_keyed(
+    bound_items: tuple[tuple[str, object], ...],
+) -> HingedStorageBox:
+    return HingedStorageBox(**dict(bound_items))
+
+
+def _cached_box(**kwargs: object) -> HingedStorageBox:
+    """Return a module-cached HingedStorageBox keyed by live __init__ defaults."""
+    bound = inspect.signature(HingedStorageBox.__init__).bind(None, **kwargs)
+    bound.apply_defaults()
+    items = tuple(sorted((k, v) for k, v in bound.arguments.items() if k != "self"))
+    return _cached_box_keyed(items)
 
 
 def test_lazy_import_and_instantiation_zero_kernels() -> None:
@@ -46,7 +63,7 @@ def test_lazy_import_and_instantiation_zero_kernels() -> None:
 
 def test_default_protocols_and_assembly_contract() -> None:
     """Zero-arg HingedStorageBox() satisfies PartProtocol and AssemblyProtocol."""
-    box = HingedStorageBox(profile="fdm_standard")
+    box = _cached_box(profile="fdm_standard")
     assert isinstance(box, PartProtocol)
     assert isinstance(box, AssemblyProtocol)
 
@@ -74,8 +91,8 @@ def test_closed_and_print_flat_zero_interference_and_coplanar_bottom(
     """Both open_angle=0.0 and open_angle=180.0 have < 1e-4 mm^3 Base/Lid intersection;
     180.0 lays Base and Lid coplanar on Z = 0.0 for print-in-place printing.
     """
-    closed = HingedStorageBox(
-        latch_type=latch_type,  # type: ignore[arg-type]
+    closed = _cached_box(
+        latch_type=latch_type,
         open_angle=0.0,
         profile="fdm_standard",
     )
@@ -88,8 +105,8 @@ def test_closed_and_print_flat_zero_interference_and_coplanar_bottom(
     assert abs(bb_closed.zmin - 0.0) < 1e-4
     assert abs(bb_closed.zmax - (closed.base_height + closed.lid_height)) < 1e-4
 
-    flat = HingedStorageBox(
-        latch_type=latch_type,  # type: ignore[arg-type]
+    flat = _cached_box(
+        latch_type=latch_type,
         open_angle=180.0,
         profile="fdm_standard",
     )
@@ -135,8 +152,8 @@ def test_snap_xy_strain_within_pla_limit() -> None:
         got_c = _tapered_cantilever_strain_coeff(t_tip, t_root)
         assert abs(got_c - expected_c) < 1e-5, (t_tip, t_root, got_c, expected_c)
 
-    default_box = HingedStorageBox(latch_type="snap", profile="fdm_standard")
-    compact_box = HingedStorageBox(
+    default_box = _cached_box(latch_type="snap", profile="fdm_standard")
+    compact_box = _cached_box(
         length=40.0, width=40.0, base_height=10.0, lid_height=6.0,
         latch_type="snap", profile="fdm_standard",
     )
@@ -178,7 +195,7 @@ def test_short_length_snap_backward_compatibility_boundary(
     with zero seated interference, positive opening retention, and support-free
     coplanar print-flat bed.
     """
-    closed = HingedStorageBox(
+    closed = _cached_box(
         length=length, width=width, base_height=base_h, lid_height=lid_h,
         latch_type="snap", open_angle=0.0, profile="fdm_standard",
     )
@@ -191,7 +208,7 @@ def test_short_length_snap_backward_compatibility_boundary(
     # Positive kinematic barb retention on opening (one build per angle).
     open_vols: list[float] = []
     for ang in (1.0, 2.0, 3.0):
-        opened = HingedStorageBox(
+        opened = _cached_box(
             length=length, width=width, base_height=base_h, lid_height=lid_h,
             latch_type="snap", open_angle=ang, profile="fdm_standard",
         )
@@ -199,7 +216,7 @@ def test_short_length_snap_backward_compatibility_boundary(
     assert max(open_vols) > 1.0
 
     # Coplanar print-flat bottom at 180 deg with zero collision and zero non-hinge overhangs.
-    flat = HingedStorageBox(
+    flat = _cached_box(
         length=length, width=width, base_height=base_h, lid_height=lid_h,
         latch_type="snap", open_angle=180.0, profile="fdm_standard",
     )
@@ -219,7 +236,7 @@ def test_rear_hinge_corbels_sleek_and_clean_outer_envelope() -> None:
     """Rear hinge stays strictly within the cylindrical barrel silhouette across
     both default and steep-corbel asymmetric/compact regimes.
     """
-    box = HingedStorageBox(latch_type="snap", open_angle=0.0, profile="fdm_standard")
+    box = _cached_box(latch_type="snap", open_angle=0.0, profile="fdm_standard")
     bb_base = box.base_solid.bounding_box()
     bb_lid = box.lid_solid.bounding_box()
     y_barrel_back = box.y_pivot - box.knuckle_diameter / 2.0
@@ -249,7 +266,7 @@ def test_rear_hinge_corbels_sleek_and_clean_outer_envelope() -> None:
         {"base_height": 40.0, "lid_height": 6.0},
         {"length": 40.0, "width": 40.0, "base_height": 10.0, "lid_height": 6.0},
     ):
-        var = HingedStorageBox(latch_type="snap", open_angle=0.0, profile="fdm_standard", **kw)
+        var = _cached_box(latch_type="snap", open_angle=0.0, profile="fdm_standard", **kw)
         y_var_back = var.y_pivot - var.knuckle_diameter / 2.0
         assert var.base_solid.bounding_box().ymin >= y_var_back - 0.05
         assert var.lid_solid.bounding_box().ymin >= y_var_back - 0.05
@@ -263,7 +280,7 @@ def test_front_snap_clasp_strict_x_symmetry_and_clean_silhouette() -> None:
     """Front snap clasp is centered, mirror-symmetric about X = 0, and provides
     a projecting Lid thumb-lift ledge proud of Base's outer clasp bar.
     """
-    box = HingedStorageBox(latch_type="snap", open_angle=0.0, profile="fdm_standard")
+    box = _cached_box(latch_type="snap", open_angle=0.0, profile="fdm_standard")
     p_base = SolidProbe(box.base_solid)
     p_lid = SolidProbe(box.lid_solid)
 
@@ -309,7 +326,7 @@ def test_front_snap_clasp_strict_x_symmetry_and_clean_silhouette() -> None:
 def test_full_arc_hinge_interference_sweep() -> None:
     """Zero Base/Lid collision across open_angle = 0, 15, 35, 60, 90, 120, 150, 180."""
     for ang in (0.0, 15.0, 35.0, 60.0, 90.0, 120.0, 150.0, 180.0):
-        box = HingedStorageBox(latch_type="snap", open_angle=ang, profile="fdm_standard")
+        box = _cached_box(latch_type="snap", open_angle=ang, profile="fdm_standard")
         assert box.base_solid.solid_count == 1
         assert box.lid_solid.solid_count == 1
         iv = box.base_solid.intersect(box.lid_solid).volume
@@ -318,7 +335,7 @@ def test_full_arc_hinge_interference_sweep() -> None:
 
 def test_hinge_conical_pins_interlock_with_axial_clearance() -> None:
     """Pivot-axis ray probe proves Base conical pins engage > 2 mm inside Lid knuckles."""
-    box = HingedStorageBox(latch_type="magnet", open_angle=0.0, profile="fdm_standard")
+    box = _cached_box(latch_type="magnet", open_angle=0.0, profile="fdm_standard")
     assert box.base_solid.intersect(box.lid_solid).volume < 1e-4
 
     pb_base = SolidProbe(box.base_solid)
@@ -359,7 +376,7 @@ def test_snap_latch_kinematic_retention_and_no_rigid_wall_binding(
     """Snap latch has ~0 seated interference at 0 deg, positive barb-only retention
     along 1..3 deg with zero rigid-wall binding, and ~0 interference from 8..180 deg.
     """
-    seated = HingedStorageBox(
+    seated = _cached_box(
         length=length, width=width, base_height=base_h, lid_height=lid_h,
         latch_type="snap", open_angle=0.0, profile="fdm_standard",
     )
@@ -367,7 +384,7 @@ def test_snap_latch_kinematic_retention_and_no_rigid_wall_binding(
 
     arc_volumes: list[float] = []
     for ang in (1.0, 2.0, 3.0):
-        box = HingedStorageBox(
+        box = _cached_box(
             length=length, width=width, base_height=base_h, lid_height=lid_h,
             latch_type="snap", open_angle=ang, profile="fdm_standard",
         )
@@ -386,7 +403,7 @@ def test_snap_latch_kinematic_retention_and_no_rigid_wall_binding(
 
     # Past snap disengagement through print-flat: zero collision.
     for ang in (8.0, 15.0, 90.0, 180.0):
-        box = HingedStorageBox(
+        box = _cached_box(
             length=length, width=width, base_height=base_h, lid_height=lid_h,
             latch_type="snap", open_angle=ang, profile="fdm_standard",
         )
@@ -410,10 +427,10 @@ def test_print_flat_dfam_zero_cantilevers_and_zero_planar_overhangs(
     """At open_angle=180.0, alternating tangent corbels and exact-45° ramps pass C2/C3/C5
     with zero horizontal ceilings and zero planar >45° overhangs across all heights.
     """
-    box = HingedStorageBox(
+    box = _cached_box(
         base_height=base_h,
         lid_height=lid_h,
-        latch_type=latch_type,  # type: ignore[arg-type]
+        latch_type=latch_type,
         open_angle=180.0,
         profile="fdm_standard",
     )
@@ -439,12 +456,12 @@ def test_print_flat_dfam_zero_cantilevers_and_zero_planar_overhangs(
 def test_magnet_latch_full_arc_clearance_and_coaxial_pockets() -> None:
     """Magnet latch clears cleanly across 0..180 deg and forms coaxial 6x2 mm pockets."""
     for ang in (0.0, 5.0, 45.0, 90.0, 180.0):
-        box = HingedStorageBox(latch_type="magnet", open_angle=ang, profile="fdm_standard")
+        box = _cached_box(latch_type="magnet", open_angle=ang, profile="fdm_standard")
         assert box.base_solid.solid_count == 1
         assert box.lid_solid.solid_count == 1
         assert box.base_solid.intersect(box.lid_solid).volume < 1e-4
 
-    closed = HingedStorageBox(latch_type="magnet", open_angle=0.0, profile="fdm_standard")
+    closed = _cached_box(latch_type="magnet", open_angle=0.0, profile="fdm_standard")
     assert len(closed.magnet_xs) == 2  # default length=100 gets symmetric pair
 
     p_base = SolidProbe(closed.base_solid)
@@ -476,7 +493,7 @@ def test_magnet_latch_full_arc_clearance_and_coaxial_pockets() -> None:
 @pytest.mark.parametrize("div_x,div_y", [(0, 0), (1, 0), (0, 1), (2, 1), (1, 2)])
 def test_internal_dividers_geometry_and_rim_clearance(div_x: int, div_y: int) -> None:
     """Internal dividers partition Base cleanly and terminate below the mating rim."""
-    box = HingedStorageBox(dividers_x=div_x, dividers_y=div_y, profile="fdm_standard")
+    box = _cached_box(dividers_x=div_x, dividers_y=div_y, profile="fdm_standard")
     assert box.base_solid.solid_count == 1
     assert is_valid_solid(box.base_solid)
 
@@ -520,10 +537,10 @@ def test_height_regimes_closed_and_flat(
 ) -> None:
     """base_height > lid_height, ==, and < all close and open flat coplanar with zero clash."""
     for ang in (0.0, 180.0):
-        box = HingedStorageBox(
+        box = _cached_box(
             base_height=base_h,
             lid_height=lid_h,
-            latch_type=latch_type,  # type: ignore[arg-type]
+            latch_type=latch_type,
             open_angle=ang,
             profile="fdm_standard",
         )
@@ -538,7 +555,7 @@ def test_height_regimes_closed_and_flat(
 @pytest.mark.parametrize("profile_name", ["fdm_standard", "petg", "cnc"])
 def test_profile_sensitivity(profile_name: str) -> None:
     """Box honors ToleranceProfile clearances without Base/Lid interference."""
-    box = HingedStorageBox(latch_type="snap", open_angle=0.0, profile=profile_name)
+    box = _cached_box(latch_type="snap", open_angle=0.0, profile=profile_name)
     assert box.base_solid.solid_count == 1
     assert box.lid_solid.solid_count == 1
     assert box.base_solid.intersect(box.lid_solid).volume < 1e-4

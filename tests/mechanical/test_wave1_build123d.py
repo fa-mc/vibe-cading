@@ -267,6 +267,7 @@ def test_design_build_infers_build123d_backend_when_already_loaded():
     )
 
 
+@pytest.mark.cadquery_vtk
 def test_design_build_infers_cadquery_for_mixed_model_calling_wave1(monkeypatch, tmp_path):
     """CadQuery consumer models calling Wave 1 build123d helpers remain tagged 'cadquery'."""
     pytest.importorskip("cadquery")

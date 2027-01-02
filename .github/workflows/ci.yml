@@ -1,6 +1,8 @@
 name: ci
 
-# Parallel lint + pytest (xdist) + zero-CadQuery build123d verification.
+# Parallel lint + CadQuery/VTK/MCP/conformance + 6-way sharded zero-CadQuery
+# build123d verification. Aligned with ci-standards.md (explicit job failure
+# headers, de-duplicated test suites across jobs, explicit timeouts).
 # See docs/design_plans/2026-05-08-ci-baseline_design.md.
 
 on:
@@ -8,20 +10,23 @@ on:
   push:
     branches: [main]
 
-# Cancel superseded runs on the same PR when new commits arrive; never cancel
-# pushes to main.
+# Cancel superseded runs on the same PR when new commits arrive; give each
+# push to main its own run_id group so queued main runs are never cancelled.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
-  # Fast static, AST, import-isolation, doc-link, and license checks.
-  # Runs without CadQuery or the optional mcp SDK installed (~15s).
+  # Catches: Python syntax errors (py_compile), flake8/pyflakes violations,
+  # missing Apache-2.0 SPDX headers, forbidden __main__ blocks or ocp_vscode
+  # imports, unreachable code / unresolved self attributes, optional MCP or
+  # CAD-backend import leaks, and broken relative doc links (~20s).
   lint:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -101,9 +106,16 @@ jobs:
       - name: Doc link check
         run: python3 vibe_cading/tools/check_doc_links.py
 
-  # Unit + geometry + MCP SDK test suite, parallelized across runner vCPUs.
+  # Catches: CadQuery-interop regressions, headless VTK/OSMesa PNG & contact-sheet
+  # rendering failures, optional `mcp` SDK stdio/dispatch/contract-snapshot
+  # regressions, ManufacturingIntent Draft 2020-12 JSON Schema drift
+  # (`VIBE_REQUIRE_JSONSCHEMA=1`), and surface-diff reference conformance
+  # regressions. Pure zero-CadQuery build123d tests run only in
+  # `test-build123d-shard` (only the 2 conditional-VTK tests and fast
+  # `tests/design/test_intent.py` re-run here to cover VTK and jsonschema paths).
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     env:
       VTK_DEFAULT_OPENGL_WINDOW: vtkOSOpenGLRenderWindow
     steps:
@@ -122,33 +134,42 @@ jobs:
           pip install -r requirements-ci.txt
           pip install --no-deps build123d==0.12.0
           pip install -r requirements-ci-build123d-deps.txt
-      - name: Pytest (unit + smoke tests, parallelized via xdist)
-        run: python -m pytest tests/ -n auto -v
+      - name: Pytest (CadQuery-interop & VTK/OSMesa tests only)
+        # Runs the CadQuery/VTK-marked tests (all 16 tests skipped in
+        # zero-CadQuery `test-build123d-shard` plus the 2 conditional-VTK
+        # tests; completeness enforced by tests/test_ci_sharding.py).
+        run: python -m pytest tests/ -m cadquery_vtk -v
       - name: MCP SDK tests & JSON Schema Draft 2020-12 contract validation
-        # Runs after the main Pytest step so the mcp-absent tests (importorskip
-        # + test_missing_extra) already ran without the SDK installed. Re-runs
-        # tests/design/test_intent.py with VIBE_REQUIRE_JSONSCHEMA=1 because
-        # `mcp` pulls in jsonschema. Uses --no-deps -e . + explicit mcp install
-        # so pip does not pull cadquery-ocp-novtk over cadquery-ocp (which
-        # supplies VTK for PNG sheets).
+        # Runs after the cadquery_vtk step (while `mcp` is still absent) and
+        # executes all optional `mcp` SDK tests (`-m mcp_sdk`, covering
+        # test_stdio_smoke, test_tool_contract_snapshot, and the SDK dispatch
+        # tests in test_errors) plus tests/design/test_intent.py with
+        # VIBE_REQUIRE_JSONSCHEMA=1 (pulled in by `mcp`). Uses --no-deps -e .
+        # + explicit mcp install so pip does not overwrite cadquery-ocp (VTK)
+        # with cadquery-ocp-novtk.
         run: |
           set -euo pipefail
           pip install --no-deps -e .
           pip install "mcp>=1,<2"
-          VIBE_REQUIRE_JSONSCHEMA=1 python -m pytest \
-            tests/mcp/test_stdio_smoke.py \
-            tests/mcp/test_tool_contract_snapshot.py \
-            tests/design/test_intent.py \
-            -v
+          VIBE_REQUIRE_JSONSCHEMA=1 python -m pytest tests/ -m mcp_sdk -v
+          VIBE_REQUIRE_JSONSCHEMA=1 python -m pytest tests/design/test_intent.py -v
       - name: Reference conformance
         # Scores each component registered in reference_contracts.toml against
         # its reference geometry via vibe_cading/tools/surface_diff.py.
         run: python3 vibe_cading/tools/check_reference_conformance.py
 
-  # Zero-CadQuery build123d verification: runs the full test suite and all
-  # examples with build123d only and zero cadquery/VTK installed.
-  test-build123d:
+  # Catches: regressions across the full zero-CadQuery build123d test suite
+  # (partitioned deterministically by file across 6 parallel shards with zero
+  # drops or cross-shard fixture rebuilds), accidental CadQuery dependency
+  # leaks (`VIBE_EXPECT_NO_CADQUERY=1`), and broken zero-CadQuery example
+  # scripts (shard 0).
+  test-build123d-shard:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5]
     env:
       VIBE_EXPECT_NO_CADQUERY: "1"
     steps:
@@ -160,11 +181,32 @@ jobs:
           cache-dependency-path: requirements-ci-build123d.txt
       - name: Install zero-CadQuery build123d CI dependencies
         run: pip install -r requirements-ci-build123d.txt
-      - name: Pytest (full zero-CadQuery build123d suite, parallelized via xdist)
-        run: python -m pytest tests/ -n auto -v
+      - name: Pytest (zero-CadQuery build123d shard ${{ matrix.shard }}/6, xdist)
+        run: >-
+          python -m pytest tests/ -n auto
+          --shard-index=${{ matrix.shard }} --shard-count=6 -v
       - name: Smoke-test all examples (zero-CadQuery)
+        if: matrix.shard == 0
         run: |
           PYTHONPATH=. python examples/snap_fit_hook.py
           PYTHONPATH=. python examples/screw_cutter.py
           PYTHONPATH=. python examples/gear_from_iso.py
           PYTHONPATH=. python examples/lego_technic_beam.py
+
+  # Catches: any failed, cancelled, or skipped `test-build123d-shard` matrix job,
+  # preserving the single stable `ci/test-build123d` status check name.
+  test-build123d:
+    runs-on: ubuntu-latest
+    needs: [test-build123d-shard]
+    if: always()
+    timeout-minutes: 5
+    steps:
+      - name: Verify all test-build123d shards succeeded
+        env:
+          SHARD_RESULT: ${{ needs.test-build123d-shard.result }}
+        run: |
+          if [ "$SHARD_RESULT" != "success" ]; then
+            echo "test-build123d-shard did not succeed (result=$SHARD_RESULT)" >&2
+            exit 1
+          fi
+          echo "All test-build123d shards succeeded."

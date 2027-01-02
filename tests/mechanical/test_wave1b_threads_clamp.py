@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+from functools import lru_cache
+import inspect
 import os
 import subprocess
 import sys
@@ -36,6 +38,47 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 
 def _vol(s: Solid) -> float:
     return 0.0 if s.is_empty else s.volume
+
+
+_COLD_BUILD_SECS: dict[int, float] = {}
+
+
+@lru_cache(maxsize=None)
+def _cached_threaded_container_keyed(
+    bound_items: tuple[tuple[str, object], ...],
+) -> ThreadedContainer:
+    t0 = time.perf_counter()
+    inst = ThreadedContainer(**dict(bound_items))
+    _ = inst.to_assembly()
+    _COLD_BUILD_SECS[id(inst)] = time.perf_counter() - t0
+    return inst
+
+
+def _cached_threaded_container(**kwargs: object) -> ThreadedContainer:
+    """Return a module-cached ThreadedContainer keyed by live __init__ defaults."""
+    bound = inspect.signature(ThreadedContainer.__init__).bind(None, **kwargs)
+    bound.apply_defaults()
+    items = tuple(sorted((k, v) for k, v in bound.arguments.items() if k != "self"))
+    return _cached_threaded_container_keyed(items)
+
+
+@lru_cache(maxsize=None)
+def _cached_desk_clamp_hook_keyed(
+    bound_items: tuple[tuple[str, object], ...],
+) -> DeskClampHook:
+    t0 = time.perf_counter()
+    inst = DeskClampHook(**dict(bound_items))
+    _ = inst.to_assembly()
+    _COLD_BUILD_SECS[id(inst)] = time.perf_counter() - t0
+    return inst
+
+
+def _cached_desk_clamp_hook(**kwargs: object) -> DeskClampHook:
+    """Return a module-cached DeskClampHook keyed by live __init__ defaults."""
+    bound = inspect.signature(DeskClampHook.__init__).bind(None, **kwargs)
+    bound.apply_defaults()
+    items = tuple(sorted((k, v) for k, v in bound.arguments.items() if k != "self"))
+    return _cached_desk_clamp_hook_keyed(items)
 
 
 # ---------------------------------------------------------------------------
@@ -292,13 +335,12 @@ def test_external_thread_male_chamfer_bottom_and_stubs() -> None:
 
 def test_threaded_container_protocols_assembly_explosion_and_demo() -> None:
     """Zero-arg ThreadedContainer satisfies protocols, exposes explosion vector & demo."""
-    t0 = time.perf_counter()
-    tc = ThreadedContainer(profile="fdm_standard")
+    tc = _cached_threaded_container(profile="fdm_standard")
     assert isinstance(tc, PartProtocol)
     assert isinstance(tc, AssemblyProtocol)
 
     asm = tc.to_assembly()
-    elapsed = time.perf_counter() - t0
+    elapsed = _COLD_BUILD_SECS[id(tc)]
     assert isinstance(asm, Assembly)
     assert [p.name for p in asm.parts] == ["Jar Body", "Screw Lid"]
     assert asm.parts[0].explosion_vector == (0.0, 0.0, 0.0)
@@ -365,7 +407,7 @@ def test_threaded_container_variants_validity_overlap_and_positive_controls(
     label: str, kwargs: dict
 ) -> None:
     """Every ThreadedContainer variant is flush, single-solid per piece, 0 seated overlap & interlocking."""
-    tc = ThreadedContainer(**kwargs)
+    tc = _cached_threaded_container(**kwargs)
     jar = tc.jar_solid
     lid = tc.lid_solid
 
@@ -398,7 +440,7 @@ def test_threaded_container_variants_validity_overlap_and_positive_controls(
 def test_threaded_container_support_free_dfam() -> None:
     """Both Jar Body upright and Screw Lid inverted print 100% support-free (0.0 mm^2 C1)."""
     for knurled in (True, False):
-        tc = ThreadedContainer(knurled_lid=knurled, profile="fdm_standard")
+        tc = _cached_threaded_container(knurled_lid=knurled, profile="fdm_standard")
         c1_jar = check_overhangs(tc.jar_solid)
         c2_jar = check_bridges(tc.jar_solid)
         assert c1_jar["ok"] is True and c1_jar["non_bridge_area_mm2"] == 0.0
@@ -452,13 +494,12 @@ def test_threaded_container_validation() -> None:
 
 def test_desk_clamp_hook_protocols_assembly_explosion_and_demo() -> None:
     """Zero-arg DeskClampHook satisfies protocols, exposes -Z screw explosion & demo."""
-    t0 = time.perf_counter()
-    dc = DeskClampHook(profile="fdm_standard")
+    dc = _cached_desk_clamp_hook(profile="fdm_standard")
     assert isinstance(dc, PartProtocol)
     assert isinstance(dc, AssemblyProtocol)
 
     asm = dc.to_assembly()
-    elapsed = time.perf_counter() - t0
+    elapsed = _COLD_BUILD_SECS[id(dc)]
     assert isinstance(asm, Assembly)
     assert [p.name for p in asm.parts] == ["Clamp Body", "Thumb Screw"]
     assert asm.parts[0].explosion_vector == (0.0, 0.0, 0.0)
@@ -495,8 +536,8 @@ def test_desk_clamp_hook_all_styles_validity_overlap_and_positive_controls(
     hook_style: str,
 ) -> None:
     """All 3 hook_style variants have valid single solids, 0 overlap, and helical interlock."""
-    dc = DeskClampHook(
-        hook_style=hook_style,  # type: ignore[arg-type]
+    dc = _cached_desk_clamp_hook(
+        hook_style=hook_style,
         profile="fdm_standard",
     )
     clamp = dc.clamp_solid
@@ -524,7 +565,7 @@ def test_desk_clamp_hook_all_styles_validity_overlap_and_positive_controls(
 
 @pytest.mark.parametrize("profile_name", ["fdm_standard", "petg", "resin_precise", "cnc"])
 def test_desk_clamp_hook_zero_overlap_across_profiles(profile_name: str) -> None:
-    dc = DeskClampHook(hook_style="hook", profile=profile_name)
+    dc = _cached_desk_clamp_hook(hook_style="hook", profile=profile_name)
     assert dc.clamp_solid.solid_count == 1 and dc.screw_solid.solid_count == 1
     assert _vol(dc.clamp_solid.intersect(dc.screw_solid)) < 1e-4
     assert (
@@ -581,7 +622,7 @@ def test_desk_clamp_j_hook_extreme_thin_desk_and_deep_hook_regression(
 def test_desk_clamp_hook_style_geometry_probes() -> None:
     """B-Rep probes confirm cable comb retaining bays, headphone lip, and hook cavity."""
     # Cable comb has >= 4 open vertical slots at default hook_depth=45 mm.
-    cc = DeskClampHook(hook_style="cable_comb", profile="fdm_standard")
+    cc = _cached_desk_clamp_hook(hook_style="cable_comb", profile="fdm_standard")
     assert cc.comb_slot_count >= 4
     probe_cc = SolidProbe(cc.clamp_solid)
     # Ray along +X through the open cable bay zone (+Y side of comb top plate)
@@ -599,7 +640,7 @@ def test_desk_clamp_hook_style_geometry_probes() -> None:
     )
 
     # Headphone cradle has open air directly above saddle mid while front lip rises higher.
-    hp = DeskClampHook(hook_style="headphone", profile="fdm_standard")
+    hp = _cached_desk_clamp_hook(hook_style="headphone", profile="fdm_standard")
     probe_hp = SolidProbe(hp.clamp_solid)
     x_mid = hp.spine_thickness + 0.45 * hp.hook_depth
     x_lip = hp.spine_thickness + hp.hook_depth - 3.5
@@ -613,7 +654,7 @@ def test_desk_clamp_hook_dfam_print_orientations() -> None:
     """Thumb Screw prints 100% support-free; Clamp Body side-print has 0 non-bore overhangs."""
     c1_areas: dict[str, float] = {}
     for style in ("headphone", "hook", "cable_comb"):
-        dc = DeskClampHook(hook_style=style, profile="fdm_standard")  # type: ignore[arg-type]
+        dc = _cached_desk_clamp_hook(hook_style=style, profile="fdm_standard")
         clamp_p = dc.clamp_print_solid()
         assert clamp_p.bounding_box().zmin == pytest.approx(0.0, abs=1e-4)
         assert check_bridges(clamp_p)["ok"] is True
@@ -635,7 +676,7 @@ def test_desk_clamp_hook_dfam_print_orientations() -> None:
     assert c1_areas["cable_comb"] == pytest.approx(c1_areas["hook"], abs=1e-3)
 
     # Thumb Screw prints upright on its flat ribbed thumb wheel with 0.0 mm^2 overhangs.
-    screw_p = DeskClampHook(profile="fdm_standard").screw_print_solid()
+    screw_p = _cached_desk_clamp_hook(profile="fdm_standard").screw_print_solid()
     assert screw_p.bounding_box().zmin == pytest.approx(0.0, abs=1e-4)
     c1_s = check_overhangs(screw_p)
     assert c1_s["ok"] is True and c1_s["non_bridge_area_mm2"] == 0.0
@@ -689,7 +730,7 @@ def test_single_profile_read_tracking_no_spurious_cnc() -> None:
 def test_true_helical_unscrewing_and_wrong_hand_collision() -> None:
     """Right-hand helical unscrewing has 0 interference; wrong-hand turn collides."""
     # 1. ThreadedContainer: right-hand lid unscrews by (+theta, +dz = pitch * theta / 360).
-    tc = ThreadedContainer(knurled_lid=False, profile="fdm_standard")
+    tc = _cached_threaded_container(knurled_lid=False, profile="fdm_standard")
     jar = tc.jar_solid
     lid = tc.lid_solid
     for deg in (90.0, 270.0, 540.0):
@@ -702,7 +743,7 @@ def test_true_helical_unscrewing_and_wrong_hand_collision() -> None:
     assert _vol(jar.intersect(wrong_lid)) > 40.0
 
     # 2. DeskClampHook: right-hand thumb screw unscrews downward (-theta around screw_x, -dz).
-    dc = DeskClampHook(hook_style="hook", profile="fdm_standard")
+    dc = _cached_desk_clamp_hook(hook_style="hook", profile="fdm_standard")
     clamp = dc.clamp_solid
     screw = dc.screw_solid
     origin = (dc.screw_x, 0.0, 0.0)

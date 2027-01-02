@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from functools import lru_cache
+import inspect
 import math
 import re
 
@@ -24,6 +26,26 @@ from vibe_cading.design import (
 from vibe_cading.geometry import Solid
 from vibe_cading.protocols import AssemblyProtocol
 from vibe_cading.tools.dfam_check import check_wall_thickness
+
+
+@lru_cache(maxsize=None)
+def _cached_foosball_keyed(
+    bound_items: tuple[tuple[str, object], ...],
+) -> FoldableFoosball:
+    return FoldableFoosball(**dict(bound_items))
+
+
+def _cached_foosball(**kwargs: object) -> FoldableFoosball:
+    """Return a module-cached immutable FoldableFoosball keyed by live __init__ defaults."""
+    bound = inspect.signature(FoldableFoosball.__init__).bind(None, **kwargs)
+    bound.apply_defaults()
+    items = tuple(sorted((k, v) for k, v in bound.arguments.items() if k != "self"))
+    return _cached_foosball_keyed(items)
+
+
+@lru_cache(maxsize=None)
+def _cached_folded_solids(model: FoldableFoosball) -> tuple[Solid, ...]:
+    return tuple(model.folded_solids())
 
 
 def _place_unfused_half_tiles(model: FoldableFoosball) -> list[Solid]:
@@ -79,12 +101,13 @@ def _fold_flat_half_via_hinges(model: FoldableFoosball, fraction: float) -> list
     return folded
 
 
-def _pairwise_interference(solids: list[Solid]) -> float:
+def _pairwise_interference(solids: list[Solid] | tuple[Solid, ...]) -> float:
+    bboxes = [s.bounding_box() for s in solids]
     total = 0.0
     for i in range(len(solids)):
-        bi = solids[i].bounding_box()
+        bi = bboxes[i]
         for j in range(i + 1, len(solids)):
-            bj = solids[j].bounding_box()
+            bj = bboxes[j]
             if (
                 bi.xmax < bj.xmin - 0.05
                 or bj.xmax < bi.xmin - 0.05
@@ -98,12 +121,15 @@ def _pairwise_interference(solids: list[Solid]) -> float:
     return total
 
 
-def _max_cross_pair_interference(group_a: list[Solid], group_b: list[Solid]) -> float:
+def _max_cross_pair_interference(
+    group_a: list[Solid] | tuple[Solid, ...],
+    group_b: list[Solid] | tuple[Solid, ...],
+) -> float:
+    bboxes_a = [a.bounding_box() for a in group_a]
+    bboxes_b = [b.bounding_box() for b in group_b]
     max_ov = 0.0
-    for a in group_a:
-        ba = a.bounding_box()
-        for b in group_b:
-            bb = b.bounding_box()
+    for a, ba in zip(group_a, bboxes_a):
+        for b, bb in zip(group_b, bboxes_b):
             if (
                 ba.xmax < bb.xmin - 0.05
                 or bb.xmax < ba.xmin - 0.05
@@ -119,14 +145,17 @@ def _max_cross_pair_interference(group_a: list[Solid], group_b: list[Solid]) -> 
     return max_ov
 
 
-def _max_self_pair_interference(solids: list[Solid]) -> tuple[float, float]:
+def _max_self_pair_interference(
+    solids: list[Solid] | tuple[Solid, ...],
+) -> tuple[float, float]:
     """Return ``(max_volume_mm3, max_min_bbox_extent_mm)`` across all pairs."""
+    bboxes = [s.bounding_box() for s in solids]
     max_ov = 0.0
     max_depth = 0.0
     for i in range(len(solids)):
-        bi = solids[i].bounding_box()
+        bi = bboxes[i]
         for j in range(i + 1, len(solids)):
-            bj = solids[j].bounding_box()
+            bj = bboxes[j]
             if (
                 bi.xmax < bj.xmin - 0.05
                 or bj.xmax < bi.xmin - 0.05
@@ -147,7 +176,7 @@ def _max_self_pair_interference(solids: list[Solid]) -> tuple[float, float]:
 
 
 def test_default_35mm_one_piece_and_half_symmetry() -> None:
-    model = FoldableFoosball(profile="petg")
+    model = _cached_foosball(profile="petg")
     assert model.layout == "one_piece"
     assert model.wall_thickness == pytest.approx(3.2)
     assert model.seam_fixers == "keyed"
@@ -160,7 +189,7 @@ def test_default_35mm_one_piece_and_half_symmetry() -> None:
     assert model.estimated_mass_grams() == pytest.approx(15.07, rel=0.02)
 
     # Single half retains exact 5-fold rotational symmetry around (0, 0)
-    half = FoldableFoosball(layout="single_half", profile="petg")
+    half = _cached_foosball(layout="single_half", profile="petg")
     assert half.solid.solid_count == 1
     com_x, com_y, com_z = half.solid.center_of_mass
     assert abs(com_x) < 1e-4
@@ -169,13 +198,13 @@ def test_default_35mm_one_piece_and_half_symmetry() -> None:
 
 
 def test_32mm_layouts_and_volume_consistency() -> None:
-    one_piece = FoldableFoosball(
+    one_piece = _cached_foosball(
         ball_diameter=32.0, wall_thickness=3.0, layout="one_piece", profile="petg"
     )
-    half = FoldableFoosball(
+    half = _cached_foosball(
         ball_diameter=32.0, wall_thickness=3.0, layout="single_half", profile="petg"
     )
-    pair = FoldableFoosball(
+    pair = _cached_foosball(
         ball_diameter=32.0, wall_thickness=3.0, layout="pair", profile="petg"
     )
     assert one_piece.solid.solid_count == 1
@@ -188,14 +217,14 @@ def test_32mm_layouts_and_volume_consistency() -> None:
     assert pair.solid.volume == pytest.approx(2.0 * half.solid.volume, rel=1e-5)
     assert one_piece.solid.volume == pytest.approx(pair.solid.volume, rel=0.02)
 
-    plain_half = FoldableFoosball(
+    plain_half = _cached_foosball(
         ball_diameter=32.0,
         wall_thickness=3.0,
         layout="single_half",
         seam_fixers="none",
         profile="petg",
     )
-    plain_pair = FoldableFoosball(
+    plain_pair = _cached_foosball(
         ball_diameter=32.0,
         wall_thickness=3.0,
         layout="pair",
@@ -206,7 +235,7 @@ def test_32mm_layouts_and_volume_consistency() -> None:
 
 
 def test_design_presets_masses_and_manufacturing_intent_protocols(tmp_path) -> None:
-    model = FoldableFoosball(ball_diameter=32.0, wall_thickness=3.0, profile="petg")
+    model = _cached_foosball(ball_diameter=32.0, wall_thickness=3.0, profile="petg")
     assert isinstance(model, DesignProtocol)
     assert isinstance(model, ManufacturingIntentProtocol)
 
@@ -254,7 +283,7 @@ def test_design_presets_masses_and_manufacturing_intent_protocols(tmp_path) -> N
 
     layer_h = 0.20
     for preset in spec.presets:
-        preset_model = FoldableFoosball(
+        preset_model = _cached_foosball(
             **preset.values_dict(),
             profile=preset.recommended_profile,
         )
@@ -296,7 +325,7 @@ def test_flat_net_32_tile_separation_with_keyed_fixers(
     ball_d: float, wall_t: float, seam_gap: float, prof: str
 ) -> None:
     """Every pair of unfused tiles in the 32-face one_piece net clears by >= seam_gap."""
-    model = FoldableFoosball(
+    model = _cached_foosball(
         ball_diameter=ball_d,
         wall_thickness=wall_t,
         seam_gap=seam_gap,
@@ -310,11 +339,12 @@ def test_flat_net_32_tile_separation_with_keyed_fixers(
         model._tile_roles[role].rotate("Z", rot_deg).translate((cx, cy, 0.0)).to_build123d()
         for _, cx, cy, rot_deg, role in tile_specs
     ]
+    native_bboxes = [n.bounding_box() for n in native]
     min_dist = float("inf")
     for i in range(len(native)):
-        bi = native[i].bounding_box()
+        bi = native_bboxes[i]
         for j in range(i + 1, len(native)):
-            bj = native[j].bounding_box()
+            bj = native_bboxes[j]
             if (
                 bi.max.X < bj.min.X - 3.0
                 or bj.max.X < bi.min.X - 3.0
@@ -334,7 +364,7 @@ def test_flat_net_32_tile_separation_with_keyed_fixers(
 def test_hinge_driven_fold_kinematics_concentric_sphere_and_overfold_control() -> None:
     """Fold the 16 bare tiles around their hinges_spec axes (zero overlap + concentric sphere)."""
     bd = require_build123d("test_foldable_foosball")
-    model = FoldableFoosball(
+    model = _cached_foosball(
         ball_diameter=32.0,
         wall_thickness=3.0,
         layout="single_half",
@@ -342,16 +372,19 @@ def test_hinge_driven_fold_kinematics_concentric_sphere_and_overfold_control() -
         profile="petg",
     )
 
+    folded_100: list[Solid] | None = None
     for frac in (0.25, 0.60, 0.90, 1.00):
         station_tiles = _fold_flat_half_via_hinges(model, frac)
         overlap = _pairwise_interference(station_tiles)
         assert overlap == pytest.approx(0.0, abs=1e-4), (
             f"Unexpected interference {overlap:.4f} mm^3 at fold fraction {frac}"
         )
+        if frac == 1.00:
+            folded_100 = station_tiles
 
     center_z = model.wall_thickness - model.pent_face_dist
     r_expected = model.ball_radius
-    folded_100 = _fold_flat_half_via_hinges(model, 1.00)
+    assert folded_100 is not None
     sphere_faces = 0
     for tile in folded_100:
         for face in tile.to_build123d().faces():
@@ -369,7 +402,7 @@ def test_hinge_driven_fold_kinematics_concentric_sphere_and_overfold_control() -
 @pytest.mark.parametrize("profile_name", ["fdm_standard", "petg", "tpu_95a"])
 def test_individual_tile_roles_pass_c3_wall_and_floor_checks(profile_name: str) -> None:
     """Every keyed tile and funneled socket passes DfAM C3 (>= 0.90 mm wall, >= 0.80 mm floor)."""
-    model = FoldableFoosball(
+    model = _cached_foosball(
         ball_diameter=32.0,
         wall_thickness=3.0,
         layout="one_piece",
@@ -387,7 +420,7 @@ def test_individual_tile_roles_pass_c3_wall_and_floor_checks(profile_name: str) 
 def test_real_assembly_closing_motions_across_profiles(profile_name: str) -> None:
     """Real uniform fold (0.80-0.96), axial press, and 31st-hinge swing clear without jamming."""
     bd = require_build123d("test_foldable_foosball")
-    model = FoldableFoosball(
+    model = _cached_foosball(
         ball_diameter=32.0,
         wall_thickness=3.0,
         layout="one_piece",
@@ -405,7 +438,7 @@ def test_real_assembly_closing_motions_across_profiles(profile_name: str) -> Non
     ov_100, _ = _max_self_pair_interference(_fold_flat_half_via_hinges(model, 1.00))
     assert ov_100 == pytest.approx(0.0, abs=1e-4)
 
-    folded = model.folded_solids()
+    folded = _cached_folded_solids(model)
     north, south = folded[:16], folded[16:]
 
     # 2. Straight axial press of the two folded cups along Z (strictly collision-free)
@@ -457,18 +490,18 @@ def test_real_assembly_closing_motions_across_profiles(profile_name: str) -> Non
 
 def test_folded_32_tile_balance_exact_fixer_counts_and_per_seam_lock() -> None:
     """Full 32-tile ball verifies exact 49/50 active alignment keys, 0 seated overlap, & CoM."""
-    model = FoldableFoosball(
+    model = _cached_foosball(
         ball_diameter=32.0, wall_thickness=3.0, layout="one_piece", profile="petg"
     )
-    plain = FoldableFoosball(
+    plain = _cached_foosball(
         ball_diameter=32.0,
         wall_thickness=3.0,
         layout="one_piece",
         seam_fixers="none",
         profile="petg",
     )
-    folded = model.folded_solids()
-    plain_folded = plain.folded_solids()
+    folded = _cached_folded_solids(model)
+    plain_folded = _cached_folded_solids(plain)
     assert len(folded) == 32
 
     total_vol = 0.0
@@ -488,16 +521,16 @@ def test_folded_32_tile_balance_exact_fixer_counts_and_per_seam_lock() -> None:
 
     # Exact per-seam fixer verification: ALL 49 alignment tongues must individually penetrate
     # their mating plain tile by > 0.50 mm^3 (removing even 1 tongue fails immediately).
+    plain_bboxes = [p.bounding_box() for p in plain_folded]
     tongues_only = [f.cut(p) for f, p in zip(folded, plain_folded)]
     engaged_seams: list[tuple[int, int, float]] = []
     for i, t_solid in enumerate(tongues_only):
         if t_solid.volume < 1e-4:
             continue
         bt = t_solid.bounding_box()
-        for j, p_solid in enumerate(plain_folded):
+        for j, (p_solid, bp) in enumerate(zip(plain_folded, plain_bboxes)):
             if i == j:
                 continue
-            bp = p_solid.bounding_box()
             if (
                 bt.xmax < bp.xmin - 0.05
                 or bp.xmax < bt.xmin - 0.05
@@ -524,48 +557,55 @@ def test_folded_32_tile_balance_exact_fixer_counts_and_per_seam_lock() -> None:
     assert twist_engagement > 0.30
 
     # Positive control: rotating South hemisphere 36 deg misaligns zigzag equator (> 100 mm^3)
+    north_tiles = folded[:16]
+    north_bboxes = [nt.bounding_box() for nt in north_tiles]
+    south_rot_36 = [s.rotate("Z", 36.0) for s in folded[16:]]
+    south_rot_bboxes = [st.bounding_box() for st in south_rot_36]
     misaligned = sum(
         nt.intersect(st).volume
-        for nt in folded[:16]
-        for st in (s.rotate("Z", 36.0) for s in folded[16:])
+        for nt, bn in zip(north_tiles, north_bboxes)
+        for st, bs in zip(south_rot_36, south_rot_bboxes)
         if not (
-            nt.bounding_box().xmax < st.bounding_box().xmin - 0.05
-            or st.bounding_box().xmax < nt.bounding_box().xmin - 0.05
-            or nt.bounding_box().ymax < st.bounding_box().ymin - 0.05
-            or st.bounding_box().ymax < nt.bounding_box().ymin - 0.05
-            or nt.bounding_box().zmax < st.bounding_box().zmin - 0.05
-            or st.bounding_box().zmax < nt.bounding_box().zmin - 0.05
+            bn.xmax < bs.xmin - 0.05
+            or bs.xmax < bn.xmin - 0.05
+            or bn.ymax < bs.ymin - 0.05
+            or bs.ymax < bn.ymin - 0.05
+            or bn.zmax < bs.zmin - 0.05
+            or bs.zmax < bn.zmin - 0.05
         )
     )
     assert misaligned > 100.0
 
     # Identical-half layout ('single_half' x 2): exact 50 engaged alignment keys & (0, 0, 0) CoM
-    half_model = FoldableFoosball(
+    half_model = _cached_foosball(
         ball_diameter=32.0, wall_thickness=3.0, layout="single_half", profile="petg"
     )
-    half_folded = half_model.folded_solids()
+    half_folded = _cached_folded_solids(half_model)
     assert _pairwise_interference(half_folded) == pytest.approx(0.0, abs=1e-4)
     hv = sum(t.volume for t in half_folded)
     assert abs(sum(t.volume * t.center_of_mass[0] for t in half_folded) / hv) < 1e-4
     assert abs(sum(t.volume * t.center_of_mass[1] for t in half_folded) / hv) < 1e-4
     assert abs(sum(t.volume * t.center_of_mass[2] for t in half_folded) / hv) < 1e-4
     half_tongues = [f.cut(p) for f, p in zip(half_folded, plain_folded)]
-    half_engaged = sum(
-        1
-        for i, t_s in enumerate(half_tongues)
-        if t_s.volume >= 1e-4
-        for j, p_s in enumerate(plain_folded)
-        if i != j
-        and not (
-            t_s.bounding_box().xmax < p_s.bounding_box().xmin - 0.05
-            or p_s.bounding_box().xmax < t_s.bounding_box().xmin - 0.05
-            or t_s.bounding_box().ymax < p_s.bounding_box().ymin - 0.05
-            or p_s.bounding_box().ymax < t_s.bounding_box().ymin - 0.05
-            or t_s.bounding_box().zmax < p_s.bounding_box().zmin - 0.05
-            or p_s.bounding_box().zmax < t_s.bounding_box().zmin - 0.05
-        )
-        and t_s.intersect(p_s).volume > 0.50
-    )
+    half_engaged = 0
+    for i, t_s in enumerate(half_tongues):
+        if t_s.volume < 1e-4:
+            continue
+        bt = t_s.bounding_box()
+        for j, (p_s, bp) in enumerate(zip(plain_folded, plain_bboxes)):
+            if i == j:
+                continue
+            if (
+                bt.xmax < bp.xmin - 0.05
+                or bp.xmax < bt.xmin - 0.05
+                or bt.ymax < bp.ymin - 0.05
+                or bp.ymax < bt.ymin - 0.05
+                or bt.zmax < bp.zmin - 0.05
+                or bp.zmax < bt.zmin - 0.05
+            ):
+                continue
+            if t_s.intersect(p_s).volume > 0.50:
+                half_engaged += 1
     assert half_engaged == 50
 
 
@@ -583,7 +623,7 @@ def test_positional_constructor_backward_compatibility() -> None:
 
 def test_multi_head_and_single_head_assembly_protocol(tmp_path) -> None:
     """Multi-head mode splits 3 zero-overlap dovetail bodies; single-head stays monolithic."""
-    single_one = FoldableFoosball(
+    single_one = _cached_foosball(
         ball_diameter=32.0,
         wall_thickness=3.0,
         layout="one_piece",
@@ -593,7 +633,7 @@ def test_multi_head_and_single_head_assembly_protocol(tmp_path) -> None:
     assert isinstance(single_one, AssemblyProtocol)
     assert [p[1] for p in single_one.assembly_pieces()] == ["Foosball Net"]
 
-    single_half = FoldableFoosball(
+    single_half = _cached_foosball(
         ball_diameter=32.0,
         wall_thickness=3.0,
         layout="single_half",
@@ -602,7 +642,7 @@ def test_multi_head_and_single_head_assembly_protocol(tmp_path) -> None:
     )
     assert [p[1] for p in single_half.assembly_pieces()] == ["Foosball Half"]
 
-    single_pair = FoldableFoosball(
+    single_pair = _cached_foosball(
         ball_diameter=32.0,
         wall_thickness=3.0,
         layout="pair",
@@ -614,7 +654,7 @@ def test_multi_head_and_single_head_assembly_protocol(tmp_path) -> None:
         "Foosball Half 2",
     ]
 
-    multi = FoldableFoosball(
+    multi = _cached_foosball(
         ball_diameter=32.0,
         wall_thickness=3.0,
         layout="one_piece",
@@ -647,7 +687,7 @@ def test_multi_head_and_single_head_assembly_protocol(tmp_path) -> None:
     assert p0_cut.intersect(hinge0.translate(pull_vec)).volume > 0.04
 
     # Smallest legal multi-head corner (26 mm ball, 3.4 mm wall, 1.4 mm seam): >= 0.90 mm web
-    tight_multi = FoldableFoosball(
+    tight_multi = _cached_foosball(
         ball_diameter=26.0,
         wall_thickness=3.4,
         seam_gap=1.4,
@@ -669,7 +709,7 @@ def test_multi_head_and_single_head_assembly_protocol(tmp_path) -> None:
     assert min_hinge_web >= 0.90 - 1e-3
 
     # Pair layout keeps 3 extruder groups (12 pentagons, 20 hexagons, 30 hinges)
-    multi_pair = FoldableFoosball(
+    multi_pair = _cached_foosball(
         ball_diameter=32.0,
         wall_thickness=3.0,
         layout="pair",
@@ -703,12 +743,12 @@ def test_multi_head_and_single_head_assembly_protocol(tmp_path) -> None:
     ],
 )
 def test_legal_parameter_corners_build_monolithic(kwargs: dict) -> None:
-    model = FoldableFoosball(**kwargs, layout="one_piece", profile="petg")
+    model = _cached_foosball(**kwargs, layout="one_piece", profile="petg")
     assert model.solid.solid_count == 1
     assert model.solid.bounding_box().zmin == pytest.approx(0.0, abs=1e-4)
 
     # Exact analytical volume conservation on plain single_half (16 disjoint tiles + 15 bridges)
-    plain = FoldableFoosball(**kwargs, layout="single_half", seam_fixers="none", profile="petg")
+    plain = _cached_foosball(**kwargs, layout="single_half", seam_fixers="none", profile="petg")
     tile_sum = (
         6.0 * plain._tile_roles["P0"].volume + 10.0 * plain._tile_roles["H1"].volume
     )
